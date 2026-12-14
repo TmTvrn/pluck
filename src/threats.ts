@@ -274,8 +274,10 @@ export class Threats {
         const ring = rings[r];
         if (!ring) continue;
         const crossed = (prevR < ring.radius && currR >= ring.radius) || (prevR > ring.radius && currR <= ring.radius);
-        if (!crossed || !ring.segments.some((segment) => segment.hp > 0)) continue;
+        if (!crossed) continue;
         const hitAngle = Math.atan2(blob.y - CONFIG.castle.y, blob.x - CONFIG.castle.x);
+        const sector = Math.floor(wrap(hitAngle - ring.angle, TAU) / (TAU / ring.segments.length)) % ring.segments.length;
+        if (!ring.segments[sector] || ring.segments[sector].hp <= 0) continue;
         events.push({
           type: 'blob-pierce', ring: r,
           x: CONFIG.castle.x + Math.cos(hitAngle) * ring.radius,

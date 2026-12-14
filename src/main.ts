@@ -2,9 +2,12 @@ import './style.css';
 import { CONFIG } from './config';
 import { Game } from './game';
 import { Input } from './input';
+import type { InputSnapshot } from './input';
 import { Renderer } from './render';
 import { Synth } from './audio';
+import { installQA } from './qa';
 
+const qaMode = new URLSearchParams(window.location.search).get('qa') === '1';
 const canvas = document.querySelector<HTMLCanvasElement>('#arena');
 if (!canvas) throw new Error('The game canvas is missing.');
 const context = canvas.getContext('2d', { alpha: false });
@@ -15,7 +18,8 @@ const renderer = new Renderer(context);
 const synth = new Synth();
 const listeners = new AbortController();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-let active = document.hasFocus() && !document.hidden;
+let active = qaMode || (document.hasFocus() && !document.hidden);
+let qaPaused = qaMode;
 let previousTime: number | undefined;
 let accumulator = 0;
 let frame = 0;
@@ -39,13 +43,14 @@ function resize(): void {
 }
 
 function focusChanged(): void {
+  if (qaMode) return;
   active = document.hasFocus() && !document.hidden;
   input.clear(); game.clearFireBuffer(); synth.silence();
   renderer.suspend();
   previousTime = undefined; accumulator = 0; hitStop = 0; slowmo = 0; snapWorld = true;
 }
 
-function consumeEvents(): void {
+function consumeEvents() {
   const events = game.drainEvents();
   if (events.some((event) => event.type === 'clear-input' || event.type === 'reset')) input.clearPresses();
   for (const event of events) {
@@ -59,6 +64,7 @@ function consumeEvents(): void {
     }
   }
   renderer.consume(events, game); synth.consume(events);
+  return events;
 }
 
 window.addEventListener('keydown', (event) => {
@@ -79,7 +85,7 @@ window.addEventListener('resize', resize, { signal: listeners.signal });
 
 function animate(milliseconds: number): void {
   frame = requestAnimationFrame(animate);
-  if (!active) { previousTime = undefined; return; }
+  if (!active || qaPaused) { previousTime = undefined; return; }
   const elapsed = previousTime === undefined ? 0 : Math.max(0, (milliseconds - previousTime) / 1000);
   previousTime = milliseconds;
   // Slow motion eases from slowmoScale back to full speed over its duration.
@@ -118,6 +124,33 @@ function animate(milliseconds: number): void {
 }
 
 consumeEvents(); resize(); frame = requestAnimationFrame(animate);
+if (qaMode) {
+  installQA({
+    game, input, renderer, canvas,
+    stepTick: (inputOverride?: Partial<InputSnapshot>) => {
+      const dt = CONFIG.simulation.step;
+      const timeScale = slowmo > 0 && !reducedMotion.matches ? CONFIG.feedback.slowmoScale + (1 - CONFIG.feedback.slowmoScale) * Math.pow(1 - slowmo / slowmoTotal, 2) : 1;
+      slowmo = Math.max(0, slowmo - dt);
+      renderer.update(dt * timeScale, game, input, reducedMotion.matches);
+      if (hitStop > 0 && !reducedMotion.matches) {
+        hitStop = Math.max(0, hitStop - dt);
+        return [];
+      }
+      game.update(dt, { ...input.snapshot(), ...inputOverride });
+      return consumeEvents();
+    },
+    resetLoop: () => {
+      input.clear(); accumulator = 0; hitStop = 0; slowmo = 0; snapWorld = true; lastAlpha = 1;
+      consumeEvents();
+    },
+    drawNow: (alpha = 1) => {
+      lastAlpha = alpha;
+      renderer.draw(game, input, alpha, synth.muted, reducedMotion.matches);
+    },
+    getLoopState: () => ({ hitStop: Number(hitStop.toFixed(3)), slowmo: Number(slowmo.toFixed(3)), slowmoTotal, paused: qaPaused }),
+    setPaused: (paused: boolean) => { qaPaused = paused; },
+  });
+}
 // Development-only handle for inspecting the simulation from the console.
 if (import.meta.env.DEV) Object.assign(window, { __starCastle: { game, Game, CONFIG, renderer, input } });
 if (import.meta.hot) {

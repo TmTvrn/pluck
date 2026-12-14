@@ -445,7 +445,11 @@ export class Game {
       x = piece.to.x; y = piece.to.y;
     }
     this.events.push({ type: 'fire', x, y, angle: ship.angle });
-    if (hit) this.impact({ ...hit, time: 1 }, vx, vy, false, this.shots);
+    if (hit) {
+      const spawned: Shot[] = [];
+      this.impact({ ...hit, time: 1 }, vx, vy, false, spawned);
+      if (spawned.length > 0) this.shots.push(...spawned);
+    }
     else this.shots.push({ id: this.nextShot++, x, y, previousX: x, previousY: y, vx, vy, angle: ship.angle, ricochet: false, life: Infinity });
     this.cooldown = CONFIG.bullet.interval + remainder; this.bufferedFire = -1;
   }

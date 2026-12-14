@@ -1,0 +1,407 @@
+import { CONFIG, TAU, roundParameters } from './config';
+import { Game, reactorPhase } from './game';
+import type { GameEvent } from './game';
+import type { Input, InputSnapshot } from './input';
+import { wrap } from './math';
+import type { Renderer } from './render';
+
+export interface QAControls {
+  game: Game;
+  input: Input;
+  renderer: Renderer;
+  canvas: HTMLCanvasElement;
+  stepTick: (inputOverride?: Partial<InputSnapshot>) => GameEvent[];
+  resetLoop: () => void;
+  drawNow: (alpha?: number) => void;
+  getLoopState: () => { hitStop: number; slowmo: number; slowmoTotal: number; paused: boolean };
+  setPaused: (paused: boolean) => void;
+}
+
+export interface QATelemetry {
+  scenario: string;
+  round: number;
+  clears: number;
+  lives: number;
+  state: Game['state'];
+  transition: number;
+  time: number;
+  coreHealth: number;
+  coreMax: number;
+  reactorPhase: number;
+  reverseTimer: number;
+  reverseWarned: boolean;
+  ship: {
+    x: number; y: number; angle: number;
+    vx: number; vy: number; speed: number;
+    protection: number; stun: number;
+    boostCooldown: number; boostTimer: number;
+    thrusting: boolean; braking: boolean;
+  };
+  rings: { radius: number; alive: number; cracked: number; rebuild: string; warning: number }[];
+  cannon: { mode: string; angle: number; elapsed: number; pattern: number; burstRemaining: number };
+  phase: { mode: string; angle: number; elapsed: number; charge: number };
+  counts: { shots: number; ricochets: number; sparks: number; pursuingSparks: number; orbs: number; blobs: number };
+  loop: { hitStop: number; slowmo: number; slowmoTotal: number; paused: boolean };
+  canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number };
+  recentEvents: string[];
+}
+
+const EMPTY_INPUT: InputSnapshot = {
+  left: false, right: false, thrust: false, brake: false,
+  fire: false, firePressed: false, boostPressed: false,
+};
+
+function clearSectorLane(game: Game, worldAngle: number, halfWidthSectors = 1): void {
+  for (const ring of game.rings) {
+    const n = ring.segments.length;
+    const center = Math.floor(wrap(worldAngle - ring.angle, TAU) / (TAU / n)) % n;
+    for (let offset = -halfWidthSectors; offset <= halfWidthSectors; offset++) {
+      const idx = (center + offset + n) % n;
+      const seg = ring.segments[idx];
+      if (seg) { seg.hp = 0; seg.destroyedAt = 0; }
+    }
+  }
+}
+
+function crackAdjacentSectors(game: Game, worldAngle: number, halfWidthSectors = 1): void {
+  for (const ring of game.rings) {
+    const n = ring.segments.length;
+    const center = Math.floor(wrap(worldAngle - ring.angle, TAU) / (TAU / n)) % n;
+    for (const offset of [-(halfWidthSectors + 1), halfWidthSectors + 1]) {
+      const idx = (center + offset + n) % n;
+      const seg = ring.segments[idx];
+      if (seg && seg.hp > 1) seg.hp = 1;
+    }
+  }
+}
+
+function setRound(game: Game, round: number, clears: number): void {
+  game.round = round;
+  game.clears = clears;
+  const params = roundParameters(round);
+  game.rings = CONFIG.castle.ringRadii.map((radius, index) => {
+    const angle = CONFIG.castle.offsets[index] ?? 0;
+    const speed = params.ringSpeeds[index] ?? 0;
+    return {
+      radius, angle, previousAngle: angle, speed, baseSpeed: speed,
+      segments: Array.from({ length: CONFIG.castle.sectors }, () => ({ hp: CONFIG.castle.segmentHealth, destroyedAt: Infinity, lastHit: 0 })),
+      rebuild: 'solid' as const, warning: 0, pendingTime: 0,
+    };
+  });
+  game.threats.castle(game.rings, round === 1, params.sparkSpeed, params.sparks);
+}
+
+export function installQA(ctrl: QAControls): void {
+  let currentScenario = 'opening';
+  let recentEvents: string[] = [];
+
+  const recordEvents = (events: GameEvent[]): void => {
+    for (const ev of events) {
+      recentEvents.push(ev.type);
+      if (recentEvents.length > 40) recentEvents.shift();
+    }
+  };
+
+  const stepSim = (seconds: number, inputOverride?: Partial<InputSnapshot>): GameEvent[] => {
+    const ticks = Math.max(0, Math.round(seconds / CONFIG.simulation.step));
+    const all: GameEvent[] = [];
+    for (let i = 0; i < ticks; i++) {
+      const merged: InputSnapshot = {
+        ...EMPTY_INPUT,
+        ...inputOverride,
+        firePressed: i === 0 ? Boolean(inputOverride?.firePressed) : false,
+        boostPressed: i === 0 ? Boolean(inputOverride?.boostPressed) : false,
+      };
+      const ev = ctrl.stepTick(merged);
+      all.push(...ev);
+      recordEvents(ev);
+    }
+    ctrl.drawNow(1);
+    return all;
+  };
+
+  const restoreState = (): void => {
+    recentEvents = [];
+    currentScenario = 'opening';
+    ctrl.setPaused(true);
+    ctrl.game.reset();
+    ctrl.resetLoop();
+    ctrl.drawNow(1);
+  };
+
+  const jumpTo = (scenario: string): QATelemetry => {
+    restoreState();
+    currentScenario = scenario;
+    const { game } = ctrl;
+    const cx = CONFIG.castle.x;
+    const cy = CONFIG.castle.y;
+
+    if (scenario === 'opening') {
+      stepSim(0.25);
+    } else if (scenario === 'sniper_duel') {
+      // Active breach + pump-action sniper cannon lock + player firing + flanking sparks
+      const shipAngleFromCastle = -0.38;
+      const dist = 285;
+      const sx = cx + Math.cos(shipAngleFromCastle) * dist;
+      const sy = cy + Math.sin(shipAngleFromCastle) * dist;
+      const aimAtCore = Math.atan2(cy - sy, cx - sx);
+      game.ship.x = sx; game.ship.y = sy; game.ship.angle = aimAtCore;
+      game.ship.previous = { x: sx, y: sy, angle: aimAtCore };
+      game.ship.vx = -Math.sin(shipAngleFromCastle) * 110;
+      game.ship.vy = Math.cos(shipAngleFromCastle) * 110;
+      game.ship.protection = 0;
+      game.coreHealth = 6;
+      clearSectorLane(game, shipAngleFromCastle, 0);
+      crackAdjacentSectors(game, shipAngleFromCastle, 0);
+      // Detach 2 flanking sparks
+      if (game.threats.sparks[0]) {
+        const sp = game.threats.sparks[0];
+        sp.mode = 'pursuing'; sp.x = cx + 190; sp.y = cy - 175; sp.previous = { x: sp.x, y: sp.y, angle: 0.4 };
+        sp.vx = 95; sp.vy = 45; sp.angle = 0.4; sp.detachedAge = 1.4;
+      }
+      if (game.threats.sparks[1]) {
+        const sp = game.threats.sparks[1];
+        sp.mode = 'pursuing'; sp.x = cx + 165; sp.y = cy + 125; sp.previous = { x: sp.x, y: sp.y, angle: -0.7 };
+        sp.vx = 85; sp.vy = -80; sp.angle = -0.7; sp.detachedAge = 1.1;
+      }
+      // Step a few firing ticks to build trail & bullets + ricochets
+      stepSim(0.35, { fire: true, firePressed: true, thrust: true });
+      // Lock the sniper cannon directly down the breach toward the ship
+      const toShip = Math.atan2(game.ship.y - cy, game.ship.x - cx);
+      clearSectorLane(game, toShip, 0);
+      game.threats.cannon.angle = toShip;
+      game.threats.cannon.previousAngle = toShip;
+      game.threats.cannon.inhibit = 0;
+      game.threats.cannon.mode = 'locked';
+      game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.45;
+      game.threats.cannon.pattern = 0;
+      stepSim(0.05, { fire: true });
+    } else if (scenario === 'phase_blob') {
+      // Barrier-piercing space-warping homing phase blob mid-chase + player kiting & shooting it
+      const sx = cx - 295; const sy = cy + 110;
+      const aimAngle = Math.atan2((cy + 40) - sy, (cx - 110) - sx);
+      game.ship.x = sx; game.ship.y = sy; game.ship.angle = aimAngle;
+      game.ship.previous = { x: sx, y: sy, angle: aimAngle };
+      game.ship.vx = -45; game.ship.vy = -120;
+      game.ship.protection = 0;
+      game.threats.phase.grace = 0;
+      game.coreHealth = 7;
+      // Spawn an active homing phase blob piercing out through the rings toward the ship
+      const blobAngle = Math.atan2(sy - cy, sx - cx);
+      const bx = cx + Math.cos(blobAngle) * 145;
+      const by = cy + Math.sin(blobAngle) * 145;
+      game.threats.blobs.push({
+        id: 1, x: bx, y: by, angle: blobAngle,
+        previous: { x: bx - Math.cos(blobAngle) * 12, y: by - Math.sin(blobAngle) * 12, angle: blobAngle },
+        vx: Math.cos(blobAngle) * CONFIG.phaseBlob.speed,
+        vy: Math.sin(blobAngle) * CONFIG.phaseBlob.speed,
+        targetSpeed: CONFIG.phaseBlob.speed,
+        hp: 4, killedAt: Infinity, expiresAt: Infinity, age: 0.65,
+      });
+      // Also show the phase launcher charging up the wavy barrier-piercing beam
+      game.threats.phase.mode = 'charging';
+      game.threats.phase.angle = blobAngle;
+      game.threats.phase.previousAngle = blobAngle;
+      game.threats.phase.elapsed = CONFIG.phaseBlob.warning * 0.62;
+      game.threats.phase.charge = 1;
+      stepSim(0.28, { fire: true, firePressed: true, thrust: true });
+    } else if (scenario === 'round2_gravity') {
+      // Round 2: orbital gravity field + lead cannon + boost trail + active combat
+      setRound(game, 2, 1);
+      game.coreHealth = 5;
+      const sx = cx + 255; const sy = cy - 125;
+      const aimAngle = Math.atan2(cy - sy, cx - sx);
+      game.ship.x = sx; game.ship.y = sy; game.ship.angle = aimAngle;
+      game.ship.previous = { x: sx, y: sy, angle: aimAngle };
+      game.ship.vx = 65; game.ship.vy = 165;
+      game.ship.protection = 0;
+      clearSectorLane(game, Math.atan2(sy - cy, sx - cx), 0);
+      crackAdjacentSectors(game, Math.atan2(sy - cy, sx - cx), 0);
+      // Spawn a live sniper orb + pursuing sparks
+      const orbAngle = Math.atan2(sy - cy, sx - cx) + 0.14;
+      const ox = cx + Math.cos(orbAngle) * 140;
+      const oy = cy + Math.sin(orbAngle) * 140;
+      game.threats.orbs.push({
+        id: 10, x: ox, y: oy, angle: orbAngle,
+        previous: { x: ox - Math.cos(orbAngle) * 16, y: oy - Math.sin(orbAngle) * 16, angle: orbAngle },
+        vx: Math.cos(orbAngle) * CONFIG.cannon.orbSpeed,
+        vy: Math.sin(orbAngle) * CONFIG.cannon.orbSpeed,
+        expiresAt: Infinity, absorbed: undefined,
+      });
+      for (let i = 0; i < Math.min(2, game.threats.sparks.length); i++) {
+        const sp = game.threats.sparks[i];
+        if (!sp) continue;
+        sp.mode = 'pursuing';
+        sp.x = cx + (i === 0 ? 190 : -180); sp.y = cy + (i === 0 ? 150 : -140);
+        sp.previous = { x: sp.x, y: sp.y, angle: 0 };
+        sp.vx = i === 0 ? 80 : 120; sp.vy = i === 0 ? -95 : 40; sp.detachedAge = 1.8;
+      }
+      stepSim(0.22, { boostPressed: true, fire: true, firePressed: true });
+      stepSim(0.18, { fire: true, thrust: true });
+    } else if (scenario === 'critical_boss') {
+      // Round 3 Critical Reactor (2 HP): critical red/gold core, ring reversal warning, 3-way spread lock, chaos
+      setRound(game, 3, 2);
+      game.coreHealth = 2;
+      game.reverseTimer = CONFIG.castle.reverseWarning * 0.55;
+      game.reverseWarned = true;
+      const sx = cx - 265; const sy = cy - 130;
+      const aimAngle = Math.atan2(cy - sy, cx - sx);
+      game.ship.x = sx; game.ship.y = sy; game.ship.angle = aimAngle;
+      game.ship.previous = { x: sx, y: sy, angle: aimAngle };
+      game.ship.vx = -60; game.ship.vy = 140;
+      game.ship.protection = 0;
+      const toShip = Math.atan2(sy - cy, sx - cx);
+      clearSectorLane(game, toShip, 1);
+      crackAdjacentSectors(game, toShip, 1);
+      // 3-way spread cannon locked
+      game.threats.cannon.angle = toShip;
+      game.threats.cannon.previousAngle = toShip;
+      game.threats.cannon.inhibit = 0;
+      game.threats.cannon.mode = 'locked';
+      game.threats.cannon.pattern = 2;
+      game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.35;
+      // 3 pursuing sparks
+      const sparkCoords: [number, number][] = [[cx - 170, cy + 165], [cx + 210, cy - 135], [cx + 120, cy + 195]];
+      for (let i = 0; i < Math.min(3, game.threats.sparks.length); i++) {
+        const sp = game.threats.sparks[i];
+        const pos = sparkCoords[i];
+        if (!sp || !pos) continue;
+        sp.mode = 'pursuing'; sp.x = pos[0]; sp.y = pos[1];
+        sp.previous = { x: sp.x, y: sp.y, angle: 0 };
+        sp.vx = (sx - sp.x) * 0.4; sp.vy = (sy - sp.y) * 0.4; sp.detachedAge = 2.0;
+      }
+      // Step to emit shots + particles
+      stepSim(0.16, { fire: true, firePressed: true, thrust: true });
+      // Keep cannon locked for peak telegraph visibility
+      game.threats.cannon.mode = 'locked';
+      game.threats.cannon.pattern = 2;
+      game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.35;
+      ctrl.drawNow(1);
+    } else if (scenario === 'castle_climax') {
+      // Peak mid-explosion castle-kill climax frame
+      setRound(game, 2, 1);
+      game.coreHealth = 1;
+      const sx = cx + 225; const sy = cy;
+      game.ship.x = sx; game.ship.y = sy; game.ship.angle = Math.PI;
+      game.ship.previous = { x: sx, y: sy, angle: Math.PI };
+      game.ship.vx = 0; game.ship.vy = -80;
+      game.ship.protection = 0;
+      clearSectorLane(game, 0, 1);
+      // Put cannon charging so finishing hit triggers a double-damage COUNTER core kill!
+      game.threats.cannon.mode = 'charging';
+      game.threats.cannon.angle = 0;
+      game.threats.cannon.elapsed = CONFIG.cannon.charge * 0.5;
+      stepSim(0.05, { fire: true, firePressed: true });
+      // Advance until castle-destroyed triggers, then step 0.22s into peak shockwave/debris bloom
+      let guard = 0;
+      while (game.state !== 'castle-destroyed' && guard < 45) {
+        stepSim(CONFIG.simulation.step, { fire: true });
+        guard++;
+      }
+      stepSim(0.22);
+    } else if (scenario === 'game_over') {
+      // Lethal final hit -> GAME OVER banner + wreckage + 0 lives
+      setRound(game, 2, 1);
+      game.lives = 1;
+      game.coreHealth = 3;
+      const sx = cx - 230; const sy = cy + 60;
+      game.ship.x = sx; game.ship.y = sy; game.ship.angle = -0.25;
+      game.ship.previous = { x: sx, y: sy, angle: -0.25 };
+      game.ship.protection = 0;
+      // Place an orb right onto the ship to trigger authentic lethal death -> game-over
+      game.threats.orbs.push({
+        id: 99, x: sx + 8, y: sy, angle: Math.PI,
+        previous: { x: sx + 18, y: sy, angle: Math.PI },
+        vx: -CONFIG.cannon.orbSpeed, vy: 0, expiresAt: Infinity, absorbed: undefined,
+      });
+      let guard = 0;
+      while (game.lives > 0 && guard < 20) {
+        stepSim(CONFIG.simulation.step);
+        guard++;
+      }
+      stepSim(0.32);
+    }
+
+    return getTelemetry();
+  };
+
+  const getTelemetry = (): QATelemetry => {
+    const { game, canvas } = ctrl;
+    return {
+      scenario: currentScenario,
+      round: game.round,
+      clears: game.clears,
+      lives: game.lives,
+      state: game.state,
+      transition: Number(game.transition.toFixed(3)),
+      time: Number(game.time.toFixed(3)),
+      coreHealth: game.coreHealth,
+      coreMax: CONFIG.castle.coreHealth,
+      reactorPhase: reactorPhase(game.coreHealth),
+      reverseTimer: Number(game.reverseTimer.toFixed(3)),
+      reverseWarned: game.reverseWarned,
+      ship: {
+        x: Number(game.ship.x.toFixed(1)),
+        y: Number(game.ship.y.toFixed(1)),
+        angle: Number(game.ship.angle.toFixed(3)),
+        vx: Number(game.ship.vx.toFixed(1)),
+        vy: Number(game.ship.vy.toFixed(1)),
+        speed: Number(Math.hypot(game.ship.vx, game.ship.vy).toFixed(1)),
+        protection: Number(game.ship.protection.toFixed(3)),
+        stun: Number(game.ship.stun.toFixed(3)),
+        boostCooldown: Number(game.ship.boostCooldown.toFixed(3)),
+        boostTimer: Number(game.ship.boostTimer.toFixed(3)),
+        thrusting: game.ship.thrusting,
+        braking: game.ship.braking,
+      },
+      rings: game.rings.map((r) => ({
+        radius: r.radius,
+        alive: r.segments.filter((s) => s.hp > 0).length,
+        cracked: r.segments.filter((s) => s.hp === 1).length,
+        rebuild: r.rebuild,
+        warning: Number(r.warning.toFixed(3)),
+      })),
+      cannon: {
+        mode: game.threats.cannon.mode,
+        angle: Number(game.threats.cannon.angle.toFixed(3)),
+        elapsed: Number(game.threats.cannon.elapsed.toFixed(3)),
+        pattern: game.threats.cannon.pattern,
+        burstRemaining: game.threats.cannon.burstRemaining,
+      },
+      phase: {
+        mode: game.threats.phase.mode,
+        angle: Number(game.threats.phase.angle.toFixed(3)),
+        elapsed: Number(game.threats.phase.elapsed.toFixed(3)),
+        charge: Number(game.threats.phase.charge.toFixed(3)),
+      },
+      counts: {
+        shots: game.shots.length,
+        ricochets: game.shots.filter((s) => s.ricochet).length,
+        sparks: game.threats.sparks.length,
+        pursuingSparks: game.threats.sparks.filter((s) => s.mode === 'pursuing').length,
+        orbs: game.threats.orbs.length,
+        blobs: game.threats.blobs.length,
+      },
+      loop: ctrl.getLoopState(),
+      canvas: {
+        width: canvas.width,
+        height: canvas.height,
+        cssWidth: Math.round(canvas.getBoundingClientRect().width),
+        cssHeight: Math.round(canvas.getBoundingClientRect().height),
+        dpr: Math.min(window.devicePixelRatio || 1, CONFIG.limits.maxDpr),
+      },
+      recentEvents: [...recentEvents],
+    };
+  };
+
+  Object.assign(window, {
+    __starCastleQA: {
+      stepSim,
+      restoreState,
+      jumpTo,
+      getTelemetry,
+      setPaused: ctrl.setPaused,
+      drawNow: ctrl.drawNow,
+    },
+  });
+}
