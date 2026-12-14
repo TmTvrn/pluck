@@ -74,7 +74,7 @@ export class Game {
   round = 1;
   clears = 0;
   time = 0;
-  state: 'playing' | 'respawning' | 'castle-destroyed' = 'playing';
+  state: 'playing' | 'respawning' | 'castle-destroyed' | 'game-over' = 'playing';
   transition = 0;
   private cooldown = 0;
   private bufferedFire = -1;
@@ -131,7 +131,7 @@ export class Game {
       this.clearFireBuffer(); this.ship.thrusting = false;
       this.transition = this.transition - dt <= CONFIG.simulation.timerEpsilon ? 0 : this.transition - dt;
       if (this.transition === 0) {
-        if (this.lives === 0) { this.reset(); return; }
+        if (this.state === 'game-over' || this.lives === 0) { this.reset(); return; }
         if (this.state === 'castle-destroyed') { this.round++; this.createCastle(); this.events.push({ type: 'round-start', round: this.round }); }
         this.spawn();
         // Released taps from an unplayable tick cannot become spawn actions.
@@ -559,7 +559,8 @@ export class Game {
       this.threats.death(this.rings);
       if (this.reverseWarned) { this.reverseWarned = false; this.reverseTimer = CONFIG.castle.reverseInterval; }
       this.lives--; this.events.push({ type: 'death', x: this.ship.x, y: this.ship.y, angle: this.ship.angle, lifeIndex: this.lives });
-      this.state = 'respawning'; this.transition = this.lives === 0 ? CONFIG.transitions.gameOver : CONFIG.transitions.death;
+      this.state = this.lives === 0 ? 'game-over' : 'respawning';
+      this.transition = this.lives === 0 ? CONFIG.transitions.gameOver : CONFIG.transitions.death;
       if (this.lives === 0) this.events.push({ type: 'game-over', round: this.round });
     }
     if (this.coreHit) {

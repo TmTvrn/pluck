@@ -165,6 +165,7 @@ export function installQA(ctrl: QAControls): void {
         sp.vx = 85; sp.vy = -80; sp.angle = -0.7; sp.detachedAge = 1.1;
       }
       // Step a few firing ticks to build trail & bullets + ricochets
+      ctrl.renderer.syncForQA(game, true);
       stepSim(0.35, { fire: true, firePressed: true, thrust: true });
       // Lock the sniper cannon directly down the breach toward the ship
       const toShip = Math.atan2(game.ship.y - cy, game.ship.x - cx);
@@ -204,23 +205,50 @@ export function installQA(ctrl: QAControls): void {
       game.threats.phase.previousAngle = blobAngle;
       game.threats.phase.elapsed = CONFIG.phaseBlob.warning * 0.62;
       game.threats.phase.charge = 1;
+      ctrl.renderer.syncForQA(game, true);
       stepSim(0.28, { fire: true, firePressed: true, thrust: true });
     } else if (scenario === 'round2_gravity') {
-      // Round 2: orbital gravity field + lead cannon + boost trail + active combat
+      // Round 2: orbital gravity field + boost trail + active ricochet combat + passing orb + 2 pursuing sparks
       setRound(game, 2, 1);
       game.coreHealth = 5;
-      const sx = cx + 255; const sy = cy - 125;
-      const aimAngle = Math.atan2(cy - sy, cx - sx);
-      game.ship.x = sx; game.ship.y = sy; game.ship.angle = aimAngle;
-      game.ship.previous = { x: sx, y: sy, angle: aimAngle };
-      game.ship.vx = 65; game.ship.vy = 165;
+      const orbitAngle = -0.65;
+      const orbitRadius = 255;
+      const sx = cx + Math.cos(orbitAngle) * orbitRadius;
+      const sy = cy + Math.sin(orbitAngle) * orbitRadius;
+      const tangentAngle = orbitAngle + Math.PI / 2;
+      game.ship.x = sx; game.ship.y = sy; game.ship.angle = tangentAngle;
+      game.ship.previous = { x: sx, y: sy, angle: tangentAngle };
+      game.ship.vx = Math.cos(tangentAngle) * 110;
+      game.ship.vy = Math.sin(tangentAngle) * 110;
       game.ship.protection = 0;
-      clearSectorLane(game, Math.atan2(sy - cy, sx - cx), 0);
-      crackAdjacentSectors(game, Math.atan2(sy - cy, sx - cx), 0);
-      // Spawn a live sniper orb + pursuing sparks
-      const orbAngle = Math.atan2(sy - cy, sx - cx) + 0.14;
-      const ox = cx + Math.cos(orbAngle) * 140;
-      const oy = cy + Math.sin(orbAngle) * 140;
+      // Crack nearby sectors on the outer ring while keeping shields intact for live ricochets
+      crackAdjacentSectors(game, orbitAngle + 0.25, 0);
+      // Position 2 pursuing sparks well clear of the ship's orbital path
+      const sparkPositions: [number, number, number, number][] = [
+        [cx + 175, cy + 160, 65, -95],
+        [cx - 190, cy - 135, 110, 35],
+      ];
+      for (let i = 0; i < Math.min(2, game.threats.sparks.length); i++) {
+        const sp = game.threats.sparks[i];
+        const cfg = sparkPositions[i];
+        if (!sp || !cfg) continue;
+        sp.mode = 'pursuing';
+        sp.x = cfg[0]; sp.y = cfg[1];
+        sp.previous = { x: sp.x, y: sp.y, angle: Math.atan2(cfg[3], cfg[2]) };
+        sp.vx = cfg[2]; sp.vy = cfg[3]; sp.angle = Math.atan2(cfg[3], cfg[2]);
+        sp.detachedAge = 1.8;
+      }
+      ctrl.renderer.syncForQA(game, true);
+      // Tangential boost along the gravity band so the ship stays alive around r ~ 255
+      stepSim(0.05, { boostPressed: true });
+      // Aim toward the castle to fire active shots + shield ricochets while still mid-boost
+      const aimAtCastle = Math.atan2(cy - game.ship.y, cx - game.ship.x);
+      game.ship.angle = aimAtCastle;
+      game.ship.previous.angle = aimAtCastle;
+      // Spawn a live sniper orb flying past on a clearly separated trajectory outside the outer ring
+      const orbAngle = -1.02;
+      const ox = cx + Math.cos(orbAngle) * 158;
+      const oy = cy + Math.sin(orbAngle) * 158;
       game.threats.orbs.push({
         id: 10, x: ox, y: oy, angle: orbAngle,
         previous: { x: ox - Math.cos(orbAngle) * 16, y: oy - Math.sin(orbAngle) * 16, angle: orbAngle },
@@ -228,16 +256,7 @@ export function installQA(ctrl: QAControls): void {
         vy: Math.sin(orbAngle) * CONFIG.cannon.orbSpeed,
         expiresAt: Infinity, absorbed: undefined,
       });
-      for (let i = 0; i < Math.min(2, game.threats.sparks.length); i++) {
-        const sp = game.threats.sparks[i];
-        if (!sp) continue;
-        sp.mode = 'pursuing';
-        sp.x = cx + (i === 0 ? 190 : -180); sp.y = cy + (i === 0 ? 150 : -140);
-        sp.previous = { x: sp.x, y: sp.y, angle: 0 };
-        sp.vx = i === 0 ? 80 : 120; sp.vy = i === 0 ? -95 : 40; sp.detachedAge = 1.8;
-      }
-      stepSim(0.22, { boostPressed: true, fire: true, firePressed: true });
-      stepSim(0.18, { fire: true, thrust: true });
+      stepSim(0.20, { fire: true, firePressed: true });
     } else if (scenario === 'critical_boss') {
       // Round 3 Critical Reactor (2 HP): critical red/gold core, ring reversal warning, 3-way spread lock, chaos
       setRound(game, 3, 2);
@@ -270,6 +289,7 @@ export function installQA(ctrl: QAControls): void {
         sp.previous = { x: sp.x, y: sp.y, angle: 0 };
         sp.vx = (sx - sp.x) * 0.4; sp.vy = (sy - sp.y) * 0.4; sp.detachedAge = 2.0;
       }
+      ctrl.renderer.syncForQA(game, true);
       // Step to emit shots + particles
       stepSim(0.16, { fire: true, firePressed: true, thrust: true });
       // Keep cannon locked for peak telegraph visibility
@@ -291,14 +311,15 @@ export function installQA(ctrl: QAControls): void {
       game.threats.cannon.mode = 'charging';
       game.threats.cannon.angle = 0;
       game.threats.cannon.elapsed = CONFIG.cannon.charge * 0.5;
+      ctrl.renderer.syncForQA(game, true);
       stepSim(0.05, { fire: true, firePressed: true });
-      // Advance until castle-destroyed triggers, then step 0.22s into peak shockwave/debris bloom
+      // Advance until castle-destroyed triggers, then step 0.16s into peak nova/shockwave/ring-arc bloom
       let guard = 0;
       while (game.state !== 'castle-destroyed' && guard < 45) {
         stepSim(CONFIG.simulation.step, { fire: true });
         guard++;
       }
-      stepSim(0.22);
+      stepSim(0.16);
     } else if (scenario === 'game_over') {
       // Lethal final hit -> GAME OVER banner + wreckage + 0 lives
       setRound(game, 2, 1);
@@ -314,12 +335,13 @@ export function installQA(ctrl: QAControls): void {
         previous: { x: sx + 18, y: sy, angle: Math.PI },
         vx: -CONFIG.cannon.orbSpeed, vy: 0, expiresAt: Infinity, absorbed: undefined,
       });
+      ctrl.renderer.syncForQA(game, true);
       let guard = 0;
-      while (game.lives > 0 && guard < 20) {
+      while (game.state !== 'game-over' && guard < 20) {
         stepSim(CONFIG.simulation.step);
         guard++;
       }
-      stepSim(0.32);
+      stepSim(0.28);
     }
 
     return getTelemetry();

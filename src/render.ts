@@ -8,8 +8,8 @@ import type { Game, GameEvent, Ship } from './game';
 import type { Input } from './input';
 import { ringBounds, ringAngle, SECTOR_ANGLE } from './geometry';
 
-interface Particle { x: number; y: number; vx: number; vy: number; age: number; lifetime: number; color: string; size: number; angle: number; spin: number; arcRadius?: number; points?: readonly (readonly [number, number])[]; }
-interface Pulse { x: number; y: number; age: number; lifetime: number; start: number; end: number; color: string; wave: boolean; }
+interface Particle { x: number; y: number; vx: number; vy: number; age: number; lifetime: number; color: string; size: number; angle: number; spin: number; arcRadius?: number; points?: readonly (readonly [number, number])[]; streak?: boolean; embers?: boolean; }
+interface Pulse { x: number; y: number; age: number; lifetime: number; start: number; end: number; color: string; wave: boolean; width?: number; }
 interface Shake { age: number; duration: number; strength: number; phase: number; }
 interface KeyFeedback { level: number; actual: boolean; pressed?: boolean; }
 interface Banner { title: string; subtitle: string; color: string; age: number; lifetime: number; }
@@ -20,6 +20,10 @@ const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const RING_COLORS = [PALETTE.shieldOuter, PALETTE.shieldMiddle, PALETTE.shieldInner];
 const PHASE_NAMES = ['', 'REACTOR STRAINED', 'REACTOR CRITICAL'];
 const BEST_KEY = 'star-castle-best-round';
+const GRID_CYAN: [number, number, number] = [102, 227, 255];
+const GRID_ORANGE: [number, number, number] = [255, 165, 70];
+const GRID_MAGENTA: [number, number, number] = [217, 107, 255];
+const GRID_RED: [number, number, number] = [255, 95, 70];
 const SPARK_POINTS: readonly (readonly [number, number])[] = [
   [9, 0], [6, -2], [5, -6], [1, -6], [-3, -7], [-5, -4],
   [-9, -1], [-6, 2], [-5, 6], [-1, 6], [3, 7], [5, 4],
@@ -73,7 +77,7 @@ export class Renderer {
   private bloomContext: CanvasRenderingContext2D | null = null;
   private readonly twinkles: Star[] = [];
   private readonly grid = new WarpGrid();
-  private trail: { x: number; y: number }[] = [];
+  private trail: { x: number; y: number; boost: boolean }[] = [];
   private kickX = 0;
   private kickY = 0;
   private zoom = 0;
@@ -84,6 +88,12 @@ export class Renderer {
   constructor(private readonly ctx: CanvasRenderingContext2D) {
     const random = mulberry(7);
     for (let i = 0; i < 36; i++) this.twinkles.push({ x: random() * CONFIG.arena.width, y: random() * CONFIG.arena.height, size: 0.8 + random() * 1.2, phase: random() * TAU, speed: 0.6 + random() * 1.8 });
+  }
+
+  syncForQA(game: Game, clearBanner = true): void {
+    this.shownHealth = game.coreHealth;
+    this.chipDelay = 0;
+    if (clearBanner) this.banner = undefined;
   }
 
   private recordBest(round: number): void {
@@ -123,24 +133,25 @@ export class Renderer {
   consume(events: readonly GameEvent[], game?: Game): void {
     const g = this.grid;
     for (const event of events) {
-      // Every meaningful impact ripples the warp grid.
-      if (event.type === 'shield-hit') g.impulse(event.x, event.y, 60, 70);
-      else if (event.type === 'segment-break') g.impulse(event.x, event.y, 140, 110);
-      else if (event.type === 'core-hit') g.impulse(event.x, event.y, event.counter ? 420 : 200, event.counter ? 260 : 150);
-      else if (event.type === 'spark-kill') g.impulse(event.x, event.y, 120, 90);
-      else if (event.type === 'spark-detach') g.impulse(event.x, event.y, 55, 65);
-      else if (event.type === 'boost') g.impulse(event.x, event.y, 160, 110);
-      else if (event.type === 'phase-charge') g.impulse(CONFIG.castle.x, CONFIG.castle.y, -220, 240);
-      else if (event.type === 'phase-fire') g.impulse(event.x, event.y, 320, 210);
-      else if (event.type === 'blob-pierce') g.impulse(event.x, event.y, 260, 150);
-      else if (event.type === 'blob-hit') g.impulse(event.x, event.y, 130, 95);
-      else if (event.type === 'blob-kill') g.impulse(event.x, event.y, 340, 210);
-      else if (event.type === 'ricochet-hit') g.impulse(event.x, event.y, 45, 55);
-      else if (event.type === 'cannon-fire') g.impulse(event.x, event.y, 260, 170);
-      else if (event.type === 'death') g.impulse(event.x, event.y, 380, 220);
-      else if (event.type === 'zap' || event.type === 'discharge') g.impulse(event.x, event.y, 110, 90);
-      else if (event.type === 'castle-kill') g.impulse(CONFIG.castle.x, CONFIG.castle.y, 900, 520);
-      else if (event.type === 'phase') g.impulse(CONFIG.castle.x, CONFIG.castle.y, -260, 300);
+      // Every meaningful impact ripples the warp grid with semantic neon color.
+      if (event.type === 'fire') g.impulse(event.x, event.y, 35, 48, GRID_CYAN);
+      else if (event.type === 'shield-hit') g.impulse(event.x, event.y, 90, 85, event.siphoned ? GRID_MAGENTA : GRID_CYAN);
+      else if (event.type === 'segment-break') g.impulse(event.x, event.y, 190, 130, GRID_ORANGE);
+      else if (event.type === 'core-hit') g.impulse(event.x, event.y, event.counter ? 460 : 250, event.counter ? 280 : 175, event.counter ? GRID_ORANGE : GRID_RED);
+      else if (event.type === 'spark-kill') g.impulse(event.x, event.y, 150, 105, GRID_ORANGE);
+      else if (event.type === 'spark-detach') g.impulse(event.x, event.y, 65, 75, GRID_ORANGE);
+      else if (event.type === 'boost') g.impulse(event.x, event.y, 200, 130, GRID_CYAN);
+      else if (event.type === 'phase-charge') g.impulse(CONFIG.castle.x, CONFIG.castle.y, -220, 240, GRID_MAGENTA);
+      else if (event.type === 'phase-fire') g.impulse(event.x, event.y, 320, 210, GRID_MAGENTA);
+      else if (event.type === 'blob-pierce') g.impulse(event.x, event.y, 260, 150, GRID_MAGENTA);
+      else if (event.type === 'blob-hit') g.impulse(event.x, event.y, 170, 115, GRID_MAGENTA);
+      else if (event.type === 'blob-kill') g.impulse(event.x, event.y, 360, 220, GRID_MAGENTA);
+      else if (event.type === 'ricochet-hit') g.impulse(event.x, event.y, 75, 70, GRID_ORANGE);
+      else if (event.type === 'cannon-fire') g.impulse(event.x, event.y, 290, 185, GRID_ORANGE);
+      else if (event.type === 'death') g.impulse(event.x, event.y, 440, 260, GRID_CYAN);
+      else if (event.type === 'zap' || event.type === 'discharge') g.impulse(event.x, event.y, 130, 100, GRID_ORANGE);
+      else if (event.type === 'castle-kill') g.impulse(CONFIG.castle.x, CONFIG.castle.y, 420, 420, [255, 170, 70]);
+      else if (event.type === 'phase') g.impulse(CONFIG.castle.x, CONFIG.castle.y, -280, 310, GRID_RED);
 
       if (event.type === 'reset') {
         this.particles.length = 0; this.pulses.length = 0;
@@ -159,12 +170,21 @@ export class Renderer {
         this.kickX -= Math.cos(event.angle) * 1.2; this.kickY -= Math.sin(event.angle) * 1.2;
         this.pulse(event.x, event.y, CONFIG.feedback.muzzleDuration, CONFIG.feedback.muzzleStart, CONFIG.feedback.muzzleEnd, PALETTE.playerAccent);
         this.triedFire = true;
+        // Accelerate dismissal of the Round 1 intro banner once the player engages combat.
+        if (this.banner && this.banner.title === 'ROUND 01') {
+          this.banner.age = Math.max(this.banner.age, this.banner.lifetime - 0.35);
+        }
       } else if (event.type === 'boost') {
-        this.pulse(event.x, event.y, 0.28, 6, 32, PALETTE.playerAccent);
-        for (let i = 0; i < 10; i++) {
-          const angle = event.angle + Math.PI + (Math.random() - 0.5) * 0.8;
-          const speed = 90 + Math.random() * 110;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.22, color: PALETTE.playerAccent, size: 2.5, angle, spin: 0 });
+        this.pulse(event.x, event.y, 0.28, 6, 42, PALETTE.playerAccent, false, 3);
+        this.pulse(event.x, event.y, 0.22, 4, 26, PALETTE.warning, false, 2);
+        for (let i = 0; i < 18; i++) {
+          const back = i < 12;
+          const angle = back
+            ? event.angle + Math.PI + (Math.random() - 0.5) * 1.0
+            : i * TAU / 6 + (Math.random() - 0.5) * 0.35;
+          const speed = (back ? 120 : 85) + Math.random() * 140;
+          const color = i % 4 === 0 ? '#FFFFFF' : i % 3 === 0 ? PALETTE.warning : PALETTE.playerAccent;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.22 + Math.random() * 0.12, color, size: 3.2, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'phase-charge') {
         this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.45, 76, CONFIG.castle.coreRadius, PALETTE.phase, true);
@@ -173,13 +193,13 @@ export class Renderer {
         this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.36, CONFIG.castle.coreRadius, 92, PALETTE.hostile, true);
         this.shake(2.0, 0.18);
         this.screenFlash(PALETTE.phase, 0.08, 0.5);
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 12; i++) {
           const angle = event.angle + (Math.random() - 0.5) * 1.2;
-          const speed = 70 + Math.random() * 110;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.28, color: i % 2 === 0 ? PALETTE.phase : PALETTE.warning, size: 3, angle, spin: 0 });
+          const speed = 80 + Math.random() * 130;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.28, color: i % 2 === 0 ? PALETTE.phase : PALETTE.warning, size: 3.2, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'phase-absorb') {
-        this.grid.impulse(event.x, event.y, 90, 80);
+        this.grid.impulse(event.x, event.y, 100, 85, GRID_MAGENTA);
         this.pulse(event.x, event.y, 0.16, 4, 16, PALETTE.phase);
       } else if (event.type === 'blob-pierce') {
         // Warped ripple right on the shield barrier as the energy blob crosses it.
@@ -187,11 +207,11 @@ export class Renderer {
         this.pulse(event.x, event.y, 0.38, 8, 44, PALETTE.phase, true);
         this.pulse(event.x, event.y, 0.28, 6, 28, color);
         const tangent = Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x) + Math.PI / 2;
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 8; i++) {
           const side = i % 2 === 0 ? 1 : -1;
           const direction = tangent + (side < 0 ? Math.PI : 0) + (Math.random() - 0.5) * 0.5;
-          const speed = 55 + Math.random() * 75;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed, age: 0, lifetime: 0.26, color: i < 3 ? PALETTE.phase : color, size: 2.8, angle: direction, spin: 0 });
+          const speed = 65 + Math.random() * 85;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed, age: 0, lifetime: 0.26, color: i < 4 ? PALETTE.phase : color, size: 3, angle: direction, spin: 0, streak: true });
         }
       } else if (event.type === 'zap') {
         this.plume = 0; this.thrustAge = 0; this.emission = 0;
@@ -199,24 +219,26 @@ export class Renderer {
       } else if (event.type === 'core-hit') {
         this.coreAccent = CONFIG.feedback.coreHit;
         this.coreSquash = 1; this.chipDelay = 0.35;
-        this.pulse(event.x, event.y, CONFIG.feedback.coreHit, 6, 0, PALETTE.player);
+        this.pulse(event.x, event.y, 0.22, 6, 36, event.counter ? PALETTE.warning : '#FFF4D6', false, 2.8);
         this.floats.push({ text: `-${event.damage}`, x: event.x + (Math.random() - 0.5) * 16, y: event.y - 8, color: event.counter ? PALETTE.warning : PALETTE.player, age: 0, lifetime: 0.6 });
-        for (let i = 0; i < 10; i++) {
-          const angle = Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x) + (Math.random() - 0.5) * 1.6;
-          const speed = 80 + Math.random() * 140;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.3 + Math.random() * 0.2, color: Math.random() < 0.5 ? PALETTE.warning : PALETTE.hostile, size: 3, angle, spin: 0 });
+        const sparkCount = event.counter ? 24 : 18;
+        for (let i = 0; i < sparkCount; i++) {
+          const angle = Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x) + (Math.random() - 0.5) * 1.9;
+          const speed = 100 + Math.random() * 190;
+          const color = i % 4 === 0 ? '#FFFFFF' : i % 2 === 0 ? PALETTE.warning : PALETTE.hostile;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.28 + Math.random() * 0.22, color, size: 3.4, angle, spin: 0, streak: true });
         }
-        this.screenFlash(PALETTE.player, 0.05, 0.3);
+        this.screenFlash(PALETTE.warning, 0.07, 0.45);
         if (event.counter) {
           this.floats.push({ text: `COUNTER ×${event.damage}`, x: CONFIG.castle.x, y: CONFIG.castle.y + CONFIG.castle.ringRadii[0] + 44, color: PALETTE.warning, age: 0, lifetime: CONFIG.feedback.counter });
-          this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.4, CONFIG.castle.coreRadius, 70, PALETTE.warning, true);
-          this.screenFlash(PALETTE.warning, 0.12, 0.8);
-          this.shake(2, 0.15);
+          this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.42, CONFIG.castle.coreRadius, 82, PALETTE.warning, true, 3.5);
+          this.screenFlash(PALETTE.warning, 0.14, 0.9);
+          this.shake(2.4, 0.18);
         }
       } else if (event.type === 'phase') {
         this.phaseAccent = CONFIG.feedback.phase;
         this.showBanner(PHASE_NAMES[event.phase] ?? '', event.phase === 2 ? 'SHIELDS AT FULL SPIN' : 'SHIELDS ACCELERATING', PALETTE.hostile, 1.3);
-        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.6, CONFIG.castle.coreRadius, 160, PALETTE.hostile, true);
+        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.6, CONFIG.castle.coreRadius, 175, PALETTE.hostile, true, 3.2);
         this.shake(2.5, 0.25);
       } else if (event.type === 'reverse') {
         this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.4, CONFIG.castle.ringRadii[2]!, CONFIG.castle.ringRadii[0]! + 20, PALETTE.hostile, true);
@@ -230,42 +252,45 @@ export class Renderer {
         }
       } else if (event.type === 'discharge') {
         this.dischargeAccents[event.ring] = CONFIG.feedback.discharge;
-        this.pulse(event.x, event.y, 0.3, 4, 26, PALETTE.warning);
+        this.pulse(event.x, event.y, 0.3, 4, 28, PALETTE.warning, false, 2.5);
         this.shake(1.5, 0.12);
       } else if (event.type === 'game-over') {
         const record = event.round > this.best;
         this.recordBest(event.round);
-        this.showBanner('GAME OVER', record ? `NEW BEST · ROUND ${String(event.round).padStart(2, '0')}` : `REACHED ROUND ${String(event.round).padStart(2, '0')} · BEST ${String(this.best).padStart(2, '0')}`, PALETTE.hostile, CONFIG.transitions.gameOver);
+        const roundStr = String(event.round).padStart(2, '0');
+        this.showBanner('GAME OVER', record ? `NEW BEST · PRESS R TO RETRY` : `PRESS R TO RETRY · ROUND ${roundStr}`, PALETTE.hostile, CONFIG.transitions.gameOver);
       } else if (event.type === 'blob-dissipate') {
         this.pulse(event.x, event.y, 0.28, CONFIG.phaseBlob.radius, CONFIG.phaseBlob.radius + 14, PALETTE.phase);
-        for (let i = 0; i < 6; i++) {
-          const angle = i * TAU / 6 + Math.random() * 0.4;
-          const speed = 40 + Math.random() * 55;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.24, color: PALETTE.phase, size: 2.5, angle, spin: 0 });
+        for (let i = 0; i < 8; i++) {
+          const angle = i * TAU / 8 + Math.random() * 0.4;
+          const speed = 50 + Math.random() * 65;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.24, color: PALETTE.phase, size: 2.8, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'blob-hit') {
-        this.pulse(event.x, event.y, 0.14, 4, 18, PALETTE.warning);
-        for (let i = 0; i < 4; i++) {
+        this.pulse(event.x, event.y, 0.16, 4, 24, PALETTE.phase, false, 2.2);
+        this.pulse(event.x, event.y, 0.12, 3, 14, '#FFF2D2', false, 1.6);
+        for (let i = 0; i < 10; i++) {
           const angle = Math.random() * TAU;
-          const speed = 60 + Math.random() * 85;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.18, color: i % 2 === 0 ? PALETTE.phase : PALETTE.warning, size: 2.5, angle, spin: 0 });
+          const speed = 85 + Math.random() * 135;
+          const color = i % 3 === 0 ? '#FFF2D2' : i % 2 === 0 ? PALETTE.phase : PALETTE.warning;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.2 + Math.random() * 0.1, color, size: 2.8, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'blob-kill') {
-        this.pulse(event.x, event.y, 0.36, CONFIG.phaseBlob.radius * 0.7, CONFIG.phaseBlob.radius + 36, PALETTE.phase, true);
-        this.pulse(event.x, event.y, 0.24, 6, 28, PALETTE.warning);
+        this.pulse(event.x, event.y, 0.36, CONFIG.phaseBlob.radius * 0.7, CONFIG.phaseBlob.radius + 42, PALETTE.phase, true, 3);
+        this.pulse(event.x, event.y, 0.24, 6, 30, PALETTE.warning, false, 2.4);
         this.shake(1.8, 0.16);
-        this.screenFlash(PALETTE.phase, 0.07, 0.45);
-        for (let i = 0; i < 14; i++) {
-          const angle = i * TAU / 14 + (Math.random() - 0.5) * 0.3;
-          const speed = 65 + Math.random() * 145;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.28 + Math.random() * 0.16, color: i % 3 === 0 ? '#FFF2D2' : i % 2 === 0 ? PALETTE.phase : PALETTE.warning, size: 3.2, angle, spin: 0 });
+        this.screenFlash(PALETTE.phase, 0.08, 0.55);
+        for (let i = 0; i < 20; i++) {
+          const angle = i * TAU / 20 + (Math.random() - 0.5) * 0.3;
+          const speed = 80 + Math.random() * 175;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.28 + Math.random() * 0.18, color: i % 3 === 0 ? '#FFF2D2' : i % 2 === 0 ? PALETTE.phase : PALETTE.warning, size: 3.4, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'ricochet-hit') {
-        this.pulse(event.x, event.y, 0.11, 3, 12, PALETTE.warning);
-        for (let i = 0; i < 2; i++) {
+        this.pulse(event.x, event.y, 0.14, 3, 18, PALETTE.warning, false, 2);
+        for (let i = 0; i < 6; i++) {
           const angle = Math.random() * TAU;
-          const speed = 55 + Math.random() * 75;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.14, color: PALETTE.warning, size: 2, angle, spin: 0 });
+          const speed = 75 + Math.random() * 120;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.16 + Math.random() * 0.08, color: i < 2 ? '#FFF6DC' : PALETTE.warning, size: 2.5, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'cannon-lock' && game) {
         const a = game.threats.cannon.angle;
@@ -275,117 +300,175 @@ export class Renderer {
         for (const side of [-1, 1]) {
           const dir = a + side * (Math.PI / 2) + (Math.random() - 0.5) * 0.35;
           const speed = 70 + Math.random() * 60;
-          this.particle({ x: px, y: py, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, age: 0, lifetime: 0.16, color: '#FFF2D2', size: 2.5, angle: dir, spin: 0 });
+          this.particle({ x: px, y: py, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, age: 0, lifetime: 0.16, color: '#FFF2D2', size: 2.5, angle: dir, spin: 0, streak: true });
         }
       } else if (event.type === 'cannon-fire' || event.type === 'cannon-blocked') {
         this.cannonRecoil = CONFIG.feedback.cannonRelease;
         const blocked = event.type === 'cannon-blocked';
-        this.pulse(event.x, event.y, blocked ? CONFIG.feedback.cannonBlocked : 0.22,
-          blocked ? 10 : 6, blocked ? 0 : 34, blocked ? PALETTE.hostile : PALETTE.warning, !blocked);
+        this.pulse(event.x, event.y, blocked ? CONFIG.feedback.cannonBlocked : 0.24,
+          blocked ? 10 : 6, blocked ? 0 : 40, blocked ? PALETTE.hostile : PALETTE.warning, !blocked, 2.8);
         if (!blocked) {
           this.shake(1.8, 0.14);
           this.screenFlash(PALETTE.warning, 0.06, 0.45);
           this.kickX -= Math.cos(event.angle) * 2.4; this.kickY -= Math.sin(event.angle) * 2.4;
-          for (let i = 0; i < 8; i++) {
+          for (let i = 0; i < 10; i++) {
             const spread = (Math.random() - 0.5) * 0.7;
             const dir = event.angle + spread;
-            const speed = 130 + Math.random() * 190;
+            const speed = 140 + Math.random() * 200;
             this.particle({ x: event.x, y: event.y, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed,
-              age: 0, lifetime: 0.18 + Math.random() * 0.12, color: i < 3 ? '#FFF5D6' : PALETTE.hostile, size: 3.2, angle: dir, spin: 0 });
+              age: 0, lifetime: 0.18 + Math.random() * 0.12, color: i < 3 ? '#FFF5D6' : PALETTE.hostile, size: 3.4, angle: dir, spin: 0, streak: true });
           }
         }
       } else if (event.type === 'orb-absorbed') {
         this.pulse(event.x, event.y, CONFIG.feedback.orbAbsorb, CONFIG.feedback.orbAbsorbRadius, 0, PALETTE.hostile);
       } else if (event.type === 'spark-kill') {
-        for (let i = 0; i < CONFIG.feedback.sparkFragments; i++) {
-          const angle = i * TAU / CONFIG.feedback.sparkFragments;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * 65, vy: Math.sin(angle) * 65,
-            age: 0, lifetime: CONFIG.feedback.sparkLifetime, color: PALETTE.warning, size: 3, angle, spin: 0 });
+        this.pulse(event.x, event.y, 0.22, 4, 28, PALETTE.warning, false, 2.2);
+        for (let i = 0; i < 12; i++) {
+          const angle = i * TAU / 12 + (Math.random() - 0.5) * 0.25;
+          const speed = 75 + Math.random() * 110;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            age: 0, lifetime: CONFIG.feedback.sparkLifetime + Math.random() * 0.1, color: i % 3 === 0 ? '#FFF4D6' : PALETTE.warning, size: 3, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'shield-hit' || event.type === 'segment-break') {
         const broken = event.type === 'segment-break';
-        if (broken) this.shake(CONFIG.feedback.breakShake, CONFIG.feedback.breakShakeTime);
+        if (broken) {
+          this.shake(CONFIG.feedback.breakShake * 1.4, CONFIG.feedback.breakShakeTime * 1.2);
+          this.pulse(event.x, event.y, 0.24, 5, 34, RING_COLORS[event.ring] ?? PALETTE.shieldOuter, false, 2.5);
+          this.pulse(event.x, event.y, 0.16, 3, 20, '#FFF4D6', false, 1.8);
+        }
         const color = RING_COLORS[event.ring] ?? PALETTE.shieldOuter;
-        this.pulse(event.x, event.y, CONFIG.feedback.hitFlash, 5, 0, event.siphoned ? PALETTE.phase : PALETTE.player);
-        const count = broken ? CONFIG.feedback.breakFragments : CONFIG.feedback.hitFlecks;
+        this.pulse(event.x, event.y, 0.12, 4, 15, event.siphoned ? PALETTE.phase : PALETTE.playerAccent, false, 2);
+        const count = broken ? 14 : 7;
         for (let i = 0; i < count; i++) {
           const incoming = Math.hypot(event.vx, event.vy) || 1;
-          const direction = Math.atan2(event.ny - event.vy / incoming * 0.35, event.nx - event.vx / incoming * 0.35) + (Math.random() - 0.5) * 1.6;
-          const speed = CONFIG.feedback.breakSpeedMin + Math.random() * (CONFIG.feedback.breakSpeedMax - CONFIG.feedback.breakSpeedMin);
+          const direction = Math.atan2(event.ny - event.vy / incoming * 0.35, event.nx - event.vx / incoming * 0.35) + (Math.random() - 0.5) * 1.7;
+          const speed = (broken ? 75 : 65) + Math.random() * (broken ? 145 : 95);
+          const sparkColor = i % 4 === 0 ? '#FFFFFF' : broken && i % 3 === 0 ? PALETTE.warning : color;
           this.particle({ x: event.x, y: event.y,
             vx: Math.cos(direction) * speed + (broken ? event.tangentialX : 0),
             vy: Math.sin(direction) * speed + (broken ? event.tangentialY : 0),
-            age: 0, lifetime: broken ? CONFIG.feedback.breakLifetime : CONFIG.feedback.hitLifetime,
-            color, size: broken ? 3 + Math.random() * 3 : 2, angle: direction, spin: (Math.random() - 0.5) * 10 });
+            age: 0, lifetime: (broken ? 0.32 : 0.18) + Math.random() * 0.1,
+            color: sparkColor, size: broken ? 3.5 + Math.random() * 2.5 : 2.4, angle: direction, spin: (Math.random() - 0.5) * 10, streak: true });
         }
         // Stationary shield spam visibly siphons phase energy inward to the core.
         if (event.siphoned) {
           const toCore = Math.atan2(CONFIG.castle.y - event.y, CONFIG.castle.x - event.x);
           const dist = Math.hypot(CONFIG.castle.x - event.x, CONFIG.castle.y - event.y);
           const speed = Math.max(180, dist * 3.2);
-          for (let i = 0; i < 2; i++) {
+          for (let i = 0; i < 3; i++) {
             const spread = toCore + (Math.random() - 0.5) * 0.25;
             this.particle({ x: event.x, y: event.y, vx: Math.cos(spread) * speed, vy: Math.sin(spread) * speed,
-              age: 0, lifetime: Math.min(0.32, dist / speed), color: PALETTE.phase, size: 3.5, angle: spread, spin: 0 });
+              age: 0, lifetime: Math.min(0.32, dist / speed), color: PALETTE.phase, size: 3.5, angle: spread, spin: 0, streak: true });
           }
         }
       } else if (event.type === 'death') {
-        this.particles.splice(0, Math.max(0, this.particles.length + CONFIG.feedback.deathFragments - CONFIG.limits.particles));
+        const needed = 64;
+        this.particles.splice(0, Math.max(0, this.particles.length + needed - CONFIG.limits.particles));
         this.shipDestroyed = true; this.weapon = 0; this.trail.length = 0;
-        this.shake(CONFIG.feedback.deathShake, CONFIG.feedback.deathShakeTime);
-        this.screenFlash(PALETTE.hostile, 0.12, 0.6);
-        this.pulse(event.x, event.y, 0.4, 6, 46, PALETTE.player);
+        this.shake(CONFIG.feedback.deathShake * 1.25, CONFIG.feedback.deathShakeTime * 1.2);
+        this.screenFlash('#FF9852', 0.22, 1.1);
+        // Dual expanding cyan-white and fiery orange shockwaves.
+        this.pulse(event.x, event.y, 0.38, 6, 72, '#ECFCFF', false, 3.6);
+        this.pulse(event.x, event.y, 0.52, 8, 108, PALETTE.hostile, true, 3.2, 0.05);
         this.lostLife = event.lifeIndex; this.lifeLoss = CONFIG.feedback.lifeLoss;
         this.plume = 0; this.cannonRecoil = 0;
+        // 36 high-velocity stretched fiery cyan-white + orange sparks.
+        for (let i = 0; i < 36; i++) {
+          const angle = (i / 36) * TAU + (Math.random() - 0.5) * 0.25;
+          const speed = 85 + Math.random() * 215;
+          const color = i % 4 === 0 ? '#FFFFFF' : i % 4 === 1 ? PALETTE.playerAccent : i % 4 === 2 ? PALETTE.warning : PALETTE.hostile;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            age: 0, lifetime: 0.35 + Math.random() * 0.38, color, size: 3.5 + Math.random() * 2.5, angle, spin: 0, streak: true });
+        }
+        // Spinning triangular vector hull shard fragments.
+        const shards: readonly (readonly (readonly [number, number])[])[] = [
+          [[14, 0], [3, -5], [5, 2], [14, 0]],
+          [[2, -5], [-8, -8], [-2, 0], [2, -5]],
+          [[2, 5], [-8, 8], [-2, 0], [2, 5]],
+          [[-8, -7], [-8, 7], [-3, 0], [-8, -7]],
+          [[8, -2], [1, -4], [4, 3], [8, -2]],
+          [[7, 2], [-1, 4], [2, -2], [7, 2]],
+          [[-3, -6], [-9, -3], [-4, 1], [-3, -6]],
+          [[-3, 6], [-9, 3], [-4, -1], [-3, 6]],
+        ];
+        shards.forEach((pts, idx) => {
+          const dir = event.angle + (idx / shards.length) * TAU + (Math.random() - 0.5) * 0.4;
+          const speed = 55 + Math.random() * 115;
+          const color = idx % 3 === 0 ? '#FFFFFF' : idx % 3 === 1 ? PALETTE.playerAccent : PALETTE.warning;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed,
+            age: 0, lifetime: 0.55 + Math.random() * 0.25, color, size: 1,
+            angle: event.angle + idx * 0.4, spin: (Math.random() - 0.5) * 11, points: pts });
+        });
+        // Shattered hull perimeter edges.
         const hull = [[16, 0], [-8, -8], [-8, 8], [16, 0]] as const;
         for (let edge = 0; edge < 3; edge++) {
           const a = hull[edge]!; const b = hull[edge + 1]!;
-          const count = edge === 1 ? 4 : 5;
+          const count = edge === 1 ? 3 : 4;
           for (let part = 0; part < count; part++) {
             const x1 = a[0] + (b[0] - a[0]) * part / count;
             const y1 = a[1] + (b[1] - a[1]) * part / count;
             const x2 = a[0] + (b[0] - a[0]) * (part + 1) / count;
             const y2 = a[1] + (b[1] - a[1]) * (part + 1) / count;
             const x = (x1 + x2) / 2; const y = (y1 + y2) / 2;
-            const direction = event.angle + Math.atan2(y, x); const speed = 35 + Math.random() * 70;
+            const direction = event.angle + Math.atan2(y, x); const speed = 45 + Math.random() * 90;
             this.particle({ x: event.x + Math.cos(event.angle) * x - Math.sin(event.angle) * y,
               y: event.y + Math.sin(event.angle) * x + Math.cos(event.angle) * y,
               vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed,
-              age: 0, lifetime: CONFIG.feedback.deathLifetime, color: PALETTE.player, size: 1,
-              angle: event.angle, spin: (Math.random() - 0.5) * 8, points: [[x1 - x, y1 - y], [x2 - x, y2 - y]] });
+              age: 0, lifetime: CONFIG.feedback.deathLifetime + 0.15, color: part % 2 === 0 ? PALETTE.player : PALETTE.hostile, size: 1,
+              angle: event.angle, spin: (Math.random() - 0.5) * 9, points: [[x1 - x, y1 - y], [x2 - x, y2 - y]] });
           }
         }
       } else if (event.type === 'castle-kill') {
         this.rebuildAccents.fill(0);
-        this.particles.splice(0, Math.max(0, this.particles.length + event.arcs.length * 3 + 12 - CONFIG.limits.particles));
+        const arcFragments = event.arcs.length * 3;
+        const starburstCount = 120;
+        const needed = arcFragments + starburstCount + 16;
+        this.particles.splice(0, Math.max(0, this.particles.length + needed - CONFIG.limits.particles));
         this.weapon = 0;
-        this.shake(CONFIG.feedback.castleShake, CONFIG.feedback.castleShakeTime);
+        this.shake(CONFIG.feedback.castleShake * 1.4, CONFIG.feedback.castleShakeTime * 1.45);
         this.plume = 0; this.cannonRecoil = 0;
-        this.pulse(CONFIG.castle.x, CONFIG.castle.y, CONFIG.feedback.waveLifetime, CONFIG.castle.coreRadius, CONFIG.feedback.waveRadius, PALETTE.warning, true);
-        this.pulse(CONFIG.castle.x, CONFIG.castle.y, CONFIG.feedback.waveLifetime * 1.6, CONFIG.castle.coreRadius, CONFIG.feedback.waveRadius * 1.9, PALETTE.hostile, true);
-        this.screenFlash(PALETTE.warning, 0.22, 1.2);
+        // Stage 1: Blinding white-hot nova core flash.
+        this.screenFlash('#FFF6E0', 0.42, 1.6);
+        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.32, 6, 120, '#FFFFFF', false, 8);
+        // Stage 2: 3 staggered expanding additive shockwave rings (white-hot, fiery orange-gold, electric cyan).
+        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.52, CONFIG.castle.coreRadius, 220, '#FFF8E6', true, 5, 0);
+        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.74, CONFIG.castle.coreRadius, 330, '#FFA546', true, 4.2, 0.08);
+        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.95, CONFIG.castle.coreRadius, 440, PALETTE.playerAccent, true, 3.6, 0.17);
         this.zoom = 1;
-        for (let i = 0; i < 40; i++) {
-          const angle = Math.random() * TAU; const speed = 60 + Math.random() * 260;
-          this.particle({ x: CONFIG.castle.x, y: CONFIG.castle.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: -Math.random() * 0.1, lifetime: 0.5 + Math.random() * 0.6, color: Math.random() < 0.6 ? PALETTE.warning : PALETTE.player, size: 2 + Math.random() * 4, angle, spin: 0 });
+        // Stage 3: 120 high-velocity stretched starburst particles spraying radially.
+        const burstColors = ['#FFFFFF', '#FFD275', '#FF784F', PALETTE.playerAccent] as const;
+        for (let i = 0; i < starburstCount; i++) {
+          const angle = (i / starburstCount) * TAU + (Math.random() - 0.5) * 0.18;
+          const speed = 95 + Math.random() * 370;
+          const color = burstColors[i % burstColors.length]!;
+          this.particle({ x: CONFIG.castle.x, y: CONFIG.castle.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            age: -Math.random() * 0.12, lifetime: 0.48 + Math.random() * 0.68, color,
+            size: 3.2 + Math.random() * 4.2, angle, spin: 0, streak: true });
         }
         // Do not overwrite the Game Over banner on a posthumous core kill.
         if (!game || game.lives > 0) this.showBanner('CASTLE DESTROYED', 'NEXT FORTRESS INBOUND', PALETTE.warning, CONFIG.transitions.castle);
+        // Stage 4: Spinning shattered shield ring arc fragments with blazing edges & trailing embers.
         event.arcs.forEach((arc, index) => {
           const color = RING_COLORS[arc.ring] ?? PALETTE.shieldOuter;
           for (let i = 0; i < 3; i++) {
             const angle = arc.angle + (i - 1) * SECTOR_ANGLE / 3;
             const x = Math.cos(angle) * arc.radius; const y = Math.sin(angle) * arc.radius;
             const delay = event.arcs.length > 0 ? index / event.arcs.length * CONFIG.feedback.castleStagger : 0;
+            const outward = 115 + Math.random() * 65;
             this.particle({ x: CONFIG.castle.x + x, y: CONFIG.castle.y + y,
-              vx: Math.cos(angle) * 95 - y * arc.speed, vy: Math.sin(angle) * 95 + x * arc.speed,
-              age: -delay, lifetime: CONFIG.feedback.castleLifetime - delay, color, size: arc.radius * SECTOR_ANGLE / 7, angle: angle + Math.PI / 2, spin: arc.speed * 3, arcRadius: arc.radius });
+              vx: Math.cos(angle) * outward - y * arc.speed * 1.2, vy: Math.sin(angle) * outward + x * arc.speed * 1.2,
+              age: -delay, lifetime: CONFIG.feedback.castleLifetime * 1.35 - delay, color,
+              size: arc.radius * SECTOR_ANGLE / 6.5, angle: angle + Math.PI / 2, spin: arc.speed * 4 + (Math.random() - 0.5) * 3,
+              arcRadius: arc.radius, embers: true });
           }
         });
-        for (let i = 0; i < 12; i++) {
-          const angle = i * TAU / 12;
-          this.particle({ x: CONFIG.castle.x, y: CONFIG.castle.y, vx: Math.cos(angle) * 120, vy: Math.sin(angle) * 120,
-            age: 0, lifetime: 0.4, color: PALETTE.hostile, size: 5, angle, spin: 4, points: [[-4, -3], [4, -3], [6, 2]] });
+        // Core armor shards spraying outward.
+        for (let i = 0; i < 16; i++) {
+          const angle = i * TAU / 16 + (Math.random() - 0.5) * 0.15;
+          const speed = 125 + Math.random() * 110;
+          this.particle({ x: CONFIG.castle.x, y: CONFIG.castle.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            age: 0, lifetime: 0.55 + Math.random() * 0.25, color: i % 2 === 0 ? PALETTE.warning : PALETTE.hostile, size: 5, angle, spin: 5.5,
+            points: [[-5, -3], [5, -3], [7, 2], [-5, -3]] });
         }
       } else if (event.type === 'life-gain') {
         this.earnedLife = event.index; this.lifeGain = CONFIG.feedback.lifeGain;
@@ -413,8 +496,8 @@ export class Renderer {
   private particle(particle: Particle): void {
     if (this.particles.length < CONFIG.limits.particles) this.particles.push(particle);
   }
-  private pulse(x: number, y: number, lifetime: number, start: number, end: number, color: string, wave = false): void {
-    if (this.pulses.length < CONFIG.limits.playerShots * 2) this.pulses.push({ x, y, lifetime, start, end, color, wave, age: 0 });
+  private pulse(x: number, y: number, lifetime: number, start: number, end: number, color: string, wave = false, width?: number, delay = 0): void {
+    if (this.pulses.length < CONFIG.limits.playerShots * 2) this.pulses.push({ x, y, lifetime, start, end, color, wave, age: -delay, width });
   }
 
   update(dt: number, game: Game, input: Input, reducedMotion: boolean): void {
@@ -443,11 +526,11 @@ export class Renderer {
     if (game.castleAlive) {
       if (phase.mode !== 'idle' && !reducedMotion) {
         const p = phase.elapsed / CONFIG.phaseBlob.warning;
-        this.grid.impulse(CONFIG.castle.x, CONFIG.castle.y, -48 * p, 190);
+        this.grid.impulse(CONFIG.castle.x, CONFIG.castle.y, -48 * p, 190, GRID_MAGENTA);
       }
       for (const blob of game.threats.blobs) {
         const wobble = reducedMotion ? -28 : -68 - 26 * Math.sin(this.presentationTime * 15 + blob.id);
-        this.grid.impulse(blob.x, blob.y, wobble, 115);
+        this.grid.impulse(blob.x, blob.y, wobble, 115, GRID_MAGENTA);
       }
     }
     this.grid.update(reducedMotion ? dt * 0.5 : dt, this.presentationTime);
@@ -461,15 +544,25 @@ export class Renderer {
     if (game.playable && !this.shipDestroyed) {
       const last = this.trail[this.trail.length - 1];
       if (last && Math.hypot(game.ship.x - last.x, game.ship.y - last.y) > 120) this.trail.length = 0;
-      this.trail.push({ x: game.ship.x, y: game.ship.y });
+      const boosting = game.ship.boostTimer > 0;
+      this.trail.push({ x: game.ship.x, y: game.ship.y, boost: boosting });
       if (this.trail.length > CONFIG.feedback.trail) this.trail.shift();
       const speed = Math.hypot(game.ship.vx, game.ship.vy);
-      if (speed > 120 && !reducedMotion) this.grid.impulse(game.ship.x, game.ship.y, speed * 0.02, 50);
+      if (speed > 120 && !reducedMotion) {
+        this.grid.impulse(game.ship.x, game.ship.y, speed * (boosting ? 0.06 : 0.025), boosting ? 80 : 55, GRID_CYAN);
+      }
     } else if (this.trail.length > 0) this.trail.shift();
     this.bloomBoost = Math.max(0, this.bloomBoost - dt * 2.5);
     this.phaseAccent = Math.max(0, this.phaseAccent - dt);
     for (let i = 0; i < this.dischargeAccents.length; i++) this.dischargeAccents[i] = Math.max(0, (this.dischargeAccents[i] ?? 0) - dt);
-    if (this.banner) { this.banner.age += dt; if (this.banner.age >= this.banner.lifetime) this.banner = undefined; }
+    if (this.banner) {
+      this.banner.age += dt;
+      if (this.banner.title === 'GAME OVER' && !game.playable && game.lives === 0) {
+        this.banner.age = Math.min(this.banner.age, Math.max(0.25, this.banner.lifetime - 0.5));
+      } else if (this.banner.age >= this.banner.lifetime) {
+        this.banner = undefined;
+      }
+    }
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const float = this.floats[i]!; float.age += dt; float.y -= dt * 22;
       if (float.age >= float.lifetime) { this.floats[i] = this.floats[this.floats.length - 1]!; this.floats.pop(); }
@@ -506,8 +599,8 @@ export class Renderer {
         this.particles.push({
           x: game.ship.x - Math.cos(game.ship.angle) * 9,
           y: game.ship.y - Math.sin(game.ship.angle) * 9,
-          vx: game.ship.vx + Math.cos(direction) * 65, vy: game.ship.vy + Math.sin(direction) * 65,
-          age: 0, lifetime: CONFIG.feedback.particleLifetime, color: PALETTE.playerAccent, size: 1.5, angle: direction, spin: 0,
+          vx: game.ship.vx + Math.cos(direction) * 75, vy: game.ship.vy + Math.sin(direction) * 75,
+          age: 0, lifetime: CONFIG.feedback.particleLifetime, color: PALETTE.playerAccent, size: 1.8, angle: direction, spin: 0, streak: true,
         });
       }
     } else {
@@ -526,7 +619,22 @@ export class Renderer {
       const p = this.particles[i];
       if (!p) continue;
       const travel = Math.max(0, dt + Math.min(0, p.age)); p.age += dt;
-      if (p.age >= 0) { p.x += p.vx * travel * (reducedMotion ? CONFIG.feedback.reducedParticleTravel : 1); p.y += p.vy * travel * (reducedMotion ? CONFIG.feedback.reducedParticleTravel : 1); p.angle += reducedMotion ? 0 : p.spin * travel; }
+      if (p.age >= 0) {
+        p.x += p.vx * travel * (reducedMotion ? CONFIG.feedback.reducedParticleTravel : 1);
+        p.y += p.vy * travel * (reducedMotion ? CONFIG.feedback.reducedParticleTravel : 1);
+        p.angle += reducedMotion ? 0 : p.spin * travel;
+        // Flying shattered shield arcs shed trailing fiery ember sparks.
+        if (p.embers && !reducedMotion && Math.random() < dt * 18 && this.particles.length < CONFIG.limits.particles) {
+          const jitter = Math.random() * TAU;
+          this.particles.push({
+            x: p.x, y: p.y,
+            vx: p.vx * 0.2 + Math.cos(jitter) * 35, vy: p.vy * 0.2 + Math.sin(jitter) * 35,
+            age: 0, lifetime: 0.22 + Math.random() * 0.14,
+            color: Math.random() < 0.5 ? PALETTE.warning : PALETTE.hostile,
+            size: 2.2, angle: jitter, spin: 0, streak: true,
+          });
+        }
+      }
       if (p.age >= p.lifetime) { this.particles[i] = this.particles[this.particles.length - 1]!; this.particles.pop(); }
     }
     for (let i = this.pulses.length - 1; i >= 0; i--) {
@@ -562,7 +670,7 @@ export class Renderer {
     }
     this.grid.draw(c, '#4A62A8', game.castleAlive && reactorPhase(game.coreHealth) === 2 ? 0.2 : 0.13);
     this.drawGravityField(game, reducedMotion);
-    this.castle(game, alpha);
+    this.castle(game, alpha, reducedMotion);
     this.effects(reducedMotion);
     this.threats(game, alpha, reducedMotion);
     this.drawPhaseBlobs(game, alpha, reducedMotion);
@@ -601,53 +709,119 @@ export class Renderer {
 
   private drawShots(game: Game, alpha: number): void {
     const c = this.ctx;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
     c.lineCap = 'round';
     for (const shot of game.shots) {
       const x = shot.previousX + (shot.x - shot.previousX) * alpha;
       const y = shot.previousY + (shot.y - shot.previousY) * alpha;
+      const ca = Math.cos(shot.angle); const sa = Math.sin(shot.angle);
       if (shot.ricochet) {
-        const lifeFade = Math.max(0.2, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
-        const trail = CONFIG.bullet.trail * 1.15 * lifeFade;
-        const tx = x - Math.cos(shot.angle) * trail;
-        const ty = y - Math.sin(shot.angle) * trail;
-        c.strokeStyle = PALETTE.warning; c.globalAlpha = 0.4 * lifeFade; c.lineWidth = 3.2;
+        const lifeFade = Math.max(0.25, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
+        const trail = CONFIG.bullet.trail * 1.9 * lifeFade;
+        const tx = x - ca * trail;
+        const ty = y - sa * trail;
+        // Blazing amber-gold outer spark trail.
+        const grad = c.createLinearGradient(x, y, tx, ty);
+        grad.addColorStop(0, `rgba(255, 240, 190, ${0.95 * lifeFade})`);
+        grad.addColorStop(0.35, `rgba(255, 197, 106, ${0.75 * lifeFade})`);
+        grad.addColorStop(1, 'rgba(255, 120, 79, 0)');
+        c.strokeStyle = grad; c.globalAlpha = 1; c.lineWidth = 4.2;
         c.beginPath(); c.moveTo(x, y); c.lineTo(tx, ty); c.stroke();
-        c.strokeStyle = '#FFF4D6'; c.globalAlpha = 0.95 * lifeFade; c.lineWidth = 1.6;
-        c.beginPath(); c.moveTo(x, y); c.lineTo((x + tx) * 0.5, (y + ty) * 0.5); c.stroke();
-        c.globalAlpha = lifeFade; c.fillStyle = '#FFF7E0';
-        c.beginPath(); c.arc(x, y, CONFIG.bullet.radius * 0.85, 0, TAU); c.fill();
+        // White-gold blazing core streak.
+        c.strokeStyle = '#FFF9E6'; c.globalAlpha = 0.95 * lifeFade; c.lineWidth = 1.6;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x - ca * trail * 0.55, y - sa * trail * 0.55); c.stroke();
+        // Vivid gold-white chevron dart head.
+        c.save(); c.translate(x, y); c.rotate(shot.angle);
+        c.fillStyle = '#FFF9E6'; c.globalAlpha = lifeFade;
+        c.beginPath(); c.moveTo(4.5, 0); c.lineTo(-2.5, -2.6); c.lineTo(-0.8, 0); c.lineTo(-2.5, 2.6); c.closePath();
+        c.fill(); c.restore();
         continue;
       }
       const slow = Math.hypot(shot.vx, shot.vy) < CONFIG.bullet.speed * 0.75;
-      const trail = CONFIG.bullet.trail * (slow ? 0.8 : 1.8);
-      const tx = x - Math.cos(shot.angle) * trail;
-      const ty = y - Math.sin(shot.angle) * trail;
-      const accent = slow ? PALETTE.warning : PALETTE.playerAccent;
-      c.strokeStyle = accent; c.globalAlpha = 0.35; c.lineWidth = 4;
+      const trail = CONFIG.bullet.trail * (slow ? 1.15 : 2.35);
+      const tx = x - ca * trail;
+      const ty = y - sa * trail;
+      // Electric cyan (or amber when stunned) additive halo + tapered tail.
+      const tailGrad = c.createLinearGradient(x, y, tx, ty);
+      tailGrad.addColorStop(0, slow ? 'rgba(255, 224, 150, 0.95)' : 'rgba(102, 227, 255, 0.92)');
+      tailGrad.addColorStop(0.45, slow ? 'rgba(255, 197, 106, 0.45)' : 'rgba(102, 227, 255, 0.42)');
+      tailGrad.addColorStop(1, slow ? 'rgba(255, 120, 79, 0)' : 'rgba(102, 227, 255, 0)');
+      c.strokeStyle = tailGrad; c.globalAlpha = 1; c.lineWidth = 5.2;
       c.beginPath(); c.moveTo(x, y); c.lineTo(tx, ty); c.stroke();
-      c.globalAlpha = 0.9; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(x, y); c.lineTo((x + tx) * 0.5, (y + ty) * 0.5); c.stroke();
-      c.globalAlpha = 1; c.fillStyle = PALETTE.playerShot;
-      c.beginPath(); c.arc(x, y, CONFIG.bullet.radius, 0, TAU); c.fill();
+      // White-hot inner bolt core.
+      c.strokeStyle = '#FFFFFF'; c.globalAlpha = 0.95; c.lineWidth = 2.1;
+      c.beginPath(); c.moveTo(x + ca * 1.5, y + sa * 1.5); c.lineTo(x - ca * trail * 0.52, y - sa * trail * 0.52); c.stroke();
+      // Soft cyan corona + bright white-hot tip.
+      c.fillStyle = slow ? PALETTE.warning : PALETTE.playerAccent; c.globalAlpha = 0.45;
+      c.beginPath(); c.arc(x, y, CONFIG.bullet.radius * 2.4, 0, TAU); c.fill();
+      c.fillStyle = '#FFFFFF'; c.globalAlpha = 1;
+      c.beginPath(); c.arc(x, y, CONFIG.bullet.radius * 1.15, 0, TAU); c.fill();
     }
-    c.lineCap = 'butt';
+    c.restore();
   }
 
   private drawGravityField(game: Game, reducedMotion: boolean): void {
     if (!game.castleAlive || game.round < CONFIG.gravity.fromRound) return;
     const c = this.ctx;
     const phase = reactorPhase(game.coreHealth);
-    const span = CONFIG.gravity.outerRadius - CONFIG.gravity.innerRadius;
+    const innerR = CONFIG.gravity.innerRadius;
+    const outerR = CONFIG.gravity.outerRadius;
+    const span = outerR - innerR;
     c.save(); c.translate(CONFIG.castle.x, CONFIG.castle.y);
-    c.strokeStyle = PALETTE.shieldOuter; c.lineWidth = 1; c.setLineDash([4, 14]);
-    for (let i = 0; i < 3; i++) {
-      const flow = reducedMotion ? i / 3 : ((i / 3 + this.presentationTime * (0.14 + phase * 0.05)) % 1);
-      const radius = CONFIG.gravity.outerRadius - flow * span;
+
+    // Faint radial violet-cyan gravitational lensing aura around the gravity band.
+    const aura = c.createRadialGradient(0, 0, innerR * 0.85, 0, 0, outerR + 28);
+    aura.addColorStop(0, 'rgba(102, 227, 255, 0)');
+    aura.addColorStop(0.42, `rgba(116, 152, 255, ${0.065 + phase * 0.015})`);
+    aura.addColorStop(0.84, `rgba(164, 112, 255, ${0.095 + phase * 0.02})`);
+    aura.addColorStop(0.95, `rgba(102, 227, 255, ${0.05 + phase * 0.015})`);
+    aura.addColorStop(1, 'rgba(102, 227, 255, 0)');
+    c.fillStyle = aura;
+    c.beginPath(); c.arc(0, 0, outerR + 28, 0, TAU); c.fill();
+
+    // Subtle crisp outer boundary ring.
+    c.strokeStyle = '#8F88FF'; c.lineWidth = 1; c.globalAlpha = 0.22 + phase * 0.03;
+    c.setLineDash([3, 12]);
+    c.beginPath(); c.arc(0, 0, outerR, 0, TAU); c.stroke();
+
+    // 4 concentric dashed cyan-violet orbital rings slowly contracting inward.
+    for (let i = 0; i < 4; i++) {
+      const flow = reducedMotion ? (i + 0.5) / 4 : ((i / 4 + this.presentationTime * (0.14 + phase * 0.045)) % 1);
+      const radius = outerR - flow * span;
       const edgeFade = Math.sin(flow * Math.PI);
-      c.globalAlpha = (0.06 + phase * 0.025) * edgeFade;
+      const ringAlpha = (0.18 + phase * 0.045) + 0.14 * edgeFade;
+      c.strokeStyle = i % 2 === 0 ? PALETTE.playerAccent : '#9D88FF';
+      c.lineWidth = i % 2 === 0 ? 1.35 : 1.15;
+      c.globalAlpha = Math.min(0.34, ringAlpha * (0.55 + 0.45 * edgeFade));
+      c.setLineDash(i % 2 === 0 ? [8, 12] : [5, 11]);
+      c.lineDashOffset = reducedMotion ? 0 : (i % 2 === 0 ? 1 : -1) * this.presentationTime * 18;
       c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.stroke();
     }
-    c.setLineDash([]); c.restore();
+    c.setLineDash([]); c.lineDashOffset = 0;
+
+    // Subtle inward-flowing gravity chevrons along 8 cardinal/diagonal radials.
+    c.lineWidth = 1.4; c.lineCap = 'round';
+    for (let r = 0; r < 8; r++) {
+      const angle = r * TAU / 8;
+      c.save(); c.rotate(angle);
+      for (let k = 0; k < 2; k++) {
+        const flow = reducedMotion
+          ? (k * 0.5 + 0.25)
+          : ((k * 0.5 + r * 0.08 + this.presentationTime * (0.24 + phase * 0.06)) % 1);
+        const dist = outerR - 14 - flow * (span - 28);
+        const fade = Math.sin(flow * Math.PI);
+        c.strokeStyle = (r + k) % 2 === 0 ? PALETTE.playerAccent : '#A992FF';
+        c.globalAlpha = (0.18 + phase * 0.04) * fade;
+        c.beginPath();
+        c.moveTo(dist + 6, -4.5);
+        c.lineTo(dist, 0);
+        c.lineTo(dist + 6, 4.5);
+        c.stroke();
+      }
+      c.restore();
+    }
+    c.restore();
   }
 
   /** Draw a closed warbly contour using harmonic perturbations around a circle. */
@@ -857,42 +1031,98 @@ export class Renderer {
     }
     if (game.castleAlive) {
       const phase = reactorPhase(game.coreHealth);
-      const beat = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.presentationTime * (2.2 + phase * 2.4));
-      const glow = c.createRadialGradient(CONFIG.castle.x, CONFIG.castle.y, 0, CONFIG.castle.x, CONFIG.castle.y, 120 + phase * 30);
-      glow.addColorStop(0, `rgba(255, 120, 79, ${0.16 + phase * 0.06 + beat * 0.05})`); glow.addColorStop(1, 'rgba(255, 120, 79, 0)');
-      c.globalAlpha = 1; c.fillStyle = glow; c.fillRect(CONFIG.castle.x - 200, CONFIG.castle.y - 200, 400, 400);
+      const beat = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.presentationTime * (2.2 + phase * 3.2));
+      const radius = phase === 2 ? 210 + beat * 24 : phase === 1 ? 165 + beat * 12 : 125;
+      const glow = c.createRadialGradient(CONFIG.castle.x, CONFIG.castle.y, 0, CONFIG.castle.x, CONFIG.castle.y, radius);
+      if (phase === 2) {
+        glow.addColorStop(0, `rgba(255, 80, 48, ${0.36 + beat * 0.14})`);
+        glow.addColorStop(0.45, `rgba(255, 130, 50, ${0.18 + beat * 0.08})`);
+        glow.addColorStop(1, 'rgba(255, 60, 40, 0)');
+      } else if (phase === 1) {
+        glow.addColorStop(0, `rgba(255, 155, 68, ${0.26 + beat * 0.08})`);
+        glow.addColorStop(0.5, `rgba(255, 110, 60, ${0.1 + beat * 0.04})`);
+        glow.addColorStop(1, 'rgba(255, 110, 60, 0)');
+      } else {
+        glow.addColorStop(0, `rgba(255, 120, 79, ${0.16 + beat * 0.05})`);
+        glow.addColorStop(1, 'rgba(255, 120, 79, 0)');
+      }
+      c.globalAlpha = 1; c.fillStyle = glow;
+      c.fillRect(CONFIG.castle.x - 250, CONFIG.castle.y - 250, 500, 500);
     }
     c.globalAlpha = 1;
   }
 
-  // Cheap bloom: a blurred, downscaled copy of the playable arena added back on top.
+  // Arena-only bloom: capture and blur strictly the playable arena slice so HUD
+  // and footer text never bleed into the playfield or get hazed.
   private bloomPass(): void {
     const c = this.ctx; const canvas = c.canvas;
-    const w = Math.max(1, Math.round(canvas.width / 4)); const h = Math.max(1, Math.round(canvas.height / 4));
+    const transform = c.getTransform(); const scale = transform.a;
+    const top = Math.round(CONFIG.arena.hud * scale);
+    const arenaHeight = Math.round(CONFIG.arena.height * scale);
+    const w = Math.max(1, Math.round(canvas.width / 4));
+    const h = Math.max(1, Math.round(arenaHeight / 4));
     if (!this.bloom || this.bloom.width !== w || this.bloom.height !== h) {
       this.bloom = document.createElement('canvas'); this.bloom.width = w; this.bloom.height = h;
       this.bloomContext = this.bloom.getContext('2d');
       if (this.bloomContext && typeof this.bloomContext.filter !== 'string') this.bloomContext = null;
     }
     const b = this.bloomContext; if (!b) return;
-    b.globalCompositeOperation = 'copy'; b.filter = 'blur(2.5px) brightness(1.4)';
-    b.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, w, h);
+    b.globalCompositeOperation = 'copy';
+    b.filter = 'blur(2.5px) brightness(1.55) contrast(1.15)';
+    b.drawImage(canvas, 0, top, canvas.width, arenaHeight, 0, 0, w, h);
     b.filter = 'none';
-    const transform = c.getTransform(); const scale = transform.a;
-    const top = Math.round(CONFIG.arena.hud * scale);
-    const arenaHeight = Math.round(CONFIG.arena.height * scale);
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
-    c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, 0.5 + this.bloomBoost * 0.4);
-    c.drawImage(this.bloom, 0, top / 4, w, arenaHeight / 4, 0, top, canvas.width, arenaHeight);
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.min(1, 0.55 + this.bloomBoost * 0.42);
+    c.drawImage(this.bloom, 0, 0, w, h, 0, top, canvas.width, arenaHeight);
     c.restore();
   }
 
   private frame(): void {
     const c = this.ctx;
-    c.save(); c.globalAlpha = 0.5;
-    c.beginPath(); c.moveTo(0, CONFIG.arena.hud + 0.5); c.lineTo(CONFIG.arena.width, CONFIG.arena.hud + 0.5);
-    c.moveTo(0, CONFIG.arena.hud + CONFIG.arena.height - 0.5); c.lineTo(CONFIG.arena.width, CONFIG.arena.hud + CONFIG.arena.height - 0.5);
-    c.strokeStyle = '#22304A'; c.lineWidth = 1; c.stroke(); c.restore();
+    const W = CONFIG.arena.width;
+    const top = CONFIG.arena.hud;
+    const bottom = CONFIG.arena.hud + CONFIG.arena.height;
+    c.save();
+    // Crisp horizontal HUD & footer divider rules with subtle cyan edge accent.
+    const rule = c.createLinearGradient(0, 0, W, 0);
+    rule.addColorStop(0, 'rgba(102, 227, 255, 0.32)');
+    rule.addColorStop(0.18, 'rgba(46, 68, 108, 0.72)');
+    rule.addColorStop(0.5, 'rgba(102, 227, 255, 0.28)');
+    rule.addColorStop(0.82, 'rgba(46, 68, 108, 0.72)');
+    rule.addColorStop(1, 'rgba(102, 227, 255, 0.32)');
+    c.strokeStyle = rule; c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(0, top + 0.5); c.lineTo(W, top + 0.5);
+    c.moveTo(0, bottom - 0.5); c.lineTo(W, bottom - 0.5);
+    c.stroke();
+
+    // Geometric arcade corner micro-brackets inside the arena perimeter.
+    c.strokeStyle = 'rgba(102, 227, 255, 0.45)'; c.lineWidth = 1.5;
+    const inset = 7; const arm = 12;
+    c.beginPath();
+    // Top-left
+    c.moveTo(inset, top + inset + arm); c.lineTo(inset, top + inset); c.lineTo(inset + arm, top + inset);
+    // Top-right
+    c.moveTo(W - inset - arm, top + inset); c.lineTo(W - inset, top + inset); c.lineTo(W - inset, top + inset + arm);
+    // Bottom-left
+    c.moveTo(inset, bottom - inset - arm); c.lineTo(inset, bottom - inset); c.lineTo(inset + arm, bottom - inset);
+    // Bottom-right
+    c.moveTo(W - inset - arm, bottom - inset); c.lineTo(W - inset, bottom - inset); c.lineTo(W - inset, bottom - inset - arm);
+    c.stroke();
+
+    // Subtle HUD center-round flanking brackets & side micro-ticks.
+    c.strokeStyle = 'rgba(102, 227, 255, 0.3)'; c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(418, 13); c.lineTo(412, 13); c.lineTo(412, 36); c.lineTo(418, 36);
+    c.moveTo(542, 13); c.lineTo(548, 13); c.lineTo(548, 36); c.lineTo(542, 36);
+    // Small divider notches along top & bottom rails.
+    for (const tx of [240, 720]) {
+      c.moveTo(tx, top + 0.5); c.lineTo(tx, top + 4.5);
+      c.moveTo(tx, bottom - 0.5); c.lineTo(tx, bottom - 4.5);
+    }
+    c.stroke();
+    c.restore();
   }
 
   private floatTexts(): void {
@@ -915,18 +1145,58 @@ export class Renderer {
     const fadeIn = Math.min(1, banner.age / 0.18); const fadeOut = Math.min(1, (banner.lifetime - banner.age) / 0.35);
     const alpha = Math.min(fadeIn, fadeOut);
     const y = CONFIG.arena.hud + 150;
+    const halfW = 290;
     c.save(); c.textAlign = 'center';
     const spread = reducedMotion ? 0 : (1 - fadeIn) * 6;
-    c.globalAlpha = alpha * 0.55;
-    c.fillStyle = PALETTE.background; c.fillRect(0, y - 40, CONFIG.arena.width, 66);
+
+    // Translucent dark linear-gradient scrim pill behind the banner text.
+    const scrim = c.createLinearGradient(480 - halfW, y, 480 + halfW, y);
+    scrim.addColorStop(0, 'rgba(8, 11, 18, 0)');
+    scrim.addColorStop(0.18, 'rgba(8, 11, 18, 0.86)');
+    scrim.addColorStop(0.82, 'rgba(8, 11, 18, 0.86)');
+    scrim.addColorStop(1, 'rgba(8, 11, 18, 0)');
     c.globalAlpha = alpha;
-    c.beginPath(); c.moveTo(480 - 160 * fadeIn, y - 40); c.lineTo(480 + 160 * fadeIn, y - 40);
-    c.moveTo(480 - 160 * fadeIn, y + 26); c.lineTo(480 + 160 * fadeIn, y + 26);
-    c.strokeStyle = banner.color; c.lineWidth = 1; c.stroke();
+    c.fillStyle = scrim;
+    c.fillRect(480 - halfW, y - 44, halfW * 2, 76);
+
+    // Luminous top & bottom accent rules with glowing center and diamond endcaps.
+    const ruleW = 185 * fadeIn;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = banner.color;
+    c.globalAlpha = alpha * 0.35; c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(480 - ruleW, y - 42); c.lineTo(480 + ruleW, y - 42);
+    c.moveTo(480 - ruleW, y + 30); c.lineTo(480 + ruleW, y + 30);
+    c.stroke();
+    c.globalAlpha = alpha * 0.95; c.lineWidth = 1.4;
+    c.stroke();
+    // Crisp endcap diamonds on the top and bottom rules.
+    c.fillStyle = banner.color;
+    for (const side of [-1, 1]) {
+      const ex = 480 + side * ruleW;
+      for (const ry of [y - 42, y + 30]) {
+        c.beginPath();
+        c.moveTo(ex, ry - 3); c.lineTo(ex + 3, ry); c.lineTo(ex, ry + 3); c.lineTo(ex - 3, ry); c.closePath();
+        c.fill();
+      }
+    }
+    c.restore();
+
+    // High-contrast bright title with subtle dark outline + luminous color fill.
+    c.globalAlpha = alpha;
     c.letterSpacing = `${6 + spread}px`;
-    this.text(banner.title, 480, y, banner.color, 30, 700);
-    c.letterSpacing = '3px';
-    this.text(banner.subtitle, 480, y + 18, PALETTE.textMuted, 11, 400);
+    c.font = `700 32px ${FONT}`;
+    c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8, 11, 18, 0.9)';
+    c.strokeText(banner.title, 480, y - 2);
+    const titleColor = banner.color === PALETTE.text ? '#F4FAFF' : banner.color;
+    this.text(banner.title, 480, y - 2, titleColor, 32, 700);
+
+    c.letterSpacing = '2.8px';
+    c.font = `600 12px ${FONT}`;
+    c.lineWidth = 3; c.strokeStyle = 'rgba(8, 11, 18, 0.85)';
+    c.strokeText(banner.subtitle, 480, y + 20);
+    this.text(banner.subtitle, 480, y + 20, '#DCE8F5', 12, 600);
     c.letterSpacing = '0px';
     c.restore();
   }
@@ -942,7 +1212,7 @@ export class Renderer {
     c.lineWidth = width; c.stroke();
   }
 
-  private castle(game: Game, alpha: number): void {
+  private castle(game: Game, alpha: number, reducedMotion: boolean): void {
     const c = this.ctx;
     const reconstructing = !game.castleAlive && game.lives > 0 && game.transition <= CONFIG.transitions.reconstruction;
     if (!game.castleAlive && !reconstructing) return;
@@ -950,7 +1220,7 @@ export class Renderer {
     const visibility = reconstructing ? 1 - game.transition / CONFIG.transitions.reconstruction : 1;
     this.drawRingSegments(game, alpha, reconstructing, visibility);
     if (!reconstructing) this.ringEnergy(game, alpha);
-    this.drawCore(game, alpha, reconstructing, visibility);
+    this.drawCore(game, alpha, reconstructing, visibility, reducedMotion);
     c.restore();
   }
 
@@ -992,33 +1262,98 @@ export class Renderer {
     });
   }
 
-  private drawCore(game: Game, alpha: number, reconstructing: boolean, visibility: number): void {
+  private drawCore(game: Game, alpha: number, reconstructing: boolean, visibility: number, reducedMotion: boolean): void {
     const c = this.ctx;
     c.globalAlpha = visibility;
     const phase = reconstructing ? 0 : reactorPhase(game.coreHealth);
-    const beat = 0.5 + 0.5 * Math.sin(this.presentationTime * (3 + phase * 3.5));
+    const beat = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.presentationTime * (3 + phase * 4.5));
     const squash = this.coreSquash > 0 ? 1 + 0.22 * Math.sin(this.coreSquash * Math.PI * 2.5) * this.coreSquash : 1;
-    c.save(); c.scale(squash, 2 - squash);
+    const jitterX = phase === 2 && !reducedMotion ? Math.sin(this.presentationTime * 73) * 1.1 : 0;
+    const jitterY = phase === 2 && !reducedMotion ? Math.cos(this.presentationTime * 89) * 1.1 : 0;
+
+    // CRITICAL (phase === 2): intense red-gold radial danger glow + crackling plasma arcs to inner shield.
+    if (phase === 2 && !reconstructing) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      const innerShieldR = CONFIG.castle.ringRadii[2] ?? 80;
+      const dangerGlow = c.createRadialGradient(0, 0, 4, 0, 0, innerShieldR + 8);
+      dangerGlow.addColorStop(0, `rgba(255, 240, 200, ${0.42 + beat * 0.2})`);
+      dangerGlow.addColorStop(0.35, `rgba(255, 88, 52, ${0.28 + beat * 0.14})`);
+      dangerGlow.addColorStop(0.75, `rgba(255, 50, 35, ${0.12 + beat * 0.06})`);
+      dangerGlow.addColorStop(1, 'rgba(255, 50, 35, 0)');
+      c.fillStyle = dangerGlow;
+      c.beginPath(); c.arc(0, 0, innerShieldR + 8, 0, TAU); c.fill();
+
+      // 5 crackling jagged electric plasma arcs jumping from the core to the inner shield radius.
+      const stepSeed = reducedMotion ? 1 : Math.floor(this.presentationTime * 22);
+      const arcCount = 5;
+      for (let i = 0; i < arcCount; i++) {
+        const baseA = (i / arcCount) * TAU + (reducedMotion ? 0 : this.presentationTime * 1.4) + Math.sin(stepSeed * 1.7 + i * 3.1) * 0.22;
+        const startR = CONFIG.castle.coreRadius + 2;
+        const endR = innerShieldR - 4;
+        const segs = 5;
+        const pts: [number, number][] = [];
+        for (let s = 0; s <= segs; s++) {
+          const frac = s / segs;
+          const r = startR + (endR - startR) * frac;
+          const perp = s === 0 || s === segs ? 0 : Math.sin(stepSeed * 13.7 + i * 7.3 + s * 5.9) * (9 + frac * 5);
+          const ca = Math.cos(baseA); const sa = Math.sin(baseA);
+          pts.push([ca * r - sa * perp, sa * r + ca * perp]);
+        }
+        c.beginPath();
+        pts.forEach(([px, py], idx) => { if (idx === 0) c.moveTo(px, py); else c.lineTo(px, py); });
+        c.strokeStyle = '#FF5A3C'; c.globalAlpha = visibility * (0.45 + 0.35 * beat); c.lineWidth = 4.2; c.stroke();
+        c.strokeStyle = '#FFF5D6'; c.globalAlpha = visibility * (0.75 + 0.25 * beat); c.lineWidth = 1.5; c.stroke();
+      }
+      c.restore();
+      c.globalAlpha = visibility;
+    }
+
+    c.save(); c.translate(jitterX, jitterY); c.scale(squash, 2 - squash);
     const heart = c.createRadialGradient(0, 0, 0, 0, 0, CONFIG.castle.coreRadius);
-    heart.addColorStop(0, phase === 2 ? '#FFF1D6' : '#FFD9A8');
-    heart.addColorStop(0.35 + beat * 0.15, phase === 0 ? 'rgba(255, 120, 79, 0.55)' : 'rgba(255, 90, 60, 0.7)');
-    heart.addColorStop(1, 'rgba(17, 27, 41, 0.95)');
+    if (phase === 2) {
+      heart.addColorStop(0, '#FFFFFF');
+      heart.addColorStop(0.28 + beat * 0.14, '#FFAE52');
+      heart.addColorStop(0.68, 'rgba(255, 52, 38, 0.92)');
+      heart.addColorStop(1, 'rgba(42, 12, 18, 0.98)');
+    } else if (phase === 1) {
+      heart.addColorStop(0, '#FFF1CC');
+      heart.addColorStop(0.36 + beat * 0.14, 'rgba(255, 148, 62, 0.85)');
+      heart.addColorStop(0.75, 'rgba(255, 92, 54, 0.55)');
+      heart.addColorStop(1, 'rgba(22, 24, 38, 0.95)');
+    } else {
+      heart.addColorStop(0, '#FFD9A8');
+      heart.addColorStop(0.35 + beat * 0.15, 'rgba(255, 120, 79, 0.55)');
+      heart.addColorStop(1, 'rgba(17, 27, 41, 0.95)');
+    }
+
     if (phase > 0 && !reconstructing) {
-      c.save(); c.rotate(this.presentationTime * (phase === 2 ? 2.6 : 1.2));
-      c.globalAlpha = visibility * (0.35 + 0.35 * beat) * (phase === 2 ? 1 : 0.6);
+      // Rotating plasma vents + amber/crimson rim flare arcs.
+      c.save(); c.rotate((reducedMotion ? 0 : this.presentationTime) * (phase === 2 ? 3.4 : 1.7));
+      c.globalAlpha = visibility * (0.48 + 0.42 * beat) * (phase === 2 ? 1 : 0.78);
       c.beginPath();
-      const vents = phase === 2 ? 6 : 3;
+      const vents = phase === 2 ? 6 : 4;
       for (let i = 0; i < vents; i++) {
         const a = i * TAU / vents;
-        c.moveTo(Math.cos(a) * (CONFIG.castle.coreRadius + 4), Math.sin(a) * (CONFIG.castle.coreRadius + 4));
-        c.lineTo(Math.cos(a + 0.18) * (CONFIG.castle.coreRadius + 13), Math.sin(a + 0.18) * (CONFIG.castle.coreRadius + 13));
+        c.moveTo(Math.cos(a) * (CONFIG.castle.coreRadius + 3), Math.sin(a) * (CONFIG.castle.coreRadius + 3));
+        c.lineTo(Math.cos(a + 0.2) * (CONFIG.castle.coreRadius + (phase === 2 ? 16 : 12)), Math.sin(a + 0.2) * (CONFIG.castle.coreRadius + (phase === 2 ? 16 : 12)));
       }
-      this.stroke(PALETTE.hostile, CONFIG.feedback.silhouetteStroke);
+      this.stroke(phase === 2 ? '#FF5538' : PALETTE.warning, CONFIG.feedback.silhouetteStroke);
+
+      // Rotating hot rim flare arcs around the core housing.
+      c.globalAlpha = visibility * (0.55 + 0.35 * beat);
+      for (let i = 0; i < 3; i++) {
+        const startA = i * TAU / 3;
+        c.beginPath();
+        c.arc(0, 0, CONFIG.castle.coreRadius + 4.5, startA, startA + (phase === 2 ? 0.9 : 0.65));
+        this.stroke(phase === 2 ? '#FFF0C8' : PALETTE.warning, phase === 2 ? 2.4 : 1.8, true);
+      }
       c.restore(); c.globalAlpha = visibility;
     }
+
     if (this.phaseAccent > 0) {
       c.globalAlpha = visibility * Math.pow(this.phaseAccent / CONFIG.feedback.phase, 2);
-      c.beginPath(); c.arc(0, 0, CONFIG.castle.coreRadius + 6, 0, TAU); this.stroke(PALETTE.hostile, CONFIG.feedback.emphasisStroke);
+      c.beginPath(); c.arc(0, 0, CONFIG.castle.coreRadius + 7, 0, TAU); this.stroke(PALETTE.hostile, CONFIG.feedback.emphasisStroke);
       c.globalAlpha = visibility;
     }
     c.beginPath();
@@ -1028,15 +1363,18 @@ export class Renderer {
       const y = Math.sin(a) * CONFIG.castle.coreRadius;
       if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
     }
-    c.fillStyle = heart; c.fill(); this.stroke(PALETTE.hostile);
-    c.beginPath(); c.arc(0, 0, CONFIG.castle.coreRadius, 0, TAU); this.stroke(PALETTE.hostile, CONFIG.feedback.secondaryStroke, false);
-    c.beginPath(); c.arc(0, 0, 8, 0, TAU); this.stroke(PALETTE.warning, CONFIG.feedback.secondaryStroke, false);
+    c.fillStyle = heart; c.fill();
+    this.stroke(phase === 2 ? '#FF5A3C' : phase === 1 ? '#FF9B4E' : PALETTE.hostile, phase === 2 ? CONFIG.feedback.emphasisStroke : CONFIG.feedback.silhouetteStroke);
+    c.beginPath(); c.arc(0, 0, CONFIG.castle.coreRadius, 0, TAU);
+    this.stroke(phase === 2 ? PALETTE.warning : PALETTE.hostile, CONFIG.feedback.secondaryStroke, false);
+    c.beginPath(); c.arc(0, 0, 8, 0, TAU);
+    this.stroke(phase === 2 ? '#FFFFFF' : PALETTE.warning, CONFIG.feedback.secondaryStroke, false);
     const health = reconstructing ? CONFIG.castle.coreHealth : game.coreHealth;
     for (let cell = 0; cell < CONFIG.castle.coreHealth; cell++) {
       const a = -Math.PI / 2 + cell * TAU / CONFIG.castle.coreHealth;
       c.globalAlpha = visibility * (cell < health ? 1 : 0.18);
       c.beginPath(); c.arc(0, 0, 13, a + 0.12, a + TAU / CONFIG.castle.coreHealth - 0.12);
-      this.stroke(PALETTE.warning, CONFIG.feedback.silhouetteStroke, false);
+      this.stroke(phase === 2 && cell < health ? '#FFFFFF' : PALETTE.warning, CONFIG.feedback.silhouetteStroke, false);
     }
     if (!reconstructing && this.coreAccent > 0) {
       c.globalAlpha = Math.pow(this.coreAccent / CONFIG.feedback.coreHit, 3);
@@ -1299,9 +1637,18 @@ export class Renderer {
     for (let i = 1; i < trail.length; i++) {
       const a = trail[i - 1]!; const b = trail[i]!;
       const t = i / trail.length;
-      c.globalAlpha = 0.35 * t * t; c.lineWidth = 1 + 3 * t;
-      c.strokeStyle = PALETTE.playerAccent;
-      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      if (b.boost) {
+        c.globalAlpha = 0.55 * t * t; c.lineWidth = 3 + 7 * t;
+        c.strokeStyle = PALETTE.playerAccent;
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+        c.globalAlpha = 0.85 * t * t; c.lineWidth = 1.2 + 2.2 * t;
+        c.strokeStyle = '#ECFCFF';
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      } else {
+        c.globalAlpha = 0.38 * t * t; c.lineWidth = 1.2 + 3.2 * t;
+        c.strokeStyle = PALETTE.playerAccent;
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      }
     }
     c.restore();
   }
@@ -1359,17 +1706,51 @@ export class Renderer {
     const c = this.ctx;
     c.save(); c.translate(x, y); c.rotate(ship.angle);
     const authority = thrustAuthority(ship.stun);
-    const boostPlume = playable && ship.boostTimer > 0 ? CONFIG.feedback.boostPlume * (ship.boostTimer / CONFIG.boost.decay) : 0;
+    const boostFrac = playable && ship.boostTimer > 0 ? ship.boostTimer / CONFIG.boost.decay : 0;
+    const boostPlume = boostFrac > 0 ? CONFIG.feedback.boostPlume * 1.45 * boostFrac : 0;
     const plume = Math.max(authority > 0 ? this.plume : 0, boostPlume);
     if (plume > 0) {
-      const sputter = authority < 1 && boostPlume === 0 && !reducedMotion ? (Math.sin(this.presentationTime * 41) > 0 ? 1 : 0.35) : 1;
-      const flicker = (reducedMotion ? 1 : 0.85 + 0.15 * Math.sin(this.presentationTime * 67)) * sputter * (boostPlume > 0 ? 1 : 0.5 + 0.5 * authority);
+      const boosting = boostPlume > 0;
+      const sputter = authority < 1 && !boosting && !reducedMotion ? (Math.sin(this.presentationTime * 41) > 0 ? 1 : 0.35) : 1;
+      const flicker = (reducedMotion ? 1 : 0.84 + 0.16 * Math.sin(this.presentationTime * 72)) * sputter * (boosting ? 1 : 0.5 + 0.5 * authority);
       const length = plume * flicker;
-      const flame = c.createLinearGradient(-7, 0, -9 - length, 0);
-      flame.addColorStop(0, '#FFFFFF'); flame.addColorStop(0.35, authority < 1 && boostPlume === 0 ? PALETTE.warning : PALETTE.playerAccent); flame.addColorStop(1, 'rgba(102, 227, 255, 0)');
-      c.globalAlpha = Math.min(1, plume / CONFIG.feedback.plumeRest);
-      c.beginPath(); c.moveTo(-7, -4.5); c.quadraticCurveTo(-9 - length * 0.5, -3, -9 - length, 0); c.quadraticCurveTo(-9 - length * 0.5, 3, -7, 4.5); c.closePath();
-      c.fillStyle = flame; c.fill(); c.globalAlpha = 1;
+      const halfW = boosting ? 6.4 : 4.6;
+      const alphaPlume = Math.min(1, plume / CONFIG.feedback.plumeRest);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      // Outer superheated plasma cone (cyan, gold-cyan on boost, amber when stunned).
+      const outerGrad = c.createLinearGradient(-7, 0, -10 - length, 0);
+      outerGrad.addColorStop(0, boosting ? '#FFF8DC' : '#D4FAFF');
+      outerGrad.addColorStop(0.32, authority < 1 && !boosting ? PALETTE.warning : PALETTE.playerAccent);
+      outerGrad.addColorStop(0.75, boosting ? 'rgba(102, 227, 255, 0.55)' : 'rgba(102, 227, 255, 0.25)');
+      outerGrad.addColorStop(1, 'rgba(102, 227, 255, 0)');
+      c.globalAlpha = alphaPlume * (boosting ? 0.95 : 0.85);
+      c.beginPath();
+      c.moveTo(-7, -halfW);
+      c.quadraticCurveTo(-9 - length * 0.52, -halfW * 0.65, -10 - length, 0);
+      c.quadraticCurveTo(-9 - length * 0.52, halfW * 0.65, -7, halfW);
+      c.closePath();
+      c.fillStyle = outerGrad; c.fill();
+      // Inner blazing white-hot plasma jet core.
+      const innerLen = length * (boosting ? 0.72 : 0.56);
+      const innerW = boosting ? 3.2 : 2.1;
+      const innerGrad = c.createLinearGradient(-7, 0, -8 - innerLen, 0);
+      innerGrad.addColorStop(0, '#FFFFFF');
+      innerGrad.addColorStop(0.55, boosting ? '#FFF4C8' : '#C8FAFF');
+      innerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      c.globalAlpha = alphaPlume;
+      c.beginPath();
+      c.moveTo(-7, -innerW);
+      c.quadraticCurveTo(-8 - innerLen * 0.5, -innerW * 0.5, -8 - innerLen, 0);
+      c.quadraticCurveTo(-8 - innerLen * 0.5, innerW * 0.5, -7, innerW);
+      c.closePath();
+      c.fillStyle = innerGrad; c.fill();
+      if (boosting) {
+        c.fillStyle = '#FFFFFF'; c.globalAlpha = 0.75 * boostFrac;
+        c.beginPath(); c.arc(-8, 0, 5.5, 0, TAU); c.fill();
+      }
+      c.restore();
+      c.globalAlpha = 1;
     }
     if (playable && ship.braking && authority > 0) {
       const flicker = reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(this.presentationTime * 53);
@@ -1442,27 +1823,67 @@ export class Renderer {
 
   private effects(reducedMotion: boolean): void {
     const c = this.ctx;
-    c.strokeStyle = PALETTE.playerAccent; c.lineWidth = CONFIG.feedback.secondaryStroke;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'round';
+    const baseOpacity = reducedMotion ? CONFIG.feedback.reducedParticleOpacity * 1.2 : 0.92;
     for (const p of this.particles) {
       if (p.age < 0) continue;
-      const fade = 1 - p.age / p.lifetime;
-      c.globalAlpha = (reducedMotion ? CONFIG.feedback.reducedParticleOpacity : CONFIG.feedback.particleOpacity) * fade * fade * fade;
-      c.strokeStyle = p.color;
-      if (p.points || p.arcRadius) {
-        c.save(); c.translate(p.x, p.y); c.rotate(p.angle); c.scale(fade, fade); c.beginPath();
-        if (p.points) p.points.forEach(([x, y], index) => { if (index === 0) c.moveTo(x, y); else c.lineTo(x, y); });
-        else if (p.arcRadius) c.arc(0, p.arcRadius, p.arcRadius, -Math.PI / 2 - p.size / p.arcRadius, -Math.PI / 2 + p.size / p.arcRadius);
-        c.stroke(); c.restore(); continue;
+      const fade = Math.max(0, 1 - p.age / p.lifetime);
+      const alpha = baseOpacity * fade * fade;
+      if (p.arcRadius) {
+        // Spinning shattered shield ring arc with blazing hot leading edge.
+        c.save(); c.translate(p.x, p.y); c.rotate(p.angle); c.scale(0.65 + 0.35 * fade, 0.65 + 0.35 * fade);
+        const span = p.size / p.arcRadius;
+        c.beginPath();
+        c.arc(0, p.arcRadius, p.arcRadius, -Math.PI / 2 - span, -Math.PI / 2 + span);
+        c.strokeStyle = p.color; c.globalAlpha = alpha * 0.75; c.lineWidth = 4.6 * fade + 1.2; c.stroke();
+        c.strokeStyle = '#FFF6DC'; c.globalAlpha = alpha; c.lineWidth = 1.9 * fade + 0.6; c.stroke();
+        c.restore(); continue;
+      }
+      if (p.points) {
+        c.save(); c.translate(p.x, p.y); c.rotate(p.angle); c.scale(0.5 + 0.5 * fade, 0.5 + 0.5 * fade);
+        c.beginPath();
+        p.points.forEach(([x, y], index) => { if (index === 0) c.moveTo(x, y); else c.lineTo(x, y); });
+        if (p.points.length >= 3) {
+          c.fillStyle = p.color; c.globalAlpha = alpha * 0.25; c.fill();
+        }
+        c.strokeStyle = p.color; c.globalAlpha = alpha; c.lineWidth = 2.0; c.stroke();
+        c.strokeStyle = '#FFFFFF'; c.globalAlpha = alpha * 0.55; c.lineWidth = 0.9; c.stroke();
+        c.restore(); continue;
+      }
+      const speed = Math.hypot(p.vx, p.vy);
+      if (p.streak || speed > 85) {
+        // Velocity-stretched neon streak with bright white-hot inner core.
+        const dirX = speed > 1 ? p.vx / speed : Math.cos(p.angle);
+        const dirY = speed > 1 ? p.vy / speed : Math.sin(p.angle);
+        const len = Math.min(30, Math.max(p.size * 2.1, speed * 0.055)) * (0.35 + 0.65 * fade);
+        const tailX = p.x - dirX * len; const tailY = p.y - dirY * len;
+        c.strokeStyle = p.color; c.globalAlpha = alpha * 0.85; c.lineWidth = 2.4 * fade + 1.0;
+        c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(tailX, tailY); c.stroke();
+        c.strokeStyle = '#FFFFFF'; c.globalAlpha = alpha * 0.95; c.lineWidth = 1.0 * fade + 0.45;
+        c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - dirX * len * 0.55, p.y - dirY * len * 0.55); c.stroke();
+        continue;
       }
       const dx = Math.cos(p.angle) * p.size * fade; const dy = Math.sin(p.angle) * p.size * fade;
+      c.globalAlpha = alpha; c.strokeStyle = p.color; c.lineWidth = CONFIG.feedback.secondaryStroke;
       c.beginPath(); c.moveTo(p.x - dx, p.y - dy); c.lineTo(p.x, p.y); c.lineTo(p.x + dx - dy * 0.35, p.y + dy + dx * 0.35); c.stroke();
     }
     for (const pulse of this.pulses) {
+      if (pulse.age < 0) continue;
       if (pulse.wave && reducedMotion) continue;
       const t = pulse.age / pulse.lifetime;
-      c.globalAlpha = Math.pow(1 - t, 3) * (pulse.wave ? 0.6 : 1); c.strokeStyle = pulse.color;
-      c.beginPath(); c.arc(pulse.x, pulse.y, Math.max(0, pulse.start + t * (pulse.end - pulse.start)), 0, TAU); c.stroke();
+      const r = Math.max(0, pulse.start + t * (pulse.end - pulse.start));
+      const fade = Math.pow(1 - t, 2.2);
+      const w = (pulse.width ?? 2.0) * (0.55 + 0.45 * (1 - t));
+      c.beginPath(); c.arc(pulse.x, pulse.y, r, 0, TAU);
+      // Soft outer additive shockwave halo.
+      c.strokeStyle = pulse.color; c.globalAlpha = fade * (pulse.wave ? 0.35 : 0.45); c.lineWidth = w * 2.5; c.stroke();
+      // Crisp luminous inner shockwave ring.
+      c.strokeStyle = (pulse.width ?? 0) >= 4 ? '#FFF9EA' : pulse.color;
+      c.globalAlpha = fade * (pulse.wave ? 0.85 : 0.95); c.lineWidth = w; c.stroke();
     }
+    c.restore();
     c.globalAlpha = 1;
   }
 
@@ -1480,23 +1901,83 @@ export class Renderer {
 
   private hud(game: Game, input: Input, muted: boolean, reducedMotion: boolean): void {
     const c = this.ctx;
-    c.textAlign = 'left';
-    this.text('CORE', 16, 31, PALETTE.textMuted);
-    for (let cell = 0; cell < CONFIG.castle.coreHealth; cell++) {
-      c.beginPath(); c.rect(72 + cell * 18, 18, 13, 14);
-      if (cell < game.coreHealth) { c.fillStyle = PALETTE.hostile; c.fill(); }
-      else if (cell < Math.ceil(this.shownHealth)) { c.save(); c.globalAlpha = Math.min(1, this.shownHealth - cell); c.fillStyle = PALETTE.player; c.fill(); c.restore(); }
-      else this.stroke(PALETTE.textMuted, CONFIG.feedback.secondaryStroke, false);
-    }
-    this.accentedText(`${game.coreHealth}/${CONFIG.castle.coreHealth}`, 228, 31, Math.pow(this.coreAccent / CONFIG.feedback.coreHit, 3));
     const phase = reactorPhase(game.coreHealth);
-    if (phase > 0 && game.castleAlive) {
-      c.save(); c.globalAlpha = phase === 2 && !reducedMotion ? 0.65 + 0.35 * Math.sin(this.presentationTime * 8) : 1;
-      this.text(phase === 2 ? 'CRITICAL' : 'STRAINED', 272, 31, PALETTE.hostile, 12, 700); c.restore();
+    c.textAlign = 'left';
+    this.text('CORE', 16, 31, PALETTE.textMuted, 14, 600);
+    for (let cell = 0; cell < CONFIG.castle.coreHealth; cell++) {
+      const cx = 68 + cell * 18;
+      const cy = 18;
+      const cw = 13;
+      const ch = 14;
+      // Dark recessed base frame for every pip so depleted cells never render solid white.
+      c.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      c.fillRect(cx, cy, cw, ch);
+      if (cell < game.coreHealth) {
+        c.fillStyle = phase === 2 ? '#FF553D' : PALETTE.hostile;
+        c.fillRect(cx, cy, cw, ch);
+        c.fillStyle = 'rgba(255, 240, 212, 0.35)';
+        c.fillRect(cx, cy, cw, 2);
+        c.strokeStyle = phase === 2 ? PALETTE.warning : PALETTE.hostile;
+        c.lineWidth = 1;
+        c.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
+      } else if (cell < Math.ceil(this.shownHealth)) {
+        // Translucent amber-crimson chip-damage lag drain (never solid white).
+        const frac = Math.max(0, Math.min(1, this.shownHealth - cell));
+        c.fillStyle = 'rgba(255, 110, 75, 0.55)';
+        c.fillRect(cx + 1, cy + 1, Math.round((cw - 2) * frac), ch - 2);
+        c.strokeStyle = 'rgba(255, 140, 95, 0.45)';
+        c.lineWidth = 1;
+        c.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
+      } else {
+        c.strokeStyle = 'rgba(152, 166, 183, 0.3)';
+        c.lineWidth = 1;
+        c.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
+      }
     }
-    c.textAlign = 'center'; this.accentedText(`ROUND ${String(game.round).padStart(2, '0')}`, 480, 31, Math.pow(this.roundAccent / CONFIG.feedback.roundAccent, 3));
-    if (this.best > 0) this.text(`BEST ${String(Math.max(this.best, game.round)).padStart(2, '0')}`, 480, 44, PALETTE.textMuted, 10);
-    c.textAlign = 'right'; this.text('LIVES', 844, 31, PALETTE.textMuted); c.textAlign = 'left';
+    this.accentedText(`${game.coreHealth}/${CONFIG.castle.coreHealth}`, 222, 31, Math.pow(this.coreAccent / CONFIG.feedback.coreHit, 3), PALETTE.text, 15, 600);
+    if (phase > 0 && game.castleAlive) {
+      const critical = phase === 2;
+      const pulse = critical && !reducedMotion ? 0.72 + 0.28 * Math.sin(this.presentationTime * 10) : 1;
+      const label = critical ? 'CRITICAL' : 'STRAINED';
+      c.save(); c.globalAlpha = pulse;
+      c.fillStyle = critical ? 'rgba(255, 70, 50, 0.24)' : 'rgba(255, 165, 70, 0.16)';
+      c.strokeStyle = critical ? '#FF6B4A' : PALETTE.warning;
+      c.lineWidth = 1;
+      c.beginPath(); c.roundRect(264, 17, 74, 17, 3); c.fill(); c.stroke();
+      c.textAlign = 'center';
+      this.text(label, 301, 29.5, critical ? '#FFF0D6' : PALETTE.warning, 11, 700);
+      c.restore();
+    }
+
+    c.textAlign = 'center';
+    this.accentedText(`ROUND ${String(game.round).padStart(2, '0')}`, 480, 29, Math.pow(this.roundAccent / CONFIG.feedback.roundAccent, 3), PALETTE.text, 15, 700);
+    if (this.best > 0) this.text(`BEST ${String(Math.max(this.best, game.round)).padStart(2, '0')}`, 480, 42, PALETTE.textMuted, 10, 600);
+
+    // Always-readable V BOOST readiness gauge in the top HUD bar (visible even when keycap hints are active).
+    {
+      const stunned = game.playable && game.ship.stun > 0;
+      const ready = game.playable && game.ship.boostCooldown <= 0 && !stunned;
+      const charge = game.playable ? Math.max(0, Math.min(1, 1 - game.ship.boostCooldown / CONFIG.boost.cooldown)) : 0;
+      c.textAlign = 'left';
+      this.text(`${BINDINGS.boost.label} BOOST`, 584, 30, ready ? PALETTE.playerAccent : stunned ? PALETTE.warning : PALETTE.textMuted, 11, 700);
+      const bx = 648; const by = 19; const bw = 78; const bh = 12;
+      c.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      c.fillRect(bx, by, bw, bh);
+      if (charge > 0) {
+        const fillW = Math.round((bw - 2) * charge);
+        c.fillStyle = stunned ? 'rgba(255, 197, 106, 0.55)' : ready ? PALETTE.playerAccent : 'rgba(102, 227, 255, 0.42)';
+        c.fillRect(bx + 1, by + 1, fillW, bh - 2);
+        if (ready) {
+          c.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          c.fillRect(bx + 1, by + 1, fillW, 2);
+        }
+      }
+      c.strokeStyle = ready ? PALETTE.playerAccent : stunned ? PALETTE.warning : 'rgba(152, 166, 183, 0.35)';
+      c.lineWidth = 1;
+      c.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    }
+
+    c.textAlign = 'right'; this.text('LIVES', 844, 31, PALETTE.textMuted, 14, 600); c.textAlign = 'left';
     for (let i = 0; i < CONFIG.lives.maximum; i++) {
       const earned = i === this.earnedLife && this.lifeGain > 0;
       const lost = i === this.lostLife && this.lifeLoss > 0;
@@ -1528,15 +2009,9 @@ export class Renderer {
         c.textAlign = 'center';
         this.text('PHASE BLOB CHARGING · PIERCES SHIELDS', 480, 799, PALETTE.phase, 12, 700);
       } else {
-        // Centered V-boost readiness gauge in the reserved footer band.
-        c.textAlign = 'left';
+        c.textAlign = 'center';
         const ready = game.playable && game.ship.boostCooldown <= 0 && game.ship.stun <= 0;
-        this.text(`${BINDINGS.boost.label} BOOST`, 410, 799, ready ? PALETTE.playerAccent : PALETTE.textMuted, 12);
-        c.beginPath(); c.rect(470, 790, 80, 10);
-        this.stroke(ready ? PALETTE.playerAccent : PALETTE.textMuted, 1, false);
-        const charge = game.playable ? 1 - game.ship.boostCooldown / CONFIG.boost.cooldown : 0;
-        c.fillStyle = ready ? PALETTE.playerAccent : PALETTE.textMuted;
-        c.fillRect(471, 791, Math.round(78 * Math.max(0, Math.min(1, charge))), 8);
+        this.text(ready ? `${BINDINGS.boost.label} BOOST READY · HIT CHARGING CORE FOR ×2` : 'BOOST RECHARGING · KEEP MOVING', 480, 799, ready ? PALETTE.playerAccent : PALETTE.textMuted, 12, 600);
       }
       c.textAlign = 'right'; this.accentedText(`${BINDINGS.mute.label} sound ${muted ? 'off' : 'on'}`, 944, 799, Math.pow(this.muteAccent / CONFIG.feedback.statusAccent, 3), PALETTE.textMuted); c.textAlign = 'left';
     }
