@@ -7,6 +7,14 @@ import { CONFIG } from './config';
 const SPACING = 30;
 const STIFFNESS = 28;
 const DAMPING = 5.5;
+const MAX_SPEED = 320;
+const MAX_SPEED_SQ = MAX_SPEED * MAX_SPEED;
+const MAX_WELL_DISP = SPACING * 0.35;
+const MAX_WELL_DISP_SQ = MAX_WELL_DISP * MAX_WELL_DISP;
+const MAX_TARGET_DISP = SPACING * 0.42;
+const MAX_TARGET_DISP_SQ = MAX_TARGET_DISP * MAX_TARGET_DISP;
+const MAX_REST_DISP = SPACING * 0.46;
+const MAX_REST_DISP_SQ = MAX_REST_DISP * MAX_REST_DISP;
 
 const DEFAULT_COLOR: readonly [number, number, number] = [102, 227, 255];
 
@@ -44,6 +52,23 @@ export class WarpGrid {
     }
   }
 
+  /** Reset all grid nodes, velocities, glow energy, colors, and gravity well to rest state. */
+  reset(): void {
+    for (let i = 0; i < this.x.length; i++) {
+      this.x[i] = this.restX[i]!;
+      this.y[i] = this.restY[i]!;
+      this.vx[i] = 0;
+      this.vy[i] = 0;
+      this.energy[i] = 0;
+      this.disp[i] = 0;
+      this.r[i] = DEFAULT_COLOR[0];
+      this.g[i] = DEFAULT_COLOR[1];
+      this.b[i] = DEFAULT_COLOR[2];
+    }
+    this.hasGlow = false;
+    this.well = 1;
+  }
+
   /** Radial push (positive) or pull (negative) with a smooth falloff and neon energy injection. */
   impulse(
     cx: number,
@@ -72,7 +97,16 @@ export class WarpGrid {
         const falloff = 1 - d / radius;
         const falloff2 = falloff * falloff;
         const kick = strength * falloff2;
-        this.vx[i]! += (dx / d) * kick; this.vy[i]! += (dy / d) * kick;
+        let nvx = this.vx[i]! + (dx / d) * kick;
+        let nvy = this.vy[i]! + (dy / d) * kick;
+        const speed2 = nvx * nvx + nvy * nvy;
+        if (speed2 > MAX_SPEED_SQ) {
+          const scale = MAX_SPEED / Math.sqrt(speed2);
+          nvx *= scale;
+          nvy *= scale;
+        }
+        this.vx[i] = nvx;
+        this.vy[i] = nvy;
 
         const inject = energyScale * falloff2;
         if (inject > 0) {
@@ -101,14 +135,46 @@ export class WarpGrid {
     let active = false;
 
     for (let i = 0; i < this.x.length; i++) {
-      // Rest position sags toward the core with a gaussian well.
-      const rx = this.restX[i]! - cx; const ry = this.restY[i]! - cy;
+      // Rest position sags toward the core with a gaussian well (bounded inside the rest clamp).
+      const restX = this.restX[i]!; const restY = this.restY[i]!;
+      const rx = restX - cx; const ry = restY - cy;
       const sag = 0.22 * this.well * beat * Math.exp(-(rx * rx + ry * ry) / (2 * 150 * 150));
-      const targetX = this.restX[i]! - rx * sag; const targetY = this.restY[i]! - ry * sag;
-      const nvx = this.vx[i]! + ((targetX - this.x[i]!) * STIFFNESS - this.vx[i]! * DAMPING) * step;
-      const nvy = this.vy[i]! + ((targetY - this.y[i]!) * STIFFNESS - this.vy[i]! * DAMPING) * step;
-      const nx = this.x[i]! + nvx * step;
-      const ny = this.y[i]! + nvy * step;
+      let sagX = -rx * sag; let sagY = -ry * sag;
+      const sag2 = sagX * sagX + sagY * sagY;
+      if (sag2 > MAX_WELL_DISP_SQ) {
+        const scale = MAX_WELL_DISP / Math.sqrt(sag2);
+        sagX *= scale; sagY *= scale;
+      }
+      const targetX = restX + sagX; const targetY = restY + sagY;
+
+      let nvx = this.vx[i]! + ((targetX - this.x[i]!) * STIFFNESS - this.vx[i]! * DAMPING) * step;
+      let nvy = this.vy[i]! + ((targetY - this.y[i]!) * STIFFNESS - this.vy[i]! * DAMPING) * step;
+      let nx = this.x[i]! + nvx * step;
+      let ny = this.y[i]! + nvy * step;
+
+      // Clamp displacement from target and rest so adjacent grid quads can never cross or fold.
+      let dtx = nx - targetX; let dty = ny - targetY;
+      const dt2 = dtx * dtx + dty * dty;
+      if (dt2 > MAX_TARGET_DISP_SQ) {
+        const dtLen = Math.sqrt(dt2);
+        const ux = dtx / dtLen; const uy = dty / dtLen;
+        nx = targetX + ux * MAX_TARGET_DISP;
+        ny = targetY + uy * MAX_TARGET_DISP;
+        const vOut = nvx * ux + nvy * uy;
+        if (vOut > 0) { nvx -= vOut * ux; nvy -= vOut * uy; }
+      }
+
+      let drx = nx - restX; let dry = ny - restY;
+      const dr2 = drx * drx + dry * dry;
+      if (dr2 > MAX_REST_DISP_SQ) {
+        const drLen = Math.sqrt(dr2);
+        const ux = drx / drLen; const uy = dry / drLen;
+        nx = restX + ux * MAX_REST_DISP;
+        ny = restY + uy * MAX_REST_DISP;
+        const vOut = nvx * ux + nvy * uy;
+        if (vOut > 0) { nvx -= vOut * ux; nvy -= vOut * uy; }
+      }
+
       this.vx[i] = nvx; this.vy[i] = nvy;
       this.x[i] = nx; this.y[i] = ny;
 
@@ -120,7 +186,7 @@ export class WarpGrid {
       }
       this.energy[i] = e;
 
-      const d = Math.min(1, Math.hypot(nx - targetX, ny - targetY) / 32);
+      const d = Math.min(1, Math.hypot(nx - targetX, ny - targetY) / 24);
       this.disp[i] = d;
       if (e > 0.06 || d > 0.085) active = true;
     }

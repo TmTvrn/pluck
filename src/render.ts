@@ -105,7 +105,7 @@ export class Renderer {
     this.banner = { title, subtitle, color, age: 0, lifetime };
   }
   private screenFlash(color: string, strength: number, bloom = 0): void {
-    this.flashColor = color; this.flashStrength = strength; this.flash = CONFIG.feedback.flash;
+    this.flashColor = color; this.flashStrength = Math.min(0.18, strength); this.flash = CONFIG.feedback.flash;
     this.bloomBoost = Math.max(this.bloomBoost, bloom);
   }
 
@@ -154,6 +154,7 @@ export class Renderer {
       else if (event.type === 'phase') g.impulse(CONFIG.castle.x, CONFIG.castle.y, -280, 310, GRID_RED);
 
       if (event.type === 'reset') {
+        this.grid.reset();
         this.particles.length = 0; this.pulses.length = 0;
         this.plume = 0; this.thrustAge = 0; this.emission = 0;
         this.coreAccent = 0; this.roundAccent = 0; this.lifeGain = 0; this.lifeLoss = 0;
@@ -219,20 +220,20 @@ export class Renderer {
       } else if (event.type === 'core-hit') {
         this.coreAccent = CONFIG.feedback.coreHit;
         this.coreSquash = 1; this.chipDelay = 0.35;
-        this.pulse(event.x, event.y, 0.22, 6, 36, event.counter ? PALETTE.warning : '#FFF4D6', false, 2.8);
+        this.pulse(event.x, event.y, 0.22, 6, 38, event.counter ? PALETTE.warning : '#FFF4D6', false, 2.6);
         this.floats.push({ text: `-${event.damage}`, x: event.x + (Math.random() - 0.5) * 16, y: event.y - 8, color: event.counter ? PALETTE.warning : PALETTE.player, age: 0, lifetime: 0.6 });
-        const sparkCount = event.counter ? 24 : 18;
+        const sparkCount = event.counter ? 34 : 24;
         for (let i = 0; i < sparkCount; i++) {
-          const angle = Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x) + (Math.random() - 0.5) * 1.9;
-          const speed = 100 + Math.random() * 190;
-          const color = i % 4 === 0 ? '#FFFFFF' : i % 2 === 0 ? PALETTE.warning : PALETTE.hostile;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.28 + Math.random() * 0.22, color, size: 3.4, angle, spin: 0, streak: true });
+          const angle = Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x) + (Math.random() - 0.5) * 2.1;
+          const speed = 140 + Math.random() * 240;
+          const color = i % 5 === 0 ? '#FFFFFF' : i % 3 === 0 ? PALETTE.warning : i % 2 === 0 ? PALETTE.hostile : PALETTE.playerAccent;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.28 + Math.random() * 0.22, color, size: 3.8, angle, spin: 0, streak: true });
         }
-        this.screenFlash(PALETTE.warning, 0.07, 0.45);
+        this.screenFlash(PALETTE.warning, 0.07, 0.4);
         if (event.counter) {
           this.floats.push({ text: `COUNTER ×${event.damage}`, x: CONFIG.castle.x, y: CONFIG.castle.y + CONFIG.castle.ringRadii[0] + 44, color: PALETTE.warning, age: 0, lifetime: CONFIG.feedback.counter });
-          this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.42, CONFIG.castle.coreRadius, 82, PALETTE.warning, true, 3.5);
-          this.screenFlash(PALETTE.warning, 0.14, 0.9);
+          this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.42, CONFIG.castle.coreRadius, 82, PALETTE.warning, true, 3.0);
+          this.screenFlash(PALETTE.warning, 0.14, 0.75);
           this.shake(2.4, 0.18);
         }
       } else if (event.type === 'phase') {
@@ -267,13 +268,13 @@ export class Renderer {
           this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.24, color: PALETTE.phase, size: 2.8, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'blob-hit') {
-        this.pulse(event.x, event.y, 0.16, 4, 24, PALETTE.phase, false, 2.2);
-        this.pulse(event.x, event.y, 0.12, 3, 14, '#FFF2D2', false, 1.6);
-        for (let i = 0; i < 10; i++) {
+        this.pulse(event.x, event.y, 0.16, 4, 26, PALETTE.phase, false, 2.2);
+        this.pulse(event.x, event.y, 0.12, 3, 15, '#FFF2D2', false, 1.6);
+        for (let i = 0; i < 16; i++) {
           const angle = Math.random() * TAU;
-          const speed = 85 + Math.random() * 135;
-          const color = i % 3 === 0 ? '#FFF2D2' : i % 2 === 0 ? PALETTE.phase : PALETTE.warning;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.2 + Math.random() * 0.1, color, size: 2.8, angle, spin: 0, streak: true });
+          const speed = 120 + Math.random() * 170;
+          const color = i % 4 === 0 ? '#FFF2D2' : i % 3 === 0 ? PALETTE.warning : i % 2 === 0 ? PALETTE.phase : PALETTE.playerAccent;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.22 + Math.random() * 0.12, color, size: 3.4, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'blob-kill') {
         this.pulse(event.x, event.y, 0.36, CONFIG.phaseBlob.radius * 0.7, CONFIG.phaseBlob.radius + 42, PALETTE.phase, true, 3);
@@ -286,11 +287,12 @@ export class Renderer {
           this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.28 + Math.random() * 0.18, color: i % 3 === 0 ? '#FFF2D2' : i % 2 === 0 ? PALETTE.phase : PALETTE.warning, size: 3.4, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'ricochet-hit') {
-        this.pulse(event.x, event.y, 0.14, 3, 18, PALETTE.warning, false, 2);
-        for (let i = 0; i < 6; i++) {
+        this.pulse(event.x, event.y, 0.14, 3, 20, PALETTE.warning, false, 2);
+        for (let i = 0; i < 12; i++) {
           const angle = Math.random() * TAU;
-          const speed = 75 + Math.random() * 120;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.16 + Math.random() * 0.08, color: i < 2 ? '#FFF6DC' : PALETTE.warning, size: 2.5, angle, spin: 0, streak: true });
+          const speed = 115 + Math.random() * 160;
+          const color = i % 4 === 0 ? '#FFF6DC' : i % 3 === 0 ? PALETTE.hostile : PALETTE.warning;
+          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, lifetime: 0.18 + Math.random() * 0.1, color, size: 3.0, angle, spin: 0, streak: true });
         }
       } else if (event.type === 'cannon-lock' && game) {
         const a = game.threats.cannon.angle;
@@ -333,54 +335,61 @@ export class Renderer {
         const broken = event.type === 'segment-break';
         if (broken) {
           this.shake(CONFIG.feedback.breakShake * 1.4, CONFIG.feedback.breakShakeTime * 1.2);
-          this.pulse(event.x, event.y, 0.24, 5, 34, RING_COLORS[event.ring] ?? PALETTE.shieldOuter, false, 2.5);
-          this.pulse(event.x, event.y, 0.16, 3, 20, '#FFF4D6', false, 1.8);
+          this.pulse(event.x, event.y, 0.24, 5, 36, RING_COLORS[event.ring] ?? PALETTE.shieldOuter, false, 2.4);
+          this.pulse(event.x, event.y, 0.16, 3, 22, '#FFF4D6', false, 1.8);
         }
         const color = RING_COLORS[event.ring] ?? PALETTE.shieldOuter;
-        this.pulse(event.x, event.y, 0.12, 4, 15, event.siphoned ? PALETTE.phase : PALETTE.playerAccent, false, 2);
-        const count = broken ? 14 : 7;
+        this.pulse(event.x, event.y, 0.12, 4, 16, event.siphoned ? PALETTE.phase : PALETTE.playerAccent, false, 2);
+        const count = broken ? 22 : 12;
         for (let i = 0; i < count; i++) {
           const incoming = Math.hypot(event.vx, event.vy) || 1;
-          const direction = Math.atan2(event.ny - event.vy / incoming * 0.35, event.nx - event.vx / incoming * 0.35) + (Math.random() - 0.5) * 1.7;
-          const speed = (broken ? 75 : 65) + Math.random() * (broken ? 145 : 95);
-          const sparkColor = i % 4 === 0 ? '#FFFFFF' : broken && i % 3 === 0 ? PALETTE.warning : color;
+          const direction = Math.atan2(event.ny - event.vy / incoming * 0.35, event.nx - event.vx / incoming * 0.35) + (Math.random() - 0.5) * 1.85;
+          const speed = (broken ? 120 : 105) + Math.random() * (broken ? 220 : 155);
+          const sparkColor = i % 5 === 0 ? '#FFFFFF'
+            : i % 3 === 0 ? PALETTE.warning
+              : event.siphoned && i % 2 === 0 ? PALETTE.phase
+                : broken && i % 4 === 1 ? PALETTE.playerAccent : color;
           this.particle({ x: event.x, y: event.y,
             vx: Math.cos(direction) * speed + (broken ? event.tangentialX : 0),
             vy: Math.sin(direction) * speed + (broken ? event.tangentialY : 0),
-            age: 0, lifetime: (broken ? 0.32 : 0.18) + Math.random() * 0.1,
-            color: sparkColor, size: broken ? 3.5 + Math.random() * 2.5 : 2.4, angle: direction, spin: (Math.random() - 0.5) * 10, streak: true });
+            age: 0, lifetime: (broken ? 0.34 : 0.20) + Math.random() * 0.12,
+            color: sparkColor, size: broken ? 4.0 + Math.random() * 2.5 : 3.0, angle: direction, spin: (Math.random() - 0.5) * 10, streak: true });
         }
         // Stationary shield spam visibly siphons phase energy inward to the core.
         if (event.siphoned) {
           const toCore = Math.atan2(CONFIG.castle.y - event.y, CONFIG.castle.x - event.x);
           const dist = Math.hypot(CONFIG.castle.x - event.x, CONFIG.castle.y - event.y);
           const speed = Math.max(180, dist * 3.2);
-          for (let i = 0; i < 3; i++) {
+          for (let i = 0; i < 4; i++) {
             const spread = toCore + (Math.random() - 0.5) * 0.25;
             this.particle({ x: event.x, y: event.y, vx: Math.cos(spread) * speed, vy: Math.sin(spread) * speed,
               age: 0, lifetime: Math.min(0.32, dist / speed), color: PALETTE.phase, size: 3.5, angle: spread, spin: 0, streak: true });
           }
         }
       } else if (event.type === 'death') {
-        const needed = 64;
+        const needed = 68;
         this.particles.splice(0, Math.max(0, this.particles.length + needed - CONFIG.limits.particles));
         this.shipDestroyed = true; this.weapon = 0; this.trail.length = 0;
         this.shake(CONFIG.feedback.deathShake * 1.25, CONFIG.feedback.deathShakeTime * 1.2);
-        this.screenFlash('#FF9852', 0.22, 1.1);
-        // Dual expanding cyan-white and fiery orange shockwaves.
-        this.pulse(event.x, event.y, 0.38, 6, 72, '#ECFCFF', false, 3.6);
-        this.pulse(event.x, event.y, 0.52, 8, 108, PALETTE.hostile, true, 3.2, 0.05);
+        this.screenFlash('#66E3FF', 0.16, 0.75);
+        // Dual crisp thin additive shockwave rings (no flat white orb).
+        this.pulse(event.x, event.y, 0.36, 10, 82, PALETTE.playerAccent, false, 2.2);
+        this.pulse(event.x, event.y, 0.52, 14, 126, PALETTE.hostile, true, 2.0, 0.04);
         this.lostLife = event.lifeIndex; this.lifeLoss = CONFIG.feedback.lifeLoss;
         this.plume = 0; this.cannonRecoil = 0;
-        // 36 high-velocity stretched fiery cyan-white + orange sparks.
-        for (let i = 0; i < 36; i++) {
-          const angle = (i / 36) * TAU + (Math.random() - 0.5) * 0.25;
-          const speed = 85 + Math.random() * 215;
-          const color = i % 4 === 0 ? '#FFFFFF' : i % 4 === 1 ? PALETTE.playerAccent : i % 4 === 2 ? PALETTE.warning : PALETTE.hostile;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-            age: 0, lifetime: 0.35 + Math.random() * 0.38, color, size: 3.5 + Math.random() * 2.5, angle, spin: 0, streak: true });
+        // 38 high-velocity fiery orange & cyan sparks with staggered spawn radii (6..18px).
+        for (let i = 0; i < 38; i++) {
+          const angle = (i / 38) * TAU + (Math.random() - 0.5) * 0.22;
+          const spawnR = 6 + Math.random() * 12;
+          const speed = 140 + Math.random() * 280;
+          const color = i % 5 === 0 ? '#FFFFFF' : i % 3 === 0 ? PALETTE.playerAccent : i % 2 === 0 ? PALETTE.warning : PALETTE.hostile;
+          this.particle({
+            x: event.x + Math.cos(angle) * spawnR, y: event.y + Math.sin(angle) * spawnR,
+            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            age: 0, lifetime: 0.35 + Math.random() * 0.38, color, size: 3.4 + Math.random() * 2.2, angle, spin: 0, streak: true,
+          });
         }
-        // Spinning triangular vector hull shard fragments.
+        // 8 distinct spinning cyan/white triangular vector hull shards flung outward.
         const shards: readonly (readonly (readonly [number, number])[])[] = [
           [[14, 0], [3, -5], [5, 2], [14, 0]],
           [[2, -5], [-8, -8], [-2, 0], [2, -5]],
@@ -392,14 +401,18 @@ export class Renderer {
           [[-3, 6], [-9, 3], [-4, -1], [-3, 6]],
         ];
         shards.forEach((pts, idx) => {
-          const dir = event.angle + (idx / shards.length) * TAU + (Math.random() - 0.5) * 0.4;
-          const speed = 55 + Math.random() * 115;
-          const color = idx % 3 === 0 ? '#FFFFFF' : idx % 3 === 1 ? PALETTE.playerAccent : PALETTE.warning;
-          this.particle({ x: event.x, y: event.y, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed,
-            age: 0, lifetime: 0.55 + Math.random() * 0.25, color, size: 1,
-            angle: event.angle + idx * 0.4, spin: (Math.random() - 0.5) * 11, points: pts });
+          const dir = event.angle + (idx / shards.length) * TAU + (Math.random() - 0.5) * 0.32;
+          const spawnR = 6 + Math.random() * 12;
+          const speed = 140 + Math.random() * 180;
+          const color = idx % 3 === 0 ? '#FFFFFF' : idx % 3 === 1 ? PALETTE.playerAccent : PALETTE.player;
+          this.particle({
+            x: event.x + Math.cos(dir) * spawnR, y: event.y + Math.sin(dir) * spawnR,
+            vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed,
+            age: 0, lifetime: 0.58 + Math.random() * 0.28, color, size: 1,
+            angle: event.angle + idx * 0.5, spin: (idx % 2 === 0 ? 1 : -1) * (6 + Math.random() * 7), points: pts,
+          });
         });
-        // Shattered hull perimeter edges.
+        // Shattered hull perimeter edges flung outward from staggered hull positions.
         const hull = [[16, 0], [-8, -8], [-8, 8], [16, 0]] as const;
         for (let edge = 0; edge < 3; edge++) {
           const a = hull[edge]!; const b = hull[edge + 1]!;
@@ -410,16 +423,20 @@ export class Renderer {
             const x2 = a[0] + (b[0] - a[0]) * (part + 1) / count;
             const y2 = a[1] + (b[1] - a[1]) * (part + 1) / count;
             const x = (x1 + x2) / 2; const y = (y1 + y2) / 2;
-            const direction = event.angle + Math.atan2(y, x); const speed = 45 + Math.random() * 90;
-            this.particle({ x: event.x + Math.cos(event.angle) * x - Math.sin(event.angle) * y,
-              y: event.y + Math.sin(event.angle) * x + Math.cos(event.angle) * y,
+            const direction = event.angle + Math.atan2(y, x);
+            const speed = 120 + Math.random() * 140;
+            this.particle({
+              x: event.x + Math.cos(event.angle) * x - Math.sin(event.angle) * y + Math.cos(direction) * 6,
+              y: event.y + Math.sin(event.angle) * x + Math.cos(event.angle) * y + Math.sin(direction) * 6,
               vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed,
-              age: 0, lifetime: CONFIG.feedback.deathLifetime + 0.15, color: part % 2 === 0 ? PALETTE.player : PALETTE.hostile, size: 1,
-              angle: event.angle, spin: (Math.random() - 0.5) * 9, points: [[x1 - x, y1 - y], [x2 - x, y2 - y]] });
+              age: 0, lifetime: CONFIG.feedback.deathLifetime + 0.18, color: part % 2 === 0 ? PALETTE.playerAccent : PALETTE.hostile, size: 1,
+              angle: event.angle, spin: (Math.random() - 0.5) * 10, points: [[x1 - x, y1 - y], [x2 - x, y2 - y]],
+            });
           }
         }
       } else if (event.type === 'castle-kill') {
         this.rebuildAccents.fill(0);
+        this.shownHealth = 0; this.chipDelay = 0;
         const arcFragments = event.arcs.length * 3;
         const starburstCount = 120;
         const needed = arcFragments + starburstCount + 16;
@@ -427,23 +444,27 @@ export class Renderer {
         this.weapon = 0;
         this.shake(CONFIG.feedback.castleShake * 1.4, CONFIG.feedback.castleShakeTime * 1.45);
         this.plume = 0; this.cannonRecoil = 0;
-        // Stage 1: Blinding white-hot nova core flash.
-        this.screenFlash('#FFF6E0', 0.42, 1.6);
-        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.32, 6, 120, '#FFFFFF', false, 8);
-        // Stage 2: 3 staggered expanding additive shockwave rings (white-hot, fiery orange-gold, electric cyan).
-        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.52, CONFIG.castle.coreRadius, 220, '#FFF8E6', true, 5, 0);
-        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.74, CONFIG.castle.coreRadius, 330, '#FFA546', true, 4.2, 0.08);
-        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.95, CONFIG.castle.coreRadius, 440, PALETTE.playerAccent, true, 3.6, 0.17);
+        // Stage 1: Subtle warm-gold accent flash (never opaque white/grey wash).
+        this.screenFlash('#FFCE66', 0.16, 0.8);
+        // Stage 2: 3 staggered crisp thin additive shockwave rings (gold, fiery orange, electric cyan).
+        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.48, CONFIG.castle.coreRadius + 6, 230, '#FFC56A', true, 2.8, 0);
+        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.72, CONFIG.castle.coreRadius + 14, 340, '#FF784F', true, 2.4, 0.06);
+        this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.96, CONFIG.castle.coreRadius + 22, 460, '#66E3FF', true, 2.2, 0.14);
         this.zoom = 1;
-        // Stage 3: 120 high-velocity stretched starburst particles spraying radially.
-        const burstColors = ['#FFFFFF', '#FFD275', '#FF784F', PALETTE.playerAccent] as const;
+        // Stage 3: 120 high-velocity starburst streaks with staggered initial spawn radii (10..42px).
+        const burstColors = ['#FFC56A', '#FF784F', '#66E3FF', '#FFF5D6'] as const;
         for (let i = 0; i < starburstCount; i++) {
-          const angle = (i / starburstCount) * TAU + (Math.random() - 0.5) * 0.18;
-          const speed = 95 + Math.random() * 370;
+          const angle = (i / starburstCount) * TAU + (Math.random() - 0.5) * 0.14;
+          const spawnR = 10 + Math.random() * 32;
+          const speed = 180 + Math.random() * 460;
           const color = burstColors[i % burstColors.length]!;
-          this.particle({ x: CONFIG.castle.x, y: CONFIG.castle.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-            age: -Math.random() * 0.12, lifetime: 0.48 + Math.random() * 0.68, color,
-            size: 3.2 + Math.random() * 4.2, angle, spin: 0, streak: true });
+          this.particle({
+            x: CONFIG.castle.x + Math.cos(angle) * spawnR,
+            y: CONFIG.castle.y + Math.sin(angle) * spawnR,
+            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            age: 0, lifetime: 0.48 + Math.random() * 0.65, color,
+            size: 3.4 + Math.random() * 3.6, angle, spin: 0, streak: true,
+          });
         }
         // Do not overwrite the Game Over banner on a posthumous core kill.
         if (!game || game.lives > 0) this.showBanner('CASTLE DESTROYED', 'NEXT FORTRESS INBOUND', PALETTE.warning, CONFIG.transitions.castle);
@@ -454,7 +475,7 @@ export class Renderer {
             const angle = arc.angle + (i - 1) * SECTOR_ANGLE / 3;
             const x = Math.cos(angle) * arc.radius; const y = Math.sin(angle) * arc.radius;
             const delay = event.arcs.length > 0 ? index / event.arcs.length * CONFIG.feedback.castleStagger : 0;
-            const outward = 115 + Math.random() * 65;
+            const outward = 135 + Math.random() * 85;
             this.particle({ x: CONFIG.castle.x + x, y: CONFIG.castle.y + y,
               vx: Math.cos(angle) * outward - y * arc.speed * 1.2, vy: Math.sin(angle) * outward + x * arc.speed * 1.2,
               age: -delay, lifetime: CONFIG.feedback.castleLifetime * 1.35 - delay, color,
@@ -462,13 +483,18 @@ export class Renderer {
               arcRadius: arc.radius, embers: true });
           }
         });
-        // Core armor shards spraying outward.
+        // Core armor shards spraying outward from staggered radii.
         for (let i = 0; i < 16; i++) {
           const angle = i * TAU / 16 + (Math.random() - 0.5) * 0.15;
-          const speed = 125 + Math.random() * 110;
-          this.particle({ x: CONFIG.castle.x, y: CONFIG.castle.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-            age: 0, lifetime: 0.55 + Math.random() * 0.25, color: i % 2 === 0 ? PALETTE.warning : PALETTE.hostile, size: 5, angle, spin: 5.5,
-            points: [[-5, -3], [5, -3], [7, 2], [-5, -3]] });
+          const spawnR = 14 + Math.random() * 18;
+          const speed = 190 + Math.random() * 170;
+          this.particle({
+            x: CONFIG.castle.x + Math.cos(angle) * spawnR,
+            y: CONFIG.castle.y + Math.sin(angle) * spawnR,
+            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            age: 0, lifetime: 0.58 + Math.random() * 0.28, color: i % 2 === 0 ? PALETTE.warning : PALETTE.hostile, size: 5, angle, spin: (i % 2 === 0 ? 1 : -1) * 6.5,
+            points: [[-5, -3], [5, -3], [7, 2], [-5, -3]],
+          });
         }
       } else if (event.type === 'life-gain') {
         this.earnedLife = event.index; this.lifeGain = CONFIG.feedback.lifeGain;
@@ -578,8 +604,10 @@ export class Renderer {
     for (const action of ACTIONS) {
       const key = this.keys.get(action) ?? { level: 0, actual: false };
       key.actual ||= input.isHeld(action);
-      const demo = !key.actual && this.demoActive(action, reducedMotion);
-      key.level = key.pressed || input.isHeld(action) || demo ? 1 : Math.max(0, key.level - dt / CONFIG.feedback.keyRelease);
+      const demo = game.playable && !key.actual && this.demoActive(action, reducedMotion);
+      key.level = game.playable && (key.pressed || input.isHeld(action) || demo)
+        ? 1
+        : Math.max(0, key.level - dt / CONFIG.feedback.keyRelease);
       key.pressed = false;
       this.keys.set(action, key);
     }
@@ -699,7 +727,7 @@ export class Renderer {
     this.danger(game, reducedMotion);
     if (this.flash > 0) {
       c.save(); c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = this.flashStrength * Math.pow(this.flash / CONFIG.feedback.flash, 2) * (reducedMotion ? 0.4 : 1);
+      c.globalAlpha = Math.min(0.18, this.flashStrength * Math.pow(this.flash / CONFIG.feedback.flash, 2)) * (reducedMotion ? 0.4 : 1);
       c.fillStyle = this.flashColor; c.fillRect(0, CONFIG.arena.hud, CONFIG.arena.width, CONFIG.arena.height); c.restore();
     }
     this.frame();
@@ -770,38 +798,23 @@ export class Renderer {
     const span = outerR - innerR;
     c.save(); c.translate(CONFIG.castle.x, CONFIG.castle.y);
 
-    // Faint radial violet-cyan gravitational lensing aura around the gravity band.
-    const aura = c.createRadialGradient(0, 0, innerR * 0.85, 0, 0, outerR + 28);
-    aura.addColorStop(0, 'rgba(102, 227, 255, 0)');
-    aura.addColorStop(0.42, `rgba(116, 152, 255, ${0.065 + phase * 0.015})`);
-    aura.addColorStop(0.84, `rgba(164, 112, 255, ${0.095 + phase * 0.02})`);
-    aura.addColorStop(0.95, `rgba(102, 227, 255, ${0.05 + phase * 0.015})`);
-    aura.addColorStop(1, 'rgba(102, 227, 255, 0)');
-    c.fillStyle = aura;
-    c.beginPath(); c.arc(0, 0, outerR + 28, 0, TAU); c.fill();
-
-    // Subtle crisp outer boundary ring.
-    c.strokeStyle = '#8F88FF'; c.lineWidth = 1; c.globalAlpha = 0.22 + phase * 0.03;
-    c.setLineDash([3, 12]);
-    c.beginPath(); c.arc(0, 0, outerR, 0, TAU); c.stroke();
-
-    // 4 concentric dashed cyan-violet orbital rings slowly contracting inward.
+    // 4 concentric thin dashed cyan-violet orbital rings contracting inward on true deep void.
+    c.lineWidth = 1;
     for (let i = 0; i < 4; i++) {
       const flow = reducedMotion ? (i + 0.5) / 4 : ((i / 4 + this.presentationTime * (0.14 + phase * 0.045)) % 1);
       const radius = outerR - flow * span;
       const edgeFade = Math.sin(flow * Math.PI);
-      const ringAlpha = (0.18 + phase * 0.045) + 0.14 * edgeFade;
-      c.strokeStyle = i % 2 === 0 ? PALETTE.playerAccent : '#9D88FF';
-      c.lineWidth = i % 2 === 0 ? 1.35 : 1.15;
-      c.globalAlpha = Math.min(0.34, ringAlpha * (0.55 + 0.45 * edgeFade));
+      const ringAlpha = 0.14 + (0.10 + phase * 0.02) * edgeFade;
+      c.strokeStyle = i % 2 === 0 ? '#66E3FF' : '#9B7BFF';
+      c.globalAlpha = Math.min(0.28, ringAlpha);
       c.setLineDash(i % 2 === 0 ? [8, 12] : [5, 11]);
       c.lineDashOffset = reducedMotion ? 0 : (i % 2 === 0 ? 1 : -1) * this.presentationTime * 18;
       c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.stroke();
     }
     c.setLineDash([]); c.lineDashOffset = 0;
 
-    // Subtle inward-flowing gravity chevrons along 8 cardinal/diagonal radials.
-    c.lineWidth = 1.4; c.lineCap = 'round';
+    // 8 crisp inward-flowing gravity chevrons along the cardinal/diagonal radials.
+    c.lineWidth = 1.5; c.lineCap = 'round';
     for (let r = 0; r < 8; r++) {
       const angle = r * TAU / 8;
       c.save(); c.rotate(angle);
@@ -811,12 +824,12 @@ export class Renderer {
           : ((k * 0.5 + r * 0.08 + this.presentationTime * (0.24 + phase * 0.06)) % 1);
         const dist = outerR - 14 - flow * (span - 28);
         const fade = Math.sin(flow * Math.PI);
-        c.strokeStyle = (r + k) % 2 === 0 ? PALETTE.playerAccent : '#A992FF';
-        c.globalAlpha = (0.18 + phase * 0.04) * fade;
+        c.strokeStyle = (r + k) % 2 === 0 ? '#66E3FF' : '#9B7BFF';
+        c.globalAlpha = (0.35 + phase * 0.075) * (0.35 + 0.65 * fade);
         c.beginPath();
-        c.moveTo(dist + 6, -4.5);
+        c.moveTo(dist + 7, -5);
         c.lineTo(dist, 0);
-        c.lineTo(dist + 6, 4.5);
+        c.lineTo(dist + 7, 5);
         c.stroke();
       }
       c.restore();
@@ -1142,61 +1155,63 @@ export class Renderer {
   private bannerText(reducedMotion: boolean): void {
     const banner = this.banner; if (!banner) return;
     const c = this.ctx;
-    const fadeIn = Math.min(1, banner.age / 0.18); const fadeOut = Math.min(1, (banner.lifetime - banner.age) / 0.35);
+    const fadeIn = Math.min(1, banner.age / 0.07); const fadeOut = Math.min(1, (banner.lifetime - banner.age) / 0.35);
     const alpha = Math.min(fadeIn, fadeOut);
     const y = CONFIG.arena.hud + 150;
-    const halfW = 290;
+    const halfW = 300;
     c.save(); c.textAlign = 'center';
     const spread = reducedMotion ? 0 : (1 - fadeIn) * 6;
 
-    // Translucent dark linear-gradient scrim pill behind the banner text.
+    // Sleek dark translucent backing scrim pill behind the banner text.
     const scrim = c.createLinearGradient(480 - halfW, y, 480 + halfW, y);
     scrim.addColorStop(0, 'rgba(8, 11, 18, 0)');
-    scrim.addColorStop(0.18, 'rgba(8, 11, 18, 0.86)');
-    scrim.addColorStop(0.82, 'rgba(8, 11, 18, 0.86)');
+    scrim.addColorStop(0.18, 'rgba(8, 11, 18, 0.82)');
+    scrim.addColorStop(0.82, 'rgba(8, 11, 18, 0.82)');
     scrim.addColorStop(1, 'rgba(8, 11, 18, 0)');
     c.globalAlpha = alpha;
     c.fillStyle = scrim;
-    c.fillRect(480 - halfW, y - 44, halfW * 2, 76);
+    c.fillRect(480 - halfW, y - 46, halfW * 2, 80);
 
-    // Luminous top & bottom accent rules with glowing center and diamond endcaps.
-    const ruleW = 185 * fadeIn;
+    // Sharp top & bottom luminous neon rules with diamond endcaps.
+    const ruleW = 200 * fadeIn;
+    const accentColor = banner.color === PALETTE.hostile ? '#FF8A75' : banner.color === PALETTE.warning ? '#FFC56A' : '#66E3FF';
     c.save();
     c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = banner.color;
-    c.globalAlpha = alpha * 0.35; c.lineWidth = 4;
+    c.strokeStyle = accentColor;
+    c.globalAlpha = alpha * 0.4; c.lineWidth = 4;
     c.beginPath();
-    c.moveTo(480 - ruleW, y - 42); c.lineTo(480 + ruleW, y - 42);
-    c.moveTo(480 - ruleW, y + 30); c.lineTo(480 + ruleW, y + 30);
+    c.moveTo(480 - ruleW, y - 44); c.lineTo(480 + ruleW, y - 44);
+    c.moveTo(480 - ruleW, y + 32); c.lineTo(480 + ruleW, y + 32);
     c.stroke();
-    c.globalAlpha = alpha * 0.95; c.lineWidth = 1.4;
+    c.globalAlpha = alpha; c.lineWidth = 1.5;
     c.stroke();
     // Crisp endcap diamonds on the top and bottom rules.
-    c.fillStyle = banner.color;
+    c.fillStyle = accentColor;
     for (const side of [-1, 1]) {
       const ex = 480 + side * ruleW;
-      for (const ry of [y - 42, y + 30]) {
+      for (const ry of [y - 44, y + 32]) {
         c.beginPath();
-        c.moveTo(ex, ry - 3); c.lineTo(ex + 3, ry); c.lineTo(ex, ry + 3); c.lineTo(ex - 3, ry); c.closePath();
+        c.moveTo(ex, ry - 3.5); c.lineTo(ex + 3.5, ry); c.lineTo(ex, ry + 3.5); c.lineTo(ex - 3.5, ry); c.closePath();
         c.fill();
       }
     }
     c.restore();
 
-    // High-contrast bright title with subtle dark outline + luminous color fill.
+    // High-contrast full-opacity title & bright subtitle text.
     c.globalAlpha = alpha;
     c.letterSpacing = `${6 + spread}px`;
     c.font = `700 32px ${FONT}`;
-    c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8, 11, 18, 0.9)';
+    c.lineWidth = 4.5; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8, 11, 18, 0.92)';
     c.strokeText(banner.title, 480, y - 2);
-    const titleColor = banner.color === PALETTE.text ? '#F4FAFF' : banner.color;
+    const titleColor = banner.color === PALETTE.text ? '#E8F4FF' : banner.color === PALETTE.hostile ? '#FF8A75' : '#FFC56A';
     this.text(banner.title, 480, y - 2, titleColor, 32, 700);
 
     c.letterSpacing = '2.8px';
     c.font = `600 12px ${FONT}`;
-    c.lineWidth = 3; c.strokeStyle = 'rgba(8, 11, 18, 0.85)';
-    c.strokeText(banner.subtitle, 480, y + 20);
-    this.text(banner.subtitle, 480, y + 20, '#DCE8F5', 12, 600);
+    c.lineWidth = 3.5; c.strokeStyle = 'rgba(8, 11, 18, 0.9)';
+    c.strokeText(banner.subtitle, 480, y + 21);
+    const subtitleColor = banner.color === PALETTE.warning ? '#FFE6B0' : banner.color === PALETTE.hostile ? '#FFD2C8' : '#E8F4FF';
+    this.text(banner.subtitle, 480, y + 21, subtitleColor, 12, 600);
     c.letterSpacing = '0px';
     c.restore();
   }
@@ -1615,15 +1630,20 @@ export class Renderer {
         }
       }
       if (reversing) {
-        const blink = Math.sin(this.presentationTime * 30) > 0 ? 1 : 0.35;
-        c.globalAlpha = blink * 0.9;
+        const blink = Math.sin(this.presentationTime * 28) > 0 ? 1 : 0.65;
         const direction = -Math.sign(ring.speed || 1);
         for (let i = 0; i < 6; i++) {
           const theta = base + i * TAU / 6 + SECTOR_ANGLE / 2;
-          const r = ring.radius + CONFIG.castle.thickness + 4;
+          const r = ring.radius + CONFIG.castle.thickness + 6;
           c.save(); c.rotate(theta); c.translate(r, 0); c.rotate(direction > 0 ? Math.PI / 2 : -Math.PI / 2);
-          c.beginPath(); c.moveTo(-4, -3); c.lineTo(0, 2); c.lineTo(4, -3);
-          c.strokeStyle = PALETTE.hostile; c.lineWidth = CONFIG.feedback.silhouetteStroke; c.stroke(); c.restore();
+          c.lineCap = 'round'; c.lineJoin = 'round';
+          c.beginPath();
+          c.moveTo(-7, -5); c.lineTo(0, 4); c.lineTo(7, -5);
+          c.moveTo(-4.5, -10); c.lineTo(0, -4); c.lineTo(4.5, -10);
+          // Warm fiery glow halo + crisp high-contrast amber-white chevron core.
+          c.strokeStyle = '#FF784F'; c.globalAlpha = blink * 0.55; c.lineWidth = 5; c.stroke();
+          c.strokeStyle = '#FFE08A'; c.globalAlpha = blink; c.lineWidth = 2.4; c.stroke();
+          c.restore();
         }
       }
     });
@@ -1857,12 +1877,12 @@ export class Renderer {
         // Velocity-stretched neon streak with bright white-hot inner core.
         const dirX = speed > 1 ? p.vx / speed : Math.cos(p.angle);
         const dirY = speed > 1 ? p.vy / speed : Math.sin(p.angle);
-        const len = Math.min(30, Math.max(p.size * 2.1, speed * 0.055)) * (0.35 + 0.65 * fade);
-        const tailX = p.x - dirX * len; const tailY = p.y - dirY * len;
-        c.strokeStyle = p.color; c.globalAlpha = alpha * 0.85; c.lineWidth = 2.4 * fade + 1.0;
+        const tailLen = Math.min(48, Math.max(4, p.size * 1.9, speed * 0.048)) * (0.45 + 0.55 * fade);
+        const tailX = p.x - dirX * tailLen; const tailY = p.y - dirY * tailLen;
+        c.strokeStyle = p.color; c.globalAlpha = alpha * 0.9; c.lineWidth = 2.6 * fade + 1.1;
         c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(tailX, tailY); c.stroke();
-        c.strokeStyle = '#FFFFFF'; c.globalAlpha = alpha * 0.95; c.lineWidth = 1.0 * fade + 0.45;
-        c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - dirX * len * 0.55, p.y - dirY * len * 0.55); c.stroke();
+        c.strokeStyle = '#FFFFFF'; c.globalAlpha = alpha * 0.95; c.lineWidth = 1.1 * fade + 0.5;
+        c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - dirX * tailLen * 0.6, p.y - dirY * tailLen * 0.6); c.stroke();
         continue;
       }
       const dx = Math.cos(p.angle) * p.size * fade; const dy = Math.sin(p.angle) * p.size * fade;
@@ -1877,11 +1897,11 @@ export class Renderer {
       const fade = Math.pow(1 - t, 2.2);
       const w = (pulse.width ?? 2.0) * (0.55 + 0.45 * (1 - t));
       c.beginPath(); c.arc(pulse.x, pulse.y, r, 0, TAU);
-      // Soft outer additive shockwave halo.
-      c.strokeStyle = pulse.color; c.globalAlpha = fade * (pulse.wave ? 0.35 : 0.45); c.lineWidth = w * 2.5; c.stroke();
+      // Tight crisp outer additive shockwave halo.
+      c.strokeStyle = pulse.color; c.globalAlpha = fade * (pulse.wave ? 0.28 : 0.35); c.lineWidth = w * 2.1; c.stroke();
       // Crisp luminous inner shockwave ring.
-      c.strokeStyle = (pulse.width ?? 0) >= 4 ? '#FFF9EA' : pulse.color;
-      c.globalAlpha = fade * (pulse.wave ? 0.85 : 0.95); c.lineWidth = w; c.stroke();
+      c.strokeStyle = (pulse.width ?? 0) >= 3.2 ? '#FFF9EA' : pulse.color;
+      c.globalAlpha = fade * (pulse.wave ? 0.9 : 0.95); c.lineWidth = w; c.stroke();
     }
     c.restore();
     c.globalAlpha = 1;
@@ -1920,8 +1940,8 @@ export class Renderer {
         c.strokeStyle = phase === 2 ? PALETTE.warning : PALETTE.hostile;
         c.lineWidth = 1;
         c.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
-      } else if (cell < Math.ceil(this.shownHealth)) {
-        // Translucent amber-crimson chip-damage lag drain (never solid white).
+      } else if (game.coreHealth > 0 && cell < Math.ceil(this.shownHealth)) {
+        // Translucent amber-crimson chip-damage lag drain (never drawn when coreHealth <= 0).
         const frac = Math.max(0, Math.min(1, this.shownHealth - cell));
         c.fillStyle = 'rgba(255, 110, 75, 0.55)';
         c.fillRect(cx + 1, cy + 1, Math.round((cw - 2) * frac), ch - 2);
@@ -1955,9 +1975,10 @@ export class Renderer {
 
     // Always-readable V BOOST readiness gauge in the top HUD bar (visible even when keycap hints are active).
     {
-      const stunned = game.playable && game.ship.stun > 0;
-      const ready = game.playable && game.ship.boostCooldown <= 0 && !stunned;
-      const charge = game.playable ? Math.max(0, Math.min(1, 1 - game.ship.boostCooldown / CONFIG.boost.cooldown)) : 0;
+      const alive = game.lives > 0;
+      const stunned = alive && game.playable && game.ship.stun > 0;
+      const ready = alive && game.ship.boostCooldown <= 0 && !stunned;
+      const charge = alive ? Math.max(0, Math.min(1, 1 - game.ship.boostCooldown / CONFIG.boost.cooldown)) : 0;
       c.textAlign = 'left';
       this.text(`${BINDINGS.boost.label} BOOST`, 584, 30, ready ? PALETTE.playerAccent : stunned ? PALETTE.warning : PALETTE.textMuted, 11, 700);
       const bx = 648; const by = 19; const bw = 78; const bh = 12;
@@ -1979,8 +2000,8 @@ export class Renderer {
 
     c.textAlign = 'right'; this.text('LIVES', 844, 31, PALETTE.textMuted, 14, 600); c.textAlign = 'left';
     for (let i = 0; i < CONFIG.lives.maximum; i++) {
-      const earned = i === this.earnedLife && this.lifeGain > 0;
-      const lost = i === this.lostLife && this.lifeLoss > 0;
+      const earned = game.lives > 0 && i === this.earnedLife && this.lifeGain > 0;
+      const lost = game.lives > 0 && i === this.lostLife && this.lifeLoss > 0;
       c.save(); c.translate(944 - (CONFIG.lives.maximum - 1 - i) * 18 - 6, 26); c.rotate(-Math.PI / 2);
       if (earned && !reducedMotion) {
         const scale = 1 + CONFIG.feedback.lifeScale * Math.sin(Math.PI * this.lifeGain / CONFIG.feedback.lifeGain);
@@ -1992,11 +2013,11 @@ export class Renderer {
     }
     if (this.hintOpacity > 0) {
       c.save(); c.globalAlpha = this.hintOpacity;
-      this.hintGroup(16, ['left', 'right'], 'Turn', input, reducedMotion, 0);
-      this.hintGroup(154, ['thrust'], 'Thrust', input, reducedMotion, 1);
-      this.hintGroup(276, ['brake'], 'Brake', input, reducedMotion, 2);
-      this.hintGroup(390, ['boost'], 'Boost', input, reducedMotion, 3);
-      this.hintGroup(504, ['fire'], 'Fire', input, reducedMotion, 4);
+      this.hintGroup(16, ['left', 'right'], 'Turn', input, game.playable, reducedMotion, 0);
+      this.hintGroup(154, ['thrust'], 'Thrust', input, game.playable, reducedMotion, 1);
+      this.hintGroup(276, ['brake'], 'Brake', input, game.playable, reducedMotion, 2);
+      this.hintGroup(390, ['boost'], 'Boost', input, game.playable, reducedMotion, 3);
+      this.hintGroup(504, ['fire'], 'Fire', input, game.playable, reducedMotion, 4);
       this.text('Keep moving · dodge phase blobs', 622, 788, PALETTE.textMuted, 13);
       this.text('Hit charging core: ×2 damage', 622, 804, PALETTE.warning, 13);
       c.restore();
@@ -2010,7 +2031,7 @@ export class Renderer {
         this.text('PHASE BLOB CHARGING · PIERCES SHIELDS', 480, 799, PALETTE.phase, 12, 700);
       } else {
         c.textAlign = 'center';
-        const ready = game.playable && game.ship.boostCooldown <= 0 && game.ship.stun <= 0;
+        const ready = game.lives > 0 && game.ship.boostCooldown <= 0 && (!game.playable || game.ship.stun <= 0);
         this.text(ready ? `${BINDINGS.boost.label} BOOST READY · HIT CHARGING CORE FOR ×2` : 'BOOST RECHARGING · KEEP MOVING', 480, 799, ready ? PALETTE.playerAccent : PALETTE.textMuted, 12, 600);
       }
       c.textAlign = 'right'; this.accentedText(`${BINDINGS.mute.label} sound ${muted ? 'off' : 'on'}`, 944, 799, Math.pow(this.muteAccent / CONFIG.feedback.statusAccent, 3), PALETTE.textMuted); c.textAlign = 'left';
@@ -2029,12 +2050,12 @@ export class Renderer {
     return false;
   }
 
-  private hintGroup(x: number, actions: Action[], label: string, input: Input, reducedMotion: boolean, group: number): void {
+  private hintGroup(x: number, actions: Action[], label: string, input: Input, playable: boolean, reducedMotion: boolean, group: number): void {
     const c = this.ctx;
     const demoTime = this.hintAge - group * CONFIG.feedback.demoInterval;
-    const demo = actions.some((action) => !this.keys.get(action)?.actual && this.demoActive(action, reducedMotion));
+    const demo = playable && actions.some((action) => !this.keys.get(action)?.actual && this.demoActive(action, reducedMotion));
     actions.forEach((action, index) => {
-      const level = input.isHeld(action) ? 1 : Math.pow(this.keys.get(action)?.level ?? 0, 3);
+      const level = playable ? (input.isHeld(action) ? 1 : Math.pow(this.keys.get(action)?.level ?? 0, 3)) : 0;
       const y = 779 + (reducedMotion ? 0 : CONFIG.feedback.keyTravel * level);
       c.beginPath(); c.roundRect(x + index * 32, y, 26, 26, 4);
       c.fillStyle = PALETTE.keyFill; c.fill();

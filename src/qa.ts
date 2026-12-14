@@ -170,13 +170,42 @@ export function installQA(ctrl: QAControls): void {
       // Lock the sniper cannon directly down the breach toward the ship
       const toShip = Math.atan2(game.ship.y - cy, game.ship.x - cx);
       clearSectorLane(game, toShip, 0);
+      crackAdjacentSectors(game, toShip, 0);
       game.threats.cannon.angle = toShip;
       game.threats.cannon.previousAngle = toShip;
       game.threats.cannon.inhibit = 0;
       game.threats.cannon.mode = 'locked';
       game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.45;
       game.threats.cannon.pattern = 0;
-      stepSim(0.05, { fire: true });
+      // Time a primary shot impacting the cracked outer-ring segment flanking the breach
+      // so starburst hit sparks and twin ricochet splinters are visibly erupting at capture.
+      const outerRing = game.rings[0];
+      if (outerRing) {
+        const n = outerRing.segments.length;
+        const sectorAngle = TAU / n;
+        const centerIdx = Math.floor(wrap(toShip - outerRing.angle, TAU) / sectorAngle) % n;
+        const hitIdx = (centerIdx + 1) % n;
+        const seg = outerRing.segments[hitIdx];
+        if (seg) { seg.hp = 1; seg.destroyedAt = Infinity; }
+        const hitAngle = outerRing.angle + (hitIdx + 0.5) * sectorAngle;
+        const outerR = outerRing.radius + CONFIG.castle.thickness / 2;
+        const hx = cx + Math.cos(hitAngle) * outerR;
+        const hy = cy + Math.sin(hitAngle) * outerR;
+        const shotAngle = Math.atan2(hy - game.ship.y, hx - game.ship.x);
+        const startX = hx - Math.cos(shotAngle) * 10;
+        const startY = hy - Math.sin(shotAngle) * 10;
+        game.shots.push({
+          id: 9001,
+          x: startX, y: startY,
+          previousX: startX, previousY: startY,
+          vx: Math.cos(shotAngle) * CONFIG.bullet.speed,
+          vy: Math.sin(shotAngle) * CONFIG.bullet.speed,
+          angle: shotAngle,
+          ricochet: false,
+          life: Infinity,
+        });
+      }
+      stepSim(0.06, { fire: true });
     } else if (scenario === 'phase_blob') {
       // Barrier-piercing space-warping homing phase blob mid-chase + player kiting & shooting it
       const sx = cx - 295; const sy = cy + 110;
@@ -206,7 +235,30 @@ export function installQA(ctrl: QAControls): void {
       game.threats.phase.elapsed = CONFIG.phaseBlob.warning * 0.62;
       game.threats.phase.charge = 1;
       ctrl.renderer.syncForQA(game, true);
-      stepSim(0.28, { fire: true, firePressed: true, thrust: true });
+      stepSim(0.22, { fire: true, firePressed: true, thrust: true });
+      // Aim directly at the live phase blob and time a primary hit right before capture
+      // so magenta/gold starburst sparks and twin ricochet splinters erupt on impact.
+      const blob = game.threats.blobs[0];
+      if (blob) {
+        blob.hp = Math.max(3, blob.hp);
+        const aimBlob = Math.atan2(blob.y - game.ship.y, blob.x - game.ship.x);
+        game.ship.angle = aimBlob;
+        game.ship.previous.angle = aimBlob;
+        const leadDist = CONFIG.phaseBlob.radius + CONFIG.bullet.radius + 8;
+        const startX = blob.x - Math.cos(aimBlob) * leadDist;
+        const startY = blob.y - Math.sin(aimBlob) * leadDist;
+        game.shots.push({
+          id: 9002,
+          x: startX, y: startY,
+          previousX: startX, previousY: startY,
+          vx: Math.cos(aimBlob) * CONFIG.bullet.speed,
+          vy: Math.sin(aimBlob) * CONFIG.bullet.speed,
+          angle: aimBlob,
+          ricochet: false,
+          life: Infinity,
+        });
+      }
+      stepSim(0.06, { fire: true });
     } else if (scenario === 'round2_gravity') {
       // Round 2: orbital gravity field + boost trail + active ricochet combat + passing orb + 2 pursuing sparks
       setRound(game, 2, 1);
@@ -313,13 +365,14 @@ export function installQA(ctrl: QAControls): void {
       game.threats.cannon.elapsed = CONFIG.cannon.charge * 0.5;
       ctrl.renderer.syncForQA(game, true);
       stepSim(0.05, { fire: true, firePressed: true });
-      // Advance until castle-destroyed triggers, then step 0.16s into peak nova/shockwave/ring-arc bloom
+      // Advance until castle-destroyed triggers, then step 0.55s past hit-stop + slowmo
+      // so starburst shrapnel, shattered shield arcs, dual shockwaves, and banner reach peak framing
       let guard = 0;
       while (game.state !== 'castle-destroyed' && guard < 45) {
         stepSim(CONFIG.simulation.step, { fire: true });
         guard++;
       }
-      stepSim(0.16);
+      stepSim(0.55);
     } else if (scenario === 'game_over') {
       // Lethal final hit -> GAME OVER banner + wreckage + 0 lives
       setRound(game, 2, 1);
@@ -341,7 +394,8 @@ export function installQA(ctrl: QAControls): void {
         stepSim(CONFIG.simulation.step);
         guard++;
       }
-      stepSim(0.28);
+      // Step 0.55s past deathStop + slowmo so hull shards, dual shockwaves, and GAME OVER banner reach peak framing
+      stepSim(0.55);
     }
 
     return getTelemetry();
