@@ -18,6 +18,16 @@ const MAX_REST_DISP_SQ = MAX_REST_DISP * MAX_REST_DISP;
 
 const DEFAULT_COLOR: readonly [number, number, number] = [102, 227, 255];
 
+// Base mesh: a 1-unit line at ~1.1 device px forces Skia's general stroker and
+// AA scan converter over a canvas-sized path. At <= 1 device px Skia uses its
+// fast hairline rasterizer instead. Up to this device scale, the mesh is drawn
+// one device pixel wide with alpha raised by the same factor so each line
+// keeps the same total ink.
+const HAIRLINE_MAX_SCALE = 1.4;
+// Strictly below one device pixel so float rounding never misses the hairline path.
+const HAIRLINE_DEVICE_WIDTH = 0.995;
+const COLOR_CACHE_LIMIT = 1024;
+
 export class WarpGrid {
   private readonly cols = Math.floor(CONFIG.arena.width / SPACING) + 1;
   private readonly rows = Math.floor(CONFIG.arena.height / SPACING) + 1;
@@ -34,6 +44,8 @@ export class WarpGrid {
   private readonly b: Float32Array;
   private well = 1;
   private hasGlow = false;
+  // Interned glow colour strings (see rgb()).
+  private readonly colors = new Map<number, string>();
 
   constructor() {
     const count = this.cols * this.rows;
@@ -193,6 +205,18 @@ export class WarpGrid {
     this.hasGlow = active;
   }
 
+  /** Interned `rgb()` strings so the glow passes allocate no per-frame strings. */
+  private rgb(r: number, g: number, b: number): string {
+    const key = (r << 16) | (g << 8) | b;
+    let value = this.colors.get(key);
+    if (value === undefined) {
+      if (this.colors.size >= COLOR_CACHE_LIMIT) this.colors.clear();
+      value = `rgb(${r},${g},${b})`;
+      this.colors.set(key, value);
+    }
+    return value;
+  }
+
   private drawGlowSegment(c: CanvasRenderingContext2D, a: number, b: number): void {
     const e = Math.max(
       0.5 * (this.energy[a]! + this.energy[b]!),
@@ -202,7 +226,7 @@ export class WarpGrid {
     const rr = ((this.r[a]! + this.r[b]!) * 0.5) | 0;
     const gg = ((this.g[a]! + this.g[b]!) * 0.5) | 0;
     const bb = ((this.b[a]! + this.b[b]!) * 0.5) | 0;
-    c.strokeStyle = `rgb(${rr},${gg},${bb})`;
+    c.strokeStyle = this.rgb(rr, gg, bb);
     c.globalAlpha = Math.min(0.85, e * 0.72);
     c.lineWidth = 1.2 + Math.min(1.6, e * 1.2);
     c.beginPath();
@@ -211,10 +235,18 @@ export class WarpGrid {
     c.stroke();
   }
 
-  draw(c: CanvasRenderingContext2D, color: string, alpha: number): void {
+  /**
+   * @param deviceScale device pixels per arena unit under the current
+   * transform; picks the hairline fast path for the base mesh when safe.
+   */
+  draw(c: CanvasRenderingContext2D, color: string, alpha: number, deviceScale = 1): void {
     c.save();
     // Pass 1: crisp base grid mesh in a single batched path.
-    c.strokeStyle = color; c.lineWidth = 1; c.globalAlpha = alpha;
+    const hairline = deviceScale > 1 && deviceScale <= HAIRLINE_MAX_SCALE;
+    c.strokeStyle = color;
+    c.lineWidth = hairline ? HAIRLINE_DEVICE_WIDTH / deviceScale : 1;
+    // Skia scales a sub-pixel hairline's alpha by its device width; undo that too.
+    c.globalAlpha = hairline ? Math.min(1, alpha * deviceScale / HAIRLINE_DEVICE_WIDTH) : alpha;
     c.beginPath();
     for (let row = 0; row < this.rows; row++) {
       for (let col = 0; col < this.cols; col++) {
@@ -233,6 +265,9 @@ export class WarpGrid {
     // Pass 2: additive neon glow on energized/displaced segments and hot lattice intersections.
     if (this.hasGlow) {
       c.globalCompositeOperation = 'lighter';
+      // One stroke per segment on purpose: in a software canvas the additive
+      // cost is per rasterized span, so merging segments into shared paths
+      // measured slower, and separate strokes keep crossings additive.
       for (let row = 0; row < this.rows; row++) {
         const rowOffset = row * this.cols;
         for (let col = 0; col < this.cols - 1; col++) {
@@ -252,7 +287,7 @@ export class WarpGrid {
         const sr = (this.r[i]! + (255 - this.r[i]!) * 0.35) | 0;
         const sg = (this.g[i]! + (255 - this.g[i]!) * 0.35) | 0;
         const sb = (this.b[i]! + (255 - this.b[i]!) * 0.35) | 0;
-        c.fillStyle = `rgb(${sr},${sg},${sb})`;
+        c.fillStyle = this.rgb(sr, sg, sb);
         c.globalAlpha = Math.min(0.95, (ne - 0.35) * 1.1);
         c.fillRect(this.x[i]! - 1.25, this.y[i]! - 1.25, 2.5, 2.5);
       }
