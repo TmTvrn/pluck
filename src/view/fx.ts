@@ -1,15 +1,20 @@
 // Transient feedback: sparks, streaks and embers (a batched additive pool),
-// debris shards, pulses (shockwave rings), fireballs, glints and muzzle
-// flares, screen shakes, camera kick and zoom, the screen flash and its bloom
+// debris shards, pulses (shockwave rings), fireballs, glints, muzzle flares
+// and release beams, screen shakes, camera kick and zoom, the screen flash and its bloom
 // boost, the castle-kill set piece and the game-over grade, plus the event ->
 // VFX spawning that drives them, including warp-grid ripples and travelling
 // grid shock fronts.
+//
+// Colour discipline: player cyan belongs to the player's own feedback (muzzle
+// flash, thrust, the ship's death). Hostile releases are orange, the castle
+// kill is fire-coloured (white -> gold -> orange -> red) with only ash-tinted
+// ring shards, so the ship stays the one cyan object in the climax.
 //
 // Cosmetic randomness uses the global Math.random, which the capture harness
 // seeds, so captures are repeatable. Nothing here feeds back into gameplay.
 import { CONFIG, PALETTE, TAU } from '../config';
 import type { Game, GameEvent } from '../game';
-import { SECTOR_ANGLE } from '../geometry';
+import { SECTOR_ANGLE, cannonRay, clearCastleRay } from '../geometry';
 import { wrappedDelta } from '../math';
 import { GRID_CYAN, GRID_MAGENTA, GRID_ORANGE, GRID_RED, RING_COLORS, SIDES } from './common';
 import type { GridImpulse } from './common';
@@ -29,6 +34,12 @@ const PINK = 7; const AMBER = 11; const PLAYER = 12; const DUST = 13;
 // Brightened ring tints: the shield colours are muted for the silhouettes, too dim as additive sparks.
 const RING_SPARK = [8, 9, 10] as const;
 const RING_BRIGHT = ['#5CB8FF', '#B98CFF', '#4DE8C8'] as const;
+// Castle-kill ring shards: the shield hues desaturated toward ash, edged with heat.
+const RING_ASH = ['#8DA3B6', '#A797BE', '#8AB0A6'] as const;
+const SHARD_EDGE = '#FFE0AE';
+// Player muzzle flash: a white-cyan hot core and saturated cyan rays.
+const MUZZLE_RAY = '#14D2FF';
+const MUZZLE_CORE = '#E8FDFF';
 
 // Spark pool. Separate from (and much larger than) the debris cap, because it
 // is drawn in a handful of batched fills: one path per colour x alpha level.
@@ -46,21 +57,31 @@ const CLIMAX_STAGES = [0, 0.07, 0.14, 0.2, 0.32, 0.5, 0.75] as const;
 const CLIMAX_END = 2.4;
 // Held fire (one shot every CONFIG.bullet.interval) keeps a flickering muzzle
 // flame alive between shots; each shot adds a brief bright pop on top.
-const MUZZLE_HOLD = CONFIG.bullet.interval * 1.1;
+const MUZZLE_HOLD = CONFIG.bullet.interval * 1.2;
 const MUZZLE_FADE = 0.07;
 const MUZZLE_POP = 0.06;
+// Cannon release beam: the lit lane grows out from the barrel in BEAM_GROW seconds.
+const BEAM_GROW = 0.045;
 const DENT_LIFE = 1.3;
-const RADIANCE = 390;
 
 interface Spark { x: number; y: number; ox: number; oy: number; vx: number; vy: number; age: number; life: number; size: number; drag: number; color: number; ember: boolean; seed: number; }
-interface Debris { x: number; y: number; vx: number; vy: number; age: number; lifetime: number; color: string; size: number; angle: number; spin: number; drag: number; arcRadius?: number; points?: readonly (readonly [number, number])[]; embers?: boolean; }
-interface Pulse { x: number; y: number; age: number; lifetime: number; start: number; end: number; color: string; wave: boolean; width?: number; ease: boolean; band: boolean; }
+/** Arc shards use `size` as their arc length; polygon shards as a scale. `edge` tints an arc's hot inner edge. */
+interface Debris { x: number; y: number; vx: number; vy: number; age: number; lifetime: number; color: string; size: number; angle: number; spin: number; drag: number; arcRadius?: number; points?: readonly (readonly [number, number])[]; embers?: boolean; edge?: string; }
+/** A live simulation body an effect rides on (read only), interpolated the way the entity layer draws it. */
+interface Anchor { readonly x: number; readonly y: number; readonly previous: { readonly x: number; readonly y: number } }
+/**
+ * `over` pulses draw above the entities (compact hit rings that must not hide
+ * what they hit). With `follow`, x/y are an offset from that body.
+ */
+interface Pulse { x: number; y: number; age: number; lifetime: number; start: number; end: number; color: string; wave: boolean; width?: number; ease: boolean; band: boolean; over: boolean; follow?: Anchor; }
+/** A straight tapered light streak along `angle`, from `from` to `to` px out: the cannon's release beam, a blob's knock-back. */
+interface Beam { x: number; y: number; angle: number; from: number; to: number; age: number; life: number; width: number; tail: number; color: string; core: string; over: boolean; follow?: Anchor; }
 interface Shake { age: number; duration: number; strength: number; phase: number; }
 interface Fireball { x: number; y: number; age: number; life: number; r0: number; r1: number; grow: number; heat: number; seed: number; }
 interface GridWave { x: number; y: number; age: number; life: number; r0: number; r1: number; strength: number; radius: number; color: Rgb; }
 /** kind 0: four-point star; 1: cannon muzzle cone. */
 interface Glint { x: number; y: number; age: number; life: number; size: number; angle: number; color: string; halo: CanvasGradient; kind: 0 | 1; }
-interface PulseOptions { ease?: boolean; band?: boolean; }
+interface PulseOptions { ease?: boolean; band?: boolean; over?: boolean; follow?: Anchor; }
 interface Burst {
   count: number;
   /** Centre direction and full angular spread; without a spread the burst is an even all-round ring. */
@@ -105,6 +126,7 @@ export class FxView {
   private fireballs: Fireball[] = [];
   private waves: GridWave[] = [];
   private glints: Glint[] = [];
+  private beams: Beam[] = [];
   private emission = 0;
   private flash = 0;
   private flashColor: string = PALETTE.player;
@@ -115,6 +137,7 @@ export class FxView {
   private zoom = 0;
   private reduced = false;
   private muzzleAge = Infinity;
+  private muzzleSeed = 0;
   private climaxAge = -1;
   private climaxStage = 0;
   private dentAge = -1;
@@ -130,7 +153,6 @@ export class FxView {
   private readonly gCyan: CanvasGradient;
   private readonly gMagenta: CanvasGradient;
   private readonly gRing: CanvasGradient[];
-  private readonly radiance: CanvasGradient;
 
   constructor(private readonly ctx: CanvasRenderingContext2D, private readonly ripples: GridImpulse) {
     for (let i = 0; i < SPARK_CAP; i++) this.sparks.push({ x: 0, y: 0, ox: 0, oy: 0, vx: 0, vy: 0, age: 0, life: 1, size: 1, drag: 0, color: 0, ember: false, seed: i * 2.399 });
@@ -146,13 +168,6 @@ export class FxView {
     this.gCyan = unit([[0, 'rgba(190,246,255,0.95)'], [0.4, 'rgba(102,227,255,0.45)'], [1, 'rgba(102,227,255,0)']]);
     this.gMagenta = unit([[0, 'rgba(250,200,255,0.95)'], [0.4, 'rgba(217,107,255,0.5)'], [1, 'rgba(217,107,255,0)']]);
     this.gRing = RING_BRIGHT.map((color) => unit([[0, 'rgba(255,255,255,0.9)'], [0.35, color], [1, 'rgba(0,0,0,0)']]));
-    const cx = CONFIG.castle.x; const cy = CONFIG.castle.y + CONFIG.arena.hud;
-    this.radiance = ctx.createRadialGradient(cx, cy, 0, cx, cy, RADIANCE);
-    this.radiance.addColorStop(0, 'rgba(255,190,120,0.34)');
-    this.radiance.addColorStop(0.18, 'rgba(255,160,84,0.27)');
-    this.radiance.addColorStop(0.5, 'rgba(255,110,60,0.12)');
-    this.radiance.addColorStop(0.8, 'rgba(200,50,40,0.04)');
-    this.radiance.addColorStop(1, 'rgba(0,0,0,0)');
   }
 
   /** Grid ripples at half strength under reduced motion (fewer, calmer waves; the cue stays). */
@@ -180,8 +195,13 @@ export class FxView {
   }
   private pulse(x: number, y: number, lifetime: number, start: number, end: number, color: string, wave = false, width?: number, delay = 0, options?: PulseOptions): void {
     if (this.pulses.length < CONFIG.limits.playerShots * 2) {
-      this.pulses.push({ x, y, lifetime, start, end, color, wave, age: -delay, width, ease: options?.ease ?? false, band: options?.band ?? false });
+      this.pulses.push({ x, y, lifetime, start, end, color, wave, age: -delay, width, ease: options?.ease ?? false, band: options?.band ?? false, over: options?.over ?? false, follow: options?.follow });
     }
+  }
+  /** `tail` is the far end's width as a fraction of the near end's (0 tapers to a point). */
+  private beam(x: number, y: number, angle: number, from: number, to: number, life: number, width: number, tail: number, color: string, core: string, over: boolean, follow?: Anchor): void {
+    if (this.beams.length >= 12) this.beams.shift();
+    this.beams.push({ x, y, angle, from, to, age: 0, life, width, tail, color, core, over, follow });
   }
   private glint(x: number, y: number, size: number, life: number, color: string, halo: CanvasGradient, angle = 0, kind: 0 | 1 = 0): void {
     if (this.glints.length >= 40) this.glints.shift();
@@ -230,11 +250,11 @@ export class FxView {
     else if (event.type === 'phase-charge') g.impulse(CONFIG.castle.x, CONFIG.castle.y, -220, 240, GRID_MAGENTA);
     else if (event.type === 'phase-fire') g.impulse(event.x, event.y, 320, 210, GRID_MAGENTA);
     else if (event.type === 'blob-pierce') g.impulse(event.x, event.y, 260, 150, GRID_MAGENTA);
-    else if (event.type === 'blob-hit') g.impulse(event.x, event.y, 190, 120, GRID_MAGENTA);
+    else if (event.type === 'blob-hit') g.impulse(event.x, event.y, 150, 96, GRID_MAGENTA);
     else if (event.type === 'blob-kill') g.impulse(event.x, event.y, 400, 240, GRID_MAGENTA);
     else if (event.type === 'ricochet-hit') g.impulse(event.x, event.y, 75, 62, GRID_ORANGE);
     else if (event.type === 'cannon-fire') g.impulse(event.x, event.y, 300, 190, GRID_ORANGE);
-    else if (event.type === 'death') g.impulse(event.x, event.y, 520, 300, GRID_RED);
+    else if (event.type === 'death') g.impulse(event.x, event.y, 440, 210, GRID_RED);
     else if (event.type === 'zap' || event.type === 'discharge') g.impulse(event.x, event.y, 140, 105, GRID_ORANGE);
     // Screen-wide shove: every node in the arena is thrown outward from the core.
     else if (event.type === 'castle-kill') g.impulse(CONFIG.castle.x, CONFIG.castle.y, 440, 760, GRID_ORANGE);
@@ -242,14 +262,14 @@ export class FxView {
 
     if (event.type === 'reset') {
       this.debris.length = 0; this.pulses.length = 0; this.sparkCount = 0;
-      this.fireballs.length = 0; this.waves.length = 0; this.glints.length = 0;
+      this.fireballs.length = 0; this.waves.length = 0; this.glints.length = 0; this.beams.length = 0;
       this.emission = 0; this.shakes.length = 0;
       this.flash = 0; this.bloomExtra = 0;
       this.kickX = 0; this.kickY = 0; this.zoom = 0;
       this.muzzleAge = Infinity; this.climaxAge = -1; this.dentAge = -1; this.gameOverAge = 0;
     } else if (event.type === 'fire') {
       this.kickX -= Math.cos(event.angle) * 1.2; this.kickY -= Math.sin(event.angle) * 1.2;
-      this.muzzleAge = 0;
+      this.muzzleAge = 0; this.muzzleSeed++;
       const ship = game?.ship;
       this.burst(event.x, event.y, { count: 4, dir: event.angle, spread: 0.9, speed: [260, 560], life: [0.07, 0.13], colors: [WHITE, CYAN, PLAYER], size: 0.85, drag: 4, vx: ship?.vx ?? 0, vy: ship?.vy ?? 0 });
     } else if (event.type === 'boost') {
@@ -326,10 +346,7 @@ export class FxView {
       this.pulse(event.x, event.y, 0.28, CONFIG.phaseBlob.radius, CONFIG.phaseBlob.radius + 14, PALETTE.phase);
       this.burst(event.x, event.y, { count: 12, speed: [60, 200], life: [0.22, 0.36], colors: [MAGENTA, PINK], size: 1, drag: 2 });
     } else if (event.type === 'blob-hit') {
-      this.pulse(event.x, event.y, 0.2, 10, 36, PALETTE.phase, false, 2.2, 0, { ease: true });
-      this.pulse(event.x, event.y, 0.14, 8, 20, '#FF9BEA', false, 1.4, 0, { ease: true });
-      this.glint(event.x, event.y, 22, 0.13, PALETTE.phase, this.gMagenta, Math.random() * TAU);
-      this.burst(event.x, event.y, { count: 22, speed: [170, 620], life: [0.18, 0.36], colors: [MAGENTA, MAGENTA, MAGENTA, PINK, PINK, GOLD], size: 1.2, drag: 3, bias: 0.85 });
+      this.blobHit(event, game);
     } else if (event.type === 'blob-kill') {
       this.pulse(event.x, event.y, 0.4, CONFIG.phaseBlob.radius * 0.7, CONFIG.phaseBlob.radius + 60, PALETTE.phase, true, 3.2);
       this.pulse(event.x, event.y, 0.5, 8, 110, '#FFE6FF', false, 3.4, 0.02, { ease: true, band: true });
@@ -352,21 +369,10 @@ export class FxView {
       for (const side of SIDES) {
         this.burst(px, py, { count: 2, dir: a + side * (Math.PI / 2), spread: 0.35, speed: [70, 130], life: [0.14, 0.18], colors: [HOT], size: 0.9 });
       }
-    } else if (event.type === 'cannon-fire' || event.type === 'cannon-blocked') {
-      const blocked = event.type === 'cannon-blocked';
-      this.pulse(event.x, event.y, blocked ? CONFIG.feedback.cannonBlocked : 0.24,
-        blocked ? 10 : 6, blocked ? 0 : 40, blocked ? PALETTE.hostile : PALETTE.warning, !blocked, 2.8);
-      if (!blocked) {
-        this.shake(1.8, 0.14);
-        this.screenFlash(PALETTE.warning, 0.06, 0.45);
-        this.kickX -= Math.cos(event.angle) * 2.4; this.kickY -= Math.sin(event.angle) * 2.4;
-        // Hostile muzzle flare: an orange cone and star at the barrel.
-        this.glint(event.x, event.y, 1, 0.15, PALETTE.hostile, this.gOrange, event.angle, 1);
-        this.burst(event.x, event.y, { count: 16, dir: event.angle, spread: 0.7, speed: [280, 900], life: [0.12, 0.26], colors: [GOLD, GOLD, ORANGE, ORANGE, ORANGE, RED], size: 1.3, drag: 3.5, bias: 0.8, offset: 10 });
-        for (const side of SIDES) {
-          this.burst(event.x, event.y, { count: 3, dir: event.angle + side * 1.25, spread: 0.4, speed: [120, 300], life: [0.1, 0.18], colors: [GOLD, ORANGE], size: 1, drag: 4 });
-        }
-      }
+    } else if (event.type === 'cannon-blocked') {
+      this.pulse(event.x, event.y, CONFIG.feedback.cannonBlocked, 10, 0, PALETTE.hostile, false, 2.8);
+    } else if (event.type === 'cannon-fire') {
+      this.cannonRelease(event, game);
     } else if (event.type === 'orb-absorbed') {
       this.pulse(event.x, event.y, CONFIG.feedback.orbAbsorb, CONFIG.feedback.orbAbsorbRadius, 0, PALETTE.hostile);
     } else if (event.type === 'spark-kill') {
@@ -390,6 +396,66 @@ export class FxView {
     } else if (event.type === 'spawn') {
       this.emission = 0;
     }
+  }
+
+  /**
+   * Compact, and drawn over the blob so its body stays readable: a thin
+   * magenta ring at the impact, a few sharp sparks thrown back toward the
+   * shooter and two short knock-back speed lines trailing the shoved blob.
+   */
+  private blobHit(event: Extract<GameEvent, { type: 'blob-hit' }>, game?: Game): void {
+    const { x, y } = event;
+    const r = CONFIG.phaseBlob.radius;
+    // The struck blob: the ring and streaks ride on it, so they stay attached as it is shoved.
+    let blob: Anchor | undefined; let best = r * 2.5;
+    for (const candidate of game?.threats.blobs ?? []) {
+      const d = Math.hypot(candidate.x - x, candidate.y - y);
+      if (d < best) { best = d; blob = candidate; }
+    }
+    // Knock-back runs from the impact point through the blob's centre.
+    const dir = blob && best > 0.5 ? Math.atan2(blob.y - y, blob.x - x) : game ? Math.atan2(y - game.ship.y, x - game.ship.x) : 0;
+    const ox = blob ? x - blob.x : x; const oy = blob ? y - blob.y : y;
+    this.pulse(ox, oy, 0.18, 5, 24, PALETTE.phase, false, 1.4, 0, { ease: true, over: true, follow: blob });
+    this.burst(x, y, { count: 7, dir: dir + Math.PI, spread: 1.9, speed: [300, 780], life: [0.12, 0.22], colors: [MAGENTA, MAGENTA, PINK], size: 0.95, drag: 4, offset: 2 });
+    if (!blob) return;
+    // Two short speed lines trailing the shove, on the struck side.
+    const back = dir + Math.PI; const px = -Math.sin(dir) * r * 0.5; const py = Math.cos(dir) * r * 0.5;
+    for (const side of SIDES) this.beam(px * side, py * side, back, r * 0.95, r + 26, 0.15, 1.6, 0, PALETTE.phase, '#FFC8F2', true, blob);
+  }
+
+  /**
+   * The release has to hit harder than its telegraph: a big orange muzzle
+   * burst on every barrel that fired, a beam flash down each lane, a grid
+   * kick along the line of fire and a camera kick against it.
+   */
+  private cannonRelease(event: Extract<GameEvent, { type: 'cannon-fire' | 'cannon-blocked' }>, game?: Game): void {
+    const spread = CONFIG.cannon.spreadAngle;
+    const angles = game?.threats.cannon.pattern === 2 ? [event.angle, event.angle - spread, event.angle + spread] : [event.angle];
+    let lanes = 0;
+    for (const angle of angles) {
+      const ray = cannonRay(angle);
+      const main = angle === event.angle;
+      // A spread barrel blocked by a ring launched nothing: no flash down its lane.
+      if (!main && game && !clearCastleRay(game.rings, ray.from, ray.to, CONFIG.cannon.orbRadius)) continue;
+      lanes++;
+      const reach = Math.hypot(ray.to.x - ray.from.x, ray.to.y - ray.from.y);
+      this.glint(ray.from.x, ray.from.y, main ? 1.5 : 1.05, 0.18, PALETTE.hostile, this.gOrange, angle, 1);
+      this.beam(ray.from.x, ray.from.y, angle, 4, reach, main ? 0.2 : 0.16, main ? 6.5 : 4.6, 0.4, '#FF6A30', '#FFCB7A', false);
+      this.burst(ray.from.x, ray.from.y, { count: main ? 22 : 10, dir: angle, spread: 0.55, speed: [320, 1050], life: [0.12, 0.28], colors: [HOT, GOLD, GOLD, ORANGE, ORANGE, ORANGE, RED], size: 1.35, drag: 3.4, bias: 0.75, offset: 8 });
+      // Grid kick down the lane: the release shoves the mesh along its line of fire.
+      for (let k = 1; k <= 3 && k * 85 < reach; k++) {
+        this.calmRipples.impulse(ray.from.x + Math.cos(angle) * k * 85, ray.from.y + Math.sin(angle) * k * 85, 190 - k * 40, 66, GRID_ORANGE);
+      }
+    }
+    for (const side of SIDES) {
+      this.burst(event.x, event.y, { count: 4, dir: event.angle + side * 1.3, spread: 0.4, speed: [140, 340], life: [0.1, 0.18], colors: [GOLD, ORANGE], size: 1, drag: 4 });
+    }
+    this.pulse(event.x, event.y, 0.28, 8, 62, PALETTE.hostile, true, 3.0, 0, { ease: true });
+    this.pulse(event.x, event.y, 0.16, 6, 30, PALETTE.warning, false, 2.0, 0, { ease: true });
+    const heavy = lanes > 1 ? 1.3 : 1;
+    this.shake(2.6 * heavy, 0.18);
+    this.screenFlash(PALETTE.hostile, 0.07 * heavy, 0.55);
+    this.kickX -= Math.cos(event.angle) * 5 * heavy; this.kickY -= Math.sin(event.angle) * 5 * heavy;
   }
 
   private shieldImpact(event: Extract<GameEvent, { type: 'shield-hit' | 'segment-break' }>, game?: Game): void {
@@ -435,48 +501,55 @@ export class FxView {
     }
   }
 
+  /**
+   * The ship's own signature, kept compact (nothing travels past ~190 px, so
+   * the GAME OVER banner stays clean): the hull's cyan light collapses onto
+   * the wreck, then the hull breaks into tumbling white and cyan shards inside
+   * a red-orange burst. Drag caps every travel distance at speed / drag.
+   */
   private shipDeath(event: Extract<GameEvent, { type: 'death' }>): void {
-    const { x, y } = event;
+    const { x, y, angle } = event;
     this.wreckX = x; this.wreckY = y; this.dentAge = 0;
     this.overlayGrade = undefined;
     this.debris.splice(0, Math.max(0, this.debris.length + 24 - CONFIG.limits.particles));
     this.shake(CONFIG.feedback.deathShake * 1.4, CONFIG.feedback.deathShakeTime * 1.3);
-    this.screenFlash('#FF8A6A', 0.18, 1.0);
-    // Hot white snap, then the red-orange shockwave rolling out over the grid.
-    this.pulse(x, y, 0.3, 8, 120, '#FFF4E8', false, 3.4, 0, { ease: true });
-    this.pulse(x, y, 0.7, 12, 320, PALETTE.hostile, false, 4.2, 0.02, { ease: true, band: true });
-    this.pulse(x, y, 0.9, 10, 230, '#FF3D2E', true, 2.6, 0.08, { ease: true });
-    this.pulse(x, y, 0.4, 6, 70, PALETTE.playerAccent, false, 2.2);
-    this.gridWave(x, y, 16, 360, 0.7, 60, 64, GRID_RED);
-    this.fireball(x, y, 10, 64, 0.22, 0.9, 0.55);
-    this.glint(x, y, 84, 0.26, '#FFB08A', this.gOrange, event.angle + Math.PI / 2);
-    // Dense spray of sparks flung far, then slow embers that linger on the wreck.
-    this.burst(x, y, { count: 120, speed: [240, 1600], life: [0.4, 1.0], colors: [ORANGE, ORANGE, RED, RED, GOLD, HOT, WHITE, CYAN, PLAYER], size: 1.5, drag: 2.3, offset: 10, bias: 0.75 });
-    this.burst(x, y, { count: 44, speed: [30, 220], life: [0.8, 1.7], colors: [ORANGE, RED, AMBER, GOLD], size: 1.6, drag: 1.4, ember: true, offset: 16 });
-    // Hull fragments: tumbling polygons and shattered perimeter edges, thrown 200-300 px.
+    this.screenFlash('#FF8A6A', 0.16, 0.9);
+    // The hull's light implodes, then a white snap and a compact red-orange shock.
+    this.pulse(x, y, 0.14, 44, 6, PALETTE.playerAccent, false, 2.4, 0, { ease: true });
+    this.pulse(x, y, 0.26, 6, 72, '#FFF4E8', false, 3.2, 0.03, { ease: true });
+    this.pulse(x, y, 0.62, 10, 176, PALETTE.hostile, false, 3.0, 0.04, { ease: true, band: true });
+    this.pulse(x, y, 0.8, 8, 128, '#FF3D2E', true, 2.4, 0.09, { ease: true });
+    this.gridWave(x, y, 12, 180, 0.6, 46, 56, GRID_RED);
+    this.fireball(x, y, 8, 50, 0.2, 0.8, 0.45, 0.02);
+    // The pilot's last light: a white-cyan star over the wreck.
+    this.glint(x, y, 54, 0.3, '#CFF8FF', this.gCyan, angle + Math.PI / 2);
+    this.burst(x, y, { count: 64, speed: [220, 860], life: [0.45, 0.95], colors: [ORANGE, ORANGE, ORANGE, RED, RED, GOLD, HOT], size: 1.45, drag: 4.6, offset: 8, bias: 0.8 });
+    this.burst(x, y, { count: 14, speed: [180, 640], life: [0.3, 0.6], colors: [CYAN, CYAN, PLAYER, WHITE], size: 1.1, drag: 4.2, offset: 6 });
+    this.burst(x, y, { count: 24, speed: [30, 160], life: [0.8, 1.6], colors: [ORANGE, RED, AMBER], size: 1.5, drag: 2.2, ember: true, offset: 12 });
+    // Hull plates: white and cyan polygons tumbling out, some still burning.
     HULL_SHARDS.forEach((points, idx) => {
-      const dir = event.angle + (idx / HULL_SHARDS.length) * TAU + (Math.random() - 0.5) * 0.4;
-      const speed = 600 + Math.random() * 800;
-      const color = idx % 3 === 0 ? '#FFFFFF' : idx % 3 === 1 ? PALETTE.playerAccent : PALETTE.player;
-      this.shard({ x: x + Math.cos(dir) * 8, y: y + Math.sin(dir) * 8, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed,
-        age: 0, lifetime: 1.0 + Math.random() * 0.4, color, size: 1, angle: event.angle + idx * 0.5,
-        spin: (idx % 2 === 0 ? 1 : -1) * (7 + Math.random() * 8), drag: 2.4, points, embers: idx < 5 });
+      const dir = angle + (idx / HULL_SHARDS.length) * TAU + (Math.random() - 0.5) * 0.45;
+      const speed = 480 + Math.random() * 330;
+      this.shard({ x: x + Math.cos(dir) * 6, y: y + Math.sin(dir) * 6, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed,
+        age: 0, lifetime: 1.5 + Math.random() * 0.5, color: idx % 3 === 0 ? '#FFFFFF' : MUZZLE_RAY, size: 1.7,
+        angle: angle + idx * 0.5, spin: (idx % 2 === 0 ? 1 : -1) * (5 + Math.random() * 6), drag: 4.3, points, embers: idx % 3 === 0 });
     });
+    // The hull outline snaps into cyan and white edge strips.
     const hull = [[24, 0], [-12, -12], [-12, 12], [24, 0]] as const;
     for (let edge = 0; edge < 3; edge++) {
       const a = hull[edge]!; const b = hull[edge + 1]!;
-      const count = edge === 1 ? 3 : 4;
+      const count = edge === 1 ? 2 : 3;
       for (let part = 0; part < count; part++) {
         const x1 = a[0] + (b[0] - a[0]) * part / count; const y1 = a[1] + (b[1] - a[1]) * part / count;
         const x2 = a[0] + (b[0] - a[0]) * (part + 1) / count; const y2 = a[1] + (b[1] - a[1]) * (part + 1) / count;
         const mx = (x1 + x2) / 2; const my = (y1 + y2) / 2;
-        const direction = event.angle + Math.atan2(my, mx) + (Math.random() - 0.5) * 0.5;
-        const speed = 450 + Math.random() * 750;
+        const direction = angle + Math.atan2(my, mx) + (Math.random() - 0.5) * 0.5;
+        const speed = 380 + Math.random() * 380;
         this.shard({
-          x: x + Math.cos(event.angle) * mx - Math.sin(event.angle) * my, y: y + Math.sin(event.angle) * mx + Math.cos(event.angle) * my,
+          x: x + Math.cos(angle) * mx - Math.sin(angle) * my, y: y + Math.sin(angle) * mx + Math.cos(angle) * my,
           vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed,
-          age: 0, lifetime: 0.9 + Math.random() * 0.4, color: part % 2 === 0 ? PALETTE.playerAccent : PALETTE.hostile, size: 1,
-          angle: event.angle, spin: (Math.random() - 0.5) * 14, drag: 2.4, points: [[x1 - mx, y1 - my], [x2 - mx, y2 - my]],
+          age: 0, lifetime: 1.2 + Math.random() * 0.4, color: part % 2 === 0 ? MUZZLE_RAY : '#FFFFFF', size: 1.3,
+          angle, spin: (Math.random() - 0.5) * 12, drag: 4.0, points: [[x1 - mx, y1 - my], [x2 - mx, y2 - my]],
         });
       }
     }
@@ -484,86 +557,83 @@ export class FxView {
 
   private castleKill(arcs: Extract<GameEvent, { type: 'castle-kill' }>['arcs']): void {
     const cx = CONFIG.castle.x; const cy = CONFIG.castle.y;
-    this.debris.splice(0, Math.max(0, this.debris.length + arcs.length * 3 + 24 - CONFIG.limits.particles));
+    this.debris.splice(0, Math.max(0, this.debris.length + arcs.length + 24 - CONFIG.limits.particles));
     this.climaxAge = 0; this.climaxStage = 1;
     this.shake(CONFIG.feedback.castleShake * 1.5, CONFIG.feedback.castleShakeTime * 1.6);
-    this.screenFlash('#FFE2A0', 0.18, 0.75);
+    // The white-hot frame in drawFlash is the climax's single full-arena flash.
+    this.bloomExtra = Math.max(this.bloomExtra, 0.75);
     this.zoom = 1;
     // Core fireball: white-hot -> gold -> orange -> red, billowing out over ~1.6 s.
-    this.fireball(cx, cy, 30, 215, 0.6, 1.75, 1);
+    this.fireball(cx, cy, 30, 210, 0.6, 1.75, 1);
     // Screen-wide shock rings, eased so they race to the arena edges and then hang.
     this.pulse(cx, cy, 0.85, 28, 780, '#FFE6A8', false, 5.2, 0, { ease: true, band: true });
     this.pulse(cx, cy, 1.0, 22, 600, PALETTE.hostile, true, 4.4, 0.05, { ease: true });
-    this.pulse(cx, cy, 1.1, 36, 430, RING_BRIGHT[0], false, 3.0, 0.1, { ease: true });
+    this.pulse(cx, cy, 1.1, 36, 430, '#FF9A3C', false, 3.0, 0.1, { ease: true });
     this.pulse(cx, cy, 1.0, 12, 300, '#FF3D2E', true, 2.6, 0.16, { ease: true });
     this.gridWave(cx, cy, 28, 780, 0.85, 22, 60, GRID_GOLD);
     this.gridWave(cx, cy, 22, 600, 1.05, 14, 50, GRID_RED);
     this.glint(cx, cy, 170, 0.34, '#FFE6A8', this.gGold, 0);
     this.glint(cx, cy, 90, 0.28, '#FFFFFF', this.gWhite, Math.PI / 4);
-    // Dense primary starburst: hundreds of streaks in core and ring colours.
-    this.burst(cx, cy, { count: 175, speed: [220, 2300], life: [0.55, 1.5], colors: [HOT, GOLD, GOLD, GOLD, ORANGE, ORANGE, ORANGE, ORANGE, RED, RED, ...RING_SPARK, ...RING_SPARK, CYAN], size: 1.8, drag: 1.6, offset: 30, bias: 0.8 });
-    this.burst(cx, cy, { count: 70, speed: [40, 330], life: [0.9, 2.0], colors: [GOLD, ORANGE, ORANGE, RED, AMBER, HOT], size: 1.7, drag: 1.2, ember: true, offset: 60 });
-    // Spinning shield-ring shards with blazing edges, shedding embers as they tumble away.
+    // Primary starburst, strictly in fire colours.
+    this.burst(cx, cy, { count: 118, speed: [220, 2200], life: [0.55, 1.4], colors: [WHITE, HOT, GOLD, GOLD, GOLD, ORANGE, ORANGE, ORANGE, RED, RED], size: 1.85, drag: 1.6, offset: 30, bias: 0.8 });
+    this.burst(cx, cy, { count: 40, speed: [40, 330], life: [0.9, 2.0], colors: [GOLD, ORANGE, ORANGE, RED, AMBER, HOT], size: 1.7, drag: 1.2, ember: true, offset: 60 });
+    // One ash-tinted shard per shield arc (every third sheds embers), tumbling away with the ring's spin.
     arcs.forEach((arc, index) => {
-      const color = RING_BRIGHT[arc.ring] ?? PALETTE.shieldOuter;
       const delay = arcs.length > 0 ? index / arcs.length * CONFIG.feedback.castleStagger : 0;
-      for (let i = 0; i < 3; i++) {
-        const angle = arc.angle + (i - 1) * SECTOR_ANGLE / 3;
-        const x = Math.cos(angle) * arc.radius; const y = Math.sin(angle) * arc.radius;
-        const outward = 140 + Math.pow(Math.random(), 0.7) * 520;
-        const swirl = arc.speed * arc.radius * 1.3 + (Math.random() - 0.5) * 260;
-        this.shard({ x: cx + x, y: cy + y,
-          vx: Math.cos(angle) * outward - Math.sin(angle) * swirl, vy: Math.sin(angle) * outward + Math.cos(angle) * swirl,
-          age: -delay, lifetime: 1.4 + Math.random() * 0.4 - delay, color,
-          size: arc.radius * SECTOR_ANGLE / 6.5, angle: angle + Math.PI / 2 + (Math.random() - 0.5) * 0.9, spin: arc.speed * 4 + (Math.random() - 0.5) * 12,
-          drag: 1.3, arcRadius: arc.radius, embers: i !== 1 });
-      }
+      const angle = arc.angle + (Math.random() - 0.5) * SECTOR_ANGLE * 0.3;
+      const outward = 140 + Math.pow(Math.random(), 0.7) * 520;
+      const swirl = arc.speed * arc.radius * 1.3 + (Math.random() - 0.5) * 260;
+      this.shard({ x: cx + Math.cos(angle) * arc.radius, y: cy + Math.sin(angle) * arc.radius,
+        vx: Math.cos(angle) * outward - Math.sin(angle) * swirl, vy: Math.sin(angle) * outward + Math.cos(angle) * swirl,
+        age: -delay, lifetime: 1.4 + Math.random() * 0.4 - delay, color: RING_ASH[arc.ring] ?? RING_ASH[0], edge: SHARD_EDGE,
+        size: arc.radius * SECTOR_ANGLE / 5, angle: angle + Math.PI / 2 + (Math.random() - 0.5) * 0.9, spin: arc.speed * 4 + (Math.random() - 0.5) * 12,
+        drag: 1.3, arcRadius: arc.radius, embers: index % 3 === 0 });
     });
     // Core armour plates spraying outward.
-    for (let i = 0; i < 22; i++) {
-      const angle = i * TAU / 22 + (Math.random() - 0.5) * 0.2;
+    for (let i = 0; i < 14; i++) {
+      const angle = i * TAU / 14 + (Math.random() - 0.5) * 0.25;
       const spawnR = 14 + Math.random() * 18;
       const speed = 300 + Math.random() * 420;
       this.shard({
         x: cx + Math.cos(angle) * spawnR, y: cy + Math.sin(angle) * spawnR,
         vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-        age: 0, lifetime: 1.0 + Math.random() * 0.4, color: i % 2 === 0 ? PALETTE.warning : PALETTE.hostile, size: 5, angle,
+        age: 0, lifetime: 1.0 + Math.random() * 0.4, color: i % 2 === 0 ? PALETTE.warning : PALETTE.hostile, size: 1.15, angle,
         spin: (i % 2 === 0 ? 1 : -1) * (5 + Math.random() * 5), drag: 1.5, points: ARMOR_SHARD, embers: i % 3 === 0,
       });
     }
   }
 
-  /** Staggered secondary detonations of the castle kill. */
+  /** Staggered secondary detonations of the castle kill, all in fire colours. */
   private climaxBurst(stage: number): void {
     const cx = CONFIG.castle.x; const cy = CONFIG.castle.y;
     const a = Math.random() * TAU; const d = 18 + Math.random() * 46;
     const x = cx + Math.cos(a) * d; const y = cy + Math.sin(a) * d;
     if (stage === 1) {
-      this.burst(x, y, { count: 50, speed: [160, 1200], life: [0.4, 0.95], colors: [GOLD, GOLD, GOLD, HOT, ORANGE, ORANGE], size: 1.6, drag: 2, bias: 0.85 });
+      this.burst(x, y, { count: 36, speed: [160, 1200], life: [0.4, 0.95], colors: [GOLD, GOLD, GOLD, HOT, ORANGE, ORANGE], size: 1.65, drag: 2, bias: 0.85 });
       this.pulse(x, y, 0.4, 8, 130, '#FFF4D6', false, 3.2, 0, { ease: true });
       this.glint(x, y, 90, 0.2, PALETTE.warning, this.gGold, a);
       this.calmRipples.impulse(x, y, 200, 220, GRID_GOLD);
     } else if (stage === 2) {
-      this.burst(x, y, { count: 50, speed: [160, 1100], life: [0.4, 0.95], colors: [...RING_SPARK, ...RING_SPARK, CYAN, HOT], size: 1.6, drag: 2, bias: 0.85 });
-      this.pulse(x, y, 0.45, 10, 160, PALETTE.playerAccent, false, 3, 0, { ease: true });
-      this.glint(x, y, 80, 0.2, RING_BRIGHT[1], this.gRing[1] ?? this.gCyan, a + 0.6);
-      this.calmRipples.impulse(x, y, 180, 220, GRID_CYAN);
+      this.burst(x, y, { count: 32, speed: [160, 1100], life: [0.4, 0.95], colors: [WHITE, HOT, HOT, GOLD, GOLD, ORANGE], size: 1.65, drag: 2, bias: 0.85 });
+      this.pulse(x, y, 0.45, 10, 160, '#FFD27A', false, 3, 0, { ease: true });
+      this.glint(x, y, 72, 0.2, '#FFF4D6', this.gWhite, a + 0.6);
+      this.calmRipples.impulse(x, y, 180, 220, GRID_GOLD);
     } else if (stage === 3) {
-      this.burst(x, y, { count: 58, speed: [180, 1300], life: [0.45, 1.05], colors: [ORANGE, ORANGE, RED, RED, GOLD, HOT], size: 1.7, drag: 2, bias: 0.85 });
-      this.burst(x, y, { count: 30, speed: [40, 260], life: [0.8, 1.6], colors: [ORANGE, RED, AMBER], size: 1.6, drag: 1.3, ember: true });
+      this.burst(x, y, { count: 40, speed: [180, 1300], life: [0.45, 1.05], colors: [ORANGE, ORANGE, RED, RED, GOLD, HOT], size: 1.75, drag: 2, bias: 0.85 });
+      this.burst(x, y, { count: 18, speed: [40, 260], life: [0.8, 1.6], colors: [ORANGE, RED, AMBER], size: 1.6, drag: 1.3, ember: true });
       this.pulse(x, y, 0.5, 10, 190, PALETTE.hostile, false, 3.4, 0, { ease: true, band: true });
       this.fireball(x, y, 10, 80, 0.35, 0.9, 0.6);
       this.glint(x, y, 76, 0.22, PALETTE.warning, this.gGold, a + 1.2);
       this.calmRipples.impulse(x, y, 220, 240, GRID_ORANGE);
     } else if (stage === 4) {
-      this.burst(x, y, { count: 56, speed: [120, 800], life: [0.4, 0.9], colors: [GOLD, ORANGE, HOT, ...RING_SPARK], size: 1.5, drag: 2 });
-      this.burst(x, y, { count: 30, speed: [30, 200], life: [0.9, 1.8], colors: [ORANGE, RED, AMBER, GOLD], size: 1.5, drag: 1.2, ember: true, offset: 40 });
+      this.burst(x, y, { count: 34, speed: [120, 800], life: [0.4, 0.9], colors: [GOLD, ORANGE, ORANGE, HOT, RED], size: 1.55, drag: 2 });
+      this.burst(x, y, { count: 18, speed: [30, 200], life: [0.9, 1.8], colors: [ORANGE, RED, AMBER, GOLD], size: 1.5, drag: 1.2, ember: true, offset: 40 });
       this.pulse(x, y, 0.5, 8, 150, PALETTE.warning, false, 2.6, 0, { ease: true });
     } else if (stage === 5) {
-      this.burst(cx, cy, { count: 50, speed: [20, 160], life: [1.0, 1.8], colors: [ORANGE, RED, AMBER, GOLD], size: 1.5, drag: 1, ember: true, offset: 120 });
+      this.burst(cx, cy, { count: 30, speed: [20, 160], life: [1.0, 1.8], colors: [ORANGE, RED, AMBER, GOLD], size: 1.5, drag: 1, ember: true, offset: 120 });
       this.pulse(cx, cy, 0.7, 30, 260, PALETTE.hostile, true, 2.4, 0, { ease: true });
     } else if (stage === 6) {
-      this.burst(cx, cy, { count: 40, speed: [20, 120], life: [0.9, 1.6], colors: [ORANGE, RED, AMBER], size: 1.4, drag: 1, ember: true, offset: 160 });
+      this.burst(cx, cy, { count: 24, speed: [20, 120], life: [0.9, 1.6], colors: [ORANGE, RED, AMBER], size: 1.4, drag: 1, ember: true, offset: 160 });
     }
   }
 
@@ -675,6 +745,10 @@ export class FxView {
       const glint = this.glints[i]!; glint.age += dt;
       if (glint.age >= glint.life) this.glints.splice(i, 1);
     }
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      const beam = this.beams[i]!; beam.age += dt;
+      if (beam.age >= beam.life) this.beams.splice(i, 1);
+    }
   }
 
   /**
@@ -708,6 +782,7 @@ export class FxView {
     c.globalCompositeOperation = 'lighter';
     c.lineCap = 'round'; c.lineJoin = 'round';
     this.drawFireballs(c, reducedMotion);
+    for (const beam of this.beams) if (!beam.over) this.drawBeam(c, beam, reducedMotion);
     this.drawSparks(c, reducedMotion);
     this.drawCannonFlares(c, reducedMotion);
     const baseOpacity = reducedMotion ? CONFIG.feedback.reducedParticleOpacity * 1.6 : 0.95;
@@ -723,11 +798,12 @@ export class FxView {
         c.arc(0, p.arcRadius, p.arcRadius, -Math.PI / 2 - span, -Math.PI / 2 + span);
         c.strokeStyle = p.color; c.globalAlpha = alpha * 0.3; c.lineWidth = 9 * fade + 3; c.stroke();
         c.globalAlpha = alpha * 0.95; c.lineWidth = 4 * fade + 1.4; c.stroke();
-        c.strokeStyle = '#FFF6DC'; c.globalAlpha = alpha * 0.8; c.lineWidth = 1.1 * fade + 0.5; c.stroke();
+        c.strokeStyle = p.edge ?? '#FFF6DC'; c.globalAlpha = alpha * 0.8; c.lineWidth = 1.1 * fade + 0.5; c.stroke();
         c.restore(); continue;
       }
       if (p.points) {
-        c.save(); c.translate(p.x, p.y); c.rotate(p.angle); c.scale(0.55 + 0.45 * fade, 0.55 + 0.45 * fade);
+        const k = p.size * (0.55 + 0.45 * fade);
+        c.save(); c.translate(p.x, p.y); c.rotate(p.angle); c.scale(k, k);
         c.beginPath();
         for (let index = 0; index < p.points.length; index++) {
           const point = p.points[index]!;
@@ -742,30 +818,73 @@ export class FxView {
         c.restore(); continue;
       }
     }
-    for (const pulse of this.pulses) {
-      if (pulse.age < 0) continue;
-      if (pulse.wave && reducedMotion) continue;
-      const t = pulse.age / pulse.lifetime;
-      const r = Math.max(0, pulse.start + (pulse.ease ? easeOut(t) : t) * (pulse.end - pulse.start));
-      const fade = Math.pow(1 - t, pulse.ease ? 1.5 : 2.2);
-      if (r < 4) continue;
-      const w = (pulse.width ?? 2.0) * (0.55 + 0.45 * (1 - t));
-      if (pulse.band && r > 12) {
-        // Pressure band: a broad faint wash trailing just inside the shock front.
-        const band = 12 + r * 0.045;
-        c.beginPath(); c.arc(pulse.x, pulse.y, Math.max(1, r - band * 0.55), 0, TAU);
-        c.strokeStyle = pulse.color; c.globalAlpha = fade * 0.13; c.lineWidth = band; c.stroke();
-      }
-      c.beginPath(); c.arc(pulse.x, pulse.y, r, 0, TAU);
-      // Tight crisp outer additive shockwave halo.
-      c.strokeStyle = pulse.color; c.globalAlpha = fade * (pulse.wave ? 0.28 : 0.35); c.lineWidth = Math.min(w * 2.1, r * 0.4 + 1); c.stroke();
-      // Crisp luminous inner shockwave ring.
-      c.strokeStyle = (pulse.width ?? 0) >= 3.2 ? '#FFF9EA' : pulse.color;
-      c.globalAlpha = fade * (pulse.wave ? 0.9 : 0.95); c.lineWidth = w; c.stroke();
-    }
+    for (const pulse of this.pulses) if (!pulse.over) this.drawPulse(c, pulse, reducedMotion);
     c.restore();
     c.globalAlpha = 1;
   }
+
+  /** Additive shock ring: optional pressure band, a soft halo stroke and a crisp inner ring. */
+  private drawPulse(c: CanvasRenderingContext2D, pulse: Pulse, reducedMotion: boolean, alpha = 1): void {
+    if (pulse.age < 0) return;
+    if (pulse.wave && reducedMotion) return;
+    const x = pulse.follow ? pulse.x + FxView.at(pulse.follow.previous.x, pulse.follow.x, alpha) : pulse.x;
+    const y = pulse.follow ? pulse.y + FxView.at(pulse.follow.previous.y, pulse.follow.y, alpha) : pulse.y;
+    const t = pulse.age / pulse.lifetime;
+    const r = Math.max(0, pulse.start + (pulse.ease ? easeOut(t) : t) * (pulse.end - pulse.start));
+    const fade = Math.pow(1 - t, pulse.ease ? 1.5 : 2.2);
+    if (r < 3) return;
+    const w = (pulse.width ?? 2.0) * (0.55 + 0.45 * (1 - t));
+    if (pulse.band && r > 12) {
+      // Pressure band: a broad faint wash trailing just inside the shock front.
+      const band = 12 + r * 0.045;
+      c.beginPath(); c.arc(x, y, Math.max(1, r - band * 0.55), 0, TAU);
+      c.strokeStyle = pulse.color; c.globalAlpha = fade * 0.13; c.lineWidth = band; c.stroke();
+    }
+    c.beginPath(); c.arc(x, y, r, 0, TAU);
+    // Tight crisp outer additive shockwave halo (none on compact over-entity rings: no glare).
+    if (!pulse.over) {
+      c.strokeStyle = pulse.color; c.globalAlpha = fade * (pulse.wave ? 0.28 : 0.35); c.lineWidth = Math.min(w * 2.1, r * 0.4 + 1); c.stroke();
+    }
+    // Crisp luminous inner shockwave ring.
+    c.strokeStyle = (pulse.width ?? 0) >= 3.2 ? '#FFF9EA' : pulse.color;
+    c.globalAlpha = fade * (pulse.wave ? 0.9 : 0.95); c.lineWidth = w; c.stroke();
+  }
+
+  /**
+   * Tapered additive light streak: a faint wide sheath, the coloured body and
+   * a hot core, all narrowing to a point at the far end. It shoots out over
+   * BEAM_GROW seconds, then thins and fades.
+   */
+  private drawBeam(c: CanvasRenderingContext2D, beam: Beam, reducedMotion: boolean, alpha = 1): void {
+    const t = beam.age / beam.life;
+    if (t < 0 || t >= 1) return;
+    const fade = Math.pow(1 - t, 1.6) * (reducedMotion ? 0.6 : 1);
+    const to = beam.from + (beam.to - beam.from) * Math.min(1, beam.age / BEAM_GROW + 0.25);
+    const w = beam.width * (1 - 0.55 * t);
+    const ca = Math.cos(beam.angle); const sa = Math.sin(beam.angle);
+    const bx = beam.follow ? beam.x + FxView.at(beam.follow.previous.x, beam.follow.x, alpha) : beam.x;
+    const by = beam.follow ? beam.y + FxView.at(beam.follow.previous.y, beam.follow.y, alpha) : beam.y;
+    const x0 = bx + ca * beam.from; const y0 = by + sa * beam.from;
+    const x1 = bx + ca * to; const y1 = by + sa * to;
+    const kite = (half: number, color: string, alpha: number): void => {
+      const far = half * beam.tail;
+      c.beginPath();
+      c.moveTo(x0 - ca * half, y0 - sa * half);
+      c.lineTo(x0 - sa * half, y0 + ca * half);
+      c.lineTo(x1 - sa * far, y1 + ca * far);
+      c.lineTo(x1 + ca * far, y1 + sa * far);
+      c.lineTo(x1 + sa * far, y1 - ca * far);
+      c.lineTo(x0 + sa * half, y0 - ca * half);
+      c.closePath();
+      c.fillStyle = color; c.globalAlpha = alpha; c.fill();
+    };
+    kite(w * 2.4, beam.color, fade * 0.18);
+    kite(w, beam.color, fade * 0.7);
+    kite(w * 0.3, beam.core, fade * 0.9);
+  }
+
+  /** Interpolated coordinate between the previous and current tick (bodies that ride effects never wrap). */
+  private static at(previous: number, current: number, alpha: number): number { return previous + (current - previous) * alpha; }
 
   private sprite(c: CanvasRenderingContext2D, gradient: CanvasGradient, x: number, y: number, radius: number, alpha: number): void {
     if (alpha <= 0.004 || radius <= 0.5) return;
@@ -785,12 +904,12 @@ export class FxView {
       // Colour temperature drops with age: white-hot first, then gold, leaving orange and red.
       const white = body * Math.exp(-t / (0.16 * f.heat + 0.04));
       const gold = body * Math.exp(-t / (0.42 * f.heat + 0.1));
-      this.sprite(c, this.gRed, f.x, f.y, radius * 1.4, Math.sqrt(body) * 0.62);
-      const lobes = 5;
+      this.sprite(c, this.gRed, f.x, f.y, radius * 1.3, Math.sqrt(body) * 0.66);
+      const lobes = 3;
       for (let i = 0; i < lobes; i++) {
         const angle = f.seed + i * TAU / lobes + t * (i % 2 === 0 ? 0.7 : -0.5);
-        const reach = radius * (0.5 + 0.14 * Math.sin(i * 2.3 + t * 5));
-        this.sprite(c, this.gOrange, f.x + Math.cos(angle) * reach, f.y + Math.sin(angle) * reach, radius * (0.46 + 0.08 * Math.sin(i * 1.7 + t * 3)), body * 0.34);
+        const reach = radius * (0.48 + 0.14 * Math.sin(i * 2.3 + t * 5));
+        this.sprite(c, this.gOrange, f.x + Math.cos(angle) * reach, f.y + Math.sin(angle) * reach, radius * (0.5 + 0.08 * Math.sin(i * 1.7 + t * 3)), body * 0.36);
       }
       this.sprite(c, this.gOrange, f.x, f.y, radius, body * 0.42);
       this.sprite(c, this.gGold, f.x, f.y, radius * 0.5, gold * 0.4);
@@ -907,47 +1026,91 @@ export class FxView {
       if (glint.kind !== 1) continue;
       const t = glint.age / glint.life;
       const a = Math.pow(1 - t, 1.5) * (reducedMotion ? 0.6 : 1);
-      const pop = t < 0.15 ? 0.75 + t / 0.15 * 0.25 : 1 - 0.3 * (t - 0.15);
+      const pop = (t < 0.15 ? 0.75 + t / 0.15 * 0.25 : 1 - 0.3 * (t - 0.15)) * glint.size;
       this.sprite(c, this.gOrange, glint.x, glint.y, 30 * pop, a * 0.6);
       this.drawCone(c, glint.x, glint.y, glint.angle, 58 * pop, 14 * pop, a, glint.color, PALETTE.warning);
       this.drawStar(c, glint.x, glint.y, glint.angle + Math.PI / 2, 26 * pop, a, PALETTE.hostile, this.gOrange);
     }
   }
 
-  /** Camera space, after all entities and world telegraphs: glints and muzzle flares sit on top. */
+  /**
+   * Camera space, after all entities and world telegraphs: compact hit rings,
+   * knock-back streaks, glints and the player's muzzle flash sit on top.
+   */
   drawOverEntities(game: Game, alpha: number, reducedMotion: boolean): void {
     const muzzle = this.muzzleAge < MUZZLE_HOLD + MUZZLE_FADE && game.playable;
-    if (!muzzle && !this.glints.some((glint) => glint.kind === 0)) return;
+    if (!muzzle && this.glints.length === 0 && !this.pulses.some((p) => p.over) && !this.beams.some((b) => b.over)) return;
     const c = this.ctx;
     c.save(); c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'round'; c.lineJoin = 'round';
     const calm = reducedMotion ? 0.6 : 1;
+    for (const pulse of this.pulses) if (pulse.over) this.drawPulse(c, pulse, reducedMotion, alpha);
+    for (const beam of this.beams) if (beam.over) this.drawBeam(c, beam, reducedMotion, alpha);
     for (const glint of this.glints) {
+      if (glint.kind === 1) continue;
       const t = glint.age / glint.life;
       const a = Math.pow(1 - t, 1.5) * calm;
-      if (glint.kind === 1) continue;
       const pop = t < 0.18 ? 0.6 + t / 0.18 * 0.4 : 1 - 0.35 * (t - 0.18);
       this.drawStar(c, glint.x, glint.y, glint.angle, glint.size * pop, a, glint.color, glint.halo);
     }
-    if (muzzle) {
-      // Player muzzle flare, pinned to the ship's interpolated nose.
-      const ship = game.ship;
-      const x = ship.previous.x + wrappedDelta(ship.previous.x, ship.x, CONFIG.arena.width) * alpha;
-      const y = ship.previous.y + wrappedDelta(ship.previous.y, ship.y, CONFIG.arena.height) * alpha;
-      const nose = CONFIG.ship.length * 2 / 3 + 2;
-      const nx = x + Math.cos(ship.angle) * nose; const ny = y + Math.sin(ship.angle) * nose;
-      const age = this.muzzleAge;
-      const hold = age < MUZZLE_HOLD ? 1 : Math.max(0, 1 - (age - MUZZLE_HOLD) / MUZZLE_FADE);
-      const snap = Math.max(0, 1 - age / MUZZLE_POP);
-      // Deterministic flicker from the flare's own age (no extra random draws).
-      const flicker = 0.88 + 0.12 * Math.sin(age * 140);
-      const a = hold * (0.68 + 0.32 * snap) * flicker * calm;
-      const pop = 0.9 + 0.25 * snap;
-      this.sprite(c, this.gCyan, nx + Math.cos(ship.angle) * 6, ny + Math.sin(ship.angle) * 6, 13 * pop, a * 0.7);
-      this.drawCone(c, nx, ny, ship.angle, 32 * pop, 7 * pop, a, PALETTE.playerAccent);
-      this.drawStar(c, nx, ny, ship.angle + Math.PI / 2, 14 * pop, a, '#B8F4FF', this.gCyan);
-    }
+    if (muzzle) this.drawMuzzle(c, game, alpha, calm);
     c.restore();
     c.globalAlpha = 1;
+  }
+
+  /**
+   * Player muzzle flash, pinned ahead of the interpolated nose with a small
+   * gap so it never reads as part of the hull: a soft additive bloom bed,
+   * saturated cyan rays (a long forward spike, a forward fan and two short
+   * flanges) and a white-cyan hot core. The rays and core are painted
+   * source-over so they keep their hue even over a bright telegraph lane.
+   * It holds, flickering, for as long as fire is held, re-popping each shot.
+   */
+  private drawMuzzle(c: CanvasRenderingContext2D, game: Game, alpha: number, calm: number): void {
+    const ship = game.ship;
+    const age = this.muzzleAge;
+    const hold = age < MUZZLE_HOLD ? 1 : Math.max(0, 1 - (age - MUZZLE_HOLD) / MUZZLE_FADE);
+    if (hold <= 0) return;
+    const x = ship.previous.x + wrappedDelta(ship.previous.x, ship.x, CONFIG.arena.width) * alpha;
+    const y = ship.previous.y + wrappedDelta(ship.previous.y, ship.y, CONFIG.arena.height) * alpha;
+    const snap = Math.max(0, 1 - age / MUZZLE_POP);
+    // Deterministic per-shot variation and flicker (no extra random draws).
+    const seed = (this.muzzleSeed * 0.618034) % 1;
+    const flicker = 0.5 + 0.5 * Math.sin(age * 95 + seed * TAU);
+    const a = hold * (0.82 + 0.18 * snap) * calm;
+    const s = (1 + 0.3 * snap) * (0.93 + 0.1 * flicker);
+    const fan = 0.38 + 0.12 * seed;
+    const d = CONFIG.ship.length * 2 / 3 + 7;
+    c.save();
+    c.translate(x + Math.cos(ship.angle) * d, y + Math.sin(ship.angle) * d); c.rotate(ship.angle);
+    this.sprite(c, this.gCyan, 6 * s, 0, 22 * s, a * 0.5);
+    c.globalCompositeOperation = 'source-over';
+    c.beginPath();
+    FxView.ray(c, 0, (46 + 6 * seed) * s, 3.2 * s);
+    FxView.ray(c, -fan, 29 * s, 2.5 * s); FxView.ray(c, fan, (26 + 5 * flicker) * s, 2.5 * s);
+    FxView.ray(c, -1.2, 15 * s, 2.0 * s); FxView.ray(c, 1.2, 15 * s, 2.0 * s);
+    c.moveTo(5.6 * s, 0); c.arc(0, 0, 5.6 * s, 0, TAU);
+    // Dark sleeve first, so the flash separates from a bright lane or the ship's own glow behind it.
+    c.strokeStyle = PALETTE.background; c.globalAlpha = a * 0.6; c.lineWidth = 3; c.stroke();
+    c.fillStyle = MUZZLE_RAY; c.globalAlpha = a; c.fill();
+    c.fillStyle = MUZZLE_CORE; c.globalAlpha = Math.min(1, a * 1.1);
+    c.beginPath();
+    FxView.ray(c, 0, 30 * s, 1.4 * s);
+    FxView.ray(c, -fan, 14 * s, 1.0 * s); FxView.ray(c, fan, 13 * s, 1.0 * s);
+    c.moveTo(4.6 * s, 0); c.arc(0, 0, 4.6 * s, 0, TAU);
+    c.fill();
+    c.restore();
+  }
+
+  /** Adds one kite-shaped ray (base just behind the origin, tip `length` out along `angle`) to the current path. */
+  private static ray(c: CanvasRenderingContext2D, angle: number, length: number, half: number): void {
+    const ca = Math.cos(angle); const sa = Math.sin(angle);
+    const base = half * 1.4;
+    c.moveTo(-ca * half * 0.6, -sa * half * 0.6);
+    c.lineTo(ca * base + sa * half, sa * base - ca * half);
+    c.lineTo(ca * length, sa * length);
+    c.lineTo(ca * base - sa * half, sa * base + ca * half);
+    c.closePath();
   }
 
   /** Additive full-arena flash. Composition space, after the bloom and danger vignette. */
@@ -960,20 +1123,14 @@ export class FxView {
       c.fillStyle = this.flashColor; c.fillRect(0, CONFIG.arena.hud, CONFIG.arena.width, CONFIG.arena.height); c.restore();
     }
     if (this.climaxAge >= 0) {
-      // Castle kill: a white-hot frame, then a lingering solar radiance off the dying core.
-      const t = this.climaxAge;
-      const white = 0.85 * Math.exp(-t / 0.05) * calm;
-      const glow = 0.7 * Math.exp(-t / 0.12) * calm;
-      c.save(); c.globalCompositeOperation = 'lighter';
-      if (white > 0.01) {
+      // Castle kill: one white-hot frame (its lingering glow is the fireball's own red halo).
+      const white = 0.85 * Math.exp(-this.climaxAge / 0.05) * calm;
+      if (white > 0.02) {
+        c.save(); c.globalCompositeOperation = 'lighter';
         c.globalAlpha = Math.min(1, white); c.fillStyle = '#FFF8EC';
         c.fillRect(0, CONFIG.arena.hud, CONFIG.arena.width, CONFIG.arena.height);
+        c.restore();
       }
-      if (glow > 0.08) {
-        c.globalAlpha = Math.min(1, glow); c.fillStyle = this.radiance;
-        c.beginPath(); c.arc(CONFIG.castle.x, CONFIG.castle.y + CONFIG.arena.hud, RADIANCE, 0, TAU); c.fill();
-      }
-      c.restore();
     }
   }
 
