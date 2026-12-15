@@ -442,7 +442,11 @@ export class WorldView {
     const scale = base.a;
     const top = Math.round(CONFIG.arena.hud * scale);
     const arenaHeight = Math.round(CONFIG.arena.height * scale);
-    const w = Math.max(1, Math.round(canvas.width / 4));
+    // The canvas can be wider than the arena (widescreen side panels): bloom
+    // only the arena's device rect.
+    const left = Math.round(base.e);
+    const arenaWidth = Math.min(canvas.width - left, Math.round(CONFIG.arena.width * scale));
+    const w = Math.max(1, Math.round(arenaWidth / 4));
     const h = Math.max(1, Math.round(arenaHeight / 4));
     if (!this.bloom || this.bloom.width !== w || this.bloom.height !== h) {
       this.bloom = document.createElement('canvas'); this.bloom.width = w; this.bloom.height = h;
@@ -454,7 +458,7 @@ export class WorldView {
     const b = this.bloomContext; if (!b) return;
     b.globalCompositeOperation = 'copy';
     b.filter = 'blur(2.5px) brightness(1.55) contrast(1.15)';
-    b.drawImage(canvas, 0, top, canvas.width, arenaHeight, 0, 0, w, h);
+    b.drawImage(canvas, left, top, arenaWidth, arenaHeight, 0, 0, w, h);
     b.filter = 'none';
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'lighter';
@@ -464,9 +468,9 @@ export class WorldView {
       m.globalCompositeOperation = 'copy';
       m.drawImage(this.bloom, 0, 0, w, h, 0, 0, w * 2, h * 2);
       c.imageSmoothingEnabled = false;
-      c.drawImage(this.bloomMid, 0, 0, w * 2, h * 2, 0, top, canvas.width, arenaHeight);
+      c.drawImage(this.bloomMid, 0, 0, w * 2, h * 2, left, top, arenaWidth, arenaHeight);
     } else {
-      c.drawImage(this.bloom, 0, 0, w, h, 0, top, canvas.width, arenaHeight);
+      c.drawImage(this.bloom, 0, 0, w, h, left, top, arenaWidth, arenaHeight);
     }
     c.restore();
   }

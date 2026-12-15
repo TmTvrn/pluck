@@ -30,15 +30,23 @@ let lastAlpha = 1;
 let slowmo = 0;
 let slowmoTotal = 1;
 
+/** Logical units of side panel allowed either side of the arena on wide screens. */
+const MAX_SIDE_PANEL = 260;
+
 function resize(): void {
   if (!canvas || !context || window.innerWidth <= 0 || window.innerHeight <= 0) return;
   const scale = Math.min(window.innerWidth / CONFIG.arena.width, window.innerHeight / CONFIG.arena.compositionHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.limits.maxDpr);
-  const width = CONFIG.arena.width * scale;
+  // Wide viewports get designed side panels instead of empty letterbox bars:
+  // the arena stays at logical x 0..width, with `side` units drawn either side.
+  const side = Math.max(0, Math.min(MAX_SIDE_PANEL, (window.innerWidth / scale - CONFIG.arena.width) / 2));
+  const width = (CONFIG.arena.width + 2 * side) * scale;
   const height = CONFIG.arena.compositionHeight * scale;
   canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
   canvas.width = Math.max(1, Math.round(width * dpr)); canvas.height = Math.max(1, Math.round(height * dpr));
-  context.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+  // Whole-device-pixel arena origin keeps the cached backdrop and clip crisp.
+  context.setTransform(scale * dpr, 0, 0, scale * dpr, Math.round(side * scale * dpr), 0);
+  renderer.setSideWidth(side);
   renderer.draw(game, input, lastAlpha, synth.muted, reducedMotion.matches);
 }
 

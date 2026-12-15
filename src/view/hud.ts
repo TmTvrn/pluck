@@ -11,7 +11,7 @@ import { reactorPhase, thrustAuthority } from '../game';
 import type { Game, GameEvent } from '../game';
 import type { Input } from '../input';
 import { font, SIDES, stroke, text } from './common';
-import type { ViewClock } from './common';
+import type { ViewClock, ViewLayout } from './common';
 
 interface KeyFeedback { level: number; actual: boolean; pressed?: boolean; }
 type BannerKind = 'round' | 'phase' | 'castle' | 'over';
@@ -97,7 +97,7 @@ export class HudView {
   private chipDelay = 0;
   private readonly pose = { pop: 1, rise: 0, alpha: 1 };
 
-  constructor(private readonly ctx: CanvasRenderingContext2D, private readonly clock: ViewClock) {}
+  constructor(private readonly ctx: CanvasRenderingContext2D, private readonly clock: ViewClock, readonly layout: ViewLayout) {}
 
   syncForQA(game: Game, clearBanner: boolean): void {
     this.shownHealth = game.coreHealth;

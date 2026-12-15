@@ -21,6 +21,8 @@ import { WorldView } from './view/world';
 export class Renderer {
   // The only writable reference to the shared presentation clock.
   private readonly clock = { time: 0 };
+  // Widescreen side-panel width in logical units, set by main.ts on resize.
+  private readonly layout = { side: 0 };
   private readonly world: WorldView;
   private readonly entities: EntitiesView;
   private readonly telegraphs: TelegraphsView;
@@ -32,9 +34,11 @@ export class Renderer {
     this.entities = new EntitiesView(ctx, this.clock, this.world.ripples);
     this.telegraphs = new TelegraphsView(ctx, this.clock);
     this.fx = new FxView(ctx, this.world.ripples);
-    this.hud = new HudView(ctx, this.clock);
+    this.hud = new HudView(ctx, this.clock, this.layout);
   }
 
+  /** Logical units of side-panel space left and right of the arena (0 on narrow viewports). */
+  setSideWidth(side: number): void { this.layout.side = Math.max(0, side); }
   syncForQA(game: Game, clearBanner = true): void { this.hud.syncForQA(game, clearBanner); }
   replayHint(): void { this.hud.replayHint(); }
   muteChanged(): void { this.hud.muteChanged(); }
@@ -79,7 +83,7 @@ export class Renderer {
     const baseScale = Math.max(Math.hypot(base.a, base.b), Math.hypot(base.c, base.d));
     c.globalAlpha = 1;
     c.fillStyle = PALETTE.background;
-    c.fillRect(0, 0, CONFIG.arena.width, CONFIG.arena.compositionHeight);
+    c.fillRect(-this.layout.side, 0, CONFIG.arena.width + 2 * this.layout.side, CONFIG.arena.compositionHeight);
 
     // Arena layers: clipped to the arena, origin at the arena's top-left.
     c.save();

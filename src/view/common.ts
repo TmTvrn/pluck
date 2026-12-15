@@ -28,6 +28,12 @@ export function mulberry(seed: number): () => number {
  * only writable reference and advances it at the start of each update.
  */
 export interface ViewClock { readonly time: number; }
+/**
+ * Widescreen composition. The arena keeps logical x 0..arena.width; on wide
+ * viewports the canvas also covers `side` logical units left (x < 0) and right
+ * (x > arena.width) of it, for designed side panels. 0 on narrow viewports.
+ */
+export interface ViewLayout { readonly side: number; }
 
 /** The part of the warp grid other modules may use: radial impulses only. */
 export type GridImpulse = Pick<WarpGrid, 'impulse'>;
