@@ -16,8 +16,27 @@ const SPARK_POINTS: readonly (readonly [number, number])[] = [
   [9, 0], [6, -2], [5, -6], [1, -6], [-3, -7], [-5, -4],
   [-9, -1], [-6, 2], [-5, 6], [-1, 6], [3, 7], [5, 4],
 ];
-// Nominal streak lengths (arena units) for the cached projectile gradients.
-const BOLT_LENGTH = 28;
+// Player bolt pellet in shot space (nose at +x): a compact diamond head and a
+// short, faint tail, so a held-fire stream (~87 units between bolts) reads as
+// separate countable pellets with dark gaps, never one continuous lance.
+const BOLT_NOSE = 11;
+const BOLT_BACK = 6.5;
+const BOLT_HALF = 3.6;
+const BOLT_TAIL = 16;
+// Ricochet shard: a tumbling scalene triangle (~15 units) with a short warm trail.
+const SHARD: readonly (readonly [number, number])[] = [[9, 1], [-5.5, -5.8], [-3, 6.2]];
+const SHARD_TAIL = 24;
+const SHARD_SPIN = 15;
+// Presentation scales of a hunting spark and of a docked one (collision is
+// unchanged): docked sparks are drawn larger so each is countable on the rings.
+const SPARK_SCALE = 1.22;
+const DOCK_SCALE = 1.3;
+// Boost ribbon layers: half-width at full taper (arena units), rgb, peak opacity.
+// Trail samples (newest first) that leave a boost afterimage of the hull.
+const BOOST_GHOSTS = [6, 11, 16] as const;
+const BOOST_RIBBON: readonly (readonly [number, string, number])[] = [
+  [16, '0, 160, 255', 0.32], [7.5, '50, 215, 255', 0.82], [2.6, '226, 250, 255', 0.95],
+];
 const ORB_WAKE = 46;
 // Presentation scale of a cannon orb (collision radius is unchanged): the
 // committed shot reads heavier than the lock lane that announced it.
@@ -25,8 +44,6 @@ const ORB_SCALE = 1.3;
 // Player bolts within this distance of the ship are drawn after the ship, so
 // the hull and its dark pocket never swallow a freshly fired bolt.
 const BOLT_SHIP_CLEAR = 34;
-// Kinked ricochet needle (head at +x); odd shot ids mirror it.
-const RICOCHET_KINKS: readonly (readonly [number, number])[] = [[9, 0], [3, -2.8], [-2.5, 2.2], [-8, -1.7], [-13.5, 0.7]];
 // Presentation-only scale of the ship drawing (collision is unchanged).
 const SHIP_SCALE = 1.12;
 // Opacity of the dark backing under shield segments, per reactor phase.
@@ -67,8 +84,10 @@ function segmentAliveAt(ring: Ring, angle: number, theta: number): boolean {
 }
 
 interface ProjectilePaint {
-  boltBody: CanvasGradient; boltGlow: CanvasGradient;
+  boltTail: CanvasGradient; boltGlow: CanvasGradient; boltHead: CanvasGradient;
+  shardTrail: CanvasGradient; shardGlow: CanvasGradient; shardBody: CanvasGradient;
   orbWake: CanvasGradient; orbWakeCore: CanvasGradient; orbCore: CanvasGradient;
+  sparkHot: CanvasGradient; sparkPocket: CanvasGradient; dockGlow: CanvasGradient; dockBody: CanvasGradient;
 }
 
 export class EntitiesView {
@@ -81,7 +100,11 @@ export class EntitiesView {
   private coreAccent = 0;
   private coreSquash = 0;
   private phaseAccent = 0;
-  private trail: { x: number; y: number; boost: boolean }[] = [];
+  private trail: { x: number; y: number; angle: number; boost: boolean }[] = [];
+  // Latest reducedMotion preference (drawShots and drawShipTrail are not passed it).
+  private reducedMotion = false;
+  // Reused per-frame scratch for the boost ribbon's edge samples.
+  private readonly ribbonEdge: number[] = [];
   // Latest phase-blob hit: the struck membrane dents toward it and flashes.
   private blobHit = 0;
   private blobHitX = 0;
@@ -136,6 +159,7 @@ export class EntitiesView {
 
   /** Runs after WorldView.update: the ship wake impulse lands after this frame's grid step. */
   update(dt: number, game: Game, reducedMotion: boolean): void {
+    this.reducedMotion = reducedMotion;
     this.coreAccent = Math.max(0, this.coreAccent - dt);
     this.weapon = Math.max(0, this.weapon - dt);
     this.cannonRecoil = Math.max(0, this.cannonRecoil - dt);
@@ -147,8 +171,8 @@ export class EntitiesView {
       if (last && Math.hypot(game.ship.x - last.x, game.ship.y - last.y) > 120) this.trail.length = 0;
       const boosting = game.ship.boostTimer > 0;
       // At capacity the evicted point object is recycled, so steady state allocates nothing.
-      const point = this.trail.length >= CONFIG.feedback.trail ? this.trail.shift()! : { x: 0, y: 0, boost: false };
-      point.x = game.ship.x; point.y = game.ship.y; point.boost = boosting;
+      const point = this.trail.length >= CONFIG.feedback.trail ? this.trail.shift()! : { x: 0, y: 0, angle: 0, boost: false };
+      point.x = game.ship.x; point.y = game.ship.y; point.angle = game.ship.angle; point.boost = boosting;
       this.trail.push(point);
       const speed = Math.hypot(game.ship.vx, game.ship.vy);
       if (speed > 120 && !reducedMotion) {
@@ -681,8 +705,8 @@ export class EntitiesView {
     if (!game.castleAlive) return;
     const c = this.ctx;
     const R = CONFIG.cannon.orbRadius;
+    const paint = this.projectilePaint();
     for (const orb of game.threats.orbs) {
-      const paint = this.projectilePaint();
       const x = orb.previous.x + (orb.x - orb.previous.x) * alpha;
       const y = orb.previous.y + (orb.y - orb.previous.y) * alpha;
       const heading = orb.vx !== 0 || orb.vy !== 0 ? Math.atan2(orb.vy, orb.vx) : orb.angle;
@@ -706,7 +730,7 @@ export class EntitiesView {
       c.fillStyle = paint.orbCore;
       c.beginPath(); c.arc(0, 0, R + 0.5, 0, TAU); c.fill();
       c.fillStyle = '#FFFFFF';
-      c.beginPath(); c.arc(1.4, 0, 2.3, 0, TAU); c.fill();
+      c.beginPath(); c.arc(1.2, 0, 3, 0, TAU); c.fill();
       // Four barbs on the shell make the slug read as a hostile round, not a light.
       const spin = reducedMotion ? 0 : this.clock.time * 7 + orb.id;
       c.beginPath();
@@ -736,20 +760,38 @@ export class EntitiesView {
         if (x < -40 || x > CONFIG.arena.width + 40 || y < -40 || y > CONFIG.arena.height + 40) continue;
         c.save(); c.translate(x, y); c.rotate(pose.angle);
         if (!pursuing) {
-          // Calm, mounted: dim gold outline, faint fill, tether to the ring.
+          // Docked: larger than the hunting form, a clear gold glow over a dark
+          // silhouette backing (so it stays countable on hot, reddened rings),
+          // a gold plate with a pale heart, and a mount bar on the ring.
           const heat = warningProgress;
-          c.globalAlpha = 0.5 + 0.3 * heat; c.beginPath();
-          c.moveTo(-CONFIG.spark.attachmentOffset, -3); c.lineTo(-CONFIG.spark.attachmentOffset, 3);
+          c.globalAlpha = 0.85; c.beginPath();
+          c.moveTo(-CONFIG.spark.attachmentOffset, -3.5); c.lineTo(-CONFIG.spark.attachmentOffset, 3.5);
           c.moveTo(-CONFIG.spark.attachmentOffset, 0); c.lineTo(-6, 0);
-          stroke(c, PALETTE.warning, CONFIG.feedback.secondaryStroke, false);
-          c.fillStyle = PALETTE.warning; c.globalAlpha = 0.1 + 0.15 * heat;
-          c.beginPath(); c.arc(0, 0, CONFIG.spark.radius, 0, TAU); c.fill();
+          c.strokeStyle = '#05060A'; c.lineWidth = 4; c.lineCap = 'round'; c.stroke();
+          c.strokeStyle = PALETTE.warning; c.lineWidth = CONFIG.feedback.secondaryStroke; c.stroke();
+          c.globalCompositeOperation = 'lighter';
+          c.globalAlpha = 0.7 + 0.3 * heat; c.fillStyle = paint.dockGlow;
+          c.beginPath(); c.arc(0, 0, 20, 0, TAU); c.fill();
+          c.globalCompositeOperation = 'source-over';
+          c.save(); c.scale(DOCK_SCALE, DOCK_SCALE);
           this.traceSpark(0, 0, scale, true);
-          c.globalAlpha = 0.78 + 0.22 * heat;
-          stroke(c, heat > 0.5 ? '#FFB060' : PALETTE.warning, CONFIG.feedback.secondaryStroke + 0.5 * heat);
+          c.lineJoin = 'round';
+          c.globalAlpha = 0.9; c.strokeStyle = '#05060A'; c.lineWidth = 4; c.stroke();
+          c.fillStyle = '#0A0705'; c.fill();
+          c.globalAlpha = 0.62 + 0.3 * heat; c.fillStyle = paint.dockBody; c.fill();
+          c.globalAlpha = 1; c.strokeStyle = heat > 0.5 ? '#FFB060' : '#FFD27A'; c.lineWidth = 1.5 + 0.4 * heat; c.stroke();
+          this.traceSpark(0, 0, 0.5);
+          c.globalAlpha = 0.5; c.strokeStyle = '#6A3A0A'; c.lineWidth = 0.9; c.stroke();
+          c.globalAlpha = 1; c.fillStyle = '#FFFBEA';
+          c.beginPath(); c.arc(0, 0, 1.9 + 0.6 * heat, 0, TAU); c.fill();
+          c.restore();
           c.globalAlpha = 1;
         } else {
-          // Hunting: hot red afterimages along the flight path, curved wake, dark body, hot outline, white core.
+          // Hunting: a dark pocket that carves it out of warm washes, hot red
+          // afterimages along the flight path and a curved wake, then a dark
+          // silhouette ring under a white-hot, red-orange body.
+          c.fillStyle = paint.sparkPocket;
+          c.beginPath(); c.arc(0, 0, 19, 0, TAU); c.fill();
           c.globalCompositeOperation = 'lighter';
           if (speed > 5) {
             const ghosts = reducedMotion ? 2 : 3;
@@ -765,15 +807,16 @@ export class EntitiesView {
             stroke(c, '#FF8A50', 1.6, false);
           }
           c.globalCompositeOperation = 'source-over';
-          c.save(); c.scale(1.1, 1.1);
+          c.save(); c.scale(SPARK_SCALE, SPARK_SCALE);
           this.traceSpark(0, 0, scale, true);
-          c.fillStyle = '#2A0907'; c.globalAlpha = 0.85; c.fill();
-          c.globalAlpha = 1;
-          stroke(c, '#FF6A40', 2.4);
-          this.traceSpark(0, 0, 0.55);
-          stroke(c, '#FFE08A', 1.4, false);
-          c.fillStyle = '#FFF8E8';
-          c.beginPath(); c.arc(0, 0, 2.4, 0, TAU); c.fill();
+          c.lineJoin = 'round';
+          c.globalAlpha = 0.92; c.strokeStyle = '#06030A'; c.lineWidth = 6; c.stroke();
+          c.globalAlpha = 1; c.fillStyle = paint.sparkHot; c.fill();
+          c.strokeStyle = '#FF4A26'; c.lineWidth = 1.6; c.stroke();
+          this.traceSpark(0, 0, 0.5);
+          c.globalAlpha = 0.55; c.strokeStyle = '#7A1A0C'; c.lineWidth = 0.9; c.stroke();
+          c.globalAlpha = 1; c.fillStyle = '#FFFFFF';
+          c.beginPath(); c.arc(0, 0, 2.6, 0, TAU); c.fill();
           c.restore();
           c.globalAlpha = 1;
         }
@@ -945,26 +988,40 @@ export class EntitiesView {
       for (const [at, color] of stops) g.addColorStop(at, color);
       return g;
     };
-    const orbCore = c.createRadialGradient(1.2, 0, 0, 0, 0, CONFIG.cannon.orbRadius);
-    orbCore.addColorStop(0, '#FFF1D6'); orbCore.addColorStop(0.28, '#FFAA62');
-    orbCore.addColorStop(0.72, '#FF4A2E'); orbCore.addColorStop(1, '#C01E16');
+    const radial = (x: number, r: number, stops: readonly (readonly [number, string])[]): CanvasGradient => {
+      const g = c.createRadialGradient(x, 0, 0, 0, 0, r);
+      for (const [at, color] of stops) g.addColorStop(at, color);
+      return g;
+    };
     this.projectiles = {
-      // Saturated cyan body: hot pale-cyan head, deep cyan mid, fading tail.
-      boltBody: linear(9, -BOLT_LENGTH, [[0, '#B4F6FF'], [0.18, '#3EDCFF'], [0.45, 'rgba(0, 190, 255, 0.95)'], [0.75, 'rgba(0, 150, 240, 0.55)'], [1, 'rgba(0, 130, 230, 0)']]),
-      boltGlow: linear(10, -BOLT_LENGTH - 6, [[0, 'rgba(40, 200, 255, 0.55)'], [0.5, 'rgba(0, 170, 255, 0.28)'], [1, 'rgba(0, 150, 255, 0)']]),
+      // Bolt: a short faint tail (origin at the head's back) and a tight halo around the head.
+      boltTail: linear(0, -BOLT_TAIL, [[0, 'rgba(30, 210, 255, 0.7)'], [0.35, 'rgba(0, 175, 255, 0.3)'], [1, 'rgba(0, 140, 255, 0)']]),
+      boltGlow: radial(2, 15, [[0, 'rgba(40, 215, 255, 0.95)'], [0.4, 'rgba(0, 195, 255, 0.4)'], [1, 'rgba(0, 160, 255, 0)']]),
+      boltHead: linear(BOLT_NOSE, -BOLT_BACK, [[0, '#D8FBFF'], [0.3, '#38E0FF'], [1, '#00A8F0']]),
+      // Ricochet shard: warm amber-gold trail, halo and a white-hot heart.
+      shardTrail: linear(1, -SHARD_TAIL, [[0, 'rgba(255, 190, 70, 0.85)'], [0.4, 'rgba(255, 140, 30, 0.4)'], [1, 'rgba(255, 100, 10, 0)']]),
+      shardGlow: radial(0, 15, [[0, 'rgba(255, 170, 50, 0.6)'], [0.45, 'rgba(255, 130, 30, 0.22)'], [1, 'rgba(255, 110, 10, 0)']]),
+      shardBody: radial(0.4, 9, [[0, '#FFF4C8'], [0.16, '#FFD860'], [0.5, '#FFAA22'], [1, '#E87A0E']]),
       orbWake: linear(-CONFIG.cannon.orbRadius, -ORB_WAKE, [[0, 'rgba(255, 92, 54, 1)'], [0.45, 'rgba(255, 64, 40, 0.55)'], [1, 'rgba(255, 50, 35, 0)']]),
       orbWakeCore: linear(-CONFIG.cannon.orbRadius, -ORB_WAKE * 0.75, [[0, 'rgba(255, 220, 170, 1)'], [0.5, 'rgba(255, 150, 80, 0.6)'], [1, 'rgba(255, 120, 60, 0)']]),
-      orbCore,
+      orbCore: radial(1.2, CONFIG.cannon.orbRadius, [[0, '#FFFFFF'], [0.3, '#FFD9A0'], [0.55, '#FF8A4E'], [0.8, '#FF4A2E'], [1, '#C01E16']]),
+      // Pursuing spark: white-hot heart through yellow to red-orange spikes.
+      sparkHot: radial(0, 9.5, [[0, '#FFFFFF'], [0.24, '#FFF0B0'], [0.5, '#FF9A40'], [0.8, '#FF5A28'], [1, '#E8381C']]),
+      sparkPocket: radial(0, 19, [[0, 'rgba(5, 3, 9, 0.88)'], [0.55, 'rgba(5, 3, 9, 0.55)'], [1, 'rgba(5, 3, 9, 0)']]),
+      // Docked spark: a clear gold glow and a gold plate with a pale heart.
+      dockGlow: radial(0, 20, [[0, 'rgba(255, 214, 120, 0.7)'], [0.4, 'rgba(255, 180, 70, 0.3)'], [1, 'rgba(255, 160, 50, 0)']]),
+      dockBody: radial(0, 9.5, [[0, '#FFF6D6'], [0.35, '#FFD27A'], [0.75, '#E6A23A'], [1, '#B8741E']]),
     };
     return this.projectiles;
   }
 
   /**
-   * Player shots and ricochets. Primary bolts are thick, saturated-cyan darts
-   * with a pale-cyan head and short fading tail, each inside a tight dark
-   * sleeve so it stays countable over bloom, beams and lock lanes. Ricochets
-   * are short, kinked amber-gold needles with a star tip. Bolts close to the
-   * ship are left to drawShip, which draws them over the hull.
+   * Player shots and ricochets. Each primary bolt is a compact, saturated-cyan
+   * diamond pellet with a white-cyan heart, a thin dark rim and a short faint
+   * tail that stops well short of the next bolt, so a held-fire stream reads
+   * as separate pellets. Ricochets are their own class: tumbling amber-gold
+   * triangular shards with a warm trail. Bolts close to the ship are left to
+   * drawShip, which draws them over the hull.
    */
   drawShots(game: Game, alpha: number): void {
     if (game.shots.length === 0) return;
@@ -979,92 +1036,114 @@ export class EntitiesView {
     const shipAlpha = game.playable ? alpha : 1;
     const shipX = game.ship.previous.x + wrappedDelta(game.ship.previous.x, game.ship.x, CONFIG.arena.width) * shipAlpha;
     const shipY = game.ship.previous.y + wrappedDelta(game.ship.previous.y, game.ship.y, CONFIG.arena.height) * shipAlpha;
-    // Bolt tail length (stretch factor) for this pass, or 0 when the shot is not in it.
+    // Bolt tail length factor for this pass, or 0 when the shot is not in it.
     const tailOf = (shot: Game['shots'][number]): number => {
       if (shot.ricochet) return nearShip ? 0 : 1;
       const stretch = this.boltStretch(shot.vx, shot.vy);
       if (!shipShown) return nearShip ? 0 : stretch;
       const distance = Math.hypot(shot.x - shipX, shot.y - shipY);
       if ((distance < BOLT_SHIP_CLEAR) !== nearShip) return 0;
-      // Near the ship the tail stops short of the hull, so the bolt leaves the nose.
-      return nearShip ? Math.min(stretch, Math.max(0.12, (distance - 12) / BOLT_LENGTH)) : stretch;
+      // Near the ship the tail stops short of the hull, so the pellet leaves the nose.
+      return nearShip ? Math.min(stretch, Math.max(0.05, (distance - 18) / BOLT_TAIL)) : stretch;
     };
     c.save();
     const world = c.getTransform();
-    // Pass 1 (source-over): dark sleeves and ricochet under-strokes.
-    c.fillStyle = '#02070D'; c.strokeStyle = '#160A02';
-    c.lineJoin = 'miter'; c.lineCap = 'round';
-    for (const shot of game.shots) {
-      const tail = tailOf(shot); if (tail === 0) continue;
-      c.setTransform(world); this.shotSpace(shot, alpha);
-      if (shot.ricochet) {
-        const life = Math.max(0, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
-        this.traceRicochet(shot.id, 0.6 + 0.4 * life);
-        c.globalAlpha = 0.85 * (0.4 + 0.6 * life); c.lineWidth = 5; c.stroke();
-        continue;
-      }
-      const length = BOLT_LENGTH * tail;
-      c.globalAlpha = 0.88;
-      c.beginPath(); c.moveTo(12.5, 0); c.lineTo(4, -4.9); c.lineTo(-8, -3.9); c.lineTo(-length - 1.5, -1.8);
-      c.lineTo(-length - 3, 0); c.lineTo(-length - 1.5, 1.8); c.lineTo(-8, 3.9); c.lineTo(4, 4.9); c.closePath(); c.fill();
-    }
-    // Pass 2 (additive): soft glows.
+    // Pass 1 (additive): shard trails and halos, bolt halos and tails.
     c.globalCompositeOperation = 'lighter';
     for (const shot of game.shots) {
       const tail = tailOf(shot); if (tail === 0) continue;
       c.setTransform(world); this.shotSpace(shot, alpha);
       if (shot.ricochet) {
-        const life = Math.max(0, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
-        this.traceRicochet(shot.id, 0.6 + 0.4 * life);
-        c.globalAlpha = 0.3 * (0.4 + 0.6 * life); c.strokeStyle = '#FF9A2A'; c.lineWidth = 6; c.stroke();
+        const life = this.shardLife(shot);
+        c.globalAlpha = 0.45 + 0.55 * life;
+        c.beginPath(); c.moveTo(1, -3.2); c.lineTo(-SHARD_TAIL * (0.5 + 0.5 * life), 0); c.lineTo(1, 3.2); c.closePath();
+        c.fillStyle = paint.shardTrail; c.fill();
+        c.beginPath(); c.arc(0, 0, 15, 0, TAU);
+        c.fillStyle = paint.shardGlow; c.fill();
         continue;
       }
       c.globalAlpha = 1;
-      c.save(); c.scale(tail, 1);
-      c.beginPath(); c.ellipse(-BOLT_LENGTH * 0.3, 0, BOLT_LENGTH * 0.75 + 6, 7, 0, 0, TAU);
+      c.save(); c.scale(1.4, 1);
+      c.beginPath(); c.arc(0, 0, 15, 0, TAU);
       c.fillStyle = paint.boltGlow; c.fill();
       c.restore();
+      c.save(); c.translate(-BOLT_BACK + 1.5, 0); c.scale(tail, 1);
+      c.beginPath(); c.moveTo(0, -1.6); c.lineTo(-BOLT_TAIL, 0); c.lineTo(0, 1.6); c.closePath();
+      c.fillStyle = paint.boltTail; c.fill();
+      c.restore();
     }
-    // Pass 3 (source-over): the solid bodies and heads.
+    // Pass 2 (source-over): a thin dark rim around every head and shard.
     c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = '#02060C'; c.lineJoin = 'round';
     for (const shot of game.shots) {
       const tail = tailOf(shot); if (tail === 0) continue;
       c.setTransform(world); this.shotSpace(shot, alpha);
       if (shot.ricochet) {
-        const life = Math.max(0, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
-        const fade = 0.4 + 0.6 * life;
-        const reach = 0.6 + 0.4 * life;
-        this.traceRicochet(shot.id, reach);
-        c.globalAlpha = fade; c.strokeStyle = '#FFAA2E'; c.lineWidth = 2.4; c.stroke();
-        // Four-point star tip.
-        const tip = 9 * reach;
-        c.beginPath();
-        c.moveTo(tip + 4.8, 0); c.lineTo(tip + 1, -1); c.lineTo(tip, -4.2); c.lineTo(tip - 1, -1);
-        c.lineTo(tip - 4, 0); c.lineTo(tip - 1, 1); c.lineTo(tip, 4.2); c.lineTo(tip + 1, 1); c.closePath();
-        c.fillStyle = '#FFE39A'; c.fill();
+        const life = this.shardLife(shot);
+        this.shardSpace(shot, life);
+        this.traceShard();
+        c.globalAlpha = 0.92 * (0.55 + 0.45 * life); c.lineWidth = 3.6; c.stroke();
         continue;
       }
-      c.globalAlpha = 1;
-      c.save(); c.scale(tail, 1);
-      c.beginPath(); c.moveTo(10 / tail, 0); c.lineTo(3.5 / tail, -3.4); c.lineTo(-8 / tail, -2.4);
-      c.lineTo(-BOLT_LENGTH, -0.6); c.lineTo(-BOLT_LENGTH, 0.6); c.lineTo(-8 / tail, 2.4); c.lineTo(3.5 / tail, 3.4); c.closePath();
-      c.fillStyle = paint.boltBody; c.fill();
-      c.restore();
-      c.fillStyle = '#D2FAFF';
-      c.beginPath(); c.ellipse(3.6, 0, 3.8, 1.8, 0, 0, TAU); c.fill();
+      this.traceBolt(BOLT_NOSE, BOLT_BACK, BOLT_HALF);
+      c.globalAlpha = 0.92; c.lineWidth = 3; c.stroke();
+    }
+    // Pass 3 (source-over): solid shard bodies, then the bolt heads on top.
+    for (let pass = 0; pass < 2; pass++) {
+      for (const shot of game.shots) {
+        if (shot.ricochet !== (pass === 0)) continue;
+        const tail = tailOf(shot); if (tail === 0) continue;
+        c.setTransform(world); this.shotSpace(shot, alpha);
+        if (shot.ricochet) {
+          const life = this.shardLife(shot);
+          this.shardSpace(shot, life);
+          this.traceShard();
+          c.globalAlpha = 0.55 + 0.45 * life;
+          c.fillStyle = paint.shardBody; c.fill();
+          c.strokeStyle = '#FFD870'; c.lineWidth = 1.1; c.stroke();
+          continue;
+        }
+        c.globalAlpha = 1;
+        this.traceBolt(BOLT_NOSE, BOLT_BACK, BOLT_HALF);
+        c.fillStyle = paint.boltHead; c.fill();
+        this.traceBolt(BOLT_NOSE - 2.6, BOLT_BACK - 2.8, BOLT_HALF * 0.42);
+        c.fillStyle = '#F2FEFF'; c.fill();
+      }
     }
     c.restore();
   }
 
-  /** Kinked ricochet needle path in shot space, head at +x, scaled by `reach`. */
-  private traceRicochet(id: number, reach: number): void {
+  /** Remaining ricochet life, 1 when spawned and 0 when it expires. */
+  private shardLife(shot: Game['shots'][number]): number {
+    return Math.max(0, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
+  }
+
+  /** From shot space into the shard's tumbling space: spin plus a flip squash, shrinking slightly as it expires. */
+  private shardSpace(shot: Game['shots'][number], life: number): void {
     const c = this.ctx;
-    const flip = id % 2 === 0 ? 1 : -1;
+    const flip = shot.id % 2 === 0 ? 1 : -1;
+    const seed = shot.id * 2.39996;
+    const time = this.reducedMotion ? 0 : this.clock.time;
+    c.rotate(seed + time * SHARD_SPIN * flip);
+    const size = 0.9 + 0.1 * life;
+    c.scale(size, size * (this.reducedMotion ? 0.85 : 0.7 + 0.3 * Math.abs(Math.cos(time * 11 + seed))));
+  }
+
+  /** Diamond bolt head path in shot space: nose at +nose, back point at -back. */
+  private traceBolt(nose: number, back: number, half: number): void {
+    const c = this.ctx;
+    c.beginPath(); c.moveTo(nose, 0); c.lineTo(0.5, -half); c.lineTo(-back, 0); c.lineTo(0.5, half); c.closePath();
+  }
+
+  /** Ricochet shard triangle in shard space. */
+  private traceShard(): void {
+    const c = this.ctx;
     c.beginPath();
-    for (let i = 0; i < RICOCHET_KINKS.length; i++) {
-      const point = RICOCHET_KINKS[i]!;
-      if (i === 0) c.moveTo(point[0] * reach, point[1] * flip); else c.lineTo(point[0] * reach, point[1] * flip);
+    for (let i = 0; i < SHARD.length; i++) {
+      const point = SHARD[i]!;
+      if (i === 0) c.moveTo(point[0], point[1]); else c.lineTo(point[0], point[1]);
     }
+    c.closePath();
   }
 
   /** Translate and rotate into a shot's interpolated, velocity-aligned local space. */
@@ -1079,28 +1158,80 @@ export class EntitiesView {
     return Math.max(0.55, Math.min(1.1, Math.hypot(vx, vy) / CONFIG.bullet.speed));
   }
 
-  /** Additive ribbon behind the ship. */
+  /**
+   * Additive ribbon behind the ship: a subtle tapering hairline normally, and
+   * along boosted samples (while boosting and until they age out) a bold,
+   * bright cyan ribbon that tapers toward its tail.
+   */
   drawShipTrail(): void {
     const trail = this.trail; if (trail.length < 2) return;
     const c = this.ctx;
     c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    c.strokeStyle = PALETTE.playerAccent;
     for (let i = 1; i < trail.length; i++) {
       const a = trail[i - 1]!; const b = trail[i]!;
+      if (a.boost && b.boost) continue;
       const t = i / trail.length;
-      if (b.boost) {
-        c.globalAlpha = 0.55 * t * t; c.lineWidth = 3 + 7 * t;
-        c.strokeStyle = PALETTE.playerAccent;
-        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-        c.globalAlpha = 0.85 * t * t; c.lineWidth = 1.2 + 2.2 * t;
-        c.strokeStyle = '#ECFCFF';
-        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-      } else {
-        c.globalAlpha = 0.38 * t * t; c.lineWidth = 1.2 + 3.2 * t;
-        c.strokeStyle = PALETTE.playerAccent;
-        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-      }
+      c.globalAlpha = 0.38 * t * t; c.lineWidth = 1.2 + 3.2 * t;
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    }
+    let from = -1;
+    for (let i = 0; i <= trail.length; i++) {
+      const boosted = i < trail.length && trail[i]!.boost;
+      if (boosted && from < 0) from = i;
+      else if (!boosted && from >= 0) { if (i - from >= 2) this.boostRibbon(from, i - 1); from = -1; }
+    }
+    // Boost afterimages: fading hull outlines left along the boosted path.
+    c.lineJoin = 'round'; c.strokeStyle = PALETTE.playerAccent; c.lineWidth = 1.6;
+    for (const lag of BOOST_GHOSTS) {
+      const point = trail[trail.length - 1 - lag];
+      if (!point) break;
+      if (!point.boost) continue;
+      c.save(); c.translate(point.x, point.y); c.rotate(point.angle); c.scale(SHIP_SCALE, SHIP_SCALE);
+      c.beginPath(); c.moveTo(-10.5, -11.2); c.lineTo(21, 0); c.lineTo(-10.5, 11.2); c.lineTo(-7.5, 0); c.closePath();
+      c.globalAlpha = 0.42 * (1 - lag / 20); c.stroke();
+      c.restore();
     }
     c.restore();
+  }
+
+  /** One contiguous run of boosted trail samples as layered, tapered ribbon polygons. Additive, arena space. */
+  private boostRibbon(from: number, to: number): void {
+    const c = this.ctx; const trail = this.trail;
+    const last = trail.length - 1;
+    const tail = trail[from]!; const head = trail[to]!;
+    if (Math.hypot(head.x - tail.x, head.y - tail.y) < 4) return;
+    // Per sample: x, y, unit normal, taper (0..1). Tapers to a point at the
+    // old end, and briefly at the new end once the boost has ended.
+    const edge = this.ribbonEdge; edge.length = 0;
+    let nx = 0; let ny = 0;
+    for (let i = from; i <= to; i++) {
+      const prev = trail[Math.max(from, i - 1)]!; const next = trail[Math.min(to, i + 1)]!;
+      const dx = next.x - prev.x; const dy = next.y - prev.y; const length = Math.hypot(dx, dy);
+      if (length > 1e-3) { nx = -dy / length; ny = dx / length; }
+      let taper = Math.pow(i / last, 0.45) * Math.min(1, (i - from) / 3);
+      if (to < last) taper *= Math.min(1, (to - i) / 2 + 0.25);
+      const point = trail[i]!;
+      edge.push(point.x, point.y, nx, ny, taper);
+    }
+    const fadeFrom = 0.2 + 0.8 * from / last; const fadeTo = 0.2 + 0.8 * to / last;
+    for (const [width, rgb, peak] of BOOST_RIBBON) {
+      const paint = c.createLinearGradient(tail.x, tail.y, head.x, head.y);
+      paint.addColorStop(0, `rgba(${rgb}, ${(peak * fadeFrom).toFixed(3)})`);
+      paint.addColorStop(1, `rgba(${rgb}, ${(peak * fadeTo).toFixed(3)})`);
+      c.beginPath();
+      for (let k = 0; k < edge.length; k += 5) {
+        const w = width * edge[k + 4]!;
+        const px = edge[k]! + edge[k + 2]! * w; const py = edge[k + 1]! + edge[k + 3]! * w;
+        if (k === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      for (let k = edge.length - 5; k >= 0; k -= 5) {
+        const w = width * edge[k + 4]!;
+        c.lineTo(edge[k]! - edge[k + 2]! * w, edge[k + 1]! - edge[k + 3]! * w);
+      }
+      c.closePath();
+      c.globalAlpha = 1; c.fillStyle = paint; c.fill();
+    }
   }
 
   /**
