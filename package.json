@@ -7,7 +7,9 @@
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "qa:capture": "node scripts/gauntlet-capture.mjs",
+    "check": "npm run build && node scripts/gauntlet-capture.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
