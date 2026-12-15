@@ -175,7 +175,8 @@ export function installQA(ctrl: QAControls): void {
       game.threats.cannon.previousAngle = toShip;
       game.threats.cannon.inhibit = 0;
       game.threats.cannon.mode = 'locked';
-      game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.45;
+      // Mid-lock at capture (~0.10 s to release) so the countdown reads graded.
+      game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.8;
       game.threats.cannon.pattern = 0;
       // Time a primary shot impacting the cracked outer-ring segment flanking the breach
       // so starburst hit sparks and twin ricochet splinters are visibly erupting at capture.
@@ -232,7 +233,8 @@ export function installQA(ctrl: QAControls): void {
       game.threats.phase.mode = 'charging';
       game.threats.phase.angle = blobAngle;
       game.threats.phase.previousAngle = blobAngle;
-      game.threats.phase.elapsed = CONFIG.phaseBlob.warning * 0.62;
+      // Ends ~0.55 s into the 0.75 s wind-up (halfway through its lock) at capture.
+      game.threats.phase.elapsed = 0.27;
       game.threats.phase.charge = 1;
       ctrl.renderer.syncForQA(game, true);
       stepSim(0.22, { fire: true, firePressed: true, thrust: true });

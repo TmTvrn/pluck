@@ -166,10 +166,17 @@ export class HudView {
     this.ctx = screen;
   }
 
-  syncForQA(game: Game, clearBanner: boolean): void {
+  syncForQA(game: Game, clearBanner: boolean, hintSeen = false): void {
     this.shownHealth = game.coreHealth;
     this.chipDelay = 0;
     if (clearBanner) this.banner = undefined;
+    // Mid-game QA scenarios: the session's controls demo has long since played
+    // and faded, exactly as it would by this point in real play.
+    if (hintSeen) {
+      this.hintAge = CONFIG.feedback.hintMaximum; this.hintOpacity = 0; this.hintFading = true;
+      this.triedRotate = true; this.triedThrust = true; this.triedFire = true;
+      this.keys.clear();
+    }
   }
 
   replayHint(): void {

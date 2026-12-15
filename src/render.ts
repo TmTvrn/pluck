@@ -39,7 +39,8 @@ export class Renderer {
 
   /** Logical units of side-panel space left and right of the arena (0 on narrow viewports). */
   setSideWidth(side: number): void { this.layout.side = Math.max(0, side); }
-  syncForQA(game: Game, clearBanner = true): void { this.hud.syncForQA(game, clearBanner); }
+  /** QA bridge only: align presentation with a staged mid-game state (controls demo already seen). */
+  syncForQA(game: Game, clearBanner = true): void { this.hud.syncForQA(game, clearBanner, true); }
   replayHint(): void { this.hud.replayHint(); }
   muteChanged(): void { this.hud.muteChanged(); }
   keyPressed(action: Action): void { this.hud.keyPressed(action); }
