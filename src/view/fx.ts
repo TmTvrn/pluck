@@ -34,9 +34,14 @@ const PINK = 7; const AMBER = 11; const PLAYER = 12; const DUST = 13;
 // Brightened ring tints: the shield colours are muted for the silhouettes, too dim as additive sparks.
 const RING_SPARK = [8, 9, 10] as const;
 const RING_BRIGHT = ['#5CB8FF', '#B98CFF', '#4DE8C8'] as const;
-// Castle-kill ring shards: the shield hues desaturated toward ash, edged with heat.
+// Saturated ring hues for compact shield-impact flashes (never white or pale cyan).
+const RING_HOT = ['#2E9BFF', '#9A62FF', '#18E0B4'] as const;
+// Castle-kill ring chunks: dark ash-tinted bodies, desaturated ring-hue rims and a hot edge.
+// Segment-break chunks: deep saturated ring-hue bodies (rimmed with RING_HOT).
+const RING_CHUNK = ['#245E98', '#5A3C9C', '#1A7E6C'] as const;
+const RING_ASH_BODY = ['#3E5262', '#4D4462', '#3C5852'] as const;
 const RING_ASH = ['#8DA3B6', '#A797BE', '#8AB0A6'] as const;
-const SHARD_EDGE = '#FFE0AE';
+const SHARD_EDGE = '#FFA24A';
 // Player muzzle flash: a white-cyan hot core and saturated cyan rays.
 const MUZZLE_RAY = '#14D2FF';
 const MUZZLE_CORE = '#E8FDFF';
@@ -65,23 +70,34 @@ const BEAM_GROW = 0.045;
 const DENT_LIFE = 1.3;
 
 interface Spark { x: number; y: number; ox: number; oy: number; vx: number; vy: number; age: number; life: number; size: number; drag: number; color: number; ember: boolean; seed: number; }
-/** Arc shards use `size` as their arc length; polygon shards as a scale. `edge` tints an arc's hot inner edge. */
-interface Debris { x: number; y: number; vx: number; vy: number; age: number; lifetime: number; color: string; size: number; angle: number; spin: number; drag: number; arcRadius?: number; points?: readonly (readonly [number, number])[]; embers?: boolean; edge?: string; }
+/**
+ * Arc chunks are curved slabs of ring (`size` is their half arc length, `thick`
+ * their radial thickness, `color` the body, `rim` the outline and `edge` a hot
+ * outer face that cools over `heat` seconds); polygon shards use `size` as a
+ * scale and `core` as their inner line. `emberColor` tints shed embers.
+ */
+interface Debris {
+  x: number; y: number; vx: number; vy: number; age: number; lifetime: number; color: string; size: number; angle: number; spin: number; drag: number;
+  arcRadius?: number; thick?: number; rim?: string; edge?: string; heat?: number;
+  points?: readonly (readonly [number, number])[]; core?: string; solid?: boolean; embers?: boolean; emberColor?: number;
+}
 /** A live simulation body an effect rides on (read only), interpolated the way the entity layer draws it. */
 interface Anchor { readonly x: number; readonly y: number; readonly previous: { readonly x: number; readonly y: number } }
 /**
  * `over` pulses draw above the entities (compact hit rings that must not hide
  * what they hit). With `follow`, x/y are an offset from that body.
  */
-interface Pulse { x: number; y: number; age: number; lifetime: number; start: number; end: number; color: string; wave: boolean; width?: number; ease: boolean; band: boolean; over: boolean; follow?: Anchor; }
+interface Pulse { x: number; y: number; age: number; lifetime: number; start: number; end: number; color: string; wave: boolean; width?: number; ease: boolean; band: boolean; over: boolean; solid: boolean; follow?: Anchor; }
 /** A straight tapered light streak along `angle`, from `from` to `to` px out: the cannon's release beam, a blob's knock-back. */
 interface Beam { x: number; y: number; angle: number; from: number; to: number; age: number; life: number; width: number; tail: number; color: string; core: string; over: boolean; follow?: Anchor; }
 interface Shake { age: number; duration: number; strength: number; phase: number; }
 interface Fireball { x: number; y: number; age: number; life: number; r0: number; r1: number; grow: number; heat: number; seed: number; }
 interface GridWave { x: number; y: number; age: number; life: number; r0: number; r1: number; strength: number; radius: number; color: Rgb; }
 /** kind 0: four-point star; 1: cannon muzzle cone. */
-interface Glint { x: number; y: number; age: number; life: number; size: number; angle: number; color: string; halo: CanvasGradient; kind: 0 | 1; }
-interface PulseOptions { ease?: boolean; band?: boolean; over?: boolean; follow?: Anchor; }
+/** `hot` is the inner-ray colour (white unless the flash must keep its hue). */
+interface Glint { x: number; y: number; age: number; life: number; size: number; angle: number; color: string; hot: string; halo: CanvasGradient; kind: 0 | 1; }
+/** `solid` paints the ring source-over on a dark sleeve, so it keeps its hue over a bright lane. */
+interface PulseOptions { ease?: boolean; band?: boolean; over?: boolean; solid?: boolean; follow?: Anchor; }
 interface Burst {
   count: number;
   /** Centre direction and full angular spread; without a spread the burst is an even all-round ring. */
@@ -195,7 +211,7 @@ export class FxView {
   }
   private pulse(x: number, y: number, lifetime: number, start: number, end: number, color: string, wave = false, width?: number, delay = 0, options?: PulseOptions): void {
     if (this.pulses.length < CONFIG.limits.playerShots * 2) {
-      this.pulses.push({ x, y, lifetime, start, end, color, wave, age: -delay, width, ease: options?.ease ?? false, band: options?.band ?? false, over: options?.over ?? false, follow: options?.follow });
+      this.pulses.push({ x, y, lifetime, start, end, color, wave, age: -delay, width, ease: options?.ease ?? false, band: options?.band ?? false, over: options?.over ?? false, solid: options?.solid ?? false, follow: options?.follow });
     }
   }
   /** `tail` is the far end's width as a fraction of the near end's (0 tapers to a point). */
@@ -203,9 +219,9 @@ export class FxView {
     if (this.beams.length >= 12) this.beams.shift();
     this.beams.push({ x, y, angle, from, to, age: 0, life, width, tail, color, core, over, follow });
   }
-  private glint(x: number, y: number, size: number, life: number, color: string, halo: CanvasGradient, angle = 0, kind: 0 | 1 = 0): void {
+  private glint(x: number, y: number, size: number, life: number, color: string, halo: CanvasGradient, angle = 0, kind: 0 | 1 = 0, hot = '#FFFFFF'): void {
     if (this.glints.length >= 40) this.glints.shift();
-    this.glints.push({ x, y, age: 0, life, size: size * (this.reduced ? 0.7 : 1), angle, color, halo, kind });
+    this.glints.push({ x, y, age: 0, life, size: size * (this.reduced ? 0.7 : 1), angle, color, hot, halo, kind });
   }
   private fireball(x: number, y: number, r0: number, r1: number, grow: number, life: number, heat: number, delay = 0): void {
     if (this.fireballs.length >= 6) this.fireballs.shift();
@@ -241,7 +257,7 @@ export class FxView {
     const g = this.calmRipples;
     // Every meaningful impact ripples the warp grid with semantic neon color, scaled by importance.
     if (event.type === 'fire') g.impulse(event.x, event.y, 35, 48, GRID_CYAN);
-    else if (event.type === 'shield-hit') g.impulse(event.x, event.y, 110, 90, event.siphoned ? GRID_MAGENTA : GRID_RINGS[event.ring] ?? GRID_CYAN);
+    else if (event.type === 'shield-hit') g.impulse(event.x, event.y, 85, 70, event.siphoned ? GRID_MAGENTA : GRID_RINGS[event.ring] ?? GRID_CYAN);
     else if (event.type === 'segment-break') g.impulse(event.x, event.y, 230, 150, GRID_RINGS[event.ring] ?? GRID_ORANGE);
     else if (event.type === 'core-hit') g.impulse(event.x, event.y, event.counter ? 480 : 270, event.counter ? 300 : 185, event.counter ? GRID_GOLD : GRID_RED);
     else if (event.type === 'spark-kill') g.impulse(event.x, event.y, 190, 120, GRID_GOLD);
@@ -250,7 +266,7 @@ export class FxView {
     else if (event.type === 'phase-charge') g.impulse(CONFIG.castle.x, CONFIG.castle.y, -220, 240, GRID_MAGENTA);
     else if (event.type === 'phase-fire') g.impulse(event.x, event.y, 320, 210, GRID_MAGENTA);
     else if (event.type === 'blob-pierce') g.impulse(event.x, event.y, 260, 150, GRID_MAGENTA);
-    else if (event.type === 'blob-hit') g.impulse(event.x, event.y, 150, 96, GRID_MAGENTA);
+    else if (event.type === 'blob-hit') g.impulse(event.x, event.y, -170, 70, GRID_MAGENTA);
     else if (event.type === 'blob-kill') g.impulse(event.x, event.y, 400, 240, GRID_MAGENTA);
     else if (event.type === 'ricochet-hit') g.impulse(event.x, event.y, 75, 62, GRID_ORANGE);
     else if (event.type === 'cannon-fire') g.impulse(event.x, event.y, 300, 190, GRID_ORANGE);
@@ -271,7 +287,8 @@ export class FxView {
       this.kickX -= Math.cos(event.angle) * 1.2; this.kickY -= Math.sin(event.angle) * 1.2;
       this.muzzleAge = 0; this.muzzleSeed++;
       const ship = game?.ship;
-      this.burst(event.x, event.y, { count: 4, dir: event.angle, spread: 0.9, speed: [260, 560], life: [0.07, 0.13], colors: [WHITE, CYAN, PLAYER], size: 0.85, drag: 4, vx: ship?.vx ?? 0, vy: ship?.vy ?? 0 });
+      // A few short side sparks at the nose (they die within ~15 px, clear of the bolt stream).
+      for (const side of SIDES) this.burst(event.x, event.y, { count: 2, dir: event.angle + side * 0.95, spread: 0.6, speed: [120, 240], life: [0.05, 0.09], colors: [CYAN, CYAN, PLAYER], size: 0.8, drag: 8, offset: 2, vx: ship?.vx ?? 0, vy: ship?.vy ?? 0 });
     } else if (event.type === 'boost') {
       this.pulse(event.x, event.y, 0.28, 6, 42, PALETTE.playerAccent, false, 3);
       this.pulse(event.x, event.y, 0.22, 4, 26, PALETTE.warning, false, 2);
@@ -306,13 +323,17 @@ export class FxView {
       this.burst(event.x, event.y, { count: 14, speed: [120, 420], life: [0.14, 0.3], colors: [GOLD, WHITE, CYAN], size: 1, drag: 3 });
     } else if (event.type === 'core-hit') {
       const out = Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x);
-      this.pulse(event.x, event.y, 0.24, 10, 44, event.counter ? PALETTE.warning : PALETTE.hostile, false, 2.2, 0, { ease: true });
-      this.pulse(event.x, event.y, 0.3, 8, 30, PALETTE.hostile, false, 1.6, 0, { ease: true });
-      this.glint(event.x, event.y, event.counter ? 38 : 22, event.counter ? 0.2 : 0.12, event.counter ? PALETTE.warning : PALETTE.hostile, event.counter ? this.gGold : this.gOrange, out + Math.PI / 2);
-      // White-hot spray thrown back out of the wound.
-      this.burst(event.x, event.y, { count: 30, dir: out, spread: 2.2, speed: [220, 820], life: [0.24, 0.5], colors: [ORANGE, ORANGE, ORANGE, RED, GOLD, GOLD, HOT], size: 1.4, drag: 2.6, bias: 0.8 });
-      this.burst(event.x, event.y, { count: 8, dir: out, spread: 1.6, speed: [60, 200], life: [0.4, 0.8], colors: [ORANGE, GOLD, RED], size: 1.4, drag: 1.5, ember: true });
-      this.screenFlash(PALETTE.warning, 0.07, 0.45);
+      // Compact orange wound flash: a tight ring, an orange star and a short spray back out.
+      this.pulse(event.x, event.y, 0.18, 4, event.counter ? 22 : 15, event.counter ? PALETTE.warning : PALETTE.hostile, false, 2, 0, { ease: true, over: true });
+      this.glint(event.x, event.y, event.counter ? 22 : 15, event.counter ? 0.16 : 0.11, event.counter ? PALETTE.warning : PALETTE.hostile, event.counter ? this.gGold : this.gOrange, out + Math.PI / 4, 0, '#FFD08A');
+      this.burst(event.x, event.y, { count: 14, dir: out, spread: 1.5, speed: [180, 520], life: [0.12, 0.26], colors: [ORANGE, ORANGE, ORANGE, RED, GOLD], size: 1.15, drag: 4.5, offset: 3, bias: 0.85 });
+      this.burst(event.x, event.y, { count: 5, dir: out, spread: 1.4, speed: [50, 160], life: [0.35, 0.65], colors: [ORANGE, GOLD, RED], size: 1.3, drag: 2, ember: true });
+      for (let i = 0; i < 2; i++) {
+        const d = out + (Math.random() - 0.5) * 1.2; const v = 110 + Math.random() * 90;
+        this.shard({ x: event.x, y: event.y, vx: Math.cos(d) * v, vy: Math.sin(d) * v, age: 0, lifetime: 0.32 + Math.random() * 0.12,
+          color: PALETTE.hostile, core: '#FFD08A', size: 0.8, angle: d, spin: (Math.random() - 0.5) * 20, drag: 3, points: SPARK_SHARD });
+      }
+      this.screenFlash(PALETTE.hostile, 0.04, 0.3);
       if (event.counter) {
         // Counter x2: the whole reactor coughs a gold ring of fire.
         this.pulse(CONFIG.castle.x, CONFIG.castle.y, 0.42, CONFIG.castle.coreRadius, 82, PALETTE.warning, true, 3.0);
@@ -358,9 +379,9 @@ export class FxView {
       this.burst(event.x, event.y, { count: 24, speed: [40, 220], life: [0.5, 1.0], colors: [MAGENTA, PINK, HOT], size: 1.5, drag: 1.6, ember: true, offset: 10 });
       this.gridWave(event.x, event.y, 10, 230, 0.45, 50, 56, GRID_MAGENTA);
     } else if (event.type === 'ricochet-hit') {
-      this.pulse(event.x, event.y, 0.14, 6, 20, PALETTE.warning, false, 1.4, 0, { ease: true });
-      this.glint(event.x, event.y, 11, 0.08, PALETTE.warning, this.gGold, Math.random() * TAU);
-      this.burst(event.x, event.y, { count: 9, speed: [150, 420], life: [0.1, 0.2], colors: [GOLD, HOT, AMBER], size: 0.9, drag: 3.5 });
+      // Compact and amber: the tumbling ricochet shard sitting on the hit point stays readable.
+      this.pulse(event.x, event.y, 0.1, 2, 8, '#FFA62E', false, 1.3, 0, { ease: true, over: true });
+      this.burst(event.x, event.y, { count: 4, speed: [120, 280], life: [0.07, 0.14], colors: [GOLD, AMBER, AMBER], size: 0.8, drag: 5, offset: 3 });
     } else if (event.type === 'cannon-lock' && game) {
       const a = game.threats.cannon.angle;
       const px = CONFIG.castle.x + Math.cos(a) * 26;
@@ -414,12 +435,23 @@ export class FxView {
     }
     // Knock-back runs from the impact point through the blob's centre.
     const dir = blob && best > 0.5 ? Math.atan2(blob.y - y, blob.x - x) : game ? Math.atan2(y - game.ship.y, x - game.ship.x) : 0;
+    const back = dir + Math.PI;
     const ox = blob ? x - blob.x : x; const oy = blob ? y - blob.y : y;
-    this.pulse(ox, oy, 0.18, 5, 24, PALETTE.phase, false, 1.4, 0, { ease: true, over: true, follow: blob });
-    this.burst(x, y, { count: 7, dir: dir + Math.PI, spread: 1.9, speed: [300, 780], life: [0.12, 0.22], colors: [MAGENTA, MAGENTA, PINK], size: 0.95, drag: 4, offset: 2 });
+    // A crisp magenta impact ring on the blob's edge (about 18 px across), plus a small pink inner snap.
+    this.pulse(ox, oy, 0.22, 4, 9.5, PALETTE.phase, false, 2.4, 0, { ease: true, over: true, solid: true, follow: blob });
+    this.pulse(ox, oy, 0.12, 2, 5, '#FF9BEA', false, 1.6, 0, { ease: true, over: true, follow: blob });
+    // Magenta and pink shards flung back toward the shooter, with a few sharp sparks.
+    const shards = this.reduced ? 4 : 6;
+    for (let i = 0; i < shards; i++) {
+      const d = back + (i / (shards - 1) - 0.5) * 1.9 + (Math.random() - 0.5) * 0.3;
+      const v = 300 + Math.random() * 260;
+      this.shard({ x: x + Math.cos(d) * 5, y: y + Math.sin(d) * 5, vx: Math.cos(d) * v, vy: Math.sin(d) * v, age: 0, lifetime: 0.3 + Math.random() * 0.16,
+        color: i % 3 === 1 ? '#FF6FD8' : '#C84BFF', core: '#FF9BEA', solid: true, size: 1.35 + Math.random() * 0.4, angle: d, spin: (Math.random() - 0.5) * 24, drag: 3.2, points: SPARK_SHARD });
+    }
+    this.burst(x, y, { count: 5, dir: back, spread: 1.6, speed: [260, 620], life: [0.1, 0.18], colors: [MAGENTA, MAGENTA, PINK], size: 0.9, drag: 4.5, offset: 2 });
     if (!blob) return;
-    // Two short speed lines trailing the shove, on the struck side.
-    const back = dir + Math.PI; const px = -Math.sin(dir) * r * 0.5; const py = Math.cos(dir) * r * 0.5;
+    // Two short knock-back speed lines trailing the shove, on the struck side.
+    const px = -Math.sin(dir) * r * 0.5; const py = Math.cos(dir) * r * 0.5;
     for (const side of SIDES) this.beam(px * side, py * side, back, r * 0.95, r + 26, 0.15, 1.6, 0, PALETTE.phase, '#FFC8F2', true, blob);
   }
 
@@ -458,39 +490,62 @@ export class FxView {
     this.kickX -= Math.cos(event.angle) * 5 * heavy; this.kickY -= Math.sin(event.angle) * 5 * heavy;
   }
 
+  /**
+   * Shield impacts stay compact and in the ring's own saturated hue so they
+   * never hide the bolts or the cannon lane: a small crisp flash, a few short
+   * sparks along the reflection and a chip. A break also shatters the
+   * segment into 3-4 tumbling curved chunks of ring flung along the normal.
+   */
   private shieldImpact(event: Extract<GameEvent, { type: 'shield-hit' | 'segment-break' }>, game?: Game): void {
     const broken = event.type === 'segment-break';
-    const color = RING_COLORS[event.ring] ?? PALETTE.shieldOuter;
-    const sparkColor = RING_SPARK[event.ring] ?? CYAN;
+    const ringIndex = event.ring;
+    const hot = event.siphoned ? PALETTE.phase : RING_HOT[ringIndex] ?? RING_HOT[0];
+    const bright = RING_BRIGHT[ringIndex] ?? RING_BRIGHT[0];
+    const sparkColor = RING_SPARK[ringIndex] ?? CYAN;
+    const halo = this.gRing[ringIndex] ?? this.gCyan;
+    // Reflection of the incoming shot about the surface normal, leaned toward the normal.
     const incoming = Math.hypot(event.vx, event.vy) || 1;
-    // Sparks fan out around the surface normal, skewed along the reflected shot.
-    const dir = Math.atan2(event.ny - event.vy / incoming * 0.35, event.nx - event.vx / incoming * 0.35);
-    this.pulse(event.x, event.y, 0.13, 8, 24, event.siphoned ? PALETTE.phase : RING_BRIGHT[event.ring] ?? color, false, 1.5, 0, { ease: true });
+    const ux = event.vx / incoming; const uy = event.vy / incoming;
+    const dot = ux * event.nx + uy * event.ny;
+    const rx = ux - 2 * dot * event.nx; const ry = uy - 2 * dot * event.ny;
+    const dir = Math.atan2(event.ny + rx * 0.6, event.nx + ry * 0.6);
+    const normal = Math.atan2(event.ny, event.nx);
+    // Crisp flash: a tight ring and a small hue-tinted star (no white halo).
+    this.pulse(event.x, event.y, broken ? 0.16 : 0.12, 3, broken ? 12 : 9, hot, false, broken ? 2 : 1.6, 0, { ease: true, over: true });
+    this.glint(event.x, event.y, broken ? 13 : 9, broken ? 0.12 : 0.08, hot, halo, normal + Math.PI / 4, 0, bright);
+    this.burst(event.x, event.y, { count: broken ? 8 : 5, dir, spread: 0.9, speed: [140, 320], life: [0.08, 0.16], colors: [sparkColor, sparkColor, sparkColor, sparkColor, AMBER], size: 0.85, drag: 5, offset: 2 });
+    // The chip knocked off the surface.
+    const chipDir = dir + (Math.random() - 0.5) * 0.7; const chipSpeed = 90 + Math.random() * 90;
+    this.shard({ x: event.x, y: event.y, vx: Math.cos(chipDir) * chipSpeed + event.tangentialX, vy: Math.sin(chipDir) * chipSpeed + event.tangentialY, age: 0,
+      lifetime: 0.3 + Math.random() * 0.12, color: bright, core: hot, size: 0.75, angle: chipDir, spin: (Math.random() - 0.5) * 22, drag: 3, points: SPARK_SHARD });
     if (broken) {
       this.shake(CONFIG.feedback.breakShake * 1.6, CONFIG.feedback.breakShakeTime * 1.3);
-      this.pulse(event.x, event.y, 0.28, 10, 48, RING_BRIGHT[event.ring] ?? color, false, 2.4, 0, { ease: true });
-      this.pulse(event.x, event.y, 0.36, 12, 74, color, true, 2.4, 0.02, { ease: true });
-      this.pulse(event.x, event.y, 0.16, 8, 28, PALETTE.warning, false, 1.4, 0, { ease: true });
-      this.glint(event.x, event.y, 34, 0.17, RING_BRIGHT[event.ring] ?? color, this.gRing[event.ring] ?? this.gCyan, dir + Math.PI / 2);
-      this.screenFlash(RING_BRIGHT[event.ring] ?? color, 0.04, 0.3);
-      this.burst(event.x, event.y, { count: 28, dir, spread: 2.0, speed: [200, 760], life: [0.26, 0.5], colors: [sparkColor, sparkColor, sparkColor, sparkColor, GOLD, GOLD], size: 1.15, drag: 2.6, offset: 8, vx: event.tangentialX, vy: event.tangentialY });
-      this.burst(event.x, event.y, { count: 7, dir, spread: 2.2, speed: [60, 200], life: [0.4, 0.75], colors: [sparkColor, GOLD], size: 1.3, drag: 1.8, ember: true, delay: 0.05, offset: 12 });
-      // The broken segment itself shatters into curved chunks.
-      const ring = game?.rings[event.ring];
-      const radius = ring?.radius ?? CONFIG.castle.ringRadii[event.ring] ?? 120;
-      const at = Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x);
-      for (let i = 0; i < 4; i++) {
-        const angle = at + (i - 1.5) * SECTOR_ANGLE / 4.5;
+      // One ring-hued shock, under the entities so it never veils the shots.
+      this.pulse(event.x, event.y, 0.22, 6, 22, hot, false, 1.5, 0.02, { ease: true });
+      this.burst(event.x, event.y, { count: 12, dir: normal, spread: 1.8, speed: [160, 460], life: [0.18, 0.36], colors: [sparkColor, sparkColor, sparkColor, GOLD], size: 1.05, drag: 3.4, offset: 6, vx: event.tangentialX, vy: event.tangentialY });
+      this.burst(event.x, event.y, { count: 6, dir: normal, spread: 2.0, speed: [50, 160], life: [0.45, 0.8], colors: [sparkColor, GOLD, AMBER], size: 1.25, drag: 1.8, ember: true, delay: 0.04, offset: 10 });
+      // The segment itself shatters into 3-4 curved slabs of ring, flung out along the normal.
+      const ring = game?.rings[ringIndex];
+      const radius = ring?.radius ?? CONFIG.castle.ringRadii[ringIndex] ?? 120;
+      const centre = ring ? ring.angle + (event.sector + 0.5) * SECTOR_ANGLE : Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x);
+      const hitAt = Math.atan2(event.y - CONFIG.castle.y, event.x - CONFIG.castle.x);
+      const pieces = Math.random() < 0.5 ? 3 : 4;
+      const piece = SECTOR_ANGLE / pieces;
+      for (let i = 0; i < pieces; i++) {
+        const angle = centre + (i - (pieces - 1) / 2) * piece + (Math.random() - 0.5) * piece * 0.15;
         const x = CONFIG.castle.x + Math.cos(angle) * radius; const y = CONFIG.castle.y + Math.sin(angle) * radius;
-        const out = 90 + Math.random() * 170;
-        const swirl = (Math.random() - 0.5) * 120;
-        this.shard({ x, y, vx: Math.cos(angle) * out - Math.sin(angle) * swirl + event.tangentialX, vy: Math.sin(angle) * out + Math.cos(angle) * swirl + event.tangentialY,
-          age: 0, lifetime: 0.5 + Math.random() * 0.25, color: RING_BRIGHT[event.ring] ?? color, size: radius * SECTOR_ANGLE / 11,
-          angle: angle + Math.PI / 2, spin: (Math.random() - 0.5) * 9, drag: 2, arcRadius: radius });
+        // Chunks nearest the impact take the hardest kick.
+        const near = Math.max(0, 1 - Math.abs(wrappedDelta(hitAt, angle, TAU)) / SECTOR_ANGLE);
+        const kick = 90 + 150 * near + Math.random() * 90;
+        const scatter = (Math.random() - 0.5) * 110;
+        const ox = Math.cos(angle); const oy = Math.sin(angle);
+        this.shard({ x, y,
+          vx: event.nx * kick + ox * 45 - event.ny * scatter + event.tangentialX, vy: event.ny * kick + oy * 45 + event.nx * scatter + event.tangentialY,
+          age: 0, lifetime: 0.85 + Math.random() * 0.35, color: RING_CHUNK[ringIndex] ?? RING_CHUNK[0], rim: RING_HOT[ringIndex] ?? RING_HOT[0], edge: bright, heat: 0.25,
+          size: radius * piece * (0.4 + Math.random() * 0.06), thick: CONFIG.castle.thickness, arcRadius: radius,
+          angle: angle + Math.PI / 2, spin: (Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 5), drag: 1.7,
+          embers: i % 2 === 0, emberColor: Math.random() < 0.5 ? sparkColor : GOLD });
       }
-    } else {
-      this.glint(event.x, event.y, 15, 0.09, RING_BRIGHT[event.ring] ?? color, this.gRing[event.ring] ?? this.gCyan, dir + Math.PI / 2);
-      this.burst(event.x, event.y, { count: 13, dir, spread: 1.7, speed: [160, 540], life: [0.16, 0.3], colors: [sparkColor, sparkColor, sparkColor, GOLD], size: 1.0, drag: 3 });
     }
     // Stationary shield spam visibly siphons phase energy inward to the core.
     if (event.siphoned) {
@@ -557,7 +612,7 @@ export class FxView {
 
   private castleKill(arcs: Extract<GameEvent, { type: 'castle-kill' }>['arcs']): void {
     const cx = CONFIG.castle.x; const cy = CONFIG.castle.y;
-    this.debris.splice(0, Math.max(0, this.debris.length + arcs.length + 24 - CONFIG.limits.particles));
+    this.debris.splice(0, Math.max(0, this.debris.length + arcs.length * 2 + 24 - CONFIG.limits.particles));
     this.climaxAge = 0; this.climaxStage = 1;
     this.shake(CONFIG.feedback.castleShake * 1.5, CONFIG.feedback.castleShakeTime * 1.6);
     // The white-hot frame in drawFlash is the climax's single full-arena flash.
@@ -575,19 +630,28 @@ export class FxView {
     this.glint(cx, cy, 170, 0.34, '#FFE6A8', this.gGold, 0);
     this.glint(cx, cy, 90, 0.28, '#FFFFFF', this.gWhite, Math.PI / 4);
     // Primary starburst, strictly in fire colours.
-    this.burst(cx, cy, { count: 118, speed: [220, 2200], life: [0.55, 1.4], colors: [WHITE, HOT, GOLD, GOLD, GOLD, ORANGE, ORANGE, ORANGE, RED, RED], size: 1.85, drag: 1.6, offset: 30, bias: 0.8 });
+    this.burst(cx, cy, { count: 84, speed: [220, 2200], life: [0.55, 1.4], colors: [WHITE, HOT, GOLD, GOLD, GOLD, ORANGE, ORANGE, ORANGE, RED, RED], size: 1.85, drag: 1.6, offset: 30, bias: 0.8 });
     this.burst(cx, cy, { count: 40, speed: [40, 330], life: [0.9, 2.0], colors: [GOLD, ORANGE, ORANGE, RED, AMBER, HOT], size: 1.7, drag: 1.2, ember: true, offset: 60 });
-    // One ash-tinted shard per shield arc (every third sheds embers), tumbling away with the ring's spin.
+    // Every surviving segment blows apart into 1-2 curved chunks of ring: dark ash bodies,
+    // desaturated ring-hue rims and a white-hot outer face, flung out at varied speeds
+    // and swept along by the ring's spin. Every third chunk sheds embers.
+    let chunk = 0;
     arcs.forEach((arc, index) => {
-      const delay = arcs.length > 0 ? index / arcs.length * CONFIG.feedback.castleStagger : 0;
-      const angle = arc.angle + (Math.random() - 0.5) * SECTOR_ANGLE * 0.3;
-      const outward = 140 + Math.pow(Math.random(), 0.7) * 520;
-      const swirl = arc.speed * arc.radius * 1.3 + (Math.random() - 0.5) * 260;
-      this.shard({ x: cx + Math.cos(angle) * arc.radius, y: cy + Math.sin(angle) * arc.radius,
-        vx: Math.cos(angle) * outward - Math.sin(angle) * swirl, vy: Math.sin(angle) * outward + Math.cos(angle) * swirl,
-        age: -delay, lifetime: 1.4 + Math.random() * 0.4 - delay, color: RING_ASH[arc.ring] ?? RING_ASH[0], edge: SHARD_EDGE,
-        size: arc.radius * SECTOR_ANGLE / 5, angle: angle + Math.PI / 2 + (Math.random() - 0.5) * 0.9, spin: arc.speed * 4 + (Math.random() - 0.5) * 12,
-        drag: 1.3, arcRadius: arc.radius, embers: index % 3 === 0 });
+      const delay = arcs.length > 0 ? index / arcs.length * 0.04 : 0;
+      const pieces = Math.random() < 0.55 ? 2 : 1;
+      const piece = SECTOR_ANGLE / pieces;
+      for (let i = 0; i < pieces; i++) {
+        const angle = arc.angle + (i - (pieces - 1) / 2) * piece + (Math.random() - 0.5) * piece * 0.2;
+        const outward = 170 + Math.pow(Math.random(), 0.8) * 620;
+        const swirl = arc.speed * arc.radius * 1.3 + (Math.random() - 0.5) * 180;
+        const ca = Math.cos(angle); const sa = Math.sin(angle);
+        this.shard({ x: cx + ca * arc.radius, y: cy + sa * arc.radius,
+          vx: ca * outward - sa * swirl, vy: sa * outward + ca * swirl,
+          age: -delay, lifetime: 1.9 + Math.random() * 0.5, color: RING_ASH_BODY[arc.ring] ?? RING_ASH_BODY[0], rim: RING_ASH[arc.ring] ?? RING_ASH[0],
+          edge: SHARD_EDGE, heat: 1.1, size: arc.radius * piece * (0.3 + Math.random() * 0.16), thick: CONFIG.castle.thickness, arcRadius: arc.radius,
+          angle: angle + Math.PI / 2 + (Math.random() - 0.5) * 0.5, spin: arc.speed * 3 + (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 4.5),
+          drag: 0.9, embers: chunk++ % 3 === 0, emberColor: Math.random() < 0.6 ? ORANGE : GOLD });
+      }
     });
     // Core armour plates spraying outward.
     for (let i = 0; i < 14; i++) {
@@ -726,7 +790,7 @@ export class FxView {
         if (p.embers && !reducedMotion && Math.random() < dt * 7) {
           const jitter = Math.random() * TAU;
           this.spark(p.x, p.y, p.vx * 0.15 + Math.cos(jitter) * 35, p.vy * 0.15 + Math.sin(jitter) * 35,
-            0.25 + Math.random() * 0.25, Math.random() < 0.5 ? GOLD : ORANGE, 1.1, 1.5, true, 0);
+            0.25 + Math.random() * 0.25, p.emberColor ?? (Math.random() < 0.5 ? GOLD : ORANGE), 1.1, 1.5, true, 0);
         }
       }
       if (p.age >= p.lifetime) { this.debris[i] = this.debris[this.debris.length - 1]!; this.debris.pop(); }
@@ -790,17 +854,7 @@ export class FxView {
       if (p.age < 0) continue;
       const fade = Math.max(0, 1 - p.age / p.lifetime);
       const alpha = baseOpacity * Math.pow(fade, 1.4);
-      if (p.arcRadius) {
-        // Spinning shattered shield ring arc with a blazing hot edge.
-        c.save(); c.translate(p.x, p.y); c.rotate(p.angle); c.scale(0.6 + 0.4 * fade, 0.6 + 0.4 * fade);
-        const span = p.size / p.arcRadius;
-        c.beginPath();
-        c.arc(0, p.arcRadius, p.arcRadius, -Math.PI / 2 - span, -Math.PI / 2 + span);
-        c.strokeStyle = p.color; c.globalAlpha = alpha * 0.3; c.lineWidth = 9 * fade + 3; c.stroke();
-        c.globalAlpha = alpha * 0.95; c.lineWidth = 4 * fade + 1.4; c.stroke();
-        c.strokeStyle = p.edge ?? '#FFF6DC'; c.globalAlpha = alpha * 0.8; c.lineWidth = 1.1 * fade + 0.5; c.stroke();
-        c.restore(); continue;
-      }
+      if (p.arcRadius) { this.drawChunk(c, p, fade, reducedMotion); continue; }
       if (p.points) {
         const k = p.size * (0.55 + 0.45 * fade);
         c.save(); c.translate(p.x, p.y); c.rotate(p.angle); c.scale(k, k);
@@ -809,18 +863,55 @@ export class FxView {
           const point = p.points[index]!;
           if (index === 0) c.moveTo(point[0], point[1]); else c.lineTo(point[0], point[1]);
         }
+        if (p.solid) {
+          // Solid shard: dark sleeve and an opaque body, so it reads over a bright lane.
+          c.globalCompositeOperation = 'source-over';
+          c.strokeStyle = PALETTE.background; c.globalAlpha = alpha * 0.75; c.lineWidth = 3.2 / k; c.stroke();
+          c.fillStyle = p.color; c.globalAlpha = alpha; c.fill();
+          c.globalCompositeOperation = 'lighter';
+          c.strokeStyle = p.core ?? '#FFFFFF'; c.globalAlpha = alpha * 0.5; c.lineWidth = 0.8 / k; c.stroke();
+          c.restore(); continue;
+        }
         if (p.points.length >= 3) {
           c.fillStyle = p.color; c.globalAlpha = alpha * 0.3; c.fill();
         }
         c.strokeStyle = p.color; c.globalAlpha = alpha * 0.35; c.lineWidth = 5; c.stroke();
         c.globalAlpha = alpha; c.lineWidth = 2.0; c.stroke();
-        c.strokeStyle = '#FFFFFF'; c.globalAlpha = alpha * 0.6; c.lineWidth = 0.9; c.stroke();
+        c.strokeStyle = p.core ?? '#FFFFFF'; c.globalAlpha = alpha * 0.6; c.lineWidth = 0.9; c.stroke();
         c.restore(); continue;
       }
     }
     for (const pulse of this.pulses) if (!pulse.over) this.drawPulse(c, pulse, reducedMotion);
     c.restore();
     c.globalAlpha = 1;
+  }
+
+  /**
+   * A tumbling chunk of shield ring: a curved slab in the ring's own geometry
+   * (centred on its arc, local -y pointing outward). The body is painted
+   * source-over so it reads as solid matter even over a fireball; the rim and
+   * the cooling hot outer face are additive.
+   */
+  private drawChunk(c: CanvasRenderingContext2D, p: Debris, fade: number, reducedMotion: boolean): void {
+    const r = p.arcRadius ?? 100; const half = (p.thick ?? 10) / 2;
+    const span = p.size / r;
+    const alpha = Math.min(1, 1.6 * Math.pow(fade, 0.7)) * (reducedMotion ? 0.75 : 1);
+    const k = 0.82 + 0.18 * fade;
+    c.save(); c.translate(p.x, p.y); c.rotate(p.angle); c.scale(k, k);
+    c.beginPath();
+    c.arc(0, r, r + half, -Math.PI / 2 - span, -Math.PI / 2 + span);
+    c.arc(0, r, r - half, -Math.PI / 2 + span * 0.94, -Math.PI / 2 - span * 1.04, true);
+    c.closePath();
+    c.globalCompositeOperation = 'source-over';
+    c.fillStyle = p.color; c.globalAlpha = alpha * 0.92; c.fill();
+    c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = p.rim ?? p.color; c.globalAlpha = alpha * 0.7; c.lineWidth = 1.3; c.stroke();
+    const heat = p.edge ? Math.exp(-p.age / (p.heat ?? 0.5)) : 0;
+    if (heat > 0.03) {
+      c.beginPath(); c.arc(0, r, r + half, -Math.PI / 2 - span * 0.9, -Math.PI / 2 + span * 0.9);
+      c.strokeStyle = p.edge ?? SHARD_EDGE; c.globalAlpha = Math.min(1, alpha * heat * 1.2); c.lineWidth = 2.4; c.stroke();
+    }
+    c.restore();
   }
 
   /** Additive shock ring: optional pressure band, a soft halo stroke and a crisp inner ring. */
@@ -841,6 +932,12 @@ export class FxView {
       c.strokeStyle = pulse.color; c.globalAlpha = fade * 0.13; c.lineWidth = band; c.stroke();
     }
     c.beginPath(); c.arc(x, y, r, 0, TAU);
+    if (pulse.solid) {
+      c.save(); c.globalCompositeOperation = 'source-over';
+      c.strokeStyle = PALETTE.background; c.globalAlpha = fade * 0.7; c.lineWidth = w + 2.2; c.stroke();
+      c.strokeStyle = pulse.color; c.globalAlpha = fade; c.lineWidth = w; c.stroke();
+      c.restore(); return;
+    }
     // Tight crisp outer additive shockwave halo (none on compact over-entity rings: no glare).
     if (!pulse.over) {
       c.strokeStyle = pulse.color; c.globalAlpha = fade * (pulse.wave ? 0.28 : 0.35); c.lineWidth = Math.min(w * 2.1, r * 0.4 + 1); c.stroke();
@@ -992,7 +1089,7 @@ export class FxView {
   }
 
   /** Four-point star glint: soft halo, coloured rays, white-hot inner rays. */
-  private drawStar(c: CanvasRenderingContext2D, x: number, y: number, angle: number, size: number, alpha: number, color: string, halo: CanvasGradient): void {
+  private drawStar(c: CanvasRenderingContext2D, x: number, y: number, angle: number, size: number, alpha: number, color: string, halo: CanvasGradient, hot = '#FFFFFF'): void {
     if (size > 40) this.sprite(c, halo, x, y, size * 0.4, alpha * 0.45);
     c.save(); c.translate(x, y); c.rotate(angle);
     const w = Math.max(1.1, size * 0.06);
@@ -1002,7 +1099,7 @@ export class FxView {
     c.rotate(Math.PI / 4); c.globalAlpha = alpha * 0.6;
     FxView.diamond(c, size * 0.42, w * 0.6); FxView.diamond(c, w * 0.6, size * 0.42);
     c.rotate(-Math.PI / 4);
-    c.fillStyle = '#FFFFFF'; c.globalAlpha = alpha * 0.85;
+    c.fillStyle = hot; c.globalAlpha = alpha * 0.85;
     FxView.diamond(c, size * 0.42, w * 0.4); FxView.diamond(c, w * 0.4, size * 0.24);
     c.restore();
   }
@@ -1051,7 +1148,7 @@ export class FxView {
       const t = glint.age / glint.life;
       const a = Math.pow(1 - t, 1.5) * calm;
       const pop = t < 0.18 ? 0.6 + t / 0.18 * 0.4 : 1 - 0.35 * (t - 0.18);
-      this.drawStar(c, glint.x, glint.y, glint.angle, glint.size * pop, a, glint.color, glint.halo);
+      this.drawStar(c, glint.x, glint.y, glint.angle, glint.size * pop, a, glint.color, glint.halo, glint.hot);
     }
     if (muzzle) this.drawMuzzle(c, game, alpha, calm);
     c.restore();
@@ -1059,12 +1156,11 @@ export class FxView {
   }
 
   /**
-   * Player muzzle flash, pinned ahead of the interpolated nose with a small
-   * gap so it never reads as part of the hull: a soft additive bloom bed,
-   * saturated cyan rays (a long forward spike, a forward fan and two short
-   * flanges) and a white-cyan hot core. The rays and core are painted
-   * source-over so they keep their hue even over a bright telegraph lane.
-   * It holds, flickering, for as long as fire is held, re-popping each shot.
+   * Player muzzle flash, kept compact so it never fuses with the bolt stream:
+   * a short cyan star and fan right at the nose (nothing reaches more than
+   * ~12 units ahead of it, so bolts leaving the nose stay visible), painted
+   * source-over so it keeps its hue over the hull glow, with a hot core. It holds, flickering,
+   * for as long as fire is held, re-popping each shot.
    */
   private drawMuzzle(c: CanvasRenderingContext2D, game: Game, alpha: number, calm: number): void {
     const ship = game.ship;
@@ -1077,28 +1173,21 @@ export class FxView {
     // Deterministic per-shot variation and flicker (no extra random draws).
     const seed = (this.muzzleSeed * 0.618034) % 1;
     const flicker = 0.5 + 0.5 * Math.sin(age * 95 + seed * TAU);
-    const a = hold * (0.82 + 0.18 * snap) * calm;
-    const s = (1 + 0.3 * snap) * (0.93 + 0.1 * flicker);
-    const fan = 0.38 + 0.12 * seed;
-    const d = CONFIG.ship.length * 2 / 3 + 7;
+    const a = hold * (0.8 + 0.2 * snap) * calm;
+    const s = (1 + 0.15 * snap) * (0.94 + 0.08 * flicker);
+    const fan = 0.62 + 0.12 * seed;
+    const d = CONFIG.ship.length * 2 / 3 + 1.5;
     c.save();
     c.translate(x + Math.cos(ship.angle) * d, y + Math.sin(ship.angle) * d); c.rotate(ship.angle);
-    this.sprite(c, this.gCyan, 6 * s, 0, 22 * s, a * 0.5);
+    this.sprite(c, this.gCyan, 0, 0, 10 * s, a * 0.5);
+    c.beginPath();
+    FxView.ray(c, 0, 10.5 * s, 2.3 * s);
+    FxView.ray(c, -fan, 9 * s, 2 * s); FxView.ray(c, fan, (8 + 1.5 * flicker) * s, 2 * s);
+    FxView.ray(c, -1.45, 8 * s, 1.8 * s); FxView.ray(c, 1.45, 8 * s, 1.8 * s);
     c.globalCompositeOperation = 'source-over';
-    c.beginPath();
-    FxView.ray(c, 0, (46 + 6 * seed) * s, 3.2 * s);
-    FxView.ray(c, -fan, 29 * s, 2.5 * s); FxView.ray(c, fan, (26 + 5 * flicker) * s, 2.5 * s);
-    FxView.ray(c, -1.2, 15 * s, 2.0 * s); FxView.ray(c, 1.2, 15 * s, 2.0 * s);
-    c.moveTo(5.6 * s, 0); c.arc(0, 0, 5.6 * s, 0, TAU);
-    // Dark sleeve first, so the flash separates from a bright lane or the ship's own glow behind it.
-    c.strokeStyle = PALETTE.background; c.globalAlpha = a * 0.6; c.lineWidth = 3; c.stroke();
     c.fillStyle = MUZZLE_RAY; c.globalAlpha = a; c.fill();
-    c.fillStyle = MUZZLE_CORE; c.globalAlpha = Math.min(1, a * 1.1);
-    c.beginPath();
-    FxView.ray(c, 0, 30 * s, 1.4 * s);
-    FxView.ray(c, -fan, 14 * s, 1.0 * s); FxView.ray(c, fan, 13 * s, 1.0 * s);
-    c.moveTo(4.6 * s, 0); c.arc(0, 0, 4.6 * s, 0, TAU);
-    c.fill();
+    c.fillStyle = MUZZLE_CORE; c.globalAlpha = Math.min(1, a * 1.05);
+    c.beginPath(); c.arc(0, 0, 3.3 * s, 0, TAU); c.fill();
     c.restore();
   }
 
@@ -1148,14 +1237,16 @@ export class FxView {
       // Multiply grade: the wreck stays lit, the rest of the arena drains toward blood red
       // (green and blue crushed harder than red reads as a desaturated red wash).
       // It also closes in from the edges as a vignette.
-      this.overlayGrade = c.createRadialGradient(x, y, 60, x, y, 900);
-      this.overlayGrade.addColorStop(0, 'rgb(255,240,236)');
-      this.overlayGrade.addColorStop(0.2, 'rgb(228,148,142)');
-      this.overlayGrade.addColorStop(0.42, 'rgb(150,56,64)');
-      this.overlayGrade.addColorStop(0.75, 'rgb(96,28,38)');
-      this.overlayGrade.addColorStop(1, 'rgb(60,16,24)');
+      // Strong by design: past the wreck the arena keeps roughly a third to a fifth of its light.
+      this.overlayGrade = c.createRadialGradient(x, y, 40, x, y, 820);
+      this.overlayGrade.addColorStop(0, 'rgb(255,236,230)');
+      this.overlayGrade.addColorStop(0.1, 'rgb(212,124,118)');
+      this.overlayGrade.addColorStop(0.26, 'rgb(118,42,50)');
+      this.overlayGrade.addColorStop(0.55, 'rgb(74,20,30)');
+      this.overlayGrade.addColorStop(1, 'rgb(46,12,20)');
     }
-    const k = Math.min(1, this.gameOverAge / 0.2);
+    // Fully graded within ~0.12 FX seconds of the loss (the death slow-motion stretches this).
+    const k = Math.min(1, this.gameOverAge / 0.12);
     const ramp = k * k * (3 - 2 * k);
     c.save();
     c.globalCompositeOperation = 'multiply'; c.globalAlpha = ramp;
