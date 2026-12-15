@@ -1019,7 +1019,7 @@ export class TelegraphsView implements EntityOverlays {
     const blocked = (cannonLive && Math.abs(angleDelta(cannonAngle(cannon, alpha), Math.PI / 2)) < 0.75)
       || (Math.abs(game.ship.x - CONFIG.castle.x) < 120 && Math.abs(game.ship.y - below) < 40);
     const y = blocked ? CONFIG.castle.y - offset : below;
-    const label = `RINGS REVERSING ${timer.toFixed(1)}s`;
+    const label = `RINGS REVERSING ${timer.toFixed(timer < 1 ? 2 : 1)}s`;
     c.save(); c.globalCompositeOperation = 'source-over'; c.lineCap = 'round'; c.lineJoin = 'round';
     c.font = font(12, 800);
     const icon = 20;
