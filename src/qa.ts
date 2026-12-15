@@ -324,16 +324,18 @@ export function installQA(ctrl: QAControls): void {
       const toShip = Math.atan2(sy - cy, sx - cx);
       clearSectorLane(game, toShip, 1);
       crackAdjacentSectors(game, toShip, 1);
-      // 3-way spread cannon locked
+      // 3-way spread charge that the warm-up step below carries naturally into
+      // its lock (65% of the way through), without firing early.
+      const warmUp = 0.16;
       game.threats.cannon.angle = toShip;
       game.threats.cannon.previousAngle = toShip;
       game.threats.cannon.inhibit = 0;
-      game.threats.cannon.mode = 'locked';
+      game.threats.cannon.mode = 'charging';
       game.threats.cannon.pattern = 2;
-      game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.35;
-      // 3 pursuing sparks
-      const sparkCoords: [number, number][] = [[cx - 170, cy + 165], [cx + 210, cy - 135], [cx + 120, cy + 195]];
-      for (let i = 0; i < Math.min(3, game.threats.sparks.length); i++) {
+      game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.35 - warmUp;
+      // Every Round 3 spark detached and pursuing
+      const sparkCoords: [number, number][] = [[cx - 170, cy + 165], [cx + 210, cy - 135], [cx + 120, cy + 195], [cx - 60, cy - 245]];
+      for (let i = 0; i < Math.min(sparkCoords.length, game.threats.sparks.length); i++) {
         const sp = game.threats.sparks[i];
         const pos = sparkCoords[i];
         if (!sp || !pos) continue;
@@ -342,13 +344,8 @@ export function installQA(ctrl: QAControls): void {
         sp.vx = (sx - sp.x) * 0.4; sp.vy = (sy - sp.y) * 0.4; sp.detachedAge = 2.0;
       }
       ctrl.renderer.syncForQA(game, true);
-      // Step to emit shots + particles
-      stepSim(0.16, { fire: true, firePressed: true, thrust: true });
-      // Keep cannon locked for peak telegraph visibility
-      game.threats.cannon.mode = 'locked';
-      game.threats.cannon.pattern = 2;
-      game.threats.cannon.elapsed = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration * 0.35;
-      ctrl.drawNow(1);
+      // Step to emit shots + particles; the cannon ends this step locked, unfired.
+      stepSim(warmUp, { fire: true, firePressed: true, thrust: true });
     } else if (scenario === 'castle_climax') {
       // Peak mid-explosion castle-kill climax frame
       setRound(game, 2, 1);
