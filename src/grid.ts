@@ -363,12 +363,16 @@ export class WarpGrid {
     }
     c.stroke();
 
-    // Pass 2: additive neon glow on energized/displaced segments and hot lattice intersections.
+    // Pass 2: neon glow on energized/displaced segments and hot lattice intersections.
     if (this.hasGlow) {
-      c.globalCompositeOperation = 'lighter';
-      // One stroke per segment on purpose: in a software canvas the additive
-      // cost is per rasterized span, so merging segments into shared paths
-      // measured slower, and separate strokes keep crossings additive.
+      // Source-over, not additive: in a software canvas each glow segment is a
+      // separate small AA path whose raster cost dominates, and Skia rasterizes
+      // a plain source-over stroke about twice as fast as an additive one
+      // (the castle kill lights nearly all ~1,600 segments). Over the dark
+      // backdrop, at these alphas, the two look alike; the hot-node dots below
+      // stay additive for the bright crossings. One stroke per segment on
+      // purpose: merging segments into shared paths measured slower.
+      c.globalCompositeOperation = 'source-over';
       for (let row = 0; row < this.rows; row++) {
         const rowOffset = row * this.cols;
         for (let col = 0; col < this.cols - 1; col++) {
@@ -382,6 +386,7 @@ export class WarpGrid {
           this.drawGlowSegment(c, i, i + this.cols);
         }
       }
+      c.globalCompositeOperation = 'lighter';
       for (let i = 0; i < this.x.length; i++) {
         const ne = this.energy[i]!;
         if (ne <= 0.45) continue;

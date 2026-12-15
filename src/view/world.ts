@@ -5,10 +5,13 @@
 // Escalation: the arena has three colour temperatures (cool for round 1 with
 // an intact reactor; a violet/amber cast from round 2 or once strained; red-hot
 // at critical). `heat` eases between them and drives the backdrop crossfade,
-// grid colour and brightness, the frame rules and the page letterbox (CSS
-// variables). In round 2+ the gravity field twists the grid into a spiral
-// around the core. Out-of-band state changes (a restart, or the QA bridge
-// setting a round directly) snap instead of easing.
+// grid colour and brightness, the frame rules, the page letterbox (CSS
+// variables) and, through `arenaTone`, the HUD side panels. In round 2+ the
+// gravity field twists the grid into a spiral around the core and a visible
+// vortex (spiral arms, a turning horizon, inflow comets) marks the well; at
+// critical, embers, heat haze and shield discharges add hazard ambience.
+// Out-of-band state changes (a restart, or the QA bridge setting a round
+// directly) snap instead of easing.
 import { CONFIG, PALETTE, TAU } from '../config';
 import { reactorPhase } from '../game';
 import type { Game, GameEvent } from '../game';
@@ -65,8 +68,21 @@ const GRID_ALPHA = [0.13, 0.175, 0.19];
 const GLOW_TINT: readonly RGB[] = [[102, 227, 255], [186, 130, 255], [255, 122, 86]];
 // Critical streaks stay pale rose, never the hostile orange family.
 const STREAK_RGB: readonly RGB[] = [[128, 206, 255], [182, 150, 255], [242, 170, 200]];
-const FRAME_RGB: readonly RGB[] = [[102, 227, 255], [182, 146, 255], [255, 112, 86]];
+/** Frame accent per temperature tier; the HUD side panels share it (see arenaTone). */
+export const FRAME_RGB: readonly RGB[] = [[102, 227, 255], [182, 146, 255], [255, 112, 86]];
 const FRAME_SLATE: readonly RGB[] = [[46, 68, 108], [70, 52, 108], [104, 40, 44]];
+// Vortex arm colour per tier (round 2+ only, so tier 0 only shows mid-ease).
+// Critical arms run rose-magenta: hot, but never the hostile orange family.
+const VORTEX_RGB: readonly RGB[] = [[120, 200, 255], [170, 128, 255], [255, 104, 150]];
+
+/**
+ * The arena's eased temperature (0 cool, 1 warm, 2 red-hot) and gravity
+ * engagement (0..1), published by WorldView every update so chrome drawn
+ * outside the arena (the HUD side panels) follows the same phase look.
+ */
+export interface ArenaTone { readonly heat: number; readonly gravity: number; }
+const tone = { heat: 0, gravity: 0 };
+export const arenaTone: ArenaTone = tone;
 
 // Reactor glow per phase, authored at unit radius and scaled per frame. The
 // centre stays dim so the inner ring and the cannon's lock-line origins are
@@ -80,12 +96,43 @@ const GLOW_STOPS: readonly (readonly [number, string])[][] = [
 const GLOW_RADIUS = [130, 168, 178];
 
 // Gravity field shape (arena units / radians) at full engagement.
-const TWIST_BASE = 0.38;
-const TWIST_PER_PHASE = 0.09;
+const TWIST_BASE = 0.5;
+const TWIST_PER_PHASE = 0.12;
 const PULL_BASE = 9;
 const PULL_PER_PHASE = 2.5;
 const STREAKS = 22;
 const STREAK_POINTS = 6;
+const STREAK_LEVELS = 3;
+
+// Visible vortex (round 2+): spiral arms of faint energy wound through the
+// gravity band, turning slowly in the direction of the inflow. Each arm
+// follows the grid's own twist plus an extra curl across the band.
+const VORTEX_ARMS = 4;
+const ARM_BANDS = 4;
+const ARM_BAND_STEPS = 6;
+const ARM_POINTS = ARM_BANDS * ARM_BAND_STEPS + 1;
+const ARM_CURL = 1.55;
+// Arm brightness per band, outer edge of the field to the shield band: rises
+// through the field, peaks just outside the shields, then dips at the horizon.
+const ARM_PROFILE = [0.16, 0.5, 0.95, 0.8];
+// Critical ambience: drifting embers, expanding heat-haze arcs and brief
+// discharge crackles off the outer shield face. All stateless functions of
+// the presentation clock (no Math.random: its sequence belongs to FX).
+const EMBERS = 46;
+const HAZE_WAVES = 3;
+const HAZE_PERIOD = 2.8;
+const DISCHARGES = 4;
+const BOLT_POINTS = 7;
+const BOLT_LIFE = 0.2;
+const EMBER_LEVELS = 4;
+const HORIZON_DASHES = 44;
+const BOUNDARY_DOTS = 120;
+
+/** Stable hash of a number to [0, 1). */
+function hash(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
 
 /** Ease `value` toward `target` with time constant 1/rate, landing exactly once close. */
 function approach(value: number, target: number, rate: number, dt: number): number {
@@ -110,7 +157,17 @@ export class WorldView {
   private readonly twinkles: Star[] = [];
   private readonly grid = new WarpGrid();
   private readonly mixed: [number, number, number] = [0, 0, 0];
-  private readonly streakPoints = new Float32Array(STREAK_POINTS * 2);
+  // Streak comet points for every streak (castle space) and each streak's fade.
+  private readonly streakPoints = new Float32Array(STREAKS * STREAK_POINTS * 2);
+  private readonly streakFades = new Float32Array(STREAKS);
+  private horizon: { inner: Path2D; outer: Path2D } | undefined;
+  // Device px per arena unit under the camera, as of the last drawGrid.
+  private deviceScale = 1;
+  // Per-band arm paths, rebuilt each frame (the arms turn and breathe).
+  private readonly armBands: Path2D[] = [];
+  // Ember constants: angle, start radius, travel, period, phase offset, size, swirl.
+  private readonly embers = new Float32Array(EMBERS * 7);
+  private readonly bolt = new Float32Array(BOLT_POINTS * 2);
 
   // Escalation state: eased colour temperature (0..2), gravity engagement
   // (0..1), reactor phase for the glow and field strength (0..2).
@@ -129,6 +186,17 @@ export class WorldView {
   constructor(private readonly ctx: CanvasRenderingContext2D, private readonly clock: ViewClock) {
     const random = mulberry(7);
     for (let i = 0; i < 36; i++) this.twinkles.push({ x: random() * CONFIG.arena.width, y: random() * CONFIG.arena.height, size: 0.8 + random() * 1.2, phase: random() * TAU, speed: 0.6 + random() * 1.8 });
+    const ember = mulberry(451);
+    for (let i = 0; i < EMBERS; i++) {
+      const o = i * 7;
+      this.embers[o] = ember() * TAU;
+      this.embers[o + 1] = 158 + ember() * 60;
+      this.embers[o + 2] = 150 + ember() * 260;
+      this.embers[o + 3] = 3.2 + ember() * 3.4;
+      this.embers[o + 4] = ember();
+      this.embers[o + 5] = 1.4 + ember() * 1.6;
+      this.embers[o + 6] = 0.25 + ember() * 0.6;
+    }
   }
 
   /** Impulse-only handle on the warp grid for modules that ripple space (FX, entities). */
@@ -198,6 +266,7 @@ export class WorldView {
       }
     }
     this.grid.update(reducedMotion ? dt * 0.5 : dt, this.clock.time);
+    tone.heat = this.heat; tone.gravity = this.gravity;
     this.publishHeat();
   }
 
@@ -370,6 +439,7 @@ export class WorldView {
 
   /** Warp grid mesh and glow. `deviceScale` is device px per arena unit under the camera transform. */
   drawGrid(game: Game, deviceScale: number): void {
+    this.deviceScale = deviceScale;
     const rgb = this.mix(GRID_RGB, this.heat);
     // Later rounds run the lattice a little brighter still.
     const roundBoost = 0.01 * Math.min(3, Math.max(0, game.round - CONFIG.gravity.fromRound));
@@ -377,54 +447,254 @@ export class WorldView {
   }
 
   /**
-   * Round 2+ gravity field: besides twisting the grid itself, faint inflow
-   * streaks ride the same spiral arms from the edge of the field into the
-   * shield band, so the direction of the pull reads at a glance.
+   * Round 2+ gravity field, drawn under every entity: besides twisting the
+   * grid itself, a visible vortex (spiral arms and a turning horizon) and
+   * faint inflow comets ride the same spiral from the edge of the field into
+   * the shield band, so the well and the direction of its pull read at a
+   * glance. At critical, hazard ambience joins in (see drawHazards).
+   *
+   * Everything here is drawn source-over in solid colours and batched into a
+   * handful of paths: in a software canvas, additive or gradient strokes take
+   * Skia's generic raster pipeline and every stroke call has a fixed cost,
+   * while low-alpha solid source-over strokes over the dark backdrop look the
+   * same and hit its fast blitters.
    */
   drawGravity(game: Game, reducedMotion: boolean): void {
+    if (!game.castleAlive) return;
     const strength = this.gravity;
-    if (strength <= 0.01 || !game.castleAlive) return;
+    const critical = Math.max(0, Math.min(1, this.reactor - 1));
+    if (strength <= 0.01 && critical <= 0.01) return;
+    const c = this.ctx;
+    c.save();
+    c.translate(CONFIG.castle.x, CONFIG.castle.y);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    if (strength > 0.01) {
+      this.drawVortex(strength, reducedMotion);
+      this.drawStreaks(strength, reducedMotion);
+    }
+    if (critical > 0.01) this.drawHazards(game, critical, reducedMotion);
+    c.restore();
+  }
+
+  /** Dashed horizon ring and dotted field boundary, built once in castle space. */
+  private horizonPaths(): { inner: Path2D; outer: Path2D } {
+    if (this.horizon) return this.horizon;
+    const inner = new Path2D(); const outer = new Path2D();
+    const innerR = CONFIG.gravity.innerRadius + 2;
+    for (let i = 0; i < HORIZON_DASHES; i++) {
+      const a = i * TAU / HORIZON_DASHES;
+      inner.moveTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+      inner.arc(0, 0, innerR, a, a + TAU / HORIZON_DASHES * 0.58);
+    }
+    const outerR = CONFIG.gravity.outerRadius;
+    for (let i = 0; i < BOUNDARY_DOTS; i++) {
+      const a = i * TAU / BOUNDARY_DOTS;
+      outer.rect(Math.cos(a) * outerR - 0.9, Math.sin(a) * outerR - 0.9, 1.8, 1.8);
+    }
+    this.horizon = { inner, outer };
+    return this.horizon;
+  }
+
+  /**
+   * Spiral arms wound through the gravity band along the grid's twist plus an
+   * extra curl, turning slowly with the inflow, and a dashed horizon ring
+   * where the pull ends. The arms' radial fade is stepped per band (one path
+   * per band holds every arm).
+   */
+  private drawVortex(strength: number, reducedMotion: boolean): void {
+    const c = this.ctx;
+    const innerR = CONFIG.gravity.innerRadius;
+    const outerR = CONFIG.gravity.outerRadius;
+    const turn = reducedMotion ? 0.4 : this.clock.time * (0.2 + 0.07 * this.reactor);
+    const r0 = outerR + 24; const r1 = innerR + 6;
+    const bands = this.armBands;
+    for (let band = 0; band < ARM_BANDS; band++) bands[band] = new Path2D();
+    for (let k = 0; k < VORTEX_ARMS; k++) {
+      const base = turn + k * TAU / VORTEX_ARMS;
+      let px = 0; let py = 0;
+      for (let i = 0; i < ARM_POINTS; i++) {
+        const u = i / (ARM_POINTS - 1);
+        const r = r0 + (r1 - r0) * u;
+        const angle = base + this.twist * (1 - smoothstep(150, 470, r)) + ARM_CURL * (0.4 * u + 0.6 * u * u);
+        const x = Math.cos(angle) * r; const y = Math.sin(angle) * r;
+        if (i > 0) {
+          const path = bands[Math.min(ARM_BANDS - 1, Math.floor((i - 1) / ARM_BAND_STEPS))]!;
+          if ((i - 1) % ARM_BAND_STEPS === 0) path.moveTo(px, py);
+          path.lineTo(x, y);
+        }
+        px = x; py = y;
+      }
+    }
+    const intensity = strength * (0.85 + 0.2 * this.reactor);
+    const [r, g, b] = this.mix(VORTEX_RGB, this.heat);
+    c.strokeStyle = c.fillStyle = `rgb(${r},${g},${b})`;
+    c.save();
+    c.lineCap = 'butt';
+    // A soft sheath, then a crisp
+    // filament drawn as a device hairline where the scale allows (Skia's
+    // fast hairline rasterizer; see WarpGrid.draw), with alpha raised to
+    // keep the same ink.
+    const hairline = this.deviceScale > 1 && this.deviceScale <= 1.4;
+    for (let band = 0; band < ARM_BANDS; band++) {
+      const profile = ARM_PROFILE[band] ?? 0;
+      c.globalAlpha = intensity * profile * 0.13; c.lineWidth = 15; c.stroke(bands[band]!);
+    }
+    c.lineWidth = hairline ? 0.995 / this.deviceScale : 1.3;
+    for (let band = 0; band < ARM_BANDS; band++) {
+      const profile = ARM_PROFILE[band] ?? 0;
+      c.globalAlpha = Math.min(1, intensity * profile * (hairline ? 0.55 : 0.42)); c.stroke(bands[band]!);
+    }
+    // Horizon: a dashed ring where the pull fades out, turning with the arms,
+    // and a faint dotted boundary at the edge of the field.
+    const { inner, outer } = this.horizonPaths();
+    c.rotate(turn * 1.6);
+    c.globalAlpha = intensity * 0.36; c.lineWidth = 1.5;
+    c.stroke(inner);
+    c.rotate(-turn * 2.1);
+    c.globalAlpha = intensity * 0.22;
+    c.fill(outer);
+    c.restore();
+  }
+
+  /** Inflow comets riding the spiral arms from the edge of the field into the shield band. */
+  private drawStreaks(strength: number, reducedMotion: boolean): void {
     const c = this.ctx;
     const innerR = CONFIG.gravity.innerRadius;
     const outerR = CONFIG.gravity.outerRadius;
     const span = outerR - innerR;
     const twist = this.twist;
-    const rgb = this.mix(STREAK_RGB, this.heat);
-    c.save();
-    c.translate(CONFIG.castle.x, CONFIG.castle.y);
-    c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = c.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-    c.lineCap = 'round';
     const speed = 0.15 + 0.035 * this.reactor;
-    const points = this.streakPoints;
+    const points = this.streakPoints; const fades = this.streakFades;
     for (let s = 0; s < STREAKS; s++) {
       const arm = s * TAU / STREAKS + (s % 3) * 0.09;
       const head = reducedMotion ? ((s * 0.618) % 1) : ((s * 0.618 + this.clock.time * speed) % 1);
-      const fade = Math.sin(head * Math.PI);
-      if (fade <= 0.02) continue;
+      fades[s] = Math.sin(head * Math.PI);
       const length = 0.11 + 0.04 * (s % 2);
       for (let k = 0; k < STREAK_POINTS; k++) {
         const u = Math.max(0, head - length * (k / (STREAK_POINTS - 1)));
         const r = outerR - u * span;
         // Same spiral the grid nodes follow (see WarpGrid.setField), plus the inflow sweep.
         const angle = arm + twist * (1 - smoothstep(150, 470, r)) + u * 0.5;
-        points[k * 2] = Math.cos(angle) * r; points[k * 2 + 1] = Math.sin(angle) * r;
+        const o = (s * STREAK_POINTS + k) * 2;
+        points[o] = Math.cos(angle) * r; points[o + 1] = Math.sin(angle) * r;
       }
-      // Comet: a tapering tail that brightens toward the inbound head.
-      const alpha = strength * fade * (0.3 + 0.06 * this.reactor);
-      for (let k = STREAK_POINTS - 1; k > 0; k--) {
-        const t = 1 - (k - 1) / (STREAK_POINTS - 1);
-        c.globalAlpha = alpha * t * t;
-        c.lineWidth = 0.8 + 1.1 * t;
-        c.beginPath();
-        c.moveTo(points[k * 2]!, points[k * 2 + 1]!);
-        c.lineTo(points[k * 2 - 2]!, points[k * 2 - 1]!);
-        c.stroke();
-      }
-      c.globalAlpha = Math.min(1, alpha * 1.6);
-      c.fillRect(points[0]! - 1.25, points[1]! - 1.25, 2.5, 2.5);
     }
-    c.restore();
+    const rgb = this.mix(STREAK_RGB, this.heat);
+    c.strokeStyle = c.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+    const alpha = strength * (0.3 + 0.06 * this.reactor);
+    // Comets: a faint tapering tail and a brighter head, batched by fade level.
+    for (let level = 0; level < STREAK_LEVELS; level++) {
+      const low = level / STREAK_LEVELS; const high = (level + 1) / STREAK_LEVELS;
+      const fade = alpha * (level + 0.6) / STREAK_LEVELS;
+      for (let part = 0; part < 3; part++) {
+        c.beginPath();
+        let any = false;
+        for (let s = 0; s < STREAKS; s++) {
+          const f = fades[s]!;
+          if (f <= 0.02 || f < low || f >= high + (level === STREAK_LEVELS - 1 ? 1 : 0)) continue;
+          const o = s * STREAK_POINTS * 2;
+          any = true;
+          if (part === 2) { c.rect(points[o]! - 1.25, points[o + 1]! - 1.25, 2.5, 2.5); continue; }
+          // part 0: tail (points 5..2), part 1: head (points 2..0).
+          const from = part === 0 ? STREAK_POINTS - 1 : 2; const to = part === 0 ? 2 : 0;
+          c.moveTo(points[o + from * 2]!, points[o + from * 2 + 1]!);
+          for (let k = from - 1; k >= to; k--) c.lineTo(points[o + k * 2]!, points[o + k * 2 + 1]!);
+        }
+        if (!any) break;
+        if (part === 2) { c.globalAlpha = Math.min(1, fade * 1.6); c.fill(); }
+        else { c.globalAlpha = fade * (part === 0 ? 0.3 : 0.85); c.lineWidth = part === 0 ? 1 : 1.8; c.stroke(); }
+      }
+    }
+  }
+
+  /**
+   * Critical reactor ambience, behind every entity and well under the
+   * contrast of real threats: embers drifting off the overheating core,
+   * heat-haze arcs rolling outward, and brief crackles arcing off live
+   * outer-shield segments into the void. Castle space; batched like the
+   * field above (one path per haze wave and per ember brightness level).
+   */
+  private drawHazards(game: Game, amount: number, reducedMotion: boolean): void {
+    const c = this.ctx;
+    const time = reducedMotion ? 1.7 : this.clock.time;
+    // Heat haze: wobbling partial arcs that expand and fade.
+    c.strokeStyle = 'rgb(255, 92, 104)';
+    for (let w = 0; w < HAZE_WAVES; w++) {
+      const cycle = time / HAZE_PERIOD + w / HAZE_WAVES;
+      const u = cycle - Math.floor(cycle);
+      const epoch = Math.floor(cycle) * HAZE_WAVES + w;
+      const radius = 160 + 250 * u;
+      const fade = amount * Math.min(1, u * 5) * Math.pow(1 - u, 1.3);
+      if (fade <= 0.01) continue;
+      c.beginPath();
+      for (let arc = 0; arc < 4; arc++) {
+        const start = hash(epoch * 3.1 + arc) * TAU;
+        const sweep = 0.6 + 0.5 * hash(epoch * 7.7 + arc);
+        for (let i = 0; i <= 12; i++) {
+          const theta = start + sweep * (i / 12);
+          const r = radius + 4 * Math.sin(theta * 9 + time * 5 + arc);
+          const x = Math.cos(theta) * r; const y = Math.sin(theta) * r;
+          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+      }
+      c.globalAlpha = fade * 0.1; c.lineWidth = 12; c.stroke();
+      c.globalAlpha = fade * 0.42; c.lineWidth = 1.6; c.stroke();
+    }
+    // Embers: tiny warm motes spiralling out of the reactor band.
+    for (let level = 0; level < EMBER_LEVELS; level++) {
+      for (let tone = 0; tone < 2; tone++) {
+        c.beginPath();
+        let any = false;
+        for (let i = tone; i < EMBERS; i += 2) {
+          const o = i * 7;
+          const period = this.embers[o + 3]!;
+          const cycle = time / period + this.embers[o + 4]!;
+          const u = cycle - Math.floor(cycle);
+          const flicker = reducedMotion ? 1 : 0.7 + 0.3 * Math.sin(time * 13 + i * 2.3);
+          const glow = Math.sin(Math.PI * u) * flicker;
+          if (Math.min(EMBER_LEVELS - 1, Math.floor(glow * EMBER_LEVELS)) !== level || glow < 0.08) continue;
+          const r = this.embers[o + 1]! + this.embers[o + 2]! * u;
+          const theta = this.embers[o]! + this.embers[o + 6]! * u + time * 0.08;
+          const size = this.embers[o + 5]! * (1 - 0.4 * u);
+          c.rect(Math.cos(theta) * r - size / 2, Math.sin(theta) * r - size / 2, size, size);
+          any = true;
+        }
+        if (!any) continue;
+        c.globalAlpha = amount * 0.8 * (level + 0.7) / EMBER_LEVELS;
+        c.fillStyle = tone === 0 ? '#FFD2A8' : '#FF9A7A';
+        c.fill();
+      }
+    }
+    // Discharge crackles: short jagged bolts off live outer-ring segments.
+    const ring = game.rings[0];
+    if (!ring || reducedMotion) return;
+    const face = ring.radius + CONFIG.castle.thickness / 2;
+    const sector = TAU / CONFIG.castle.sectors;
+    const bolt = this.bolt;
+    for (let k = 0; k < DISCHARGES; k++) {
+      const period = 0.75 + 0.29 * k;
+      const cycle = time / period + k * 0.31;
+      const local = (cycle - Math.floor(cycle)) * period;
+      if (local > BOLT_LIFE) continue;
+      const epoch = Math.floor(cycle) * 17 + k * 5;
+      const angle = hash(epoch) * TAU;
+      const index = Math.floor((((angle - ring.angle) % TAU + TAU) % TAU) / sector) % CONFIG.castle.sectors;
+      if ((ring.segments[index]?.hp ?? 0) <= 0) continue;
+      const reach = 34 + 46 * hash(epoch + 0.5);
+      const nx = Math.cos(angle); const ny = Math.sin(angle);
+      for (let p = 0; p < BOLT_POINTS; p++) {
+        const t = p / (BOLT_POINTS - 1);
+        const jag = p === 0 ? 0 : (hash(epoch * 1.3 + p + Math.floor(local * 40)) - 0.5) * 14 * Math.sin(Math.PI * Math.min(1, t * 1.2));
+        const r = face + reach * t;
+        bolt[p * 2] = nx * r - ny * jag; bolt[p * 2 + 1] = ny * r + nx * jag;
+      }
+      const flash = amount * (1 - local / BOLT_LIFE);
+      c.beginPath();
+      c.moveTo(bolt[0]!, bolt[1]!);
+      for (let p = 1; p < BOLT_POINTS; p++) c.lineTo(bolt[p * 2]!, bolt[p * 2 + 1]!);
+      c.strokeStyle = 'rgb(255, 110, 170)'; c.globalAlpha = flash * 0.16; c.lineWidth = 6; c.stroke();
+      c.strokeStyle = '#FFE0EE'; c.globalAlpha = flash * 0.55; c.lineWidth = 1.1; c.stroke();
+    }
   }
 
   // Arena-only bloom: capture and blur strictly the playable arena slice so HUD
