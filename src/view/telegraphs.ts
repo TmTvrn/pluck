@@ -23,13 +23,16 @@
 // Plus ring rebuild/discharge warnings, spark pre-detach chevrons and the
 // screen-edge danger vignette.
 //
-// Lanes (fills, rails, edges, chevrons) draw under the entities
-// (drawUnderEntities), so the ship, its bolts and projectiles stay crisp on
-// top of them; only sweep fronts (gapped around the ship), dials, countdown
-// rings and badges draw above (drawWorld). Cues attached to an entity are
+// Translucent lane bodies draw under the entities (drawUnderEntities). The
+// cannon's crisp edge rails, on a dark keyline, and its sequenced chevrons
+// draw above the entities and impact effects (drawWorld), so the lock reads
+// unbroken from the muzzle reticle to the arena edge through any fire fight.
+// They leave a clear pocket round the ship, and the chevrons part round the
+// player's bolts, so the ship and its shots stay on top. Sweep fronts, dials,
+// countdown rings and badges also draw above. Cues attached to an entity are
 // drawn through the EntityOverlays slots that EntitiesView calls.
 import { CONFIG, PALETTE, TAU } from '../config';
-import { angleDelta } from '../math';
+import { angleDelta, wrap, wrappedDelta } from '../math';
 import type { Game, GameEvent, Ring } from '../game';
 import type { Cannon, PhaseLauncher, Spark } from '../threats';
 import { ringBounds, SECTOR_ANGLE } from '../geometry';
@@ -49,10 +52,20 @@ const CANNON_EDGE = PALETTE.hostile;
 const CANNON_LIT = '#FFA040';
 const CANNON_HOT = '#FF5A2A';
 const CANNON_SPENT = '#7A2A22';
+// The rails over the swept part of a lock: hotter orange, still clearly orange
+// after bloom (amber here would read yellow).
+const CANNON_FUSE = '#FF8636';
 const CANNON_BACKING = 'rgba(18, 4, 6, 0.6)';
-// Phase family: violet with a pale violet hot accent.
-const PHASE_HOT = '#F7CCFF';
+// Dark keyline just outside each rail, and behind lit chevrons: keeps them
+// sharp over impact flashes, bloom and the red critical world.
+const CANNON_KEYLINE = 'rgba(14, 3, 5, 0.85)';
+// Phase family: violet with a saturated pale violet hot accent (not white,
+// so the player's cyan-white bolts stay distinct inside the lane).
+const PHASE_HOT = '#F0A6FF';
 const PHASE_INK = '#F2C6FF';
+const PHASE_LIT = '#E68CFF';
+const PHASE_SPENT = '#4A1D5C';
+const PHASE_BACKING = 'rgba(16, 5, 24, 0.78)';
 // Reversal family: acid lime, clear of the gold sparks, the hostile orange
 // and the red critical world. Drawn source-over on a dark backing so it
 // stays lime rather than adding into yellow on red.
@@ -78,7 +91,19 @@ const DIAL_OFFSET = 22;
 const DIAL_R = 17;
 const DIAL_SEGMENTS = 6;
 const DIAL_GAP = 0.2;
+// Outer edge of the reticle's dark backing: the sniper rails leave it here.
+const DIAL_OUTER = DIAL_R + 4.5;
+// Where the crisp rails and the countdown chevrons start: the sniper's rails
+// leave the reticle's rim, a spread's where its prongs have separated.
+const CANNON_MUZZLE = CONFIG.castle.barrelLength + 2;
+const SNIPER_RAIL_FROM = CANNON_MUZZLE + DIAL_OFFSET + Math.sqrt(DIAL_OUTER * DIAL_OUTER - CONFIG.cannon.orbRadius * CONFIG.cannon.orbRadius);
+const SPREAD_RAIL_FROM = CANNON_MUZZLE + SPREAD_TAPER;
+const SNIPER_FIRST_CHEVRON = SNIPER_RAIL_FROM + 6;
+const SPREAD_FIRST_CHEVRON = CANNON_MUZZLE + 76;
 const PHASE_LOCK_AT = CONFIG.phaseBlob.warning - CONFIG.phaseBlob.lockedDuration;
+// Phase countdown ring round the core: segments per side, closing from behind
+// the core onto the lane over the whole wind-up.
+const PHASE_RING_SEGMENTS = 5;
 // Reversal U-turn arrows sit in the gap just outside each ring's band: the
 // old leg on the inner track, the new one on the outer.
 const REVERSE_ARROWS = 3;
@@ -87,16 +112,39 @@ const REVERSE_NEW = CONFIG.castle.thickness / 2 + 14;
 const REVERSE_LENGTH = 40;
 // Markers drawn above the entities keep this clear radius around the ship.
 const SHIP_CLEAR = 22;
+// Angular margin (in arena units at the arrow's radius) between a reversal
+// arrow and an active lane's edge.
+const REVERSE_LANE_MARGIN = 9;
 
 function clamp01(value: number): number { return value < 0 ? 0 : value > 1 ? 1 : value; }
 
-/** Add outward chevrons for slots [from, to) of a row starting at `first`, skipping slots near `skip`. */
-function chevronRow(c: CanvasRenderingContext2D, first: number, from: number, to: number, skip: number): void {
+/**
+ * Add outward chevrons for slots [from, to) of a row starting at `first`,
+ * skipping slots near the ship (`skip`) and slots under a player bolt (pairs
+ * of [min, max] in `bolts`, `boltCount` values used).
+ */
+function chevronRow(c: CanvasRenderingContext2D, first: number, from: number, to: number, skip: number, bolts: Float64Array, boltCount: number): void {
   for (let k = Math.max(0, from); k < to; k++) {
     const d = first + k * CHEVRON_SPACING;
     if (Math.abs(d - skip) < 20) continue;
+    let covered = false;
+    for (let i = 0; i < boltCount; i += 2) if (d + 2 > (bolts[i] ?? 0) && d - 7 < (bolts[i + 1] ?? 0)) { covered = true; break; }
+    if (covered) continue;
     c.moveTo(d - 6, -5.5); c.lineTo(d + 1.5, 0); c.lineTo(d - 6, 5.5);
   }
+}
+
+/** Add the rail y = `y` from `from` to `to` to the path, leaving a gap of radius `clear` round (px, py). */
+function railSpan(c: CanvasRenderingContext2D, from: number, to: number, y: number, px: number, py: number, clear: number): void {
+  if (to <= from) return;
+  const d = Math.abs(py - y);
+  if (d < clear) {
+    const h = Math.sqrt(clear * clear - d * d);
+    if (px - h > from) { c.moveTo(from, y); c.lineTo(Math.min(px - h, to), y); }
+    if (px + h < to) { c.moveTo(Math.max(px + h, from), y); c.lineTo(to, y); }
+    return;
+  }
+  c.moveTo(from, y); c.lineTo(to, y);
 }
 
 /** Distance from the core to the arena edge along `angle`, in arena units. */
@@ -127,6 +175,11 @@ function traceLane(c: CanvasRenderingContext2D, start: number, end: number, half
   c.lineTo(open, width); c.closePath();
 }
 
+/** How far down the lane the countdown runs: to the ship's distance, within sane bounds. */
+function cannonTarget(start: number, end: number, shipAlong: number): number {
+  return Math.min(end, Math.max(start + 120, shipAlong));
+}
+
 /** True when the point `distance` along `heading` from the core lies within `clear` units of the ship. */
 function nearShip(game: Game, heading: number, distance: number, clear: number): boolean {
   const dx = CONFIG.castle.x + Math.cos(heading) * distance - game.ship.x;
@@ -152,6 +205,13 @@ export class TelegraphsView implements EntityOverlays {
   // drawRingOverlay has no reducedMotion argument: drawUnderEntities runs
   // right before the castle every frame and records it here.
   private reducedMotion = false;
+  // Scratch: along-lane [min, max] spans of player bolts inside one prong.
+  private boltSpans = new Float64Array(CONFIG.limits.playerShots * 2);
+  // Scratch: active-lane arcs (centre, half-width) for the reversal arrows.
+  private laneArcs = new Float64Array(4);
+  // Scratch: the interpolated ship's offset from the core (see locateShip).
+  private shipDX = 0;
+  private shipDY = 0;
 
   constructor(private readonly ctx: CanvasRenderingContext2D, private readonly clock: ViewClock) {}
 
@@ -188,30 +248,56 @@ export class TelegraphsView implements EntityOverlays {
    * arrowhead running back the new way. Every glyph reads "turning around"
    * on its own, so adjacent rings legitimately pointing opposite ways never
    * look contradictory. The new leg grows as the flip nears, the old one
-   * fades, and the glyphs glide the new way. They dim where they would cross
-   * an active cannon or phase lane.
+   * fades, and the glyphs glide the new way over the warning. An arrow is
+   * left out where it would touch an active cannon or phase lane (a spread's
+   * whole wedge) or float beside a destroyed segment, so every glyph sits on
+   * live ring, clear of the lanes.
    */
-  drawRingOverlay(game: Game, ring: Ring, _angle: number, index: number): void {
+  drawRingOverlay(game: Game, ring: Ring, angle: number, index: number): void {
     if (!(game.castleAlive && game.playable && game.reverseWarned)) return;
     const c = this.ctx;
     const reducedMotion = this.reducedMotion;
     const near = clamp01(1 - game.reverseTimer / CONFIG.castle.reverseWarning);
     const oldDir = Math.sign(ring.speed || 1);
-    const glide = reducedMotion ? 0 : -this.clock.time * 0.55 * oldDir;
+    const glide = reducedMotion ? 0 : -(CONFIG.castle.reverseWarning - game.reverseTimer) * 0.55 * oldDir;
     const blink = reducedMotion ? 1 : 0.85 + 0.15 * Math.sin(this.clock.time * 16);
-    const cannon = game.threats.cannon;
-    const cannonLive = cannon.mode === 'charging' || cannon.mode === 'locked';
-    const cannonReach = cannon.pattern === 2 ? 0.5 + CONFIG.cannon.spreadAngle : 0.42;
-    const phase = game.threats.phase;
+    const arcs = this.laneArcs;
+    const lanes = this.laneArcsAt(game, ring.radius + REVERSE_OLD);
     c.save(); c.globalCompositeOperation = 'source-over'; c.lineCap = 'round'; c.lineJoin = 'round';
     for (let i = 0; i < REVERSE_ARROWS; i++) {
       const mid = index * 0.9 + 0.35 + i * TAU / REVERSE_ARROWS + glide;
-      let fade = 1;
-      if (cannonLive && Math.abs(angleDelta(mid, cannon.angle)) < cannonReach) fade = 0.2;
-      if (phase.mode !== 'idle' && Math.abs(angleDelta(mid, phase.angle)) < 0.4) fade = 0.2;
-      this.uTurn(ring.radius, mid, oldDir, near, fade * blink);
+      const sector = Math.floor(wrap(mid - angle, TAU) / SECTOR_ANGLE) % ring.segments.length;
+      let blocked = (ring.segments[sector]?.hp ?? 0) <= 0;
+      for (let k = 0; k < lanes; k += 2) if (Math.abs(angleDelta(arcs[k] ?? 0, mid)) < (arcs[k + 1] ?? 0)) blocked = true;
+      if (!blocked) this.uTurn(ring.radius, mid, oldDir, near, blink);
     }
     c.restore();
+  }
+
+  /**
+   * Fill laneArcs with (centre angle, half-width) pairs, at radius `radius`,
+   * of the active cannon and phase lanes, each widened by a reversal arrow's
+   * half-length plus a margin, so an arrow centred outside one never
+   * touches it. Returns the number of values written.
+   */
+  private laneArcsAt(game: Game, radius: number): number {
+    const arcs = this.laneArcs;
+    const arrow = (REVERSE_LENGTH * 0.55 + 6) / radius;
+    let n = 0;
+    const cannon = game.threats.cannon;
+    if (cannon.mode === 'charging' || cannon.mode === 'locked') {
+      // A spread blocks the whole wedge between its outer prongs; while
+      // charging, the rails sit wider than the orb.
+      const wing = cannon.pattern === 2 ? CONFIG.cannon.spreadAngle : 0;
+      const width = CONFIG.cannon.orbRadius + (cannon.mode === 'charging' ? 12 : 2) + REVERSE_LANE_MARGIN;
+      arcs[n++] = cannon.angle; arcs[n++] = wing + Math.asin(Math.min(1, width / radius)) + arrow;
+    }
+    const phase = game.threats.phase;
+    if (phase.mode !== 'idle') {
+      const width = CONFIG.phaseBlob.radius + 9 + REVERSE_LANE_MARGIN;
+      arcs[n++] = phase.angle; arcs[n++] = Math.asin(Math.min(1, width / radius)) + arrow;
+    }
+    return n;
   }
 
   /** One U-turn arrow in castle space centred on angle `mid` (see drawRingOverlay). */
@@ -281,13 +367,13 @@ export class TelegraphsView implements EntityOverlays {
     if (phase.mode === 'idle' && phase.charge <= 0.35) return;
     const c = this.ctx;
     c.save(); c.globalCompositeOperation = 'source-over'; c.lineCap = 'round'; c.lineJoin = 'round';
-    const badgeY = y < 52 ? y + 54 : y - 34;
+    const badgeY = y < 58 ? y + 46 : y - 40;
     if (phase.mode !== 'idle') {
       const locked = phase.mode === 'locked';
-      const remaining = 1 - clamp01(phase.elapsed / CONFIG.phaseBlob.warning);
+      const progress = clamp01(phase.elapsed / CONFIG.phaseBlob.warning);
       const breathe = locked || reducedMotion ? 0 : 1.5 * Math.sin(this.clock.time * 26);
       this.brackets(x, y, 19 + breathe, locked ? PHASE_HOT : PALETTE.phase, 2.25, 1, 0);
-      this.badge(x, badgeY, 'LOCK', PALETTE.phase, locked, remaining, PHASE_INK, 11);
+      this.badge(x, badgeY, 'LOCK', PALETTE.phase, locked, progress, PHASE_INK, 11);
     } else {
       const k = (phase.charge - 0.35) / 0.65;
       this.brackets(x, y, 19 + (1 - k) * 16, PALETTE.phase, k > 0.6 ? 2 : 1.5, 0.3 + 0.65 * k, reducedMotion ? 0 : (1 - k) * Math.PI / 4);
@@ -350,10 +436,11 @@ export class TelegraphsView implements EntityOverlays {
 
   /**
    * A crisp status pill: dark plate (or solid `frame` colour when `solid`), a
-   * bold label and, if `bar` >= 0, a countdown bar under it. Leaves font,
-   * alignment and fill style modified: callers wrap it in save/restore.
+   * bold label and, if `meter` >= 0, a row of countdown pips under it that
+   * fill toward the release (dark stubs until lit). Leaves font, alignment
+   * and fill style modified: callers wrap it in save/restore.
    */
-  private badge(x: number, y: number, label: string, frame: string, solid: boolean, bar: number, ink: string, size: number): void {
+  private badge(x: number, y: number, label: string, frame: string, solid: boolean, meter: number, ink: string, size: number): void {
     const c = this.ctx;
     c.font = font(size, 800);
     const w = Math.ceil(c.measureText(label).width) + 14;
@@ -366,9 +453,19 @@ export class TelegraphsView implements EntityOverlays {
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = solid ? BADGE_DARK : ink;
     c.fillText(label, left + w / 2, top + h / 2 + 0.5);
-    if (bar >= 0) {
-      c.fillStyle = BADGE_PLATE; c.fillRect(left, top + h + 2, w, 3);
-      c.fillStyle = solid ? ink : frame; c.fillRect(left, top + h + 2, w * clamp01(bar), 3);
+    if (meter >= 0) {
+      const gap = 2;
+      const pip = (w - (DIAL_SEGMENTS - 1) * gap) / DIAL_SEGMENTS;
+      const row = top + h + 3;
+      c.fillStyle = BADGE_PLATE; c.fillRect(left - 2, row - 2, w + 4, 8);
+      const filled = clamp01(meter) * DIAL_SEGMENTS;
+      for (let k = 0; k < DIAL_SEGMENTS; k++) {
+        const px = left + k * (pip + gap);
+        c.fillStyle = PHASE_SPENT; c.fillRect(px, row, pip, 4);
+        const fill = clamp01(filled - k);
+        if (fill <= 0) continue;
+        c.fillStyle = solid ? ink : frame; c.fillRect(px, row, pip * fill, 4);
+      }
     }
   }
 
@@ -377,6 +474,7 @@ export class TelegraphsView implements EntityOverlays {
   /** Arena space under the camera, after the ship: rebuild warnings, sweep fronts, dials and countdowns, reversal badge. */
   drawWorld(game: Game, alpha: number, reducedMotion: boolean): void {
     this.rebuildWarnings(game);
+    this.cannonRails(game, alpha, reducedMotion);
     this.cannonDial(game, alpha, reducedMotion);
     this.drawPhaseTelegraph(game, alpha, reducedMotion);
     this.reversalBadge(game, alpha);
@@ -418,11 +516,10 @@ export class TelegraphsView implements EntityOverlays {
    * Under the entities: the cannon's danger corridors. While charging, a thin
    * flickering dashed aim line between dashed rails that close from wide to
    * orb width as the pump racks back. Once locked: a translucent corridor
-   * with bright orange walls and a dark centre (the counter-shot path), a
-   * fill that deepens from the muzzle toward the ship, and a row of outward
-   * chevrons that light up one by one toward the ship, reaching it at the
-   * moment of release. Chevrons part around the ship. Never white: the
-   * final 60 ms only strobe the walls and lit chevrons hotter amber.
+   * with bright walls and a dark centre (the counter-shot path), opening
+   * from the muzzle point, and a fill that deepens from the muzzle toward
+   * the ship as the lock runs down. The crisp rails and the countdown
+   * chevrons go on top (cannonRails).
    */
   private cannonZone(game: Game, alpha: number, reducedMotion: boolean): void {
     const cannon = game.threats.cannon;
@@ -441,9 +538,9 @@ export class TelegraphsView implements EntityOverlays {
     const half = CONFIG.cannon.orbRadius;
     const spread = cannon.pattern === 2;
     const taper = spread ? SPREAD_TAPER : SNIPER_TAPER;
-    const sx = game.ship.x - CONFIG.castle.x; const sy = game.ship.y - CONFIG.castle.y;
-    // The countdown row runs from the muzzle to the ship's distance down the aim line.
-    const shipAlong = sx * Math.cos(angle) + sy * Math.sin(angle);
+    // The deepening fill runs from the muzzle to the ship's distance down the aim line.
+    this.locateShip(game, alpha);
+    const shipAlong = this.shipDX * Math.cos(angle) + this.shipDY * Math.sin(angle);
     let hollow = this.laneHollow;
     if (!hollow) {
       hollow = this.laneHollow = c.createLinearGradient(0, -half, 0, half);
@@ -476,55 +573,168 @@ export class TelegraphsView implements EntityOverlays {
         c.restore();
         continue;
       }
-      const target = Math.min(end, Math.max(start + 120, shipAlong));
-      const front = start + (target - start) * lock;
+      const front = start + (cannonTarget(start, end, shipAlong) - start) * lock;
       // Corridor: hollow fill over its whole length (flaring for an instant
       // as it locks), deepening from the muzzle toward the ship.
       c.fillStyle = hollow;
       c.globalAlpha = 0.35 + 0.5 * slam;
       traceLane(c, start, end, half, taper); c.fill();
-      c.globalAlpha = (0.65 + 0.35 * final) * strobe;
+      c.globalAlpha = (0.4 + 0.35 * final) * strobe;
       traceLane(c, start, front, half, taper); c.fill();
-      // Crisp orb-width walls (the sniper's open from the muzzle point), a
-      // touch hotter over the swept part, with a thin amber inner line that
-      // keeps them sharp over the red critical world.
-      c.globalAlpha = 0.7 + 0.3 * slam;
+      // Soft walls under the crisp rails, and the taper opening from the
+      // muzzle point (inside the reticle; the rails take over past it).
+      c.globalAlpha = 0.5 + 0.4 * slam;
       c.beginPath();
-      for (const side of SIDES) {
-        if (spread) c.moveTo(start + taper, side * half);
-        else { c.moveTo(start + 2, 0); c.lineTo(start + taper, side * half); }
-        c.lineTo(end, side * half);
-      }
-      stroke(c, CANNON_EDGE, 2, true);
-      c.globalAlpha = 0.4; c.strokeStyle = CANNON_LIT; c.lineWidth = 1; c.stroke();
-      const wallFrom = start + taper;
-      if (front > wallFrom) {
-        c.globalAlpha = (0.35 + 0.3 * final) * strobe;
-        c.beginPath();
-        for (const side of SIDES) { c.moveTo(wallFrom, side * half); c.lineTo(front, side * half); }
-        c.strokeStyle = CANNON_LIT; c.lineWidth = 1.75 + 0.75 * final; c.stroke();
-      }
-      // Countdown chevrons: fixed slots, lit one by one up to the sweep front.
+      for (const side of SIDES) { c.moveTo(start + 2, 0); c.lineTo(start + taper, side * half); c.lineTo(end, side * half); }
+      stroke(c, CANNON_EDGE, 1.5, true);
+      // The full chevron row, lit up to the sweep front. The crisp copy goes
+      // on top (cannonRails) except under the player's bolts, where this one
+      // keeps the row continuous beneath them.
       const ca = Math.cos(heading); const sa = Math.sin(heading);
-      const shipInLane = Math.abs(-sx * sa + sy * ca) < half + 14;
-      const skip = shipInLane ? sx * ca + sy * sa : -1e4;
-      const first = start + (spread ? 76 : 44);
+      const skip = Math.abs(-this.shipDX * sa + this.shipDY * ca) < half + 14 ? this.shipDX * ca + this.shipDY * sa : -1e4;
+      const first = spread ? SPREAD_FIRST_CHEVRON : SNIPER_FIRST_CHEVRON;
       const slots = Math.ceil((end - first) / CHEVRON_SPACING);
       const head = front >= first ? Math.min(slots - 1, Math.floor((front - first) / CHEVRON_SPACING)) : -1;
-      c.globalAlpha = 0.22;
-      c.beginPath(); chevronRow(c, first, head + 1, slots, skip);
-      c.strokeStyle = CANNON_EDGE; c.lineWidth = 1.25; c.stroke();
+      c.globalAlpha = 0.3;
+      c.beginPath(); chevronRow(c, first, head + 1, slots, skip, this.boltSpans, 0);
+      c.strokeStyle = CANNON_EDGE; c.lineWidth = 1.5; c.stroke();
       if (head >= 0) {
-        c.globalAlpha = (0.8 + 0.2 * final) * strobe;
-        c.beginPath(); chevronRow(c, first, 0, head, skip);
+        c.globalAlpha = 0.5 * strobe;
+        c.beginPath(); chevronRow(c, first, 0, head + 1, skip, this.boltSpans, 0);
         stroke(c, CANNON_LIT, 2.25, true);
-        c.globalAlpha = 1;
-        c.beginPath(); chevronRow(c, first, head, head + 1, skip);
-        stroke(c, CANNON_LIT, 3, true);
       }
       c.restore();
     }
     c.restore();
+  }
+
+  /** Record the interpolated ship's offset from the core in shipDX/shipDY. */
+  private locateShip(game: Game, alpha: number): void {
+    const ship = game.ship;
+    this.shipDX = ship.previous.x + wrappedDelta(ship.previous.x, ship.x, CONFIG.arena.width) * alpha - CONFIG.castle.x;
+    this.shipDY = ship.previous.y + wrappedDelta(ship.previous.y, ship.y, CONFIG.arena.height) * alpha - CONFIG.castle.y;
+  }
+
+  /**
+   * Above the entities and impact effects: the locked cannon's crisp lane.
+   * Per prong, bright orange rails on a dark outer keyline run from the
+   * muzzle reticle (or, for a spread, from where the prongs separate) to the
+   * arena edge, with a clear pocket round the ship; between them, a row of
+   * outward chevrons lights up one by one from the muzzle toward the ship,
+   * reaching it at the moment of release, while the slots still to come wait
+   * as dim outlines. Chevrons part round the ship and the player's bolts so
+   * those stay on top. Never white: the final 60 ms only strobe the rails
+   * and lit chevrons hotter.
+   */
+  private cannonRails(game: Game, alpha: number, reducedMotion: boolean): void {
+    const cannon = game.threats.cannon;
+    if (!game.castleAlive || cannon.mode !== 'locked') return;
+    const c = this.ctx;
+    const lockAge = Math.max(0, cannon.elapsed - CANNON_LOCK_AT);
+    const lock = clamp01(lockAge / CONFIG.cannon.lockedDuration);
+    const final = clamp01((lock - CANNON_FINAL) / (1 - CANNON_FINAL));
+    const slam = clamp01(1 - lockAge / 0.07);
+    const strobe = reducedMotion || final === 0 ? 1 : 0.8 + 0.2 * Math.sin(this.clock.time * 95);
+    const angle = cannonAngle(cannon, alpha);
+    const start = CANNON_MUZZLE;
+    const half = CONFIG.cannon.orbRadius;
+    const spread = cannon.pattern === 2;
+    this.locateShip(game, alpha);
+    const sx = this.shipDX; const sy = this.shipDY;
+    const shipAlong = sx * Math.cos(angle) + sy * Math.sin(angle);
+    const railFrom = spread ? SPREAD_RAIL_FROM : SNIPER_RAIL_FROM;
+    const first = spread ? SPREAD_FIRST_CHEVRON : SNIPER_FIRST_CHEVRON;
+    const rail = final > 0 ? CANNON_HOT : CANNON_EDGE;
+    c.save(); c.translate(CONFIG.castle.x, CONFIG.castle.y); c.rotate(angle);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const prong of spread ? SPREAD_PRONGS : SINGLE_PRONG) {
+      const heading = angle + prong;
+      const end = edgeDistance(heading);
+      const ca = Math.cos(heading); const sa = Math.sin(heading);
+      const px = sx * ca + sy * sa; const py = -sx * sa + sy * ca;
+      const front = start + (cannonTarget(start, end, shipAlong) - start) * lock;
+      c.save(); c.rotate(prong);
+      // Soft additive glow under the crisp edges.
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.22 + 0.3 * slam;
+      c.beginPath();
+      for (const side of SIDES) railSpan(c, railFrom, end, side * half, px, py, SHIP_CLEAR);
+      c.strokeStyle = CANNON_EDGE; c.lineWidth = 4.5; c.stroke();
+      // Dark keyline just outside each rail.
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 1;
+      c.beginPath();
+      for (const side of SIDES) railSpan(c, railFrom, end, side * (half + 2.1), px, py, SHIP_CLEAR);
+      c.strokeStyle = CANNON_KEYLINE; c.lineWidth = 2.6; c.stroke();
+      // Countdown chevrons: fixed slots, lit one by one up to the sweep front.
+      const boltCount = this.boltSpansIn(game, alpha, heading, half);
+      const skip = Math.abs(py) < half + 14 ? px : -1e4;
+      const slots = Math.ceil((end - first) / CHEVRON_SPACING);
+      const head = front >= first ? Math.min(slots - 1, Math.floor((front - first) / CHEVRON_SPACING)) : -1;
+      const spans = this.boltSpans;
+      c.globalAlpha = 0.5;
+      c.beginPath(); chevronRow(c, first, head + 1, slots, skip, spans, boltCount);
+      c.strokeStyle = CANNON_SPENT; c.lineWidth = 2; c.stroke();
+      if (head >= 0) {
+        c.beginPath(); chevronRow(c, first, 0, head + 1, skip, spans, boltCount);
+        c.globalAlpha = 1; c.strokeStyle = CANNON_KEYLINE; c.lineWidth = 5; c.stroke();
+        c.beginPath(); chevronRow(c, first, 0, head, skip, spans, boltCount);
+        c.globalAlpha = (0.85 + 0.15 * final) * strobe; c.strokeStyle = final > 0 ? CANNON_HOT : CANNON_FUSE; c.lineWidth = 2.25; c.stroke();
+        // The leading chevron burns brightest: the countdown's moving edge.
+        c.beginPath(); chevronRow(c, first, head, head + 1, skip, spans, boltCount);
+        c.globalAlpha = 1; c.strokeStyle = CANNON_LIT; c.lineWidth = 3.25; c.stroke();
+      }
+      // The rails themselves, crisp on top.
+      c.globalAlpha = (0.8 + 0.2 * slam) * strobe;
+      c.beginPath();
+      for (const side of SIDES) railSpan(c, railFrom, end, side * half, px, py, SHIP_CLEAR);
+      c.strokeStyle = rail; c.lineWidth = 2; c.stroke();
+      // Burning fuses: from the reticle to the sweep front the rails run
+      // thicker and hotter, with a bead on each at the front, so the
+      // countdown reads on the rails even where bolts cover the chevrons.
+      const burnt = Math.min(front, end);
+      if (burnt > railFrom) {
+        c.beginPath();
+        for (const side of SIDES) railSpan(c, railFrom, burnt, side * half, px, py, SHIP_CLEAR);
+        c.globalAlpha = strobe; c.strokeStyle = final > 0 ? CANNON_HOT : CANNON_FUSE; c.lineWidth = 2.75; c.stroke();
+        if ((burnt - px) * (burnt - px) + py * py > SHIP_CLEAR * SHIP_CLEAR * 1.6) {
+          c.beginPath();
+          for (const side of SIDES) {
+            const y = side * half;
+            c.moveTo(burnt + 4.5, y); c.lineTo(burnt, y - 3.5); c.lineTo(burnt - 4.5, y); c.lineTo(burnt, y + 3.5); c.closePath();
+          }
+          c.globalAlpha = 1; c.strokeStyle = CANNON_KEYLINE; c.lineWidth = 2; c.stroke();
+          c.fillStyle = CANNON_LIT; c.fill();
+        }
+      }
+      c.restore();
+    }
+    c.restore();
+  }
+
+  /**
+   * Fill boltSpans with the along-lane [min, max] extents (plus a margin) of
+   * the player's shots inside the lane from the core at `heading`, `half`
+   * wide. Returns the number of values written.
+   */
+  private boltSpansIn(game: Game, alpha: number, heading: number, half: number): number {
+    const spans = this.boltSpans;
+    const ca = Math.cos(heading); const sa = Math.sin(heading);
+    let n = 0;
+    for (const shot of game.shots) {
+      if (n + 2 > spans.length) break;
+      const x = shot.previousX + (shot.x - shot.previousX) * alpha - CONFIG.castle.x;
+      const y = shot.previousY + (shot.y - shot.previousY) * alpha - CONFIG.castle.y;
+      if (Math.abs(-x * sa + y * ca) > half + 7) continue;
+      const along = x * ca + y * sa;
+      if (shot.ricochet) { spans[n++] = along - 12; spans[n++] = along + 12; continue; }
+      // A bolt reaches 13 units ahead of its position and its tail about 34 behind.
+      const speed = Math.hypot(shot.vx, shot.vy);
+      const dir = speed > 0 ? (shot.vx * ca + shot.vy * sa) / speed : 0;
+      const ahead = along + 13 * dir; const behind = along - 34 * dir;
+      spans[n++] = Math.min(ahead, behind) - 4; spans[n++] = Math.max(ahead, behind) + 4;
+    }
+    return n;
   }
 
   /**
@@ -563,6 +773,11 @@ export class TelegraphsView implements EntityOverlays {
       c.globalAlpha = 1;
       c.beginPath(); c.arc(dialX, 0, DIAL_R, 0, TAU);
       c.strokeStyle = CANNON_BACKING; c.lineWidth = 9; c.stroke();
+      // Crisp orange rim, open where the lane leaves it: reticle and rails
+      // form one keyhole silhouette, so the lock plainly starts at the gun.
+      const open = cannon.pattern === 2 ? 0.95 : Math.asin(CONFIG.cannon.orbRadius / DIAL_OUTER);
+      c.beginPath(); c.arc(dialX, 0, DIAL_OUTER - 0.75, open, TAU - open);
+      c.strokeStyle = CANNON_EDGE; c.lineWidth = 1.5; c.stroke();
       // Segments light one by one, clockwise from the lane, over the lock: the
       // shot releases as the ring closes. Unlit ones wait as dark stubs.
       const filled = lock * DIAL_SEGMENTS;
@@ -665,13 +880,28 @@ export class TelegraphsView implements EntityOverlays {
     const shipInLane = Math.abs(-sx * sa + sy * ca) < half + 14;
     const spacing = 46;
     const march = reducedMotion ? 0 : (this.clock.time * (locked ? 240 : 80)) % spacing;
-    c.globalAlpha = locked ? 0.95 * pulse : 0.3 + 0.35 * track;
+    // Once locked, chevrons the sweep front has passed burn hot; those still
+    // ahead of it stay plain violet, so the lane itself shows how far the
+    // countdown has run.
+    const front = locked ? start + (end - start) * lock : start;
+    // Hot ones go on source-over so they keep their violet hue instead of
+    // adding up to white over the fill.
     c.beginPath();
     for (let d = start + 30 + march; d < end; d += spacing) {
-      if (shipInLane && Math.abs(d - along) < 22) continue;
+      if (d > front || (shipInLane && Math.abs(d - along) < 22)) continue;
       c.moveTo(d - 8, -(half - 4)); c.lineTo(d + 2, 0); c.lineTo(d - 8, half - 4);
     }
-    stroke(c, locked ? PHASE_HOT : PALETTE.phase, locked ? 2.5 : 2, locked);
+    c.globalAlpha = 0.95 * pulse; stroke(c, PHASE_HOT, 2.75, true);
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = pulse; c.lineWidth = 2.75; c.stroke();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = locked ? 0.85 : 0.3 + 0.35 * track;
+    c.beginPath();
+    for (let d = start + 30 + march; d < end; d += spacing) {
+      if (d <= front || (shipInLane && Math.abs(d - along) < 22)) continue;
+      c.moveTo(d - 8, -(half - 4)); c.lineTo(d + 2, 0); c.lineTo(d - 8, half - 4);
+    }
+    stroke(c, PALETTE.phase, 2, false);
     c.restore();
   }
 
@@ -702,14 +932,36 @@ export class TelegraphsView implements EntityOverlays {
     stroke(c, accent, locked ? CONFIG.feedback.emphasisStroke : CONFIG.feedback.silhouetteStroke);
     c.rotate(angle);
 
-    // Countdown ring: two arcs close from behind the core onto the lane over the whole wind-up.
-    const ringR = CONFIG.castle.coreRadius + 24;
-    c.globalAlpha = 0.3;
-    c.beginPath(); c.arc(0, 0, ringR, 0, TAU); stroke(c, PALETTE.phase, 1.25, false);
-    const sweep = Math.PI * progress;
-    c.globalAlpha = 1;
-    c.beginPath(); c.arc(0, 0, ringR, Math.PI - sweep, Math.PI + sweep);
-    stroke(c, accent, 3, true);
+    // Countdown ring: on a dark track, segments light from behind the core
+    // round both sides onto the lane over the whole wind-up; the launch
+    // comes as the two rows meet at the lane. Unlit ones wait as dark stubs,
+    // so a still frame shows how much of the wind-up is left.
+    const ringR = CONFIG.castle.coreRadius + 30;
+    const step = Math.PI / PHASE_RING_SEGMENTS;
+    const gap = 0.07;
+    const filled = progress * PHASE_RING_SEGMENTS;
+    c.globalAlpha = 1; c.lineCap = 'butt';
+    c.beginPath(); c.arc(0, 0, ringR, 0, TAU);
+    c.strokeStyle = PHASE_BACKING; c.lineWidth = 8; c.stroke();
+    c.beginPath();
+    for (const side of SIDES) {
+      for (let k = 0; k < PHASE_RING_SEGMENTS; k++) {
+        const a0 = Math.PI + side * (k * step + gap); const a1 = Math.PI + side * ((k + 1) * step - gap);
+        c.moveTo(ringR * Math.cos(a0), ringR * Math.sin(a0)); c.arc(0, 0, ringR, a0, a1, side < 0);
+      }
+    }
+    c.strokeStyle = PHASE_SPENT; c.lineWidth = 3; c.stroke();
+    c.beginPath();
+    for (const side of SIDES) {
+      for (let k = 0; k < PHASE_RING_SEGMENTS; k++) {
+        const fill = clamp01(filled - k);
+        if (fill <= 0) break;
+        const a0 = Math.PI + side * (k * step + gap); const a1 = Math.PI + side * ((k + 1) * step - gap);
+        c.moveTo(ringR * Math.cos(a0), ringR * Math.sin(a0)); c.arc(0, 0, ringR, a0, a0 + (a1 - a0) * fill, side < 0);
+      }
+    }
+    stroke(c, locked ? PHASE_LIT : PALETTE.phase, 4.5, true);
+    c.lineCap = 'round';
 
     if (locked) {
       // Sweep front racing out to the edge (gapped around the ship it crosses).
