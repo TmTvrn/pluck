@@ -1,11 +1,14 @@
-// Text and status chrome: the top HUD (core pips with chip-damage lag, reactor
-// state badge, round and best round, boost gauge with offline/standby states,
-// lives with gain/loss accents), the footer (controls hint with fixed keycap
-// slots and a demo monitor, a contextual tip that follows the fight, the retry
-// prompt on game over), four distinct banner treatments (round start, reactor
-// phase, castle destroyed, game over), punchy floating damage numbers and the
-// kill callout, the persisted best-round record, and on wide screens the two
+// Text and status chrome: the top HUD, the footer (controls hint with fixed
+// keycap slots and a demo monitor, a contextual tip that follows the fight),
+// four distinct banner treatments (round start, reactor phase, castle
+// destroyed, game over with its run stats and retry prompt), punchy floating
+// damage numbers, the persisted best-round record, and on wide screens the two
 // console side panels (REACTOR left, THREATS / PILOT right of the arena).
+//
+// Every state cue has exactly one home. With the side panels shown, the top
+// bar is a clean centrepiece (reactor phase, ROUND, best round) and core
+// integrity, lives and boost live big in the panels; on narrow viewports
+// (no panels) the top bar carries all of them.
 import { ACTIONS, BINDINGS, CONFIG, PALETTE, TAU } from '../config';
 import type { Action } from '../config';
 import { reactorPhase, thrustAuthority } from '../game';
@@ -27,18 +30,20 @@ interface Banner {
   value: number;
   /** castle: an extra life was earned; over: a new best was set. */
   flag: boolean;
+  /** castle: the killing blow ('FINAL BLOW' / 'COUNTER KILL ×2'). */
+  lead: string;
+  /** over: clears this run. */
+  stat: number;
 }
-type FloatKind = 'hit' | 'counter' | 'tag' | 'kill';
-interface FloatText { text: string; x: number; y: number; fill: string; edge: string; size: number; kind: FloatKind; age: number; lifetime: number; sub?: string; }
+type FloatKind = 'hit' | 'counter' | 'tag';
+interface FloatText { text: string; x: number; y: number; fill: string; edge: string; size: number; kind: FloatKind; age: number; lifetime: number; }
 interface Tip { head: string; detail: string; color: string; }
 type RGB = readonly [number, number, number];
-interface LogEntry { text: string; color: RGB; stamp: string; time: number; count: number; }
 interface HintSlot { x: number; actions: readonly Action[]; label: string; }
 
 const PHASE_NAMES = ['', 'REACTOR STRAINED', 'REACTOR CRITICAL'];
 const PHASE_TAGS = ['STABLE', 'STRAINED', 'CRITICAL'];
 const PATTERN_NAMES = ['SINGLE', 'BURST ×2', 'SPREAD ×3'];
-const RING_NAMES = ['OUTER', 'MIDDLE', 'INNER'];
 const RING_TAGS = ['OUT', 'MID', 'INN'];
 const BEST_KEY = 'star-castle-best-round';
 // Floating labels are hard-capped; at the cap the oldest one is replaced.
@@ -57,14 +62,16 @@ const HINT_SLOTS: readonly HintSlot[] = [
 ];
 
 // Side panels (composition units). Narrower sides show only the extended
-// frame; the full set of cards needs PANEL_FULL.
+// frame; from PANEL_MIN the panels take over core, lives and boost from the
+// top bar (compact cards), and the full set of cards needs PANEL_FULL.
 const PANEL_MIN = 100;
 const PANEL_FULL = 165;
 const PANEL_TOP = 58;
 const PANEL_BOTTOM = 758;
+// Card header height (title, rule and tag) and the gaps between cards.
+const HEAD = 30;
 const CARD_GAP = 10;
-const LOG_LINES = 14;
-const CARD_GAP_MAX = 26;
+const CARD_GAP_MAX = 40;
 const NO_TICKS: readonly number[] = [];
 const QUARTERS = [0.25, 0.75] as const;
 // Panel strips re-render at this readout rate (and at once on any discrete change).
@@ -73,7 +80,6 @@ const STATES: readonly Game['state'][] = ['playing', 'respawning', 'castle-destr
 const CANNON_MODES: readonly Game['threats']['cannon']['mode'][] = ['tracking', 'charging', 'locked', 'recovery'];
 const LAUNCHER_MODES: readonly Game['threats']['phase']['mode'][] = ['idle', 'charging', 'locked'];
 const REBUILD_STATES: readonly Game['rings'][number]['rebuild'][] = ['solid', 'warning', 'pending'];
-const SHORT_PATTERNS = ['SINGLE', 'BURST', 'SPREAD'];
 const AIM_DASH = [3, 3];
 // State colours shared with the arena's own cues.
 const C_CYAN: RGB = [102, 227, 255];
@@ -98,15 +104,23 @@ const TIPS = {
   gravity: { head: 'GRAVITY WELL · HOLD YOUR ORBIT', detail: 'The pull tightens as the reactor weakens', color: '#C2A6FF' },
   strained: { head: 'REACTOR STRAINED · RINGS SPIN FASTER', detail: 'Counter-shot the charging core: ×2 damage', color: PALETTE.warning },
   moving: { head: 'KEEP MOVING · DODGE PHASE BLOBS', detail: 'Camping in one lane draws blob fire', color: PALETTE.text },
-  fortress: { head: 'FORTRESS DOWN · NEXT ROUND INBOUND', detail: 'The next castle spins faster', color: PALETTE.warning },
   shorted: { head: 'THRUSTERS SHORTED · SHOTS ½ SPEED', detail: 'Ring contact zaps you · drift clear', color: PALETTE.warning },
   sputter: { head: 'THRUSTERS SPUTTERING · SHOTS ½ SPEED', detail: 'Ring contact zaps you · drift clear', color: PALETTE.warning },
+  // Game over: the retry prompt lives in the banner; the footer coaches the next run.
+  nextRun: { head: 'NEXT RUN · COUNTER-SHOT FOR ×2', detail: 'Hit the core while the cannon charges', color: '#FF9A8C' },
 } satisfies Record<string, Tip>;
 const RESPAWN_TIPS: Tip[] = Array.from({ length: CONFIG.lives.maximum + 1 }, (_, lives) => ({
   head: 'HULL BREACHED · RESPAWNING',
   detail: `${lives} ${lives === 1 ? 'ship' : 'ships'} left in reserve`,
   color: '#FF9A82',
 }));
+
+/** What a round adds, for the between-fortress footer (at most ~30 characters). */
+function roundIntel(round: number): string {
+  if (round === CONFIG.gravity.fromRound) return 'GRAVITY WELL · LEAD CANNON';
+  if (round === CONFIG.castle.healFromRound) return 'SHIELD REGEN · 4 SPARKS';
+  return 'FASTER RINGS & SPARKS';
+}
 
 function loadBest(): number {
   try { return Number(localStorage.getItem(BEST_KEY)) || 0; } catch { return 0; }
@@ -115,6 +129,21 @@ function clamp01(t: number): number { return t < 0 ? 0 : t > 1 ? 1 : t; }
 function easeOutCubic(t: number): number { const u = 1 - t; return 1 - u * u * u; }
 function easeOutBack(t: number): number { const u = t - 1; return 1 + 2.70158 * u * u * u + 1.70158 * u * u; }
 function pad2(value: number): string { return String(value).padStart(2, '0'); }
+/** Countdown readout: tenths from one second up, hundredths below it (never a misleading "0.0s"). */
+function countdown(seconds: number): string {
+  const t = Math.max(0, seconds);
+  return t < 1 ? `${t.toFixed(2)}s` : `${t.toFixed(1)}s`;
+}
+/** A countdown at its printed precision, for the panel signature. */
+function countdownKey(seconds: number): number {
+  const t = Math.max(0, seconds);
+  return t < 1 ? Math.round(t * 100) : 1000 + Math.round(t * 10);
+}
+/** Stable hash of a number to [0, 1) (presentation only; never Math.random). */
+function hash(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
 
 const spacings = new Map<number, string>();
 /** Interned `letterSpacing` strings. */
@@ -148,14 +177,19 @@ export class HudView {
   private shownHealth: number = CONFIG.castle.coreHealth;
   private chipDelay = 0;
   private readonly pose = { pop: 1, rise: 0, alpha: 1 };
-  // Side panels: tint scratch, interned rgba strings and the combat log.
+  // Best round as it stood when this run began (a run that beats it shows gold).
+  private bestAtReset = this.best;
+  // The killing blow, folded into the CASTLE DESTROYED banner's subtitle.
+  private killBlow = 'FINAL BLOW';
+  // Between-fortress footer tip, rebuilt only when what it says changes.
+  private fortressTip: Tip = { head: '', detail: '', color: PALETTE.warning };
+  private fortressKey = -1;
+  // Side panels: tint scratch and interned rgba strings.
   private readonly tint: [number, number, number] = [0, 0, 0];
   private readonly tintLight: [number, number, number] = [0, 0, 0];
   private readonly colors = new Map<number, string>();
-  private logs: LogEntry[] = [];
   private readonly tops: number[] = [];
   private panelCache: { left: HTMLCanvasElement; right: HTMLCanvasElement; lc: CanvasRenderingContext2D; rc: CanvasRenderingContext2D; key: Float64Array; time: number; sig: number } | undefined;
-  private muted = false;
   // Footer group the demo monitor is showing this frame (-1: idle).
   private monitorActive = -1;
 
@@ -198,8 +232,8 @@ export class HudView {
     this.best = round;
     try { localStorage.setItem(BEST_KEY, String(round)); } catch { /* storage unavailable */ }
   }
-  private showBanner(kind: BannerKind, title: string, subtitle: string, value: number, lifetime: number = CONFIG.feedback.banner, flag = false): void {
-    this.banner = { kind, title, subtitle, age: 0, lifetime, value, flag };
+  private showBanner(kind: BannerKind, title: string, subtitle: string, value: number, lifetime: number = CONFIG.feedback.banner, flag = false, lead = '', stat = 0): void {
+    this.banner = { kind, title, subtitle, age: 0, lifetime, value, flag, lead, stat };
   }
   /** Add a floating label; at the cap the oldest one is replaced. */
   private floatText(float: FloatText): void {
@@ -214,13 +248,13 @@ export class HudView {
    * draws from Math.random ahead of FX's sparks, as it always has.
    */
   onEvent(event: GameEvent, game?: Game): void {
-    this.logEvent(event, game);
     if (event.type === 'reset') {
       this.coreAccent = 0; this.roundAccent = 0; this.lifeGain = 0; this.lifeLoss = 0;
       this.earnedLife = -1; this.lostLife = -1;
       this.keys.clear(); this.muteAccent = 0;
       this.floats.length = 0;
       this.shownHealth = CONFIG.castle.coreHealth; this.chipDelay = 0;
+      this.bestAtReset = this.best; this.killBlow = 'FINAL BLOW';
       this.showBanner('round', 'ROUND 01', this.best > 1 ? `BEST ${pad2(this.best)} · BREAK A PATH TO THE CORE` : 'BREAK A PATH TO THE CORE', 1);
     } else if (event.type === 'fire') {
       this.triedFire = true;
@@ -236,14 +270,9 @@ export class HudView {
       const jitter = (Math.random() - 0.5) * 16;
       const health = game ? game.coreHealth : CONFIG.castle.coreHealth;
       if (health <= 0) {
-        if (this.floats.some((float) => float.kind === 'kill')) return;
-        // The killing blow gets its own callout, in the lower third clear of the
-        // blast centre and of the CASTLE DESTROYED banner, not a chip number.
-        this.floatText({
-          text: 'CORE BREACHED', x: CONFIG.castle.x, y: CONFIG.castle.y + 236,
-          fill: '#FFF6DE', edge: '#FFC56A', size: 22, kind: 'kill', age: 0, lifetime: 1.7,
-          sub: event.counter ? `COUNTER KILL ×${event.damage}` : 'FINAL BLOW',
-        });
+        // The killing blow gets no chip number: it is named in the CASTLE
+        // DESTROYED banner's subtitle, the climax's one composed callout.
+        this.killBlow = event.counter ? `COUNTER KILL ×${event.damage}` : 'FINAL BLOW';
         return;
       }
       const dx = event.x - CONFIG.castle.x; const dy = event.y - CONFIG.castle.y;
@@ -267,9 +296,10 @@ export class HudView {
       const reversals = critical && (game?.round ?? 1) >= CONFIG.castle.reverseFromRound;
       this.showBanner('phase', PHASE_NAMES[event.phase] ?? '', critical ? (reversals ? 'FULL SPIN · REVERSALS ARMED' : 'SHIELDS AT FULL SPIN') : 'SHIELDS ACCELERATING', event.phase, 1.4);
     } else if (event.type === 'game-over') {
-      const record = event.round > this.best;
+      // A new best is measured against the record as this run began.
+      const record = event.round > this.bestAtReset;
       this.recordBest(event.round);
-      this.showBanner('over', 'GAME OVER', '', event.round, CONFIG.transitions.gameOver, record);
+      this.showBanner('over', 'GAME OVER', '', event.round, CONFIG.transitions.gameOver, record, '', game?.clears ?? 0);
     } else if (event.type === 'death') {
       this.lostLife = event.lifeIndex; this.lifeLoss = CONFIG.feedback.lifeLoss;
     } else if (event.type === 'castle-kill') {
@@ -277,13 +307,14 @@ export class HudView {
       // Do not overwrite the Game Over banner on a posthumous core kill.
       if (!game || game.lives > 0) {
         const next = (game?.round ?? 0) + 1;
-        this.showBanner('castle', 'CASTLE DESTROYED', `NEXT FORTRESS INBOUND · ROUND ${pad2(next)}`, next, CONFIG.transitions.castle);
+        this.showBanner('castle', 'CASTLE DESTROYED', `ROUND ${pad2(next)} INBOUND`, next, CONFIG.transitions.castle, false, this.killBlow);
       }
+      this.killBlow = 'FINAL BLOW';
     } else if (event.type === 'life-gain') {
       this.earnedLife = event.index; this.lifeGain = CONFIG.feedback.lifeGain;
       if (this.banner?.kind === 'castle') {
         this.banner.flag = true;
-        this.banner.subtitle = `EXTRA LIFE EARNED · ROUND ${pad2(this.banner.value)} INBOUND`;
+        this.banner.subtitle = 'EXTRA LIFE EARNED';
       }
     } else if (event.type === 'round-start') {
       this.coreAccent = 0; this.shownHealth = CONFIG.castle.coreHealth;
@@ -298,41 +329,6 @@ export class HudView {
             : 'FORTRESS ONLINE';
       this.showBanner('round', `ROUND ${pad2(event.round)}`, subtitle, event.round);
     }
-  }
-
-  /** Combat log for the THREATS / PILOT panel: notable events only, repeats folded. */
-  private logEvent(event: GameEvent, game?: Game): void {
-    switch (event.type) {
-      case 'reset': this.logs.length = 0; this.log('SYSTEMS ONLINE', C_CYAN, game); break;
-      case 'round-start': this.log(`ROUND ${pad2(event.round)} ENGAGED`, C_CYAN, game); break;
-      case 'segment-break': this.log(`${RING_NAMES[event.ring] ?? 'SHIELD'} SEGMENT DOWN`, C_CYAN, game); break;
-      case 'core-hit': this.log(game && game.coreHealth <= 0 ? 'CORE BREACHED' : event.counter ? `COUNTER HIT -${event.damage}` : `CORE HIT -${event.damage}`, event.counter || (game?.coreHealth ?? 1) <= 0 ? C_GOLD : C_CYAN, game); break;
-      case 'phase': this.log(event.phase === 2 ? 'REACTOR CRITICAL' : 'REACTOR STRAINED', event.phase === 2 ? C_CRIT : C_WARN, game); break;
-      case 'cannon-lock': this.log('CANNON LOCKED', C_HOSTILE, game); break;
-      case 'cannon-blocked': this.log('ORB BLOCKED BY SHIELD', C_MUTED, game); break;
-      case 'spark-detach': this.log('SPARK LAUNCHED', C_HOSTILE, game); break;
-      case 'spark-kill': this.log('SPARK DESTROYED', C_CYAN, game); break;
-      case 'phase-fire': this.log('PHASE BLOB INBOUND', C_PHASE, game); break;
-      case 'blob-kill': this.log('PHASE BLOB DOWN', C_CYAN, game); break;
-      case 'reverse-warning': this.log('REVERSAL IMMINENT', C_LIME, game); break;
-      case 'reverse': this.log('RINGS REVERSED', C_LIME, game); break;
-      case 'rebuilt': this.log(`${RING_NAMES[event.ring] ?? 'SHIELD'} RING REBUILT`, C_WARN, game); break;
-      case 'zap': this.log('THRUSTERS SHORTED', C_WARN, game); break;
-      case 'death': this.log('HULL LOST', C_CRIT, game); break;
-      case 'life-gain': this.log('EXTRA LIFE', C_CYAN, game); break;
-      case 'castle-kill': this.log('FORTRESS DESTROYED', C_GOLD, game); break;
-      case 'game-over': this.log('MISSION FAILED', C_CRIT, game); break;
-      default: break;
-    }
-  }
-
-  private log(entry: string, color: RGB, game?: Game): void {
-    const head = this.logs[0];
-    if (head && head.text === entry && this.clock.time - head.time < 3) { head.count++; head.time = this.clock.time; return; }
-    const seconds = Math.max(0, game?.time ?? 0);
-    const stamp = `${Math.floor(seconds / 60) % 10}:${pad2(Math.floor(seconds % 60))}.${Math.floor(seconds * 10) % 10}`;
-    this.logs.unshift({ text: entry, color, stamp, time: this.clock.time, count: 1 });
-    if (this.logs.length > LOG_LINES) this.logs.length = LOG_LINES;
   }
 
   update(dt: number, game: Game, input: Input, reducedMotion: boolean): void {
@@ -399,7 +395,7 @@ export class HudView {
     const pose = this.pose;
     const t = float.age / float.lifetime;
     // Pop: overshoot from large, settle, then drift up and fade.
-    const label = float.kind === 'tag' || float.kind === 'kill';
+    const label = float.kind === 'tag';
     pose.pop = label
       ? 1.3 - 0.3 * easeOutBack(clamp01(float.age / 0.16))
       : 1.85 - 0.85 * easeOutBack(clamp01(float.age / 0.15));
@@ -418,7 +414,7 @@ export class HudView {
     if (this.floats.length === 0) return;
     c.save(); c.textAlign = 'center'; c.lineJoin = 'round';
     for (const float of this.floats) {
-      if (float.kind === 'tag' || float.kind === 'kill') continue;
+      if (float.kind === 'tag') continue;
       const pose = this.floatPose(float);
       if (pose.alpha <= 0) continue;
       c.save();
@@ -458,8 +454,6 @@ export class HudView {
         }
         c.fillStyle = float.fill; c.fillText(float.text, 1, 0);
         c.letterSpacing = '0px';
-      } else if (float.kind === 'kill') {
-        this.drawKillCallout(float);
       } else {
         c.lineWidth = float.size * 0.34; c.strokeStyle = INK; c.strokeText(float.text, 0, 0);
         c.lineWidth = Math.max(2.5, float.size * 0.12); c.strokeStyle = float.edge; c.strokeText(float.text, 0, 0);
@@ -468,43 +462,6 @@ export class HudView {
       c.restore();
     }
     c.restore();
-  }
-
-  /**
-   * The killing blow: a gold-edged plate with inward chevrons, the callout in
-   * warm white and a small detail line. Origin at the title baseline.
-   */
-  private drawKillCallout(float: FloatText): void {
-    const c = this.ctx;
-    c.letterSpacing = '5px';
-    c.font = font(float.size, 700);
-    const half = (c.measureText(float.text).width + 36) / 2;
-    const top = -27; const bottom = 23; const skew = 8;
-    c.beginPath();
-    c.moveTo(-half, top); c.lineTo(half + skew, top); c.lineTo(half, bottom); c.lineTo(-half - skew, bottom); c.closePath();
-    c.fillStyle = 'rgba(22, 14, 4, 0.92)'; c.fill();
-    c.strokeStyle = float.edge; c.lineWidth = 1.5; c.stroke();
-    const alpha = c.globalAlpha;
-    c.globalAlpha = alpha * 0.45;
-    c.beginPath(); c.moveTo(-half + 14, 4.5); c.lineTo(half - 14, 4.5); c.lineWidth = 1; c.stroke();
-    // Chevrons pointing in at the plate, the outer pair fainter.
-    c.fillStyle = float.edge;
-    for (const side of SIDES) {
-      for (let k = 0; k < 2; k++) {
-        const x = side * (half + skew + 9 + k * 10);
-        c.globalAlpha = alpha * (k === 0 ? 1 : 0.45);
-        c.beginPath(); c.moveTo(x + side * 4, -13); c.lineTo(x - side * 3, -5); c.lineTo(x + side * 4, 3); c.closePath(); c.fill();
-      }
-    }
-    c.globalAlpha = alpha;
-    const shift = 2.5;
-    c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = INK; c.strokeText(float.text, shift, -3);
-    c.fillStyle = float.fill; c.fillText(float.text, shift, -3);
-    if (float.sub) {
-      c.letterSpacing = '3px'; c.font = font(10, 700);
-      c.fillStyle = float.edge; c.fillText(float.sub, 1.5, 17);
-    }
-    c.letterSpacing = '0px';
   }
 
   /** A soft-edged dark elliptical plate behind banner text (cached unit gradient per tint). */
@@ -637,8 +594,8 @@ export class HudView {
     }
     c.restore();
     c.globalAlpha = a;
-    this.outlined(banner.title, 480, y + 1, 22, 700, critical ? '#FFE3DA' : '#FFF1CF', 5, 0);
-    this.outlined(banner.subtitle, 480, y + 15, 10, 700, accent, 2.5, 0);
+    this.outlined(banner.title, 480, y + 0, 22, 700, critical ? '#FFE3DA' : '#FFF1CF', 5, 0);
+    this.outlined(banner.subtitle, 480, y + 15, 11, 700, accent, 2.5, 0);
   }
 
   /** Castle destroyed: gold double rules, punch-in title with glinting stars. */
@@ -672,45 +629,139 @@ export class HudView {
     c.save(); c.translate(480, y + 2); c.scale(punch, punch);
     this.outlined(banner.title, 0, 0, 34, 700, '#FFD27A', 7, 5);
     c.restore();
+    // Subtitle: the killing blow (bright) and what comes next (an extra life in cyan).
     const subAlpha = alpha * clamp01((banner.age - 0.04) / 0.12);
     if (subAlpha > 0) {
       c.globalAlpha = subAlpha;
-      this.outlined(banner.subtitle, 480, y + 23, 12, 700, banner.flag ? PALETTE.playerAccent : '#FFE6B0', 3, 3.5);
+      this.outlinedParts(banner.lead || 'FINAL BLOW', '#FFF4D6', banner.subtitle, banner.flag ? PALETTE.playerAccent : '#FFD9A0', 480, y + 24, 13, 3, 3.5);
     }
   }
 
-  /** Game over: crimson plate, heavy title, round reached and best in two columns. */
+  /** Two centred, letter-spaced, outlined text runs joined by a gold separator dot. */
+  private outlinedParts(first: string, firstColor: string, second: string, secondColor: string, cx: number, y: number, size: number, tracking: number, outline: number): void {
+    const c = this.ctx;
+    c.save();
+    c.font = font(size, 700); c.letterSpacing = spacing(tracking); c.textAlign = 'left';
+    const sep = 22;
+    const w1 = c.measureText(first).width; const w2 = c.measureText(second).width;
+    const x0 = cx - (w1 + sep + w2 - tracking) / 2;
+    this.outlined(first, x0, y, size, 700, firstColor, tracking, outline);
+    this.outlined(second, x0 + w1 + sep, y, size, 700, secondColor, tracking, outline);
+    c.fillStyle = PALETTE.warning;
+    this.diamond(x0 + w1 + sep / 2 - tracking / 2, y - size * 0.36, 2.6);
+    c.restore();
+  }
+
+  /**
+   * Game over: a crimson plate between two rules; the title lands with an RGB
+   * split and torn scanline slices that settle into a faint CRT scanline
+   * texture (with a brief flicker every few seconds); then the run's stats
+   * (round reached, best, clears) and the retry prompt. Compact, high in the
+   * arena, clear of the wreck.
+   */
   private drawGameOverBanner(banner: Banner, alpha: number, reducedMotion: boolean): void {
     const c = this.ctx;
-    const red = '#FF5A4A';
-    const y = 146;
-    const reveal = reducedMotion ? 1 : easeOutCubic(clamp01(banner.age / 0.24));
+    const red = '#FF3D52';
+    const top = 62; const bottom = 198; const titleY = 126;
+    const age = banner.age;
+    const reveal = reducedMotion ? 1 : easeOutCubic(clamp01(age / 0.28));
     c.globalAlpha = alpha;
-    this.plate(y + 4, 390, 112, '18, 6, 9', alpha);
-    const halfRule = 60 + 240 * reveal;
-    this.rule(480 - halfRule, 480 + halfRule, y - 64, red, alpha);
-    this.rule(480 - halfRule, 480 + halfRule, y + 72, red, alpha);
+    this.plate(144, 400, 108, '16, 4, 8', alpha);
+    const halfRule = 70 + 250 * reveal;
+    this.rule(480 - halfRule, 480 + halfRule, top, red, alpha);
+    this.rule(480 - halfRule, 480 + halfRule, bottom, red, alpha);
     c.fillStyle = red;
-    for (const side of SIDES) for (const ry of [y - 64, y + 72]) this.diamond(480 + side * halfRule, ry, 3.5);
+    for (const side of SIDES) for (const ry of [top, bottom]) this.diamond(480 + side * halfRule, ry, 3.5);
+
+    // Title: glitch on entry (and a short flicker every ~3.2 s), then steady.
+    const tracking = 14 + (1 - reveal) * 18;
+    const cycle = age % 3.2;
+    const glitch = reducedMotion ? 0 : Math.max(Math.pow(clamp01(1 - age / 0.5), 2), age > 1 && cycle > 3.05 ? 0.45 : 0);
+    c.font = font(58, 700); c.letterSpacing = spacing(tracking);
+    const halfW = (c.measureText(banner.title).width - tracking) / 2 + 6;
+    // Crimson glow underlay (composition space is after the bloom).
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = alpha * 0.22; c.lineWidth = 12; c.lineJoin = 'round'; c.strokeStyle = '#FF2A44';
+    c.strokeText(banner.title, 480 + tracking / 2, titleY);
+    if (glitch > 0.01) {
+      const split = 9 * glitch;
+      c.globalAlpha = alpha * 0.6 * glitch;
+      c.fillStyle = '#2FD6FF'; c.fillText(banner.title, 480 + tracking / 2 - split, titleY);
+      c.fillStyle = '#FF1E3C'; c.fillText(banner.title, 480 + tracking / 2 + split, titleY + 1);
+    }
+    c.restore();
     c.globalAlpha = alpha;
-    this.outlined(banner.title, 480, y - 8, 48, 700, '#FF7A66', 12 + (1 - reveal) * 14, 6);
-    // Stats: round reached | best (gold when a new record was set).
-    const statsAlpha = alpha * clamp01((banner.age - 0.04) / 0.12);
+    this.outlined(banner.title, 480, titleY, 58, 700, '#FF4A5C', tracking, 7);
+    // Torn slices: two thin bands of the title knocked sideways while glitching.
+    if (glitch > 0.3) {
+      const seed = Math.floor(age * 22);
+      for (let k = 0; k < 2; k++) {
+        const band = titleY - 44 + hash(seed * 3.7 + k) * 40;
+        const h = 3 + hash(seed * 5.3 + k) * 6;
+        const shift = (hash(seed * 9.1 + k) - 0.5) * 34 * glitch;
+        c.save();
+        c.beginPath(); c.rect(480 - halfW - 30, band, 2 * halfW + 60, h); c.clip();
+        c.fillStyle = 'rgba(16, 4, 8, 0.92)'; c.fillRect(480 - halfW - 30, band, 2 * halfW + 60, h);
+        this.outlined(banner.title, 480 + shift, titleY, 58, 700, k === 0 ? '#FFB3BC' : '#FF4A5C', tracking, 0);
+        c.restore();
+      }
+    }
+    // Scanlines across the title: one batched fill of dark hairlines.
+    c.fillStyle = 'rgba(10, 2, 6, 0.5)';
+    c.beginPath();
+    for (let ly = titleY - 44; ly < titleY + 4; ly += 3) c.rect(480 - halfW, ly, 2 * halfW, 1);
+    c.fill();
+
+    // Stats: round reached | best (gold on a new record) | clears this run.
+    const statsAlpha = alpha * clamp01((age - 0.06) / 0.1);
     if (statsAlpha <= 0) return;
     c.globalAlpha = statsAlpha;
-    c.strokeStyle = 'rgba(255, 90, 74, 0.5)'; c.lineWidth = 1;
-    c.beginPath(); c.moveTo(480.5, y + 14); c.lineTo(480.5, y + 58); c.stroke();
-    this.outlined('ROUND REACHED', 400, y + 26, 10, 700, PALETTE.textMuted, 2.5, 0);
-    this.outlined(pad2(banner.value), 400, y + 56, 26, 700, '#F2FAFF', 3, 4);
     const best = Math.max(this.best, banner.value);
-    this.outlined(banner.flag ? 'NEW BEST' : 'BEST', 560, y + 26, 10, 700, banner.flag ? PALETTE.warning : PALETTE.textMuted, 2.5, 0);
-    this.outlined(pad2(best), 560, y + 56, 26, 700, banner.flag ? '#FFD27A' : '#F2FAFF', 3, 4);
+    const stats = [
+      ['ROUND', pad2(banner.value), '#F2FAFF', PALETTE.textMuted],
+      [banner.flag ? 'NEW BEST' : 'BEST', pad2(best), banner.flag ? '#FFD27A' : '#F2FAFF', banner.flag ? PALETTE.warning : PALETTE.textMuted],
+      ['CLEARS', String(banner.stat), '#F2FAFF', PALETTE.textMuted],
+    ] as const;
+    c.fillStyle = 'rgba(255, 61, 82, 0.45)';
+    for (const side of SIDES) c.fillRect(480 + side * 78 - 0.5, 140, 1, 46);
+    stats.forEach(([label, value, valueColor, labelColor], index) => {
+      const x = 480 + (index - 1) * 156;
+      this.outlined(label, x, 154, 11, 700, labelColor, 2.5, 0);
+      this.outlined(value, x, 183, 27, 700, valueColor, 3, 4);
+    });
+
+    // Retry prompt under the lower rule.
+    const promptAlpha = alpha * clamp01((age - 0.1) / 0.08);
+    if (promptAlpha <= 0) return;
+    const pulse = reducedMotion ? 1 : 0.74 + 0.26 * Math.sin(this.clock.time * 4);
+    c.globalAlpha = promptAlpha * pulse;
+    this.retryPrompt(480, 229);
+  }
+
+  /** "PRESS [R] TO RETRY", centred on x with its baseline at y. */
+  private retryPrompt(cx: number, y: number): void {
+    const c = this.ctx;
+    c.save();
+    c.font = font(15, 700); c.letterSpacing = spacing(3); c.textAlign = 'left';
+    const w1 = c.measureText('PRESS').width; const w2 = c.measureText('TO RETRY').width;
+    const cap = 28; const pad = 10;
+    const x0 = cx - (w1 + pad + cap + pad + w2 - 3) / 2;
+    this.outlined('PRESS', x0, y, 15, 700, '#FFE4DC', 3, 4);
+    this.outlined('TO RETRY', x0 + w1 + pad + cap + pad, y, 15, 700, '#FFE4DC', 3, 4);
+    const kx = x0 + w1 + pad - 1.5;
+    c.beginPath(); c.roundRect(kx, y - 20, cap, cap, 4);
+    c.fillStyle = 'rgba(255, 61, 82, 0.2)'; c.fill();
+    c.strokeStyle = '#FF6A78'; c.lineWidth = 1.5; c.stroke();
+    c.letterSpacing = '0px'; c.textAlign = 'center';
+    text(c, BINDINGS.restart.label, kx + cap / 2, y, '#FFFFFF', 16, 700);
+    c.restore();
   }
 
   /** Which footer tip fits the current moment, most urgent first. */
   private selectTip(game: Game): Tip {
     if (game.state === 'respawning') return RESPAWN_TIPS[Math.min(RESPAWN_TIPS.length - 1, game.lives)] ?? TIPS.moving;
-    if (game.state === 'castle-destroyed') return TIPS.fortress;
+    if (game.state === 'castle-destroyed') return this.fortressTipFor(game);
     if (game.playable && game.ship.stun > 0) return thrustAuthority(game.ship.stun) === 0 ? TIPS.shorted : TIPS.sputter;
     if (game.threats.phase.mode !== 'idle' || game.threats.blobs.length > 0) return TIPS.blob;
     const phase = reactorPhase(game.coreHealth);
@@ -720,6 +771,32 @@ export class HudView {
     if (phase === 1) return TIPS.strained;
     if (game.round === 1 && game.coreHealth === CONFIG.castle.coreHealth) return TIPS.objective;
     return TIPS.moving;
+  }
+
+  /**
+   * Between fortresses: what the next round adds, and the clears still needed
+   * for an extra life (the banner already names the kill and the next round).
+   */
+  private fortressTipFor(game: Game): Tip {
+    const next = game.round + 1;
+    const interval = CONFIG.lives.clearInterval;
+    const remaining = interval - (game.clears % interval);
+    const earned = this.lifeGain > 0 || (this.banner?.kind === 'castle' && this.banner.flag);
+    const capped = game.lives >= CONFIG.lives.maximum;
+    const key = ((next * 8 + remaining) * 8 + game.lives) * 4 + (earned ? 1 : 0) + (capped ? 2 : 0);
+    if (key !== this.fortressKey) {
+      this.fortressKey = key;
+      this.fortressTip = {
+        head: `ROUND ${pad2(next)} · ${roundIntel(next)}`,
+        detail: earned
+          ? `Extra life banked · ${game.lives} ships ready`
+          : capped
+            ? `Fleet at maximum · ${game.lives} ships`
+            : `${remaining} more ${remaining === 1 ? 'clear earns' : 'clears earn'} an extra life`,
+        color: PALETTE.warning,
+      };
+    }
+    return this.fortressTip;
   }
 
   /** Right-aligned two-line tip with an accent bar. Composition space. */
@@ -737,34 +814,103 @@ export class HudView {
     c.restore();
   }
 
-  /** Game-over footer: a single, clear retry prompt. */
-  private drawRetryFooter(muted: boolean, reducedMotion: boolean): void {
+  /**
+   * Game-over footer: the utility keys and a tip for the next run. The retry
+   * prompt lives in the GAME OVER banner; it drops to the footer centre only
+   * if that banner is not up.
+   */
+  private drawGameOverFooter(muted: boolean, reducedMotion: boolean): void {
     const c = this.ctx;
-    const pulse = reducedMotion ? 1 : 0.72 + 0.28 * Math.sin(this.clock.time * 4);
     c.save();
     c.textAlign = 'left';
-    text(c, `${BINDINGS.hint.label} controls`, 16, 797, PALETTE.textMuted, 13);
-    c.textAlign = 'right';
-    this.accentedText(`${BINDINGS.mute.label} sound ${muted ? 'off' : 'on'}`, 944, 797, Math.pow(this.muteAccent / CONFIG.feedback.statusAccent, 3), PALETTE.textMuted, 13);
-    c.globalAlpha = pulse;
-    c.textAlign = 'right';
-    c.letterSpacing = '3px';
-    text(c, 'PRESS', 458, 798, '#FFE0D6', 14, 700);
+    const lead = `${BINDINGS.hint.label} controls · `;
+    text(c, lead, 16, 797, PALETTE.textMuted, 13);
+    this.accentedText(`${BINDINGS.mute.label} sound ${muted ? 'off' : 'on'}`, 16 + c.measureText(lead).width, 797, Math.pow(this.muteAccent / CONFIG.feedback.statusAccent, 3), PALETTE.textMuted, 13);
+    if (this.banner?.kind !== 'over') {
+      c.globalAlpha = reducedMotion ? 1 : 0.74 + 0.26 * Math.sin(this.clock.time * 4);
+      this.retryPrompt(400, 799);
+      c.globalAlpha = 1;
+    }
+    c.restore();
+    this.drawTip(TIPS.nextRun);
+  }
+
+  /** Top HUD bar, footer (controls hint, contextual tip) and side panels. Composition space, drawn last. */
+  drawHud(game: Game, input: Input, muted: boolean, reducedMotion: boolean): void {
+    const c = this.ctx;
+    // With side panels up, they own core, lives and boost; the top bar keeps the round.
+    if (this.layout.side >= PANEL_MIN) this.drawTopCentre(game, reducedMotion);
+    else this.drawTopBar(game, reducedMotion);
+
+    // Footer.
+    const over = game.state === 'game-over' || (game.lives === 0 && !game.playable);
+    if (over) this.drawGameOverFooter(muted, reducedMotion);
+    else {
+      if (this.hintOpacity > 0) {
+        c.save(); c.globalAlpha = this.hintOpacity;
+        this.drawHintMonitor(game, input, reducedMotion);
+        HINT_SLOTS.forEach((slot, group) => this.hintGroup(slot, input, game.playable, reducedMotion, group));
+        c.restore();
+      }
+      if (this.hintOpacity < 1) {
+        // Utility keys take over the left of the footer once the controls hint has faded.
+        c.save(); c.globalAlpha = 1 - this.hintOpacity; c.textAlign = 'left';
+        const lead = `${BINDINGS.hint.label} controls · ${BINDINGS.restart.label} restart · `;
+        text(c, lead, 16, 797, PALETTE.textMuted, 13);
+        const x = 16 + c.measureText(lead).width;
+        this.accentedText(`${BINDINGS.mute.label} sound ${muted ? 'off' : 'on'}`, x, 797, Math.pow(this.muteAccent / CONFIG.feedback.statusAccent, 3), PALETTE.textMuted, 13);
+        c.restore();
+      }
+      this.drawTip(this.selectTip(game));
+    }
     c.textAlign = 'left';
-    text(c, 'TO RETRY', 504, 798, '#FFE0D6', 14, 700);
-    c.letterSpacing = '0px';
-    c.beginPath(); c.roundRect(467, 779, 28, 28, 4);
-    c.fillStyle = 'rgba(255, 90, 74, 0.16)'; c.fill();
-    c.strokeStyle = '#FF7A66'; c.lineWidth = 1.5; c.stroke();
+    this.drawPanels(game, reducedMotion);
+    c.textAlign = 'left';
+  }
+
+  /**
+   * Widescreen top bar, a clean centrepiece: the reactor phase (left of the
+   * round brackets), ROUND, and the best round (right). Core integrity, lives
+   * and boost are shown big in the side panels instead.
+   */
+  private drawTopCentre(game: Game, reducedMotion: boolean): void {
+    const c = this.ctx;
+    c.save();
     c.textAlign = 'center';
-    text(c, BINDINGS.restart.label, 481, 799, '#FFFFFF', 15, 700);
+    c.letterSpacing = spacing(2);
+    this.accentedText(`ROUND ${pad2(game.round)}`, 481, 31.5, Math.pow(this.roundAccent / CONFIG.feedback.roundAccent, 3), '#F2FAFF', 20, 700);
+    // Reactor phase tag, the one authoritative phase cue (hidden between fortresses).
+    if (game.castleAlive) {
+      const phase = reactorPhase(game.coreHealth);
+      const label = PHASE_TAGS[phase] ?? '';
+      const color = phase === 2 ? C_CRIT : phase === 1 ? C_WARN : C_CYAN;
+      c.font = font(12, 700); c.letterSpacing = spacing(2);
+      const tw = Math.round(c.measureText(label).width + 18);
+      const right = 396; const left = right - tw;
+      c.globalAlpha = phase === 2 && !reducedMotion ? 0.8 + 0.2 * Math.sin(this.clock.time * 10) : 1;
+      c.fillStyle = this.rgba(color, phase === 2 ? 0.26 : phase === 1 ? 0.16 : 0.1); c.fillRect(left, 14, tw, 21);
+      c.strokeStyle = this.rgba(color, phase === 0 ? 0.6 : 0.9); c.lineWidth = 1; c.strokeRect(left + 0.5, 14.5, tw - 1, 20);
+      c.fillStyle = phase === 2 ? '#FFF0E8' : this.rgba(color, 1);
+      c.fillText(label, left + tw / 2 + 1, 29);
+      c.globalAlpha = 1;
+      c.textAlign = 'right'; c.letterSpacing = spacing(2);
+      text(c, 'REACTOR', left - 10, 29, PALETTE.textMuted, 11, 600);
+    }
+    // Best round: gold while this run is setting a new record.
+    const best = Math.max(this.best, game.round);
+    const record = this.bestAtReset > 0 && game.round > this.bestAtReset;
+    c.textAlign = 'left'; c.letterSpacing = spacing(2);
+    text(c, 'BEST', 566, 29, PALETTE.textMuted, 11, 600);
+    const bx = 566 + c.measureText('BEST').width + 10;
+    c.letterSpacing = spacing(1);
+    text(c, pad2(best), bx, 30, record ? '#FFD27A' : PALETTE.text, 16, 700);
+    c.letterSpacing = '0px';
     c.restore();
   }
 
-  /** Top HUD bar and footer (controls hint, contextual tip, retry prompt). Composition space, drawn last. */
-  drawHud(game: Game, input: Input, muted: boolean, reducedMotion: boolean): void {
+  /** Narrow-viewport top bar (no side panels): core pips, phase tag, round and best, boost, lives. */
+  private drawTopBar(game: Game, reducedMotion: boolean): void {
     const c = this.ctx;
-    this.muted = muted;
     const phase = reactorPhase(game.coreHealth);
     c.textAlign = 'left';
     text(c, 'CORE', 16, 31, PALETTE.textMuted, 14, 600);
@@ -807,44 +953,19 @@ export class HudView {
       c.fillStyle = critical ? 'rgba(255, 70, 50, 0.24)' : 'rgba(255, 165, 70, 0.16)';
       c.strokeStyle = critical ? '#FF6B4A' : PALETTE.warning;
       c.lineWidth = 1;
-      c.beginPath(); c.roundRect(264, 17, 74, 17, 3); c.fill(); c.stroke();
+      c.beginPath(); c.roundRect(264, 16, 78, 19, 3); c.fill(); c.stroke();
       c.textAlign = 'center';
-      text(c, label, 301, 29.5, critical ? '#FFF0D6' : PALETTE.warning, 11, 700);
+      text(c, label, 303, 29.5, critical ? '#FFF0D6' : PALETTE.warning, 11, 700);
       c.restore();
     }
 
     c.textAlign = 'center';
     this.accentedText(`ROUND ${pad2(game.round)}`, 480, 29, Math.pow(this.roundAccent / CONFIG.feedback.roundAccent, 3), PALETTE.text, 15, 700);
-    if (this.best > 0) text(c, `BEST ${pad2(Math.max(this.best, game.round))}`, 480, 42, PALETTE.textMuted, 10, 600);
+    if (this.best > 0) text(c, `BEST ${pad2(Math.max(this.best, game.round))}`, 480, 43, PALETTE.textMuted, 11, 600);
 
     this.drawBoostGauge(game);
 
     this.drawLives(game, 862, 26, reducedMotion);
-
-    // Footer.
-    const over = game.state === 'game-over' || (game.lives === 0 && !game.playable);
-    if (over) this.drawRetryFooter(muted, reducedMotion);
-    else {
-      if (this.hintOpacity > 0) {
-        c.save(); c.globalAlpha = this.hintOpacity;
-        this.drawHintMonitor(game, input, reducedMotion);
-        HINT_SLOTS.forEach((slot, group) => this.hintGroup(slot, input, game.playable, reducedMotion, group));
-        c.restore();
-      }
-      if (this.hintOpacity < 1) {
-        // Utility keys take over the left of the footer once the controls hint has faded.
-        c.save(); c.globalAlpha = 1 - this.hintOpacity; c.textAlign = 'left';
-        const lead = `${BINDINGS.hint.label} controls · ${BINDINGS.restart.label} restart · `;
-        text(c, lead, 16, 797, PALETTE.textMuted, 13);
-        const x = 16 + c.measureText(lead).width;
-        this.accentedText(`${BINDINGS.mute.label} sound ${muted ? 'off' : 'on'}`, x, 797, Math.pow(this.muteAccent / CONFIG.feedback.statusAccent, 3), PALETTE.textMuted, 13);
-        c.restore();
-      }
-      this.drawTip(this.selectTip(game));
-    }
-    c.textAlign = 'left';
-    this.drawPanels(game, reducedMotion);
-    c.textAlign = 'left';
   }
 
   /**
@@ -975,23 +1096,27 @@ export class HudView {
     let h = 17;
     const add = (value: number): void => { h = (Math.imul(h, 31) + (value | 0)) | 0; };
     add(game.coreHealth); add(game.lives); add(game.round); add(game.clears);
-    add(STATES.indexOf(game.state)); add(game.reverseWarned ? 1 : 0);
+    add(STATES.indexOf(game.state)); add(game.reverseWarned ? 1 : 0); add(game.playable ? 1 : 0);
     const threats = game.threats;
-    add(CANNON_MODES.indexOf(threats.cannon.mode)); add(threats.cannon.pattern); add(threats.cannon.burstRemaining);
-    add(LAUNCHER_MODES.indexOf(threats.phase.mode)); add(threats.phase.cooldown > 0 ? 1 : 0);
+    const cannon = threats.cannon; const launcher = threats.phase;
+    add(CANNON_MODES.indexOf(cannon.mode)); add(cannon.pattern); add(cannon.burstRemaining);
+    add(LAUNCHER_MODES.indexOf(launcher.mode)); add(launcher.cooldown > 0 ? 1 : 0); add(launcher.grace > 0 ? 1 : 0);
     for (const spark of threats.sparks) add(spark.mode === 'pursuing' ? 2 : 1);
-    add(threats.orbs.length); add(threats.blobs.length);
+    let orbs = 0; for (const orb of threats.orbs) if (!orb.absorbed) orbs++;
+    let blobs = 0; for (const blob of threats.blobs) if (!Number.isFinite(blob.killedAt)) blobs++;
+    add(threats.sparks.length); add(orbs); add(blobs);
     for (const ring of game.rings) {
       add(ring.speed >= 0 ? 1 : 2); add(REBUILD_STATES.indexOf(ring.rebuild));
       for (const segment of ring.segments) add(segment.hp);
     }
-    add(game.ship.stun > 0 ? 1 : 0); add(game.ship.boostCooldown > 0 ? 1 : 0);
+    add(game.ship.stun > 0 ? (thrustAuthority(game.ship.stun) === 0 ? 2 : 1) : 0);
     // Every number the panels print, at its printed precision.
-    add(Math.round(game.ship.boostCooldown * 10)); add(Math.round(game.reverseTimer * 10));
-    add(Math.round(threats.cannon.elapsed * 10)); add(Math.round(threats.cannon.remaining * 10));
-    add(Math.round(threats.phase.elapsed * 10)); add(Math.round(threats.phase.charge * 100));
-    add(this.logs.length); add(this.logs[0]?.count ?? 0); add((this.logs[0]?.time ?? 0) * 1000);
-    add(this.muted ? 1 : 0); add(this.best); add(this.lifeGain > 0 ? 1 : 0); add(this.lifeLoss > 0 ? 1 : 0);
+    add(countdownKey(game.ship.boostCooldown)); add(countdownKey(game.reverseTimer));
+    add(countdownKey(CONFIG.cannon.charge - CONFIG.cannon.lockedDuration - cannon.elapsed));
+    add(countdownKey(CONFIG.cannon.charge - cannon.elapsed)); add(countdownKey(cannon.remaining));
+    add(countdownKey(CONFIG.phaseBlob.warning - launcher.elapsed)); add(Math.round(launcher.charge * 100));
+    add(Math.round(this.shownHealth * 10)); add(this.coreAccent > 0 ? 1 : 0);
+    add(this.best); add(this.lifeGain > 0 ? 1 : 0); add(this.lifeLoss > 0 ? 1 : 0);
     add(arenaTone.heat * 50); add(arenaTone.gravity * 20);
     return h;
   }
@@ -1021,25 +1146,25 @@ export class HudView {
     c.fillRect(Math.min(rail, rail + dir * 6), coreY - 0.5, 6, 1);
     for (const quarter of QUARTERS) c.fillRect(Math.min(rail, rail + dir * 3), top + CONFIG.arena.height * quarter - 0.5, 3, 1);
     if (side >= PANEL_MIN) {
-      const w = side - 16;
+      const w = side - 12;
       const full = side >= PANEL_FULL;
       // Console titles sit in the HUD band above each panel.
-      c.letterSpacing = '3px'; c.font = font(11, 700);
+      c.letterSpacing = spacing(2.5); c.font = font(12, 700);
       c.fillStyle = this.rgba(tint, 0.85);
       if (dir < 0) {
-        this.diamond(-side + 14, 26.5, 3);
-        c.fillStyle = this.rgba(this.tintLight, 0.9);
-        c.textAlign = 'left'; c.fillText('REACTOR', -side + 24, 31);
+        this.diamond(-side + 12, 26.5, 3);
+        c.fillStyle = this.rgba(this.tintLight, 0.92);
+        c.textAlign = 'left'; c.fillText('FORTRESS', -side + 22, 31);
         c.letterSpacing = '0px';
-        if (full) this.drawReactorPanel(game, -side + 8, w, true, reducedMotion);
-        else this.drawReactorCompact(game, -side + 8, w, reducedMotion);
+        if (full) this.drawReactorPanel(game, -side + 6, w, reducedMotion);
+        else this.drawReactorCompact(game, -side + 6, w, reducedMotion);
       } else {
-        this.diamond(W + side - 14, 26.5, 3);
-        c.fillStyle = this.rgba(this.tintLight, 0.9);
-        c.textAlign = 'right'; c.fillText(full ? 'THREATS · PILOT' : 'THREATS', W + side - 21, 31);
+        this.diamond(W + side - 12, 26.5, 3);
+        c.fillStyle = this.rgba(this.tintLight, 0.92);
+        c.textAlign = 'right'; c.fillText(full ? 'PILOT · THREATS' : 'PILOT', W + side - 20, 31);
         c.letterSpacing = '0px'; c.textAlign = 'left';
-        if (full) this.drawThreatPanel(game, W + 8, w, true, reducedMotion);
-        else this.drawThreatCompact(game, W + 8, w);
+        if (full) this.drawThreatPanel(game, W + 6, w, reducedMotion);
+        else this.drawThreatCompact(game, W + 6, w, reducedMotion);
       }
     }
     c.letterSpacing = '0px';
@@ -1061,46 +1186,46 @@ export class HudView {
     c.fillRect(x + w - arm + 0.75, y - 0.75, arm, t); c.fillRect(x + w - 0.75, y - 0.75, t, arm);
     c.fillRect(x - 0.75, y + h - 0.75, arm, t); c.fillRect(x - 0.75, y + h - arm + 0.75, t, arm);
     c.fillRect(x + w - arm + 0.75, y + h - 0.75, arm, t); c.fillRect(x + w - 0.75, y + h - arm + 0.75, t, arm);
-    c.fillStyle = this.rgba(tint, 0.8); this.diamond(x + 11, y + 13.5, 2.5);
-    c.textAlign = 'left'; c.letterSpacing = '1.5px'; c.font = font(10, 700);
-    c.fillStyle = this.rgba(this.tintLight, 0.92); c.fillText(title, x + 19, y + 17);
-    const start = x + 19 + c.measureText(title).width + 4;
-    let end = x + w - 9;
-    c.letterSpacing = '0.5px'; c.font = font(9, 700);
-    const tw = tag ? c.measureText(tag).width + 9 : 0;
+    c.fillStyle = this.rgba(tint, 0.85); this.diamond(x + 10, y + 15, 2.75);
+    c.textAlign = 'left'; c.letterSpacing = spacing(1.25); c.font = font(12, 700);
+    c.fillStyle = this.rgba(this.tintLight, 0.96); c.fillText(title, x + 18, y + 19.5);
+    const start = x + 18 + c.measureText(title).width + 4;
+    let end = x + w - 8;
+    c.letterSpacing = spacing(0.5); c.font = font(11, 700);
+    const tw = tag ? Math.round(c.measureText(tag).width + 9) : 0;
     // A tag that would collide with the title is dropped (narrow panels).
     if (tag && end - tw - 4 >= start) {
       const tx = end - tw;
       c.globalAlpha = tagLive;
-      c.fillStyle = this.rgba(tagColor, 0.13); c.fillRect(tx, y + 7, tw, 13);
-      c.strokeStyle = this.rgba(tagColor, 0.65); c.lineWidth = 1; c.strokeRect(tx + 0.5, y + 7.5, tw - 1, 12);
-      c.fillStyle = this.rgba(tagColor, 1); c.textAlign = 'center'; c.fillText(tag, tx + tw / 2 + 0.5, y + 16.5);
+      c.fillStyle = this.rgba(tagColor, 0.14); c.fillRect(tx, y + 7, tw, 17);
+      c.strokeStyle = this.rgba(tagColor, 0.7); c.lineWidth = 1; c.strokeRect(tx + 0.5, y + 7.5, tw - 1, 16);
+      c.fillStyle = this.rgba(tagColor, 1); c.textAlign = 'center'; c.fillText(tag, tx + tw / 2 + 0.25, y + 19.5);
       c.globalAlpha = 1; c.textAlign = 'left';
       end = tx - 6;
     }
-    if (end - start > 6) { c.fillStyle = this.rgba(tint, 0.24); c.fillRect(start, y + 13, end - start, 1); }
+    if (end - start > 6) { c.fillStyle = this.rgba(tint, 0.24); c.fillRect(start, y + 15, end - start, 1); }
     c.letterSpacing = '0px';
   }
 
-  /** Small label left and value right on one baseline. */
-  private row(x: number, w: number, y: number, label: string, value: string, valueColor: string, valueSize = 10): void {
+  /** Label left (11, muted) and value right on one baseline. */
+  private row(x: number, w: number, y: number, label: string, value: string, valueColor: string, valueSize = 13): void {
     const c = this.ctx;
-    c.letterSpacing = '1px';
-    c.textAlign = 'left'; text(c, label, x, y, PALETTE.textMuted, 9, 600);
-    c.letterSpacing = '0.5px';
+    c.letterSpacing = spacing(1);
+    c.textAlign = 'left'; text(c, label, x, y, PALETTE.textMuted, 11, 600);
+    c.letterSpacing = spacing(0.5);
     c.textAlign = 'right'; text(c, value, x + w, y, valueColor, valueSize, 700);
     c.letterSpacing = '0px'; c.textAlign = 'left';
   }
 
-  /** A thin meter: recessed track, fill, optional tick marks (fractions). */
+  /** A meter: recessed track, fill, optional tick marks (fractions). */
   private meter(x: number, y: number, w: number, h: number, fill: number, color: RGB, alpha = 0.85, ticks: readonly number[] = NO_TICKS): void {
     const c = this.ctx;
     c.fillStyle = 'rgba(255, 255, 255, 0.06)'; c.fillRect(x, y, w, h);
-    const fw = Math.round(w * Math.max(0, Math.min(1, fill)));
+    const fw = Math.round(w * clamp01(fill));
     if (fw > 0) { c.fillStyle = this.rgba(color, alpha); c.fillRect(x, y, fw, h); }
     if (ticks.length) {
       c.fillStyle = 'rgba(8, 11, 18, 0.9)';
-      for (const t of ticks) c.fillRect(Math.round(x + w * t) - 0.5, y, 1, h);
+      for (const t of ticks) c.fillRect(Math.round(x + w * t) - 0.75, y, 1.5, h);
     }
   }
 
@@ -1129,8 +1254,6 @@ export class HudView {
     return this.hatchPattern;
   }
 
-  // ---- REACTOR (left)
-
   /**
    * Card tops for a column: fixed heights stacked from PANEL_TOP with an even
    * gap (at most CARD_GAP_MAX) so the column fills its height calmly.
@@ -1144,192 +1267,154 @@ export class HudView {
     return tops;
   }
 
-  private drawReactorPanel(game: Game, x: number, w: number, full: boolean, reducedMotion: boolean): void {
+  // ---- FORTRESS (left): core, shields, gravity
+
+  /** Core integrity: the big value, the cells with chip-damage lag, and the phase thresholds beneath. */
+  private coreReadout(game: Game, cx: number, cw: number, y0: number, valueSize: number, cellH: number, thresholds: boolean): void {
+    const c = this.ctx;
+    const alive = game.castleAlive;
+    const phase = reactorPhase(game.coreHealth);
+    const value = String(game.coreHealth);
+    c.textAlign = 'left'; c.letterSpacing = spacing(1);
+    this.accentedText(value, cx - 1, y0, Math.pow(this.coreAccent / CONFIG.feedback.coreHit, 3), alive ? '#F4FAFF' : 'rgba(255, 214, 130, 0.9)', valueSize, 700);
+    const vw = c.measureText(value).width;
+    text(c, `/${CONFIG.castle.coreHealth}`, cx + vw + 2, y0, PALETTE.textMuted, Math.round(valueSize * 0.5), 700);
+    if (cw >= 110) {
+      c.textAlign = 'right'; c.letterSpacing = spacing(1.5);
+      text(c, 'INTEGRITY', cx + cw, y0 - 1, PALETTE.textMuted, 11, 600);
+    }
+    c.letterSpacing = '0px'; c.textAlign = 'left';
+    const cells = CONFIG.castle.coreHealth; const gap = cw >= 110 ? 3 : 2;
+    const cellW = (cw - gap * (cells - 1)) / cells;
+    const py = y0 + Math.round(valueSize * 0.3);
+    for (let i = 0; i < cells; i++) {
+      const px = cx + i * (cellW + gap);
+      c.fillStyle = 'rgba(255, 255, 255, 0.05)'; c.fillRect(px, py, cellW, cellH);
+      if (i < game.coreHealth) {
+        c.fillStyle = phase === 2 ? '#FF553D' : PALETTE.hostile; c.fillRect(px, py, cellW, cellH);
+        c.fillStyle = 'rgba(255, 240, 212, 0.4)'; c.fillRect(px, py, cellW, 2);
+      } else if (game.coreHealth > 0 && i < Math.ceil(this.shownHealth)) {
+        // Chip-damage lag drain (never drawn once the core is gone).
+        c.fillStyle = 'rgba(255, 110, 75, 0.5)'; c.fillRect(px, py + 1, cellW * clamp01(this.shownHealth - i), cellH - 2);
+      } else {
+        c.strokeStyle = 'rgba(152, 166, 183, 0.3)'; c.lineWidth = 1; c.strokeRect(px + 0.5, py + 0.5, cellW - 1, cellH - 1);
+      }
+    }
+    if (!thresholds) return;
+    // Phase thresholds under the cells: strained at 5, critical at 2.
+    const [strained = 5, critical = 2] = CONFIG.castle.phaseThresholds;
+    c.letterSpacing = spacing(1); c.textAlign = 'center';
+    for (const [at, label, color, level] of [[critical, 'CRIT', C_CRIT, 2], [strained, 'STRAIN', C_WARN, 1]] as const) {
+      const tx = cx + at * (cellW + gap) - gap / 2;
+      const lit = alive && phase >= level;
+      c.fillStyle = this.rgba(color, lit ? 0.95 : 0.45);
+      c.fillRect(tx - 0.5, py + cellH + 2, 1, 6);
+      text(c, label, tx + 0.5, py + cellH + 21, this.rgba(color, lit ? 1 : 0.55), 11, 700);
+    }
+    c.letterSpacing = '0px'; c.textAlign = 'left';
+  }
+
+  private drawReactorPanel(game: Game, x: number, w: number, reducedMotion: boolean): void {
     const c = this.ctx;
     const alive = game.castleAlive;
     const phase = reactorPhase(game.coreHealth);
     const cx = x + 10; const cw = w - 20;
     const pulse = reducedMotion ? 1 : 0.82 + 0.18 * Math.sin(this.clock.time * 10);
-    const phaseColor = !alive ? C_GOLD : phase === 2 ? C_CRIT : phase === 1 ? C_WARN : C_CYAN;
-    const [strained = 5, critical = 2] = CONFIG.castle.phaseThresholds;
+    const R = Math.max(30, Math.min(66, cw / 2 - 4));
+    const coreH = HEAD + 96 + 2 * R + 10;
+    const shieldsH = HEAD + 124;
+    const gravityH = HEAD + 62;
+    const tops = this.stack([coreH, shieldsH, gravityH]);
 
-    const R = full ? Math.min(96, cw / 2 - 4) : 0;
-    const coreH = 28 + 46 + (full ? 2 * R + 12 : 0);
-    const shieldsH = 28 + 3 * 19 + 32;
-    const gravityH = 28 + (full ? 36 : 22);
-    const phasesH = 28 + 3 * 25;
-    const systemH = 28 + 3 * 18;
-    const tops = full ? this.stack([coreH, shieldsH, gravityH, phasesH, systemH]) : this.stack([coreH, gravityH]);
-    let slot = 0;
-
-    // CORE: integrity cells with the phase thresholds, then the live schematic.
-    let y = tops[slot++] ?? PANEL_TOP;
-    this.card(x, y, w, coreH, 'CORE', alive ? PHASE_TAGS[phase] ?? '' : 'BREACHED', phaseColor, alive && phase === 2 ? pulse : 1);
-    const cy0 = y + 28;
-    this.row(cx, cw, cy0 + 8, 'INTEGRITY', `${game.coreHealth}/${CONFIG.castle.coreHealth}`, PALETTE.text, 12);
-    if (this.coreAccent > 0) {
-      c.save(); c.globalAlpha = Math.pow(this.coreAccent / CONFIG.feedback.coreHit, 3); c.textAlign = 'right'; c.letterSpacing = '0.5px';
-      text(c, `${game.coreHealth}/${CONFIG.castle.coreHealth}`, cx + cw, cy0 + 8, PALETTE.playerAccent, 12, 700); c.restore();
-    }
-    const cells = CONFIG.castle.coreHealth; const gap = 3;
-    const cellW = (cw - gap * (cells - 1)) / cells;
-    for (let i = 0; i < cells; i++) {
-      const px = cx + i * (cellW + gap); const py = cy0 + 15;
-      c.fillStyle = 'rgba(255, 255, 255, 0.05)'; c.fillRect(px, py, cellW, 11);
-      if (i < game.coreHealth) {
-        c.fillStyle = phase === 2 ? '#FF553D' : PALETTE.hostile; c.fillRect(px, py, cellW, 11);
-        c.fillStyle = 'rgba(255, 240, 212, 0.35)'; c.fillRect(px, py, cellW, 2);
-      } else if (game.coreHealth > 0 && i < Math.ceil(this.shownHealth)) {
-        c.fillStyle = 'rgba(255, 110, 75, 0.5)'; c.fillRect(px, py + 1, cellW * Math.max(0, Math.min(1, this.shownHealth - i)), 9);
-      } else {
-        c.strokeStyle = 'rgba(152, 166, 183, 0.28)'; c.lineWidth = 1; c.strokeRect(px + 0.5, py + 0.5, cellW - 1, 10);
-      }
-    }
-    // Phase thresholds under the cells: strained at 5, critical at 2.
-    c.letterSpacing = '1px'; c.textAlign = 'center';
-    for (const [at, label, color, level] of [[critical, 'CRIT', C_CRIT, 2], [strained, 'STRAIN', C_WARN, 1]] as const) {
-      const tx = cx + at * (cellW + gap) - gap / 2;
-      const lit = alive && phase >= level;
-      c.fillStyle = this.rgba(color, lit ? 0.9 : 0.4);
-      c.fillRect(tx - 0.5, cy0 + 28, 1, 5);
-      text(c, label, tx + 0.5, cy0 + 42, this.rgba(color, lit ? 0.95 : 0.5), 8, 700);
-    }
-    c.letterSpacing = '0px'; c.textAlign = 'left';
-    if (full) this.drawSchematic(game, cx + cw / 2, cy0 + 52 + R, R, reducedMotion);
+    // CORE: the big integrity readout and cells, then the live schematic.
+    let y = tops[0] ?? PANEL_TOP;
+    this.card(x, y, w, coreH, 'CORE');
+    this.coreReadout(game, cx, cw, y + HEAD + 34, 36, 18, true);
+    this.drawSchematic(game, cx + cw / 2, y + HEAD + 96 + R, R, reducedMotion);
 
     // SHIELDS: per-ring integrity and spin direction, then the reversal countdown.
-    if (full) {
-      y = tops[slot++] ?? y;
-      let intact = 0; let total = 0;
-      for (const ring of game.rings) for (const segment of ring.segments) { total++; if (segment.hp > 0) intact++; }
-      this.card(x, y, w, shieldsH, 'SHIELDS', `${intact}/${total}`, alive && intact > 0 ? C_TEXT : C_MUTED);
-      let ry = y + 37;
-      game.rings.forEach((ring, index) => {
-        const color = RING_RGB[index] ?? C_TEXT;
-        c.letterSpacing = '1px';
-        text(c, RING_TAGS[index] ?? '', cx, ry, this.rgba(color, 0.95), 9, 700);
-        c.letterSpacing = '0px';
-        const x0 = cx + 26; const x1 = cx + cw - 28;
-        const pitch = (x1 - x0) / ring.segments.length;
-        let count = 0;
-        ring.segments.forEach((segment, k) => {
-          const px = x0 + k * pitch; const pw = pitch - 1.5;
-          if (segment.hp >= CONFIG.castle.segmentHealth) { c.fillStyle = this.rgba(color, 0.9); c.fillRect(px, ry - 8, pw, 9); count++; }
-          else if (segment.hp > 0) {
-            // Cracked: half a cell.
-            count++;
-            c.fillStyle = this.rgba(color, 0.22); c.fillRect(px, ry - 8, pw, 9);
-            c.fillStyle = this.rgba(color, 0.9); c.fillRect(px, ry - 3, pw, 4);
-          } else {
-            const rebuilding = ring.rebuild !== 'solid' && alive && !reducedMotion ? 0.25 + 0.25 * Math.sin(this.clock.time * 12) : 0.2;
-            c.strokeStyle = this.rgba(ring.rebuild === 'pending' && alive ? C_WARN : color, rebuilding); c.lineWidth = 1;
-            c.strokeRect(px + 0.5, ry - 7.5, pw - 1, 8);
-          }
-        });
-        c.textAlign = 'right';
-        text(c, String(count), cx + cw - 13, ry, count > 0 ? PALETTE.text : PALETTE.textMuted, 10, 700);
-        c.textAlign = 'left';
-        this.spinGlyph(cx + cw - 4, ry - 3.5, ring.speed, color);
-        ry += 19;
+    y = tops[1] ?? y;
+    let intact = 0; let total = 0;
+    for (const ring of game.rings) for (const segment of ring.segments) { total++; if (segment.hp > 0) intact++; }
+    this.card(x, y, w, shieldsH, 'SHIELDS', `${intact}/${total}`, alive && intact > 0 ? C_TEXT : C_MUTED);
+    let ry = y + HEAD + 20;
+    game.rings.forEach((ring, index) => {
+      const color = RING_RGB[index] ?? C_TEXT;
+      c.letterSpacing = spacing(1);
+      text(c, RING_TAGS[index] ?? '', cx, ry, this.rgba(color, 1), 11, 700);
+      c.letterSpacing = '0px';
+      const x0 = cx + 32; const x1 = cx + cw - 36;
+      const pitch = (x1 - x0) / ring.segments.length;
+      let count = 0;
+      ring.segments.forEach((segment, k) => {
+        const px = x0 + k * pitch; const pw = pitch - 1.5;
+        if (segment.hp >= CONFIG.castle.segmentHealth) { c.fillStyle = this.rgba(color, 0.92); c.fillRect(px, ry - 10, pw, 11); count++; }
+        else if (segment.hp > 0) {
+          // Cracked: half a cell.
+          count++;
+          c.fillStyle = this.rgba(color, 0.22); c.fillRect(px, ry - 10, pw, 11);
+          c.fillStyle = this.rgba(color, 0.92); c.fillRect(px, ry - 4, pw, 5);
+        } else {
+          const rebuilding = ring.rebuild !== 'solid' && alive && !reducedMotion ? 0.25 + 0.25 * Math.sin(this.clock.time * 12) : 0.22;
+          c.strokeStyle = this.rgba(ring.rebuild === 'pending' && alive ? C_WARN : color, rebuilding); c.lineWidth = 1;
+          c.strokeRect(px + 0.5, ry - 9.5, pw - 1, 10);
+        }
       });
-      // Reversal: armed in the critical phase from round 2.
-      const armed = alive && game.round >= CONFIG.castle.reverseFromRound && phase === 2;
-      const ry2 = y + 28 + 3 * 19 + 15;
-      const warned = armed && game.reverseWarned;
-      const remaining = Math.max(0, game.reverseTimer);
-      const status = !armed
-        ? (game.round < CONFIG.castle.reverseFromRound ? 'ROUND 02+' : 'AT CRITICAL')
-        : warned ? `FLIP ${remaining.toFixed(1)}s` : `IN ${remaining.toFixed(1)}s`;
-      this.row(cx, cw, ry2, 'REVERSAL', status, armed ? this.rgba(C_LIME, warned ? pulse : 0.85) : PALETTE.textMuted, armed ? 10 : 8);
-      if (armed) this.meter(cx, ry2 + 5, cw, 4, 1 - remaining / CONFIG.castle.reverseInterval, C_LIME, warned ? 0.4 + 0.6 * pulse : 0.6, [1 - CONFIG.castle.reverseWarning / CONFIG.castle.reverseInterval]);
-      else this.offlineMeter(cx, ry2 + 5, cw, 4, C_MUTED);
-    }
+      c.textAlign = 'right';
+      text(c, String(count), cx + cw - 14, ry, count > 0 ? PALETTE.text : PALETTE.textMuted, 13, 700);
+      c.textAlign = 'left';
+      this.spinGlyph(cx + cw - 4, ry - 4.5, ring.speed, color);
+      ry += 25;
+    });
+    // Reversal: armed in the critical phase from round 2.
+    const armed = alive && game.round >= CONFIG.castle.reverseFromRound && phase === 2;
+    const ry2 = y + HEAD + 102;
+    const warned = armed && game.reverseWarned;
+    const remaining = Math.max(0, game.reverseTimer);
+    const status = !armed
+      ? (!alive ? 'OFFLINE' : game.round < CONFIG.castle.reverseFromRound ? `ROUND ${pad2(CONFIG.castle.reverseFromRound)}+` : 'AT CRITICAL')
+      : `${warned ? 'FLIP' : 'IN'} ${countdown(remaining)}`;
+    this.row(cx, cw, ry2, 'REVERSE', status, armed ? this.rgba(C_LIME, warned ? pulse : 0.9) : PALETTE.textMuted, armed ? 13 : 11);
+    if (armed) this.meter(cx, ry2 + 6, cw, 5, 1 - remaining / CONFIG.castle.reverseInterval, C_LIME, warned ? 0.4 + 0.6 * pulse : 0.6, [1 - CONFIG.castle.reverseWarning / CONFIG.castle.reverseInterval]);
+    else this.offlineMeter(cx, ry2 + 6, cw, 5, C_MUTED);
 
     // GRAVITY: online from round 2; the pull rises with the reactor phase.
-    {
-      y = tops[slot++] ?? y;
-      const online = game.round >= CONFIG.gravity.fromRound && alive;
-      this.card(x, y, w, gravityH, 'GRAVITY', online ? 'ONLINE' : 'OFFLINE', online ? C_FIELD : C_MUTED);
-      const strengths = CONFIG.gravity.phaseStrength;
-      const strength = strengths[phase] ?? 0;
-      const max = strengths[strengths.length - 1] ?? 1;
-      const gy = y + 37;
-      if (online) {
-        this.row(cx, cw, gy, 'WELL PULL', `${strength}`, this.rgba(C_FIELD, 1));
-        this.meter(cx, gy + 5, cw, 4, (strength / max) * arenaTone.gravity, C_FIELD, 0.75, [strengths[0] / max, (strengths[1] ?? 0) / max]);
-      } else {
-        this.row(cx, cw, gy, 'WELL PULL', '—', PALETTE.textMuted);
-        this.offlineMeter(cx, gy + 5, cw, 4, C_MUTED);
-      }
-      if (full) text(c, online ? 'RISES AS CORE WEAKENS' : alive ? 'ENGAGES FROM ROUND 02' : 'FORTRESS DOWN', cx, gy + 22, PALETTE.textMuted, 8, 600);
+    y = tops[2] ?? y;
+    const online = game.round >= CONFIG.gravity.fromRound && alive;
+    this.card(x, y, w, gravityH, 'GRAVITY', online ? 'ONLINE' : 'OFFLINE', online ? C_FIELD : C_MUTED);
+    const strengths = CONFIG.gravity.phaseStrength;
+    const strength = strengths[phase] ?? 0;
+    const max = strengths[strengths.length - 1] ?? 1;
+    const gy = y + HEAD + 20;
+    if (online) {
+      this.row(cx, cw, gy, 'WELL PULL', `${strength}`, this.rgba(C_FIELD, 1), 14);
+      this.meter(cx, gy + 6, cw, 5, (strength / max) * arenaTone.gravity, C_FIELD, 0.8, [strengths[0] / max, (strengths[1] ?? 0) / max]);
+    } else {
+      this.row(cx, cw, gy, 'WELL PULL', '—', PALETTE.textMuted, 14);
+      this.offlineMeter(cx, gy + 6, cw, 5, C_MUTED);
     }
-    if (!full) return;
-
-    // PHASES: what each reactor phase brings, the live one lit.
-    y = tops[slot++] ?? y;
-    this.card(x, y, w, phasesH, 'PHASES');
-    const pattern = (p: number): string => SHORT_PATTERNS[Math.max(0, Math.min(p, game.round - 1))] ?? '';
-    const flips = game.round >= CONFIG.castle.reverseFromRound ? ' · FLIPS' : '';
-    const details = [
-      `${pattern(0)} SHOT`,
-      `SPIN ×${CONFIG.castle.phaseRingSpeed[1]} · ${pattern(1)}`,
-      `SPIN ×${CONFIG.castle.phaseRingSpeed[2]} · ${pattern(2)}${flips}`,
-    ];
-    const ranges = [`${CONFIG.castle.coreHealth}–${strained + 1}`, `${strained}–${critical + 1}`, `${critical}–1`];
-    for (let index = 0; index < 3; index++) {
-      const py = y + 38 + index * 25;
-      const live = alive && index === phase;
-      const color = index === 2 ? C_CRIT : index === 1 ? C_WARN : C_CYAN;
-      if (live) {
-        c.fillStyle = this.rgba(color, 0.08); c.fillRect(cx - 4, py - 10, cw + 8, 24);
-        c.fillStyle = this.rgba(color, index === 2 ? pulse : 0.9); c.fillRect(cx - 4, py - 10, 2, 24);
-      }
-      c.letterSpacing = '1px';
-      text(c, PHASE_TAGS[index] ?? '', cx + 2, py, this.rgba(color, live ? 1 : 0.5), 9, 700);
-      c.textAlign = 'right'; text(c, ranges[index] ?? '', cx + cw, py, live ? PALETTE.text : PALETTE.textMuted, 9, 700); c.textAlign = 'left';
-      c.letterSpacing = '0px';
-      text(c, details[index] ?? '', cx + 2, py + 11, live ? PALETTE.textMuted : 'rgba(152, 166, 183, 0.55)', 8, 600);
-    }
-
-    // SYSTEM: the utility keys, always at hand.
-    y = tops[slot++] ?? y;
-    this.card(x, y, w, systemH, 'SYSTEM');
-    const keys = [
-      [BINDINGS.hint.label, 'CONTROLS', 'REPLAY', 0],
-      [BINDINGS.restart.label, 'RESTART', 'RUN', 0],
-      [BINDINGS.mute.label, 'SOUND', this.muted ? 'OFF' : 'ON', Math.pow(this.muteAccent / CONFIG.feedback.statusAccent, 3)],
-    ] as const;
-    keys.forEach(([key, label, value, accent], index) => {
-      const ky = y + 27 + index * 18;
-      c.fillStyle = PALETTE.keyFill; c.fillRect(cx, ky, 14, 14);
-      c.strokeStyle = this.rgba(C_MUTED, 0.8); c.lineWidth = 1; c.strokeRect(cx + 0.5, ky + 0.5, 13, 13);
-      c.textAlign = 'center'; text(c, key, cx + 7, ky + 10.5, PALETTE.text, 9, 700);
-      c.textAlign = 'left'; c.letterSpacing = '1px';
-      text(c, label, cx + 21, ky + 10.5, PALETTE.textMuted, 9, 600);
-      c.textAlign = 'right';
-      this.accentedText(value, cx + cw, ky + 10.5, accent, index === 2 && this.muted ? '#FF9A82' : PALETTE.text, 9, 700);
-      c.textAlign = 'left'; c.letterSpacing = '0px';
-    });
+    text(c, online ? 'RISES AS CORE FALLS' : alive ? `ONLINE FROM ROUND ${pad2(CONFIG.gravity.fromRound)}` : 'FORTRESS DOWN', cx, gy + 32, PALETTE.textMuted, 11, 600);
   }
 
   /** A small circular arrow showing a ring's spin (clockwise on screen for positive speed). */
   private spinGlyph(x: number, y: number, speed: number, color: RGB): void {
     const c = this.ctx;
     const dir = speed >= 0 ? 1 : -1;
-    const r = 4;
+    const r = 4.5;
     const a0 = -Math.PI * 0.9; const a1 = a0 + dir * Math.PI * 1.35;
-    c.strokeStyle = this.rgba(color, 0.95); c.lineWidth = 1.3;
+    c.strokeStyle = this.rgba(color, 0.95); c.lineWidth = 1.4;
     c.beginPath(); c.arc(x, y, r, a0, a1, dir < 0); c.stroke();
     const hx = x + Math.cos(a1) * r; const hy = y + Math.sin(a1) * r;
     const tx = -Math.sin(a1) * dir; const ty = Math.cos(a1) * dir;
     c.fillStyle = this.rgba(color, 0.95);
-    c.beginPath(); c.moveTo(hx + tx * 3.2, hy + ty * 3.2); c.lineTo(hx - ty * 2.4, hy + tx * 2.4); c.lineTo(hx + ty * 2.4, hy - tx * 2.4); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(hx + tx * 3.4, hy + ty * 3.4); c.lineTo(hx - ty * 2.6, hy + tx * 2.6); c.lineTo(hx + ty * 2.6, hy - tx * 2.6); c.closePath(); c.fill();
   }
 
   /**
    * Live mini schematic of the castle: the three rings turning at their real
-   * angles with every segment's state, the core with its HP ring, and the
-   * cannon's bearing (with its aim line while it charges or is locked).
+   * angles with every segment's state, the core, and the cannon's bearing
+   * (with its aim line while it charges or is locked). Core integrity is
+   * shown once, by the cells above it.
    */
   private drawSchematic(game: Game, x: number, y: number, R: number, reducedMotion: boolean): void {
     const c = this.ctx;
@@ -1375,33 +1460,22 @@ export class HudView {
         c.stroke();
       }
     });
-    // Core and its HP ring.
+    // Core.
     const coreR = Math.max(5, CONFIG.castle.coreRadius * scale * 0.85);
     const coreColor = !alive ? C_GOLD : phase === 2 ? C_CRIT : C_HOSTILE;
     c.fillStyle = this.rgba(coreColor, 0.16);
     c.beginPath(); c.arc(x, y, coreR * 2, 0, TAU); c.fill();
     c.fillStyle = this.rgba(coreColor, alive ? 0.9 : 0.35);
     c.beginPath(); c.arc(x, y, coreR, 0, TAU); c.fill();
-    const hpR = coreR + 4; const cells = CONFIG.castle.coreHealth; const cell = TAU / cells;
-    c.lineWidth = 2;
-    for (let pass = 0; pass < 2; pass++) {
-      c.beginPath();
-      for (let i = 0; i < cells; i++) {
-        if ((i < game.coreHealth) !== (pass === 0)) continue;
-        const a0 = -Math.PI / 2 + i * cell + 0.09; const a1 = a0 + cell - 0.18;
-        c.moveTo(x + Math.cos(a0) * hpR, y + Math.sin(a0) * hpR); c.arc(x, y, hpR, a0, a1);
-      }
-      c.strokeStyle = pass === 0 ? this.rgba(coreColor, 0.95) : 'rgba(152, 166, 183, 0.22)';
-      c.stroke();
-    }
     if (!alive) return;
     // Cannon bearing, and its aim line while it charges or is locked.
     const cannon = game.threats.cannon;
     const ca = cannon.angle; const ux = Math.cos(ca); const uy = Math.sin(ca);
     const loaded = cannon.mode === 'charging' || cannon.mode === 'locked';
     const aimColor = cannon.mode === 'locked' ? C_CRIT : C_WARN;
+    const base = coreR + 2;
     c.strokeStyle = loaded ? this.rgba(aimColor, 0.95) : this.rgba(C_HOSTILE, 0.8); c.lineWidth = 2;
-    c.beginPath(); c.moveTo(x + ux * (hpR + 2), y + uy * (hpR + 2)); c.lineTo(x + ux * (hpR + 7), y + uy * (hpR + 7)); c.stroke();
+    c.beginPath(); c.moveTo(x + ux * base, y + uy * base); c.lineTo(x + ux * (base + 6), y + uy * (base + 6)); c.stroke();
     if (loaded) {
       const spread = cannon.pattern === 2 ? [0, -CONFIG.cannon.spreadAngle, CONFIG.cannon.spreadAngle] : [0];
       c.strokeStyle = this.rgba(aimColor, cannon.mode === 'locked' ? 0.85 : 0.45); c.lineWidth = 1;
@@ -1409,16 +1483,58 @@ export class HudView {
       c.beginPath();
       for (const offset of spread) {
         const a = ca + offset;
-        c.moveTo(x + Math.cos(a) * (hpR + 8), y + Math.sin(a) * (hpR + 8)); c.lineTo(x + Math.cos(a) * (R - 2), y + Math.sin(a) * (R - 2));
+        c.moveTo(x + Math.cos(a) * (base + 7), y + Math.sin(a) * (base + 7)); c.lineTo(x + Math.cos(a) * (R - 2), y + Math.sin(a) * (R - 2));
       }
       c.stroke();
       c.setLineDash(NO_DASH);
     }
   }
 
-  // ---- THREATS / PILOT (right)
+  // ---- PILOT · THREATS (right)
 
-  private drawThreatPanel(game: Game, x: number, w: number, full: boolean, reducedMotion: boolean): void {
+  /** PILOT: lives (big ship icons), boost readiness and the clears toward the next extra life. */
+  private drawPilotCard(game: Game, x: number, y: number, w: number, h: number, reducedMotion: boolean): void {
+    const c = this.ctx;
+    const cx = x + 10; const cw = w - 20;
+    this.card(x, y, w, h, 'PILOT');
+    const y0 = y + HEAD;
+    // Lives.
+    c.letterSpacing = spacing(1); c.textAlign = 'left';
+    text(c, 'LIVES', cx, y0 + 22, PALETTE.textMuted, 11, 600);
+    c.letterSpacing = '0px';
+    const step = Math.min(21, (cw - 74) / Math.max(1, CONFIG.lives.maximum - 1));
+    this.drawLives(game, cx + 67, y0 + 17, reducedMotion, false, step, 1.35);
+    // Boost.
+    const destroyed = game.lives <= 0 || game.state === 'respawning' || game.state === 'game-over';
+    const standby = game.state === 'castle-destroyed';
+    const stunned = game.playable && game.ship.stun > 0;
+    const ready = game.ship.boostCooldown <= 0 && !stunned;
+    const charge = clamp01(1 - game.ship.boostCooldown / CONFIG.boost.cooldown);
+    const status = destroyed ? 'OFFLINE' : standby ? 'STANDBY' : stunned ? (thrustAuthority(game.ship.stun) === 0 ? 'SHORTED' : 'SPUTTER') : ready ? 'READY' : countdown(game.ship.boostCooldown);
+    const by = y0 + 52;
+    this.row(cx, cw, by, `BOOST · ${BINDINGS.boost.label}`, status, destroyed ? '#FF9A82' : stunned ? PALETTE.warning : ready && !standby ? PALETTE.playerAccent : PALETTE.text, 15);
+    if (destroyed || standby) this.offlineMeter(cx, by + 6, cw, 9, destroyed ? C_HOSTILE : C_CYAN);
+    else {
+      this.meter(cx, by + 6, cw, 9, charge, stunned ? C_WARN : C_CYAN, ready ? 1 : 0.5);
+      if (ready) { c.fillStyle = 'rgba(255, 255, 255, 0.45)'; c.fillRect(cx, by + 6, cw, 2); }
+    }
+    // Clears toward the next extra life.
+    const ny = y0 + 92;
+    const interval = CONFIG.lives.clearInterval;
+    const progress = game.clears % interval;
+    const capped = game.lives >= CONFIG.lives.maximum;
+    const left = interval - progress;
+    this.row(cx, cw, ny, 'NEXT LIFE', capped ? 'AT MAX' : `${left} CLEAR${left === 1 ? '' : 'S'}`, capped ? PALETTE.textMuted : PALETTE.text, 13);
+    const sw = (cw - 4 * (interval - 1)) / interval;
+    for (let k = 0; k < interval; k++) {
+      const sx = cx + k * (sw + 4);
+      if (capped) { this.offlineMeter(sx, ny + 6, sw, 6, C_MUTED); continue; }
+      c.fillStyle = k < progress ? this.rgba(C_CYAN, 0.9) : 'rgba(255, 255, 255, 0.07)';
+      c.fillRect(sx, ny + 6, sw, 6);
+    }
+  }
+
+  private drawThreatPanel(game: Game, x: number, w: number, reducedMotion: boolean): void {
     const c = this.ctx;
     const alive = game.castleAlive;
     const threats = game.threats;
@@ -1430,256 +1546,178 @@ export class HudView {
     let blobs = 0; for (const blob of threats.blobs) if (!Number.isFinite(blob.killedAt)) blobs++;
     const launcher = threats.phase;
     const launching = alive && launcher.mode !== 'idle';
-    const active = hunting + orbs + blobs;
 
-    const pitch = full ? 30 : 24;
-    const hostilesH = 28 + 3 * pitch;
-    const cannonH = 28 + (full ? 46 : 30);
-    const launcherH = 28 + 46;
-    const pilotRow = full ? 21 : 20;
-    const pilotH = 28 + (full ? 5 : 3) * pilotRow + 2;
-    let y = PANEL_TOP;
+    const pilotH = HEAD + 112;
+    const hostilesH = HEAD + 126;
+    const cannonH = HEAD + 86;
+    const launcherH = HEAD + 62;
+    const tops = this.stack([pilotH, hostilesH, cannonH, launcherH]);
+    this.drawPilotCard(game, x, tops[0] ?? PANEL_TOP, w, pilotH, reducedMotion);
 
-    // HOSTILES: live counts, one pip per unit.
-    this.card(x, y, w, hostilesH, full ? 'HOSTILES' : 'THREATS', active > 0 ? `${active} ACTIVE` : 'CLEAR', active > 0 ? C_HOSTILE : C_MUTED);
+    // HOSTILES: live counts with one pip per unit.
+    let y = tops[1] ?? PANEL_TOP;
+    this.card(x, y, w, hostilesH, 'HOSTILES');
     const rows = [
       [0, 'SPARKS', hunting, C_HOSTILE, hunting > 0 ? (docked ? `HUNTING · ${docked} DOCKED` : 'HUNTING YOU') : docked > 0 ? `${docked} DOCKED ON RINGS` : 'NONE'],
       [1, 'ORBS', orbs, C_CRIT, orbs > 0 ? 'IN FLIGHT' : 'NONE IN FLIGHT'],
       [2, 'BLOBS', blobs, C_PHASE, blobs > 0 ? 'HOMING · PIERCING' : launching ? 'LAUNCH IMMINENT' : 'NONE'],
     ] as const;
     rows.forEach(([glyph, label, count, color, detail], index) => {
-      const ry = y + 38 + index * pitch;
+      const ry = y + HEAD + 22 + index * 40;
       const lit = count > 0 || (glyph === 2 && launching);
-      this.threatGlyph(cx + 4, ry - 4, glyph, color, lit ? 1 : 0.35);
-      c.letterSpacing = '1px';
-      text(c, label, cx + 14, ry, lit ? PALETTE.text : PALETTE.textMuted, 10, 700);
+      this.threatGlyph(cx + 5, ry - 5, glyph, color, lit ? 1 : 0.35, 1.3);
+      c.letterSpacing = spacing(1);
+      text(c, label, cx + 17, ry, lit ? PALETTE.text : PALETTE.textMuted, 12, 700);
       c.letterSpacing = '0px';
       c.textAlign = 'right';
-      text(c, String(count), cx + cw, ry + 1, lit ? this.rgba(color, 1) : PALETTE.textMuted, 14, 700);
+      text(c, String(count), cx + cw, ry + 4, lit ? this.rgba(color, 1) : PALETTE.textMuted, 22, 700);
       c.textAlign = 'left';
-      if (!full) return;
-      for (let p = 0; p < Math.min(5, count); p++) { c.fillStyle = this.rgba(color, 0.85); c.fillRect(cx + cw - 22 - p * 7, ry - 8, 4, 4); }
-      text(c, detail, cx + 14, ry + 11, PALETTE.textMuted, 8, 600);
+      for (let p = 0; p < Math.min(5, count); p++) { c.fillStyle = this.rgba(color, 0.85); c.fillRect(cx + cw - 27 - p * 8, ry - 9, 5, 5); }
+      text(c, detail, cx + 17, ry + 16, lit ? PALETTE.textMuted : 'rgba(152, 166, 183, 0.7)', 11, 600);
     });
-    y += hostilesH + CARD_GAP;
 
-    // CANNON: state, timing bar with the lock point, the pattern it fires.
+    // CANNON: state, its countdown, the timing bar with the lock point, the pattern it fires.
+    y = tops[2] ?? y;
     {
       const cannon = threats.cannon;
       const loaded = cannon.mode === 'charging' || cannon.mode === 'locked';
       const pattern = loaded ? cannon.pattern : Math.min(reactorPhase(game.coreHealth), game.round - 1);
       this.card(x, y, w, cannonH, 'CANNON', alive ? PATTERN_NAMES[pattern] ?? '' : '', pattern > 0 ? C_HOSTILE : C_MUTED);
-      const cy0 = y + 40;
+      const y0 = y + HEAD;
       const lockAt = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration;
-      let state = 'OFFLINE'; let color: RGB = C_MUTED; let fill = 0; let detail = 'FORTRESS DOWN'; let timer = '';
+      let state = 'OFFLINE'; let color: RGB = C_MUTED; let fill = 0; let detail = 'FORTRESS DOWN';
+      let label = 'AIM'; let value = '—'; let ticks: readonly number[] = NO_TICKS;
       if (alive && !game.playable) {
         state = 'STANDBY'; detail = 'AWAITING A TARGET';
       } else if (alive) {
         if (cannon.mode === 'tracking') {
-          state = 'TRACKING'; color = C_TEXT; detail = game.round >= CONFIG.cannon.leadFromRound ? 'LEADS YOUR COURSE' : 'SWEEPING FOR YOU';
+          state = 'TRACKING'; color = C_TEXT; detail = 'SWEEPING FOR YOU';
+          value = game.round >= CONFIG.cannon.leadFromRound ? 'LEADS YOU' : 'DIRECT';
         } else if (cannon.mode === 'charging') {
-          state = 'CHARGING'; color = C_WARN; fill = cannon.elapsed / CONFIG.cannon.charge;
-          timer = `LOCK ${Math.max(0, lockAt - cannon.elapsed).toFixed(1)}s`; detail = 'COUNTER-SHOT NOW: ×2';
+          state = 'CHARGING'; color = C_WARN; fill = cannon.elapsed / CONFIG.cannon.charge; ticks = [lockAt / CONFIG.cannon.charge];
+          label = 'LOCK IN'; value = countdown(lockAt - cannon.elapsed); detail = 'COUNTER-SHOT IT ×2';
         } else if (cannon.mode === 'locked') {
-          state = 'LOCKED'; color = C_CRIT; fill = cannon.elapsed / CONFIG.cannon.charge;
-          timer = `FIRE ${Math.max(0, CONFIG.cannon.charge - cannon.elapsed).toFixed(1)}s`; detail = 'LINE LOCKED · SIDESTEP';
+          state = 'LOCKED'; color = C_CRIT; fill = cannon.elapsed / CONFIG.cannon.charge; ticks = [lockAt / CONFIG.cannon.charge];
+          label = 'FIRE IN'; value = countdown(CONFIG.cannon.charge - cannon.elapsed); detail = 'SIDESTEP THE LINE';
         } else {
           state = 'RECOVERY'; color = C_CYAN; fill = cannon.remaining / CONFIG.cannon.recovery;
-          timer = `${cannon.remaining.toFixed(1)}s`; detail = cannon.burstRemaining > 0 ? 'BURST FOLLOW-UP' : 'COOLING · YOUR OPENING';
+          label = 'READY IN'; value = countdown(cannon.remaining); detail = cannon.burstRemaining > 0 ? 'BURST FOLLOW-UP' : 'YOUR OPENING';
         }
       }
-      c.letterSpacing = '2px';
-      text(c, state, cx, cy0 + 2, this.rgba(color, state === 'LOCKED' ? pulse : 1), full ? 14 : 12, 700);
+      c.letterSpacing = spacing(2);
+      text(c, state, cx, y0 + 23, this.rgba(color, state === 'LOCKED' ? pulse : 1), 17, 700);
       c.letterSpacing = '0px';
-      if (timer && full) { c.textAlign = 'right'; text(c, timer, cx + cw, cy0 + 1, PALETTE.textMuted, 8, 700); c.textAlign = 'left'; }
-      if (!alive || state === 'STANDBY') this.offlineMeter(cx, cy0 + 8, cw, 5, C_MUTED);
+      this.row(cx, cw, y0 + 45, label, value, value === '—' ? PALETTE.textMuted : color === C_TEXT ? PALETTE.text : this.rgba(color, 1), 14);
+      if (!alive || state === 'STANDBY') this.offlineMeter(cx, y0 + 52, cw, 8, C_MUTED);
       else if (state === 'TRACKING') {
         // A scanning block sweeps the idle track.
-        this.meter(cx, cy0 + 8, cw, 5, 0, C_TEXT);
+        this.meter(cx, y0 + 52, cw, 8, 0, C_TEXT);
         const sweep = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.clock.time * 2.4);
-        c.fillStyle = 'rgba(220, 229, 239, 0.3)'; c.fillRect(cx + (cw - 14) * sweep, cy0 + 8, 14, 5);
-      } else this.meter(cx, cy0 + 8, cw, 5, fill, color, 0.85, state === 'RECOVERY' ? NO_TICKS : [lockAt / CONFIG.cannon.charge]);
-      if (full) text(c, detail, cx, cy0 + 26, PALETTE.textMuted, 8, 600);
-      y += cannonH + CARD_GAP;
+        c.fillStyle = 'rgba(220, 229, 239, 0.3)'; c.fillRect(cx + (cw - 16) * sweep, y0 + 52, 16, 8);
+      } else this.meter(cx, y0 + 52, cw, 8, fill, color, 0.85, ticks);
+      text(c, detail, cx, y0 + 78, PALETTE.textMuted, 11, 600);
     }
 
-    // LAUNCHER: the phase-blob anti-camp meter, then its charge and lock.
-    if (full) {
+    // LAUNCHER: the phase-blob launch countdown, or its anti-camp meter.
+    y = tops[3] ?? y;
+    {
       const charging = launcher.mode === 'charging'; const locked = launcher.mode === 'locked';
       const cooling = launcher.cooldown > 0 || launcher.grace > 0;
       const tag = !alive ? 'OFFLINE' : locked ? 'LOCKED' : charging ? 'CHARGING' : !game.playable ? 'STANDBY' : launcher.grace > 0 ? 'GRACE' : cooling ? 'COOLING' : 'ARMED';
       this.card(x, y, w, launcherH, 'LAUNCHER', tag, !alive || !game.playable ? C_MUTED : launching ? C_PHASE : cooling ? C_MUTED : C_FIELD, locked ? pulse : 1);
-      const ly = y + 37;
-      if (launching && alive) {
-        const t = launcher.elapsed / CONFIG.phaseBlob.warning;
-        this.row(cx, cw, ly, 'BLOB LAUNCH', `${Math.max(0, CONFIG.phaseBlob.warning - launcher.elapsed).toFixed(1)}s`, this.rgba(C_PHASE, locked ? pulse : 1), 9);
-        this.meter(cx, ly + 5, cw, 5, t, C_PHASE, 0.9, [(CONFIG.phaseBlob.warning - CONFIG.phaseBlob.lockedDuration) / CONFIG.phaseBlob.warning]);
-        text(c, locked ? 'AIM LOCKED · BOOST CLEAR' : 'TRACKING YOUR POSITION', cx, ly + 23, PALETTE.textMuted, 8, 600);
+      const ly = y + HEAD + 20;
+      if (launching) {
+        const warning = CONFIG.phaseBlob.warning;
+        this.row(cx, cw, ly, 'BLOB LAUNCH', countdown(warning - launcher.elapsed), this.rgba(C_PHASE, locked ? pulse : 1), 14);
+        this.meter(cx, ly + 6, cw, 6, launcher.elapsed / warning, C_PHASE, 0.9, [(warning - CONFIG.phaseBlob.lockedDuration) / warning]);
+        text(c, locked ? 'LOCKED · BOOST CLEAR' : 'TRACKING YOU', cx, ly + 32, PALETTE.textMuted, 11, 600);
       } else {
         const charge = alive ? launcher.charge : 0;
-        this.row(cx, cw, ly, 'CAMP METER', `${Math.round(charge * 100)}%`, charge > 0.6 ? this.rgba(C_PHASE, 1) : PALETTE.text, 9);
-        if (alive) this.meter(cx, ly + 5, cw, 5, charge, C_PHASE, 0.45 + 0.45 * charge, [0.25, 0.5, 0.75]);
-        else this.offlineMeter(cx, ly + 5, cw, 5, C_MUTED);
-        text(c, 'CAMPING OR SPAM FILLS IT', cx, ly + 23, PALETTE.textMuted, 8, 600);
+        this.row(cx, cw, ly, 'CAMP METER', `${Math.round(charge * 100)}%`, charge > 0.6 ? this.rgba(C_PHASE, 1) : PALETTE.text, 14);
+        if (alive) this.meter(cx, ly + 6, cw, 6, charge, C_PHASE, 0.45 + 0.45 * charge, [0.25, 0.5, 0.75]);
+        else this.offlineMeter(cx, ly + 6, cw, 6, C_MUTED);
+        text(c, alive ? 'CAMPING FILLS IT' : 'FORTRESS DOWN', cx, ly + 32, PALETTE.textMuted, 11, 600);
       }
-      y += launcherH + CARD_GAP;
     }
-
-    // PILOT: boost, round and best, lives with capacity, extra-life progress, hull.
-    {
-      this.card(x, y, w, pilotH, 'PILOT');
-      let py = y + 38;
-      const destroyed = game.lives <= 0 || game.state === 'respawning' || game.state === 'game-over';
-      const standby = game.state === 'castle-destroyed';
-      const stunned = game.playable && game.ship.stun > 0;
-      const ready = game.ship.boostCooldown <= 0 && !stunned;
-      const charge = Math.max(0, Math.min(1, 1 - game.ship.boostCooldown / CONFIG.boost.cooldown));
-      const boostStatus = destroyed ? 'OFFLINE' : standby ? 'STANDBY' : stunned ? 'SHORTED' : ready ? 'READY' : `${game.ship.boostCooldown.toFixed(1)}s`;
-      this.row(cx, cw, py, `BOOST ${BINDINGS.boost.label}`, boostStatus, destroyed ? '#FF9A82' : stunned ? PALETTE.warning : ready && !standby ? PALETTE.playerAccent : PALETTE.textMuted, 9);
-      if (destroyed || standby) this.offlineMeter(cx, py + 4, cw, 3, destroyed ? C_HOSTILE : C_CYAN);
-      else this.meter(cx, py + 4, cw, 3, charge, stunned ? C_WARN : C_CYAN, ready ? 1 : 0.5);
-      py += pilotRow;
-      const best = Math.max(this.best, game.round);
-      this.row(cx, cw, py, 'ROUND', pad2(game.round), PALETTE.text, 11);
-      c.letterSpacing = '1px'; c.textAlign = 'right';
-      text(c, `BEST ${pad2(best)}`, cx + cw - 22, py, game.round >= best && this.best > 1 ? this.rgba(C_GOLD, 0.9) : PALETTE.textMuted, 8, 700);
-      c.letterSpacing = '0px'; c.textAlign = 'left';
-      py += pilotRow;
-      c.letterSpacing = '1px'; text(c, 'LIVES', cx, py, PALETTE.textMuted, 9, 600); c.letterSpacing = '0px';
-      this.drawLives(game, cx + 48, py - 3.5, reducedMotion, false, 13, 0.8);
-      c.textAlign = 'right'; text(c, `MAX ${CONFIG.lives.maximum}`, cx + cw, py, 'rgba(152, 166, 183, 0.75)', 8, 600); c.textAlign = 'left';
-      if (full) {
-        py += pilotRow;
-        const interval = CONFIG.lives.clearInterval;
-        const progress = game.clears % interval;
-        const capped = game.lives >= CONFIG.lives.maximum;
-        c.letterSpacing = '1px'; text(c, 'NEXT LIFE', cx, py, PALETTE.textMuted, 9, 600); c.letterSpacing = '0px';
-        for (let k = 0; k < interval; k++) {
-          const px = cx + 70 + k * 9;
-          if (k < progress) { c.fillStyle = this.rgba(C_CYAN, 0.9); this.diamond(px, py - 3.5, 3.2); }
-          else { c.strokeStyle = this.rgba(C_MUTED, 0.6); c.lineWidth = 1; c.beginPath(); c.moveTo(px, py - 6.7); c.lineTo(px + 3.2, py - 3.5); c.lineTo(px, py - 0.3); c.lineTo(px - 3.2, py - 3.5); c.closePath(); c.stroke(); }
-        }
-        c.textAlign = 'right';
-        text(c, capped ? 'AT MAX' : `${interval - progress} CLEAR${interval - progress === 1 ? '' : 'S'}`, cx + cw, py, capped ? PALETTE.textMuted : PALETTE.text, 8, 700);
-        c.textAlign = 'left';
-        py += pilotRow;
-        const hull = game.state === 'game-over' || game.lives <= 0 ? 'LOST' : game.state === 'respawning' ? 'RESPAWNING' : standby ? 'WARPING' : stunned ? (thrustAuthority(game.ship.stun) === 0 ? 'SHORTED' : 'SPUTTERING') : 'NOMINAL';
-        const hullColor = hull === 'NOMINAL' ? PALETTE.playerAccent : hull === 'LOST' || hull === 'RESPAWNING' ? '#FF9A82' : hull === 'WARPING' ? '#FFE6B0' : PALETTE.warning;
-        this.row(cx, cw, py, 'HULL', hull, hullColor, 9);
-      }
-      y += pilotH + CARD_GAP;
-    }
-
-    // COMBAT LOG: fills the rest of the column, newest first.
-    if (!full) return;
-    const h = PANEL_BOTTOM - y;
-    const lines = Math.min(LOG_LINES, Math.floor((h - 32) / 15));
-    if (lines < 3) return;
-    this.card(x, y, w, h, 'COMBAT LOG');
-    c.save();
-    c.beginPath(); c.rect(cx - 6, y + 22, cw + 6, h - 26); c.clip();
-    for (let i = 0; i < lines; i++) {
-      const ly = y + 38 + i * 15;
-      const entry = this.logs[i];
-      if (!entry) {
-        // Empty slots stay ruled, like a console waiting for traffic.
-        c.fillStyle = 'rgba(152, 166, 183, 0.08)'; c.fillRect(cx, ly - 3, cw, 1);
-        continue;
-      }
-      const fresh = clamp01(1 - (this.clock.time - entry.time) / 0.6);
-      c.globalAlpha = Math.max(0.35, 1 - i * 0.075);
-      text(c, entry.stamp, cx, ly, 'rgba(152, 166, 183, 0.75)', 8, 600);
-      const label = entry.count > 1 ? `${entry.text} ×${entry.count}` : entry.text;
-      text(c, label, cx + 36, ly, this.rgba(entry.color, 0.78 + 0.22 * fresh), 8, 700);
-      if (fresh > 0) { c.fillStyle = this.rgba(entry.color, fresh); c.fillRect(cx - 5, ly - 6, 2, 7); }
-    }
-    c.restore();
   }
 
-  // ---- Compact panels (narrower sides): the essentials only.
+  // ---- Compact panels (narrower sides): the essentials only, still authoritative for core, lives and boost.
 
   private drawReactorCompact(game: Game, x: number, w: number, reducedMotion: boolean): void {
-    const c = this.ctx;
     const alive = game.castleAlive;
     const phase = reactorPhase(game.coreHealth);
     const cx = x + 10; const cw = w - 20;
-    const R = cw >= 80 ? Math.min(60, cw / 2 - 2) : 0;
-    const coreH = 28 + 34 + (R > 0 ? 2 * R + 12 : 0);
+    const R = cw >= 80 ? Math.min(58, cw / 2 - 2) : 0;
+    const coreH = HEAD + 50 + (R > 0 ? 2 * R + 12 : 0);
     let y = PANEL_TOP;
-    const phaseColor = !alive ? C_GOLD : phase === 2 ? C_CRIT : phase === 1 ? C_WARN : C_CYAN;
     this.card(x, y, w, coreH, 'CORE');
-    const y0 = y + 28;
-    text(c, `${game.coreHealth}/${CONFIG.castle.coreHealth}`, cx, y0 + 10, PALETTE.text, 13, 700);
-    c.textAlign = 'right'; c.letterSpacing = '1px';
-    text(c, alive ? ['STABLE', 'STRAIN', 'CRIT'][phase] ?? '' : 'DOWN', cx + cw, y0 + 9, this.rgba(phaseColor, 1), 8, 700);
-    c.textAlign = 'left'; c.letterSpacing = '0px';
-    const cells = CONFIG.castle.coreHealth; const gap = 2;
-    const cellW = (cw - gap * (cells - 1)) / cells;
-    for (let i = 0; i < cells; i++) {
-      const px = cx + i * (cellW + gap);
-      c.fillStyle = i < game.coreHealth ? (phase === 2 ? '#FF553D' : PALETTE.hostile) : 'rgba(255, 255, 255, 0.07)';
-      c.fillRect(px, y0 + 17, cellW, 8);
-    }
-    if (R > 0) this.drawSchematic(game, cx + cw / 2, y0 + 36 + R, R, reducedMotion);
+    this.coreReadout(game, cx, cw, y + HEAD + 24, 24, 12, false);
+    if (R > 0) this.drawSchematic(game, cx + cw / 2, y + HEAD + 50 + R, R, reducedMotion);
     y += coreH + CARD_GAP;
     const online = game.round >= CONFIG.gravity.fromRound && alive;
-    this.card(x, y, w, 28 + 22, 'GRAVITY');
+    this.card(x, y, w, HEAD + 32, 'GRAVITY');
     const strengths = CONFIG.gravity.phaseStrength;
     const max = strengths[strengths.length - 1] ?? 1;
     const strength = strengths[phase] ?? 0;
-    this.row(cx, cw, y + 37, 'PULL', online ? `${strength}` : 'OFF', online ? this.rgba(C_FIELD, 1) : PALETTE.textMuted, 9);
-    if (online) this.meter(cx, y + 42, cw, 4, (strength / max) * arenaTone.gravity, C_FIELD, 0.75);
-    else this.offlineMeter(cx, y + 42, cw, 4, C_MUTED);
+    this.row(cx, cw, y + HEAD + 18, 'PULL', online ? `${strength}` : 'OFF', online ? this.rgba(C_FIELD, 1) : PALETTE.textMuted, 13);
+    if (online) this.meter(cx, y + HEAD + 24, cw, 5, (strength / max) * arenaTone.gravity, C_FIELD, 0.8);
+    else this.offlineMeter(cx, y + HEAD + 24, cw, 5, C_MUTED);
   }
 
-  private drawThreatCompact(game: Game, x: number, w: number): void {
+  private drawThreatCompact(game: Game, x: number, w: number, reducedMotion: boolean): void {
     const c = this.ctx;
     const alive = game.castleAlive;
     const threats = game.threats;
     const cx = x + 10; const cw = w - 20;
+    let y = PANEL_TOP;
+    // PILOT: lives and boost.
+    const pilotH = HEAD + 64;
+    this.card(x, y, w, pilotH, 'PILOT');
+    this.drawLives(game, cx + 7, y + HEAD + 15, reducedMotion, false, Math.min(18, (cw - 14) / Math.max(1, CONFIG.lives.maximum - 1)), 1.15);
+    const destroyed = game.lives <= 0 || game.state === 'respawning' || game.state === 'game-over';
+    const ready = game.ship.boostCooldown <= 0 && game.playable && game.ship.stun <= 0;
+    this.row(cx, cw, y + HEAD + 46, 'BOOST', destroyed ? 'OFF' : !game.playable ? 'WAIT' : ready ? 'READY' : countdown(game.ship.boostCooldown), ready ? PALETTE.playerAccent : PALETTE.textMuted, 13);
+    if (game.playable) this.meter(cx, y + HEAD + 52, cw, 6, clamp01(1 - game.ship.boostCooldown / CONFIG.boost.cooldown), C_CYAN, ready ? 1 : 0.5);
+    else this.offlineMeter(cx, y + HEAD + 52, cw, 6, destroyed ? C_HOSTILE : C_CYAN);
+    y += pilotH + CARD_GAP;
+    // THREATS: counts.
     let hunting = 0; for (const spark of threats.sparks) if (spark.mode === 'pursuing') hunting++;
     let orbs = 0; for (const orb of threats.orbs) if (!orb.absorbed) orbs++;
     let blobs = 0; for (const blob of threats.blobs) if (!Number.isFinite(blob.killedAt)) blobs++;
-    let y = PANEL_TOP;
-    const h = 28 + 3 * 22;
+    const h = HEAD + 3 * 24;
     this.card(x, y, w, h, 'THREATS');
     const labelled = cw >= 84;
     const rows = [[0, 'SPARKS', hunting, C_HOSTILE], [1, 'ORBS', orbs, C_CRIT], [2, 'BLOBS', blobs, C_PHASE]] as const;
     rows.forEach(([glyph, label, count, color], index) => {
-      const ry = y + 39 + index * 22;
-      this.threatGlyph(cx + 4, ry - 4, glyph, color, count > 0 ? 1 : 0.35);
-      if (labelled) { c.letterSpacing = '1px'; text(c, label, cx + 14, ry, count > 0 ? PALETTE.text : PALETTE.textMuted, 9, 700); c.letterSpacing = '0px'; }
-      c.textAlign = 'right'; text(c, String(count), cx + cw, ry + 1, count > 0 ? this.rgba(color, 1) : PALETTE.textMuted, 13, 700); c.textAlign = 'left';
+      const ry = y + HEAD + 18 + index * 24;
+      this.threatGlyph(cx + 5, ry - 5, glyph, color, count > 0 ? 1 : 0.35, 1.15);
+      if (labelled) { c.letterSpacing = spacing(1); text(c, label, cx + 16, ry, count > 0 ? PALETTE.text : PALETTE.textMuted, 11, 700); c.letterSpacing = '0px'; }
+      c.textAlign = 'right'; text(c, String(count), cx + cw, ry + 2, count > 0 ? this.rgba(color, 1) : PALETTE.textMuted, 16, 700); c.textAlign = 'left';
     });
     y += h + CARD_GAP;
+    // CANNON: state.
     const cannon = threats.cannon;
     const state = !alive ? 'OFFLINE' : !game.playable ? 'STANDBY' : cannon.mode.toUpperCase();
     const color = state === 'LOCKED' ? C_CRIT : state === 'CHARGING' ? C_WARN : state === 'RECOVERY' ? C_CYAN : state === 'TRACKING' ? C_TEXT : C_MUTED;
-    this.card(x, y, w, 28 + 22, 'CANNON');
-    c.letterSpacing = '1px'; text(c, state, cx, y + 37, this.rgba(color, 1), 10, 700); c.letterSpacing = '0px';
+    this.card(x, y, w, HEAD + 30, 'CANNON');
+    c.letterSpacing = spacing(1); text(c, state, cx, y + HEAD + 16, this.rgba(color, 1), 12, 700); c.letterSpacing = '0px';
     const fill = cannon.mode === 'recovery' ? cannon.remaining / CONFIG.cannon.recovery : cannon.mode === 'tracking' ? 0 : cannon.elapsed / CONFIG.cannon.charge;
-    if (alive && game.playable) this.meter(cx, y + 42, cw, 4, fill, color, 0.85);
-    else this.offlineMeter(cx, y + 42, cw, 4, C_MUTED);
-    y += 28 + 22 + CARD_GAP;
-    this.card(x, y, w, 28 + 3 * 19, 'PILOT');
-    const ready = game.ship.boostCooldown <= 0 && game.playable && game.ship.stun <= 0;
-    this.row(cx, cw, y + 37, 'BOOST', !game.playable ? 'OFF' : ready ? 'READY' : `${game.ship.boostCooldown.toFixed(1)}s`, ready ? PALETTE.playerAccent : PALETTE.textMuted, 9);
-    this.row(cx, cw, y + 56, 'ROUND', pad2(game.round), PALETTE.text, 10);
-    this.drawLives(game, cx + 5, y + 71, false, false, 12, 0.75);
+    if (alive && game.playable) this.meter(cx, y + HEAD + 22, cw, 5, fill, color, 0.85);
+    else this.offlineMeter(cx, y + HEAD + 22, cw, 5, C_MUTED);
   }
 
   /** Threat-class glyphs echoing the arena silhouettes: spark hexagon, orb, warbly blob. */
-  private threatGlyph(x: number, y: number, kind: number, color: RGB, alpha: number): void {
+  private threatGlyph(x: number, y: number, kind: number, color: RGB, alpha: number, scale = 1): void {
     const c = this.ctx;
-    c.strokeStyle = this.rgba(color, alpha); c.fillStyle = this.rgba(color, alpha * 0.35); c.lineWidth = 1.3;
+    c.strokeStyle = this.rgba(color, alpha); c.fillStyle = this.rgba(color, alpha * 0.35); c.lineWidth = 1.4;
     c.beginPath();
     if (kind === 0) {
-      for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + Math.PI / 6; const px = x + Math.cos(a) * 4.2; const py = y + Math.sin(a) * 4.2; if (k === 0) c.moveTo(px, py); else c.lineTo(px, py); }
+      for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + Math.PI / 6; const px = x + Math.cos(a) * 4.2 * scale; const py = y + Math.sin(a) * 4.2 * scale; if (k === 0) c.moveTo(px, py); else c.lineTo(px, py); }
       c.closePath();
     } else if (kind === 1) {
-      c.arc(x, y, 3.4, 0, TAU);
+      c.arc(x, y, 3.4 * scale, 0, TAU);
     } else {
-      for (let k = 0; k <= 12; k++) { const a = k * TAU / 12; const r = 4.4 + 0.8 * Math.sin(a * 3); const px = x + Math.cos(a) * r; const py = y + Math.sin(a) * r; if (k === 0) c.moveTo(px, py); else c.lineTo(px, py); }
+      for (let k = 0; k <= 12; k++) { const a = k * TAU / 12; const r = (4.4 + 0.8 * Math.sin(a * 3)) * scale; const px = x + Math.cos(a) * r; const py = y + Math.sin(a) * r; if (k === 0) c.moveTo(px, py); else c.lineTo(px, py); }
       c.closePath();
     }
     c.fill(); c.stroke();
@@ -1688,7 +1726,7 @@ export class HudView {
   /** V BOOST readiness gauge; an explicit OFFLINE/STANDBY state when the ship cannot act. */
   private drawBoostGauge(game: Game): void {
     const c = this.ctx;
-    const bx = 648; const by = 19; const bw = 78; const bh = 12;
+    const bx = 648; const by = 16; const bw = 82; const bh = 17;
     const label = `${BINDINGS.boost.label} BOOST`;
     const destroyed = game.lives <= 0 || game.state === 'respawning' || game.state === 'game-over';
     c.save();
@@ -1710,10 +1748,10 @@ export class HudView {
       c.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
       c.globalAlpha = 1;
       c.textAlign = 'center'; c.letterSpacing = '1.5px';
-      c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = INK; c.font = font(9, 700);
+      c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = INK; c.font = font(11, 700);
       const status = destroyed ? 'OFFLINE' : 'STANDBY';
-      c.strokeText(status, bx + bw / 2 + 0.75, by + 9.5);
-      text(c, status, bx + bw / 2 + 0.75, by + 9.5, destroyed ? '#FF9A82' : '#9FEFFF', 9, 700);
+      c.strokeText(status, bx + bw / 2 + 0.75, by + 12.5);
+      text(c, status, bx + bw / 2 + 0.75, by + 12.5, destroyed ? '#FF9A82' : '#9FEFFF', 11, 700);
       c.letterSpacing = '0px';
       c.restore();
       return;

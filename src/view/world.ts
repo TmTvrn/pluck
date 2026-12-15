@@ -48,32 +48,36 @@ const BACKDROPS: readonly Backdrop[] = [
     ],
     vignette: 'rgba(6, 0, 10, 0.6)',
   },
-  { // 2 · critical: red-hot at the rim and in the nebulae, with a near-black
-    // play-space centre so red-orange threats (sparks, orbs, lock lines) still pop.
-    wash: [[0, 'rgba(22, 6, 10, 0.3)'], [0.4, 'rgba(40, 8, 12, 0.18)'], [0.68, 'rgba(90, 16, 20, 0.2)'], [0.9, 'rgba(124, 24, 24, 0.28)'], [1, 'rgba(132, 26, 24, 0.3)']],
+  { // 2 · critical: hotter in mood but darker and less saturated than every
+    // hostile. A near-black oxblood play space (sparks, orbs and lock lines
+    // own the warm-bright range), with the red heat pushed out to the rim and
+    // pooled in the corners like a furnace seen through the frame.
+    wash: [[0, 'rgba(14, 4, 8, 0.42)'], [0.45, 'rgba(26, 6, 10, 0.3)'], [0.72, 'rgba(58, 10, 16, 0.22)'], [0.9, 'rgba(96, 16, 20, 0.26)'], [1, 'rgba(110, 18, 20, 0.3)']],
     clouds: [
-      [120, 100, 270, 'rgba(170, 30, 36, 0.17)'],
-      [860, 640, 290, 'rgba(190, 72, 22, 0.15)'],
-      [880, 80, 230, 'rgba(176, 38, 48, 0.14)'],
-      [80, 660, 250, 'rgba(140, 22, 36, 0.14)'],
+      [40, 30, 250, 'rgba(150, 26, 30, 0.18)'],
+      [930, 680, 260, 'rgba(160, 44, 22, 0.15)'],
+      [940, 20, 220, 'rgba(146, 28, 36, 0.15)'],
+      [20, 700, 240, 'rgba(120, 18, 30, 0.16)'],
     ],
-    vignette: 'rgba(40, 4, 6, 0.4)',
+    vignette: 'rgba(34, 3, 6, 0.5)',
   },
 ];
 
 // Per-tier grid mesh colour and alpha, ambient grid glow tint, gravity streak
 // colour and frame accent. Interpolated by `heat`.
-const GRID_RGB: readonly RGB[] = [[74, 98, 168], [124, 94, 216], [208, 76, 70]];
-const GRID_ALPHA = [0.13, 0.175, 0.19];
+// Critical: a recessive, desaturated maroon lattice that never competes with hostiles.
+const GRID_RGB: readonly RGB[] = [[74, 98, 168], [124, 94, 216], [128, 52, 62]];
+const GRID_ALPHA = [0.13, 0.175, 0.15];
 const GLOW_TINT: readonly RGB[] = [[102, 227, 255], [186, 130, 255], [255, 122, 86]];
-// Critical streaks stay pale rose, never the hostile orange family.
-const STREAK_RGB: readonly RGB[] = [[128, 206, 255], [182, 150, 255], [242, 170, 200]];
+// Critical streaks are dim dusty rose, never the hostile orange family.
+const STREAK_RGB: readonly RGB[] = [[128, 206, 255], [182, 150, 255], [168, 98, 112]];
 /** Frame accent per temperature tier; the HUD side panels share it (see arenaTone). */
 export const FRAME_RGB: readonly RGB[] = [[102, 227, 255], [182, 146, 255], [255, 112, 86]];
 const FRAME_SLATE: readonly RGB[] = [[46, 68, 108], [70, 52, 108], [104, 40, 44]];
 // Vortex arm colour per tier (round 2+ only, so tier 0 only shows mid-ease).
-// Critical arms run rose-magenta: hot, but never the hostile orange family.
-const VORTEX_RGB: readonly RGB[] = [[120, 200, 255], [170, 128, 255], [255, 104, 150]];
+// Critical arms run dim, desaturated maroon: present, but recessive behind
+// every hostile (no bright pink in the central play area).
+const VORTEX_RGB: readonly RGB[] = [[120, 200, 255], [170, 128, 255], [138, 52, 66]];
 
 /**
  * The arena's eased temperature (0 cool, 1 warm, 2 red-hot) and gravity
@@ -443,7 +447,11 @@ export class WorldView {
     const rgb = this.mix(GRID_RGB, this.heat);
     // Later rounds run the lattice a little brighter still.
     const roundBoost = 0.01 * Math.min(3, Math.max(0, game.round - CONFIG.gravity.fromRound));
-    this.grid.draw(this.ctx, `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`, this.mixScalar(GRID_ALPHA, this.heat) + roundBoost, deviceScale);
+    // While a critical castle stands, impact ripples on the lattice are muted
+    // toward maroon so the grid stays recessive behind the hostiles (the
+    // castle kill itself lights the grid at full strength).
+    const mute = game.castleAlive ? Math.max(0, Math.min(1, this.reactor - 1)) : 0;
+    this.grid.draw(this.ctx, `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`, this.mixScalar(GRID_ALPHA, this.heat) + roundBoost, deviceScale, mute);
   }
 
   /**
@@ -525,7 +533,8 @@ export class WorldView {
         px = x; py = y;
       }
     }
-    const intensity = strength * (0.85 + 0.2 * this.reactor);
+    const critical = Math.max(0, Math.min(1, this.reactor - 1));
+    const intensity = strength * (0.85 + 0.2 * this.reactor) * (1 - 0.3 * critical);
     const [r, g, b] = this.mix(VORTEX_RGB, this.heat);
     c.strokeStyle = c.fillStyle = `rgb(${r},${g},${b})`;
     c.save();
@@ -618,7 +627,7 @@ export class WorldView {
     const c = this.ctx;
     const time = reducedMotion ? 1.7 : this.clock.time;
     // Heat haze: wobbling partial arcs that expand and fade.
-    c.strokeStyle = 'rgb(255, 92, 104)';
+    c.strokeStyle = 'rgb(150, 40, 50)';
     for (let w = 0; w < HAZE_WAVES; w++) {
       const cycle = time / HAZE_PERIOD + w / HAZE_WAVES;
       const u = cycle - Math.floor(cycle);
@@ -638,7 +647,7 @@ export class WorldView {
         }
       }
       c.globalAlpha = fade * 0.1; c.lineWidth = 12; c.stroke();
-      c.globalAlpha = fade * 0.42; c.lineWidth = 1.6; c.stroke();
+      c.globalAlpha = fade * 0.32; c.lineWidth = 1.6; c.stroke();
     }
     // Embers: tiny warm motes spiralling out of the reactor band.
     for (let level = 0; level < EMBER_LEVELS; level++) {
@@ -660,8 +669,9 @@ export class WorldView {
           any = true;
         }
         if (!any) continue;
-        c.globalAlpha = amount * 0.8 * (level + 0.7) / EMBER_LEVELS;
-        c.fillStyle = tone === 0 ? '#FFD2A8' : '#FF9A7A';
+        // Dim rose-ash motes: the spark-orange range belongs to the hostiles.
+        c.globalAlpha = amount * 0.6 * (level + 0.7) / EMBER_LEVELS;
+        c.fillStyle = tone === 0 ? '#C98A86' : '#94484E';
         c.fill();
       }
     }
@@ -692,8 +702,8 @@ export class WorldView {
       c.beginPath();
       c.moveTo(bolt[0]!, bolt[1]!);
       for (let p = 1; p < BOLT_POINTS; p++) c.lineTo(bolt[p * 2]!, bolt[p * 2 + 1]!);
-      c.strokeStyle = 'rgb(255, 110, 170)'; c.globalAlpha = flash * 0.16; c.lineWidth = 6; c.stroke();
-      c.strokeStyle = '#FFE0EE'; c.globalAlpha = flash * 0.55; c.lineWidth = 1.1; c.stroke();
+      c.strokeStyle = 'rgb(170, 60, 80)'; c.globalAlpha = flash * 0.14; c.lineWidth = 6; c.stroke();
+      c.strokeStyle = '#F0C8C8'; c.globalAlpha = flash * 0.4; c.lineWidth = 1.1; c.stroke();
     }
   }
 

@@ -318,17 +318,26 @@ export class WarpGrid {
     return value;
   }
 
-  private drawGlowSegment(c: CanvasRenderingContext2D, a: number, b: number): void {
+  private drawGlowSegment(c: CanvasRenderingContext2D, a: number, b: number, mute: number): void {
     const e = Math.max(
       0.5 * (this.energy[a]! + this.energy[b]!),
       0.35 * (this.disp[a]! + this.disp[b]!),
     );
     if (e <= 0.06) return;
-    const rr = ((this.r[a]! + this.r[b]!) * 0.5) | 0;
-    const gg = ((this.g[a]! + this.g[b]!) * 0.5) | 0;
-    const bb = ((this.b[a]! + this.b[b]!) * 0.5) | 0;
+    let rr = ((this.r[a]! + this.r[b]!) * 0.5) | 0;
+    let gg = ((this.g[a]! + this.g[b]!) * 0.5) | 0;
+    let bb = ((this.b[a]! + this.b[b]!) * 0.5) | 0;
+    if (mute > 0) {
+      // Pull the glow toward a dim, desaturated maroon of the same luminance
+      // (quantised so the interned colour cache stays small).
+      const lum = (rr + gg + bb) / 3;
+      const k = 0.65 * mute;
+      rr = (rr + (Math.min(255, lum * 1.15) - rr) * k) & 0xF8;
+      gg = (gg + (lum * 0.45 - gg) * k) & 0xF8;
+      bb = (bb + (lum * 0.55 - bb) * k) & 0xF8;
+    }
     c.strokeStyle = this.rgb(rr, gg, bb);
-    c.globalAlpha = Math.min(0.85, e * 0.72);
+    c.globalAlpha = Math.min(0.85, e * 0.72) * (1 - 0.35 * mute);
     c.lineWidth = 1.2 + Math.min(1.6, e * 1.2);
     c.beginPath();
     c.moveTo(this.x[a]!, this.y[a]!);
@@ -339,8 +348,10 @@ export class WarpGrid {
   /**
    * @param deviceScale device pixels per arena unit under the current
    * transform; picks the hairline fast path for the base mesh when safe.
+   * @param mute 0..1: tones the impact glow down toward a dim maroon (the
+   * critical reactor keeps the lattice recessive behind the hostiles).
    */
-  draw(c: CanvasRenderingContext2D, color: string, alpha: number, deviceScale = 1): void {
+  draw(c: CanvasRenderingContext2D, color: string, alpha: number, deviceScale = 1, mute = 0): void {
     c.save();
     // Pass 1: crisp base grid mesh in a single batched path.
     const hairline = deviceScale > 1 && deviceScale <= HAIRLINE_MAX_SCALE;
@@ -376,14 +387,14 @@ export class WarpGrid {
       for (let row = 0; row < this.rows; row++) {
         const rowOffset = row * this.cols;
         for (let col = 0; col < this.cols - 1; col++) {
-          this.drawGlowSegment(c, rowOffset + col, rowOffset + col + 1);
+          this.drawGlowSegment(c, rowOffset + col, rowOffset + col + 1, mute);
         }
       }
       for (let row = 0; row < this.rows - 1; row++) {
         const rowOffset = row * this.cols;
         for (let col = 0; col < this.cols; col++) {
           const i = rowOffset + col;
-          this.drawGlowSegment(c, i, i + this.cols);
+          this.drawGlowSegment(c, i, i + this.cols, mute);
         }
       }
       c.globalCompositeOperation = 'lighter';
@@ -394,7 +405,7 @@ export class WarpGrid {
         const sg = (this.g[i]! + (255 - this.g[i]!) * 0.35) | 0;
         const sb = (this.b[i]! + (255 - this.b[i]!) * 0.35) | 0;
         c.fillStyle = this.rgb(sr, sg, sb);
-        c.globalAlpha = Math.min(0.95, (ne - 0.35) * 1.1);
+        c.globalAlpha = Math.min(0.95, (ne - 0.35) * 1.1) * (1 - 0.5 * mute);
         c.fillRect(this.x[i]! - 1.25, this.y[i]! - 1.25, 2.5, 2.5);
       }
     }

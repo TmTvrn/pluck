@@ -35,8 +35,8 @@ body::before {
 body::after {
   opacity: var(--arena-hot);
   background:
-    radial-gradient(ellipse 50% 70% at 50% 50%, rgba(150, 34, 34, 0.34) 0%, rgba(110, 20, 24, 0.16) 55%, rgba(0, 0, 0, 0) 100%),
-    linear-gradient(90deg, rgba(170, 40, 34, 0.1), rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 78%, rgba(170, 40, 34, 0.1));
+    radial-gradient(ellipse 50% 70% at 50% 50%, rgba(104, 20, 26, 0.3) 0%, rgba(70, 12, 18, 0.16) 55%, rgba(0, 0, 0, 0) 100%),
+    linear-gradient(90deg, rgba(140, 30, 30, 0.12), rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 78%, rgba(140, 30, 30, 0.12));
 }
 canvas {
   display: block; touch-action: none;
