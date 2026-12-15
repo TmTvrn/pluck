@@ -1,20 +1,29 @@
 // "Harm is coming" cues. Every committed attack paints a danger lane as wide
 // as what it fires, from the muzzle to the arena edge, plus a countdown that
 // closes on the moment of release. Each threat keeps its own colour family:
-//  - Core cannon (hostile orange): converging dashed rails while it charges;
-//    once locked, a solid orb-wide corridor (three for a spread) whose hot
-//    fill and beam sweep outward from the muzzle, outward chevrons, and a
-//    "closing jaws" dial around the muzzle.
+//  - Core cannon (hostile orange/red, never white): while it charges, a thin
+//    flickering dashed aim line between dashed rails that close to orb width
+//    and a dashed reticle tightening on the muzzle. Once locked, a
+//    translucent orb-wide corridor (three for a spread) with crisp orange
+//    walls and a dark centre, so the player's cyan counter-shots stay
+//    visible down it; a row of outward chevrons that light up one by one
+//    from the muzzle toward the ship (the release comes as the lit row
+//    reaches it); and a six-segment reticle at the muzzle that lights up
+//    segment by segment and closes at the moment of release. The shot
+//    itself is the only white-hot thing.
 //  - Phase blob (violet): a blob-wide lane, dashed and wavering while it
 //    tracks the ship; once locked, solid edges, a fill sweeping outward and
 //    pulsing chevrons. A closing countdown ring circles the core, and the
 //    ship wears target brackets and a LOCK badge.
-//  - Ring reversal (warning gold): arc-arrows running along each ring in the
-//    new spin direction and a REVERSING countdown badge beside the castle.
+//  - Ring reversal (acid lime, apart from gold sparks and hostile orange):
+//    U-turn arrows beside every ring (a dim dashed leg along the current
+//    spin, a hairpin, and a bright leg heading back the new way, which
+//    grows as the flip nears) and a RINGS REVERSING badge with the same
+//    U-turn icon and a countdown.
 // Plus ring rebuild/discharge warnings, spark pre-detach chevrons and the
 // screen-edge danger vignette.
 //
-// Lanes (fills, beams, rails, edges, chevrons) draw under the entities
+// Lanes (fills, rails, edges, chevrons) draw under the entities
 // (drawUnderEntities), so the ship, its bolts and projectiles stay crisp on
 // top of them; only sweep fronts (gapped around the ship), dials, countdown
 // rings and badges draw above (drawWorld). Cues attached to an entity are
@@ -28,16 +37,27 @@ import { font, NO_DASH, RING_COLORS, SIDES, stroke, traceWarble } from './common
 import type { EntityOverlays, ViewClock } from './common';
 
 const RAIL_DASH = [8, 6];
+const AIM_DASH = [3, 7];
+const RETICLE_DASH = [4, 4];
 const LANE_DASH = [11, 7];
 const REBUILD_DASH = [5, 5];
-// Hot accents of the two hostile families, kept warm (cannon) or violet
-// (phase) so nothing reads as the player's cool-white fire.
-const HOSTILE_HOT = '#FFD9B0';
-const HOSTILE_FRONT = '#FFEAD2';
-const HOSTILE_FILL = '#FF9A5C';
+const REVERSE_DASH = [3, 4];
+// Cannon family: saturated orange, amber and red only. Nothing near-white,
+// so a lock never looks like the release and never swallows the player's
+// cyan bolts flying down it.
+const CANNON_EDGE = PALETTE.hostile;
+const CANNON_LIT = '#FFA040';
+const CANNON_HOT = '#FF5A2A';
+const CANNON_SPENT = '#7A2A22';
+const CANNON_BACKING = 'rgba(18, 4, 6, 0.6)';
+// Phase family: violet with a pale violet hot accent.
 const PHASE_HOT = '#F7CCFF';
 const PHASE_INK = '#F2C6FF';
-const WARNING_INK = '#FFE6B0';
+// Reversal family: acid lime, clear of the gold sparks, the hostile orange
+// and the red critical world. Drawn source-over on a dark backing so it
+// stays lime rather than adding into yellow on red.
+const REVERSE_LIME = '#B8FF5A';
+const REVERSE_BACKING = 'rgba(6, 14, 4, 0.7)';
 const BADGE_PLATE = 'rgba(12, 8, 20, 0.88)';
 const BADGE_DARK = '#16061E';
 // Lanes run past the arena edge so camera shake and zoom never show their end.
@@ -48,14 +68,36 @@ const SPREAD_TAPER = 58;
 const SINGLE_PRONG = [0] as const;
 const SPREAD_PRONGS = [0, -CONFIG.cannon.spreadAngle, CONFIG.cannon.spreadAngle] as const;
 const CANNON_LOCK_AT = CONFIG.cannon.charge - CONFIG.cannon.lockedDuration;
+// The last 30% of the lock (60 ms): walls and lit chevrons strobe hotter.
+const CANNON_FINAL = 0.7;
+// Countdown chevrons: fixed slots along the lane, lit in sequence.
+const CHEVRON_SPACING = 26;
+// The cannon's six-segment countdown reticle, just outside the muzzle. The
+// segment gaps sit on the lane axis so counter-shots pass through clean.
+const DIAL_OFFSET = 22;
+const DIAL_R = 17;
+const DIAL_SEGMENTS = 6;
+const DIAL_GAP = 0.2;
 const PHASE_LOCK_AT = CONFIG.phaseBlob.warning - CONFIG.phaseBlob.lockedDuration;
-// Reversal arc-arrows sit in the gap just outside each ring's band.
+// Reversal U-turn arrows sit in the gap just outside each ring's band: the
+// old leg on the inner track, the new one on the outer.
 const REVERSE_ARROWS = 3;
-const REVERSE_GAP = CONFIG.castle.thickness / 2 + 7;
+const REVERSE_OLD = CONFIG.castle.thickness / 2 + 5;
+const REVERSE_NEW = CONFIG.castle.thickness / 2 + 14;
+const REVERSE_LENGTH = 40;
 // Markers drawn above the entities keep this clear radius around the ship.
 const SHIP_CLEAR = 22;
 
 function clamp01(value: number): number { return value < 0 ? 0 : value > 1 ? 1 : value; }
+
+/** Add outward chevrons for slots [from, to) of a row starting at `first`, skipping slots near `skip`. */
+function chevronRow(c: CanvasRenderingContext2D, first: number, from: number, to: number, skip: number): void {
+  for (let k = Math.max(0, from); k < to; k++) {
+    const d = first + k * CHEVRON_SPACING;
+    if (Math.abs(d - skip) < 20) continue;
+    c.moveTo(d - 6, -5.5); c.lineTo(d + 1.5, 0); c.lineTo(d - 6, 5.5);
+  }
+}
 
 /** Distance from the core to the arena edge along `angle`, in arena units. */
 function edgeDistance(angle: number): number {
@@ -103,7 +145,10 @@ export class TelegraphsView implements EntityOverlays {
   // Fixed-geometry vignette gradients, built on first use.
   private dangerRed: CanvasGradient | undefined;
   private dangerViolet: CanvasGradient | undefined;
-  private dangerGold: CanvasGradient | undefined;
+  private dangerLime: CanvasGradient | undefined;
+  // Cross-lane gradient for the cannon corridor (bright walls, dark centre),
+  // in prong-local space, so one cached instance serves every prong and angle.
+  private laneHollow: CanvasGradient | undefined;
   // drawRingOverlay has no reducedMotion argument: drawUnderEntities runs
   // right before the castle every frame and records it here.
   private reducedMotion = false;
@@ -138,54 +183,64 @@ export class TelegraphsView implements EntityOverlays {
   // ---- EntityOverlays ---------------------------------------------------
 
   /**
-   * Pre-reversal arc-arrows (warning gold) gliding along just outside each
-   * ring in its incoming spin direction; they grow as the flip nears and dim
-   * where they would cross an active cannon or phase lane.
+   * Pre-reversal U-turn arrows (acid lime) beside each ring: a dim dashed leg
+   * running the ring's current way, a hairpin, and a bright leg with an
+   * arrowhead running back the new way. Every glyph reads "turning around"
+   * on its own, so adjacent rings legitimately pointing opposite ways never
+   * look contradictory. The new leg grows as the flip nears, the old one
+   * fades, and the glyphs glide the new way. They dim where they would cross
+   * an active cannon or phase lane.
    */
-  drawRingOverlay(game: Game, ring: Ring, angle: number, index: number): void {
+  drawRingOverlay(game: Game, ring: Ring, _angle: number, index: number): void {
     if (!(game.castleAlive && game.playable && game.reverseWarned)) return;
     const c = this.ctx;
     const reducedMotion = this.reducedMotion;
     const near = clamp01(1 - game.reverseTimer / CONFIG.castle.reverseWarning);
-    const direction = -Math.sign(ring.speed || 1);
-    const radius = ring.radius + REVERSE_GAP;
-    const span = 0.34 + 0.2 * near;
-    const glide = reducedMotion ? 0 : this.clock.time * 1.8 * direction;
-    const blink = reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(this.clock.time * 18);
+    const oldDir = Math.sign(ring.speed || 1);
+    const glide = reducedMotion ? 0 : -this.clock.time * 0.55 * oldDir;
+    const blink = reducedMotion ? 1 : 0.85 + 0.15 * Math.sin(this.clock.time * 16);
     const cannon = game.threats.cannon;
     const cannonLive = cannon.mode === 'charging' || cannon.mode === 'locked';
     const cannonReach = cannon.pattern === 2 ? 0.5 + CONFIG.cannon.spreadAngle : 0.42;
     const phase = game.threats.phase;
-    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    c.save(); c.globalCompositeOperation = 'source-over'; c.lineCap = 'round'; c.lineJoin = 'round';
     for (let i = 0; i < REVERSE_ARROWS; i++) {
-      const mid = angle + index * 0.9 + i * TAU / REVERSE_ARROWS + glide;
+      const mid = index * 0.9 + 0.35 + i * TAU / REVERSE_ARROWS + glide;
       let fade = 1;
-      if (cannonLive && Math.abs(angleDelta(mid, cannon.angle)) < cannonReach) fade = 0.22;
-      if (phase.mode !== 'idle' && Math.abs(angleDelta(mid, phase.angle)) < 0.4) fade = 0.22;
-      const head = mid + direction * span / 2;
-      const tail = mid - direction * span / 2;
-      // Comet-style arc body: brightest at the head.
-      for (let piece = 0; piece < 3; piece++) {
-        const from = tail + (head - tail) * piece / 3;
-        const to = tail + (head - tail) * (piece + 1) / 3;
-        c.beginPath(); c.arc(0, 0, radius, Math.min(from, to), Math.max(from, to));
-        c.globalAlpha = fade * blink * (0.35 + 0.3 * piece);
-        c.strokeStyle = PALETTE.warning; c.lineWidth = 5.5; c.globalAlpha *= 0.4; c.stroke();
-        c.globalAlpha = fade * blink * (0.35 + 0.3 * piece);
-        c.strokeStyle = WARNING_INK; c.lineWidth = 2.25; c.stroke();
-      }
-      // Arrowhead pointing along the new direction of travel.
-      const ca = Math.cos(head); const sa = Math.sin(head);
-      const hx = ca * radius; const hy = sa * radius;
-      const tx = -sa * direction; const ty = ca * direction;
-      c.beginPath();
-      c.moveTo(hx - tx * 4 + ca * 5.5, hy - ty * 4 + sa * 5.5);
-      c.lineTo(hx + tx * 4, hy + ty * 4);
-      c.lineTo(hx - tx * 4 - ca * 5.5, hy - ty * 4 - sa * 5.5);
-      c.globalAlpha = fade * blink * 0.45; c.strokeStyle = PALETTE.warning; c.lineWidth = 6; c.stroke();
-      c.globalAlpha = fade * blink; c.strokeStyle = WARNING_INK; c.lineWidth = 2.5; c.stroke();
+      if (cannonLive && Math.abs(angleDelta(mid, cannon.angle)) < cannonReach) fade = 0.2;
+      if (phase.mode !== 'idle' && Math.abs(angleDelta(mid, phase.angle)) < 0.4) fade = 0.2;
+      this.uTurn(ring.radius, mid, oldDir, near, fade * blink);
     }
     c.restore();
+  }
+
+  /** One U-turn arrow in castle space centred on angle `mid` (see drawRingOverlay). */
+  private uTurn(radius: number, mid: number, oldDir: number, near: number, alpha: number): void {
+    const c = this.ctx;
+    const r0 = radius + REVERSE_OLD; const r1 = radius + REVERSE_NEW;
+    const bend = mid + oldDir * (REVERSE_LENGTH / 2) / r0;
+    const tail = mid - oldDir * (REVERSE_LENGTH / 2) / r0;
+    const head = bend - oldDir * REVERSE_LENGTH * (0.65 + 0.45 * near) / r1;
+    const rc = (r0 + r1) / 2; const rr = (r1 - r0) / 2;
+    const ca = Math.cos(head); const sa = Math.sin(head);
+    const hx = ca * r1; const hy = sa * r1;
+    // Unit vector of the new direction of travel at the head.
+    const dx = sa * oldDir; const dy = -ca * oldDir;
+    // Old leg: the spin being cancelled, dashed and fading as the flip nears.
+    c.setLineDash(REVERSE_DASH);
+    c.beginPath(); c.arc(0, 0, r0, tail, bend, oldDir < 0);
+    c.globalAlpha = alpha * (0.75 - 0.35 * near); c.strokeStyle = REVERSE_BACKING; c.lineWidth = 4; c.stroke();
+    c.globalAlpha = alpha * (0.75 - 0.3 * near); c.strokeStyle = REVERSE_LIME; c.lineWidth = 1.6; c.stroke();
+    c.setLineDash(NO_DASH);
+    // Hairpin and new leg: the incoming spin, bright on a dark backing.
+    c.beginPath();
+    c.arc(Math.cos(bend) * rc, Math.sin(bend) * rc, rr, bend + Math.PI, bend, oldDir > 0);
+    c.arc(0, 0, r1, bend, head, oldDir > 0);
+    c.moveTo(hx - dx * 6.5 + ca * 5, hy - dy * 6.5 + sa * 5);
+    c.lineTo(hx + dx * 1.5, hy + dy * 1.5);
+    c.lineTo(hx - dx * 6.5 - ca * 5, hy - dy * 6.5 - sa * 5);
+    c.globalAlpha = alpha; c.strokeStyle = REVERSE_BACKING; c.lineWidth = 6; c.stroke();
+    stroke(c, REVERSE_LIME, 2.5, true);
   }
 
   /** Phase charge building around the core while the ship camps (the launch itself has its own countdown ring). */
@@ -212,12 +267,16 @@ export class TelegraphsView implements EntityOverlays {
   }
 
   /**
-   * Phase targeting on the ship: brackets that close in while camping builds
-   * the charge, then tight target brackets and a LOCK badge (with a countdown
-   * bar) for the whole launch wind-up. The badge turns solid once the lane locks.
+   * Targeting on the ship. Cannon: while the ship sits in a locked lane,
+   * orange brackets tighten on it and a six-pip bar under it fills in step
+   * with the muzzle reticle. Phase: brackets that close in while camping
+   * builds the charge, then tight target brackets and a LOCK badge (with a
+   * countdown bar) for the whole launch wind-up. The badge turns solid once
+   * the lane locks.
    */
   drawShipOverlay(x: number, y: number, game: Game, reducedMotion: boolean): void {
     if (!game.playable || !game.castleAlive) return;
+    this.cannonTarget(x, y, game, reducedMotion);
     const phase = game.threats.phase;
     if (phase.mode === 'idle' && phase.charge <= 0.35) return;
     const c = this.ctx;
@@ -233,6 +292,43 @@ export class TelegraphsView implements EntityOverlays {
       const k = (phase.charge - 0.35) / 0.65;
       this.brackets(x, y, 19 + (1 - k) * 16, PALETTE.phase, k > 0.6 ? 2 : 1.5, 0.3 + 0.65 * k, reducedMotion ? 0 : (1 - k) * Math.PI / 4);
       if (phase.charge > 0.75) this.badge(x, badgeY, 'LOCK', PALETTE.phase, false, k, PHASE_INK, 11);
+    }
+    c.restore();
+  }
+
+  /** The cannon's on-ship countdown (see drawShipOverlay); only while the ship is inside a locked lane. */
+  private cannonTarget(x: number, y: number, game: Game, reducedMotion: boolean): void {
+    const cannon = game.threats.cannon;
+    if (cannon.mode !== 'locked') return;
+    const dx = x - CONFIG.castle.x; const dy = y - CONFIG.castle.y;
+    let inLane = false;
+    for (const prong of cannon.pattern === 2 ? SPREAD_PRONGS : SINGLE_PRONG) {
+      const heading = cannon.angle + prong;
+      const ca = Math.cos(heading); const sa = Math.sin(heading);
+      if (dx * ca + dy * sa > 0 && Math.abs(-dx * sa + dy * ca) < CONFIG.cannon.orbRadius + 16) { inLane = true; break; }
+    }
+    if (!inLane) return;
+    const c = this.ctx;
+    const lock = clamp01((cannon.elapsed - CANNON_LOCK_AT) / CONFIG.cannon.lockedDuration);
+    const final = clamp01((lock - CANNON_FINAL) / (1 - CANNON_FINAL));
+    const flick = reducedMotion || final === 0 ? 1 : 0.7 + 0.3 * Math.sin(this.clock.time * 80);
+    c.save(); c.globalCompositeOperation = 'source-over'; c.lineCap = 'round'; c.lineJoin = 'round';
+    this.brackets(x, y, 27 - 7 * lock, final > 0 ? CANNON_HOT : CANNON_EDGE, 2.25, flick, 0);
+    // Pip bar: dark plate, dark stubs, amber pips lighting left to right.
+    const pip = 7; const gap = 2;
+    const w = DIAL_SEGMENTS * pip + (DIAL_SEGMENTS - 1) * gap;
+    const left = Math.round(x - w / 2);
+    const top = Math.round(y + 34 > CONFIG.arena.height ? y - 33 : y + 28);
+    c.globalAlpha = 1; c.fillStyle = CANNON_BACKING;
+    c.fillRect(left - 2, top - 2, w + 4, 8);
+    const filled = lock * DIAL_SEGMENTS;
+    for (let k = 0; k < DIAL_SEGMENTS; k++) {
+      const px = left + k * (pip + gap);
+      c.globalAlpha = 1; c.fillStyle = CANNON_SPENT; c.fillRect(px, top, pip, 4);
+      const fill = clamp01(filled - k);
+      if (fill <= 0) continue;
+      c.globalAlpha = flick; c.fillStyle = final > 0 ? CANNON_HOT : CANNON_LIT;
+      c.fillRect(px, top, pip * fill, 4);
     }
     c.restore();
   }
@@ -281,7 +377,7 @@ export class TelegraphsView implements EntityOverlays {
   /** Arena space under the camera, after the ship: rebuild warnings, sweep fronts, dials and countdowns, reversal badge. */
   drawWorld(game: Game, alpha: number, reducedMotion: boolean): void {
     this.rebuildWarnings(game);
-    this.cannonTelegraph(game, alpha, reducedMotion);
+    this.cannonDial(game, alpha, reducedMotion);
     this.drawPhaseTelegraph(game, alpha, reducedMotion);
     this.reversalBadge(game, alpha);
   }
@@ -319,10 +415,14 @@ export class TelegraphsView implements EntityOverlays {
   }
 
   /**
-   * Under the entities: the cannon's danger corridors. While charging, dashed
-   * rails close from wide to orb-width as the pump racks back; once locked,
-   * solid edges, a hot fill and beam sweeping outward from the muzzle that
-   * thicken as the shot nears, and outward chevrons that part around the ship.
+   * Under the entities: the cannon's danger corridors. While charging, a thin
+   * flickering dashed aim line between dashed rails that close from wide to
+   * orb width as the pump racks back. Once locked: a translucent corridor
+   * with bright orange walls and a dark centre (the counter-shot path), a
+   * fill that deepens from the muzzle toward the ship, and a row of outward
+   * chevrons that light up one by one toward the ship, reaching it at the
+   * moment of release. Chevrons part around the ship. Never white: the
+   * final 60 ms only strobe the walls and lit chevrons hotter amber.
    */
   private cannonZone(game: Game, alpha: number, reducedMotion: boolean): void {
     const cannon = game.threats.cannon;
@@ -331,14 +431,28 @@ export class TelegraphsView implements EntityOverlays {
     const time = this.clock.time;
     const locked = cannon.mode === 'locked';
     const rack = clamp01(cannon.elapsed / Math.max(0.01, CANNON_LOCK_AT));
-    const lock = locked ? clamp01((cannon.elapsed - CANNON_LOCK_AT) / CONFIG.cannon.lockedDuration) : 0;
-    const pulse = reducedMotion ? 1 : 0.82 + 0.18 * Math.sin(time * 48);
+    const lockAge = Math.max(0, cannon.elapsed - CANNON_LOCK_AT);
+    const lock = locked ? clamp01(lockAge / CONFIG.cannon.lockedDuration) : 0;
+    const final = locked ? clamp01((lock - CANNON_FINAL) / (1 - CANNON_FINAL)) : 0;
+    const slam = locked ? clamp01(1 - lockAge / 0.07) : 0;
+    const strobe = reducedMotion || final === 0 ? 1 : 0.8 + 0.2 * Math.sin(time * 95);
     const angle = cannonAngle(cannon, alpha);
     const start = CONFIG.castle.barrelLength + 2;
     const half = CONFIG.cannon.orbRadius;
     const spread = cannon.pattern === 2;
     const taper = spread ? SPREAD_TAPER : SNIPER_TAPER;
     const sx = game.ship.x - CONFIG.castle.x; const sy = game.ship.y - CONFIG.castle.y;
+    // The countdown row runs from the muzzle to the ship's distance down the aim line.
+    const shipAlong = sx * Math.cos(angle) + sy * Math.sin(angle);
+    let hollow = this.laneHollow;
+    if (!hollow) {
+      hollow = this.laneHollow = c.createLinearGradient(0, -half, 0, half);
+      hollow.addColorStop(0, 'rgba(255, 86, 40, 0.6)');
+      hollow.addColorStop(0.24, 'rgba(255, 72, 34, 0.18)');
+      hollow.addColorStop(0.5, 'rgba(255, 60, 30, 0.06)');
+      hollow.addColorStop(0.76, 'rgba(255, 72, 34, 0.18)');
+      hollow.addColorStop(1, 'rgba(255, 86, 40, 0.6)');
+    }
     c.save(); c.translate(CONFIG.castle.x, CONFIG.castle.y); c.rotate(angle);
     c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round';
     for (const prong of spread ? SPREAD_PRONGS : SINGLE_PRONG) {
@@ -346,123 +460,140 @@ export class TelegraphsView implements EntityOverlays {
       const end = edgeDistance(heading);
       c.save(); c.rotate(prong);
       if (!locked) {
+        // Acquiring: thin, dashed and flickering; nothing solid yet.
+        const flicker = reducedMotion ? 1 : 0.65 + 0.35 * Math.sin(time * 70 + prong * 30);
         const offset = half + (1 - rack) * 12;
         c.setLineDash(RAIL_DASH); c.lineDashOffset = reducedMotion ? 0 : -time * 90;
-        c.globalAlpha = 0.4 + 0.5 * rack;
+        c.globalAlpha = (0.3 + 0.45 * rack) * flicker;
         c.beginPath();
         for (const side of SIDES) { c.moveTo(start + taper, side * offset); c.lineTo(end, side * offset); }
-        stroke(c, PALETTE.hostile, 2, false);
-        c.setLineDash(NO_DASH); c.lineDashOffset = 0;
-        c.globalAlpha = 0.25 + 0.35 * rack;
+        c.strokeStyle = CANNON_EDGE; c.lineWidth = 1.5; c.stroke();
+        c.setLineDash(AIM_DASH);
+        c.globalAlpha = (0.3 + 0.4 * rack) * flicker;
         c.beginPath(); c.moveTo(start + 4, 0); c.lineTo(end, 0);
-        stroke(c, PALETTE.hostile, 1.25, false);
+        c.lineWidth = 1.25; c.stroke();
+        c.setLineDash(NO_DASH); c.lineDashOffset = 0;
         c.restore();
         continue;
       }
-      const front = start + (end - start) * lock;
-      c.fillStyle = PALETTE.hostile; c.globalAlpha = 0.1;
+      const target = Math.min(end, Math.max(start + 120, shipAlong));
+      const front = start + (target - start) * lock;
+      // Corridor: hollow fill over its whole length (flaring for an instant
+      // as it locks), deepening from the muzzle toward the ship.
+      c.fillStyle = hollow;
+      c.globalAlpha = 0.35 + 0.5 * slam;
       traceLane(c, start, end, half, taper); c.fill();
-      c.fillStyle = HOSTILE_FILL; c.globalAlpha = 0.16 + 0.16 * lock;
+      c.globalAlpha = (0.65 + 0.35 * final) * strobe;
       traceLane(c, start, front, half, taper); c.fill();
-      // Beam behind the sweep front, thickening as the shot nears (the spread's
-      // halo starts where its prongs have separated, keeping the origin clean).
-      const haloFrom = spread ? start + taper * 0.7 : start;
-      if (front > haloFrom) {
-        c.globalAlpha = (0.24 + 0.24 * lock) * pulse; c.strokeStyle = PALETTE.hostile; c.lineWidth = 3 + 4 * lock;
-        c.beginPath(); c.moveTo(haloFrom, 0); c.lineTo(front, 0); c.stroke();
-      }
-      c.globalAlpha = 0.95; c.strokeStyle = HOSTILE_HOT; c.lineWidth = 1.5 + 1.5 * lock;
-      c.beginPath(); c.moveTo(start, 0); c.lineTo(front, 0); c.stroke();
-      c.globalAlpha = 0.7; c.strokeStyle = PALETTE.hostile; c.lineWidth = 1.5;
-      c.beginPath(); c.moveTo(front, 0); c.lineTo(end, 0); c.stroke();
-      // Solid orb-width edges (the sniper's open from the muzzle point).
-      c.globalAlpha = 0.75 + 0.25 * pulse;
+      // Crisp orb-width walls (the sniper's open from the muzzle point), a
+      // touch hotter over the swept part, with a thin amber inner line that
+      // keeps them sharp over the red critical world.
+      c.globalAlpha = 0.7 + 0.3 * slam;
       c.beginPath();
       for (const side of SIDES) {
         if (spread) c.moveTo(start + taper, side * half);
         else { c.moveTo(start + 2, 0); c.lineTo(start + taper, side * half); }
         c.lineTo(end, side * half);
       }
-      stroke(c, PALETTE.hostile, 2.5, true);
-      // Thin hot inner line keeps the edges crisp over the critical phase's red world.
-      c.globalAlpha = 0.7; c.strokeStyle = HOSTILE_HOT; c.lineWidth = 1; c.stroke();
-      // Outward chevrons, clear of the shared origin and parting around the ship.
-      const ca = Math.cos(heading); const sa = Math.sin(heading);
-      const along = sx * ca + sy * sa;
-      const shipInLane = Math.abs(-sx * sa + sy * ca) < half + 14;
-      const spacing = 56;
-      const march = reducedMotion ? 0 : (time * 260) % spacing;
-      c.globalAlpha = 0.9 * pulse;
-      c.beginPath();
-      for (let d = start + (spread ? 84 : 52) + march; d < end; d += spacing) {
-        if (shipInLane && Math.abs(d - along) < 20) continue;
-        c.moveTo(d - 5, -4.5); c.lineTo(d + 2, 0); c.lineTo(d - 5, 4.5);
+      stroke(c, CANNON_EDGE, 2, true);
+      c.globalAlpha = 0.4; c.strokeStyle = CANNON_LIT; c.lineWidth = 1; c.stroke();
+      const wallFrom = start + taper;
+      if (front > wallFrom) {
+        c.globalAlpha = (0.35 + 0.3 * final) * strobe;
+        c.beginPath();
+        for (const side of SIDES) { c.moveTo(wallFrom, side * half); c.lineTo(front, side * half); }
+        c.strokeStyle = CANNON_LIT; c.lineWidth = 1.75 + 0.75 * final; c.stroke();
       }
-      stroke(c, HOSTILE_HOT, 2, false);
+      // Countdown chevrons: fixed slots, lit one by one up to the sweep front.
+      const ca = Math.cos(heading); const sa = Math.sin(heading);
+      const shipInLane = Math.abs(-sx * sa + sy * ca) < half + 14;
+      const skip = shipInLane ? sx * ca + sy * sa : -1e4;
+      const first = start + (spread ? 76 : 44);
+      const slots = Math.ceil((end - first) / CHEVRON_SPACING);
+      const head = front >= first ? Math.min(slots - 1, Math.floor((front - first) / CHEVRON_SPACING)) : -1;
+      c.globalAlpha = 0.22;
+      c.beginPath(); chevronRow(c, first, head + 1, slots, skip);
+      c.strokeStyle = CANNON_EDGE; c.lineWidth = 1.25; c.stroke();
+      if (head >= 0) {
+        c.globalAlpha = (0.8 + 0.2 * final) * strobe;
+        c.beginPath(); chevronRow(c, first, 0, head, skip);
+        stroke(c, CANNON_LIT, 2.25, true);
+        c.globalAlpha = 1;
+        c.beginPath(); chevronRow(c, first, head, head + 1, skip);
+        stroke(c, CANNON_LIT, 3, true);
+      }
       c.restore();
     }
     c.restore();
   }
 
-  /** Above the entities: the cannon's sweep fronts, muzzle countdown dial, burst marker and release glint. */
-  private cannonTelegraph(game: Game, alpha: number, reducedMotion: boolean): void {
+  /**
+   * Above the entities: the cannon's countdown reticle just outside the
+   * muzzle, ringing the lane. While charging, a thin dashed circle tightens
+   * onto the lane; once locked, six dark stubs light amber one by one over
+   * the lock, flickering red-hot in the final instants, and the shot
+   * releases as the ring closes. Plus the burst marker and the charge
+   * forming at the muzzle. Segment gaps sit on the lane axis so bolts pass
+   * clean.
+   */
+  private cannonDial(game: Game, alpha: number, reducedMotion: boolean): void {
     const cannon = game.threats.cannon;
     if (!game.castleAlive || (cannon.mode !== 'charging' && cannon.mode !== 'locked')) return;
     const c = this.ctx;
     const time = this.clock.time;
     const locked = cannon.mode === 'locked';
     const progress = clamp01(cannon.elapsed / CONFIG.cannon.charge);
+    const rack = clamp01(cannon.elapsed / Math.max(0.01, CANNON_LOCK_AT));
     const lock = locked ? clamp01((cannon.elapsed - CANNON_LOCK_AT) / CONFIG.cannon.lockedDuration) : 0;
+    const final = locked ? clamp01((lock - CANNON_FINAL) / (1 - CANNON_FINAL)) : 0;
     const angle = cannonAngle(cannon, alpha);
     const muzzle = CONFIG.castle.barrelLength + 2;
-    const half = CONFIG.cannon.orbRadius;
-    const spread = cannon.pattern === 2;
-    const taper = spread ? SPREAD_TAPER : SNIPER_TAPER;
+    const dialX = muzzle + DIAL_OFFSET;
     c.save(); c.translate(CONFIG.castle.x, CONFIG.castle.y); c.rotate(angle);
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    if (locked) {
-      // Sweep fronts: hot bars racing out to the edge as the shot nears. They
-      // draw above the entities, so they blink out while crossing the ship.
+    c.globalCompositeOperation = 'source-over'; c.lineCap = 'butt'; c.lineJoin = 'round';
+    if (!locked) {
+      const r = DIAL_R + (1 - rack) * 14;
+      c.setLineDash(RETICLE_DASH); c.lineDashOffset = reducedMotion ? 0 : time * 30;
+      c.globalAlpha = 0.35 + 0.45 * rack;
+      c.beginPath(); c.arc(dialX, 0, r, 0, TAU);
+      c.strokeStyle = CANNON_EDGE; c.lineWidth = 1.5; c.stroke();
+      c.setLineDash(NO_DASH); c.lineDashOffset = 0;
+    } else {
+      // Dark backing so the segments read over the core's glow and the red world.
       c.globalAlpha = 1;
-      c.beginPath();
-      for (const prong of spread ? SPREAD_PRONGS : SINGLE_PRONG) {
-        const front = muzzle + (edgeDistance(angle + prong) - muzzle) * lock;
-        if (nearShip(game, angle + prong, front, SHIP_CLEAR)) continue;
-        const reach = (front < muzzle + taper ? half * (front - muzzle) / taper : half) + 4;
-        const ca = Math.cos(prong); const sa = Math.sin(prong);
-        c.moveTo(ca * front + sa * reach, sa * front - ca * reach);
-        c.lineTo(ca * front - sa * reach, sa * front + ca * reach);
+      c.beginPath(); c.arc(dialX, 0, DIAL_R, 0, TAU);
+      c.strokeStyle = CANNON_BACKING; c.lineWidth = 9; c.stroke();
+      // Segments light one by one, clockwise from the lane, over the lock: the
+      // shot releases as the ring closes. Unlit ones wait as dark stubs.
+      const filled = lock * DIAL_SEGMENTS;
+      const step = TAU / DIAL_SEGMENTS;
+      const flick = reducedMotion || final === 0 ? 1 : 0.7 + 0.3 * Math.sin(time * 80);
+      for (let k = 0; k < DIAL_SEGMENTS; k++) {
+        const fill = clamp01(filled - k);
+        const a0 = k * step + DIAL_GAP / 2; const a1 = (k + 1) * step - DIAL_GAP / 2;
+        c.beginPath(); c.arc(dialX, 0, DIAL_R, a0, a1);
+        c.globalAlpha = 1; c.strokeStyle = CANNON_SPENT; c.lineWidth = 2.5; c.stroke();
+        if (fill <= 0) continue;
+        // The segment being lit grows along its arc.
+        if (fill < 1) { c.beginPath(); c.arc(dialX, 0, DIAL_R, a0, a0 + (a1 - a0) * fill); }
+        c.globalAlpha = flick;
+        stroke(c, final > 0 ? CANNON_HOT : CANNON_LIT, 4.5, true);
       }
-      stroke(c, HOSTILE_FRONT, 2.75, true);
     }
-    // Countdown dial: two arcs close from behind the muzzle onto its front at the moment of fire.
-    const dialX = muzzle + 4; const dialR = 10;
-    c.globalAlpha = 0.3;
-    c.beginPath(); c.arc(dialX, 0, dialR, 0, TAU); stroke(c, PALETTE.hostile, 1.25, false);
-    const sweep = Math.PI * progress;
-    c.globalAlpha = 1;
-    c.beginPath(); c.arc(dialX, 0, dialR, Math.PI - sweep, Math.PI + sweep);
-    stroke(c, locked ? HOSTILE_FRONT : PALETTE.hostile, 2.5, true);
+    c.lineCap = 'round';
     if (cannon.pattern === 1) {
-      // Two-shot burst: a double chevron just ahead of the dial.
+      // Two-shot burst: a double chevron just beyond the reticle.
+      c.globalAlpha = locked ? 1 : 0.6;
       c.beginPath();
       for (const off of SIDES) {
-        const x = dialX + dialR + 7 + off * 3;
-        c.moveTo(x - 3, -4); c.lineTo(x + 1, 0); c.lineTo(x - 3, 4);
+        const x = dialX + DIAL_R + 9 + off * 3.5;
+        c.moveTo(x - 3.5, -4.5); c.lineTo(x + 1, 0); c.lineTo(x - 3.5, 4.5);
       }
-      stroke(c, locked ? HOSTILE_FRONT : PALETTE.hostile, 2, false);
+      stroke(c, locked ? CANNON_LIT : CANNON_EDGE, 2, false);
     }
-    c.globalAlpha = 0.25 + progress * 0.7; c.fillStyle = locked ? HOSTILE_FRONT : PALETTE.hostile;
-    c.beginPath(); c.arc(muzzle, 0, 3 + progress * 3, 0, TAU); c.fill();
-    if (locked && lock > 0.45) {
-      // Crisp 4-point glint at the muzzle in the last instants before release.
-      const glint = (reducedMotion ? 11 : 11 + 3 * Math.sin(time * 55)) * (0.6 + 0.4 * lock);
-      c.globalAlpha = 1;
-      c.beginPath();
-      c.moveTo(muzzle - glint * 0.6, 0); c.lineTo(muzzle + glint, 0);
-      c.moveTo(muzzle, -glint); c.lineTo(muzzle, glint);
-      stroke(c, HOSTILE_FRONT, 1.8, true);
-    }
+    // The charge forming at the muzzle (amber, never white).
+    c.globalAlpha = 0.3 + progress * 0.6; c.fillStyle = locked ? CANNON_LIT : CANNON_EDGE;
+    c.beginPath(); c.arc(muzzle, 0, 2.5 + progress * 2.5, 0, TAU); c.fill();
     c.restore();
   }
 
@@ -619,21 +750,48 @@ export class TelegraphsView implements EntityOverlays {
     c.restore();
   }
 
-  /** A REVERSING badge with a countdown beside the castle, on the side away from the active threat. */
+  /**
+   * A lime RINGS REVERSING badge beside the castle, on the side away from
+   * the active threat: the same U-turn icon as the ring arrows, the seconds
+   * left and a depleting bar.
+   */
   private reversalBadge(game: Game, alpha: number): void {
     if (!(game.castleAlive && game.playable && game.reverseWarned)) return;
     const c = this.ctx;
     const timer = Math.max(0, game.reverseTimer);
-    const offset = (CONFIG.castle.ringRadii[0] ?? 144) + 40;
+    const offset = (CONFIG.castle.ringRadii[0] ?? 144) + 44;
     // Prefer below the castle; move above when the cannon lane or the ship is there.
     const cannon = game.threats.cannon;
     const cannonLive = cannon.mode === 'charging' || cannon.mode === 'locked';
     const below = CONFIG.castle.y + offset;
     const blocked = (cannonLive && Math.abs(angleDelta(cannonAngle(cannon, alpha), Math.PI / 2)) < 0.75)
-      || (Math.abs(game.ship.x - CONFIG.castle.x) < 90 && Math.abs(game.ship.y - below) < 40);
+      || (Math.abs(game.ship.x - CONFIG.castle.x) < 120 && Math.abs(game.ship.y - below) < 40);
     const y = blocked ? CONFIG.castle.y - offset : below;
-    c.save(); c.globalCompositeOperation = 'source-over';
-    this.badge(CONFIG.castle.x, y, `REVERSING ${timer.toFixed(1)}s`, PALETTE.warning, false, timer / CONFIG.castle.reverseWarning, WARNING_INK, 12);
+    const label = `RINGS REVERSING ${timer.toFixed(1)}s`;
+    c.save(); c.globalCompositeOperation = 'source-over'; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.font = font(12, 800);
+    const icon = 20;
+    const w = Math.ceil(c.measureText(label).width) + icon + 18;
+    const h = 21;
+    const left = Math.round(CONFIG.castle.x - w / 2); const top = Math.round(y - h / 2);
+    c.globalAlpha = 1;
+    c.beginPath(); c.roundRect(left, top, w, h, 4);
+    c.fillStyle = BADGE_PLATE; c.fill();
+    c.strokeStyle = REVERSE_LIME; c.lineWidth = 1.5; c.stroke();
+    // U-turn icon: dashed leg heading right (the old spin), bright leg back left.
+    const ix = left + 8; const iy = top + h / 2;
+    c.setLineDash(REVERSE_DASH);
+    c.globalAlpha = 0.55; c.beginPath(); c.moveTo(ix + 2, iy - 3.5); c.lineTo(ix + 12, iy - 3.5);
+    c.strokeStyle = REVERSE_LIME; c.lineWidth = 1.5; c.stroke();
+    c.setLineDash(NO_DASH);
+    c.globalAlpha = 1;
+    c.beginPath(); c.arc(ix + 12, iy, 3.5, -Math.PI / 2, Math.PI / 2); c.lineTo(ix + 1, iy + 3.5);
+    c.moveTo(ix + 5, iy + 0.5); c.lineTo(ix + 1, iy + 3.5); c.lineTo(ix + 5, iy + 6.5);
+    c.lineWidth = 2; c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = REVERSE_LIME;
+    c.fillText(label, left + icon + 8 + (w - icon - 18) / 2 + 1, top + h / 2 + 0.5);
+    c.fillStyle = BADGE_PLATE; c.fillRect(left, top + h + 2, w, 3);
+    c.fillStyle = REVERSE_LIME; c.fillRect(left, top + h + 2, w * clamp01(timer / CONFIG.castle.reverseWarning), 3);
     c.restore();
   }
 
@@ -647,20 +805,20 @@ export class TelegraphsView implements EntityOverlays {
     const phaseLocked = live && game.threats.phase.mode === 'locked';
     const reversing = live && game.reverseWarned;
     const lock = locked ? clamp01((cannon.elapsed - CANNON_LOCK_AT) / CONFIG.cannon.lockedDuration) : 0;
-    const amount = locked ? 0.18 + 0.14 * lock : phaseLocked ? 0.24 : reversing ? 0.14 : 0;
+    const amount = locked ? 0.18 + 0.14 * lock : phaseLocked ? 0.24 : reversing ? 0.1 : 0;
     if (amount === 0) return;
     const c = this.ctx;
     const pulse = reducedMotion ? 1 : 0.7 + 0.3 * Math.sin(this.clock.time * 24);
     const W = CONFIG.arena.width; const H = CONFIG.arena.height; const top = CONFIG.arena.hud;
-    const tone = locked ? 'red' : phaseLocked ? 'violet' : 'gold';
+    const tone = locked ? 'red' : phaseLocked ? 'violet' : 'lime';
     // The edge colour only ever ramps alpha 0 -> amount * pulse, so a cached
     // opaque-ended gradient drawn at that globalAlpha is equivalent.
-    let edge = tone === 'red' ? this.dangerRed : tone === 'violet' ? this.dangerViolet : this.dangerGold;
+    let edge = tone === 'red' ? this.dangerRed : tone === 'violet' ? this.dangerViolet : this.dangerLime;
     if (!edge) {
-      const rgb = tone === 'red' ? '255, 70, 50' : tone === 'violet' ? '217, 107, 255' : '255, 197, 106';
+      const rgb = tone === 'red' ? '255, 70, 50' : tone === 'violet' ? '217, 107, 255' : '184, 255, 90';
       edge = c.createRadialGradient(W / 2, top + H / 2, H * 0.42, W / 2, top + H / 2, H * 0.8);
       edge.addColorStop(0, `rgba(${rgb}, 0)`); edge.addColorStop(1, `rgba(${rgb}, 1)`);
-      if (tone === 'red') this.dangerRed = edge; else if (tone === 'violet') this.dangerViolet = edge; else this.dangerGold = edge;
+      if (tone === 'red') this.dangerRed = edge; else if (tone === 'violet') this.dangerViolet = edge; else this.dangerLime = edge;
     }
     c.save(); c.fillStyle = edge; c.globalAlpha = amount * pulse;
     // Everything inside the inner radius is transparent: fill only the ring
