@@ -76,7 +76,12 @@ window.addEventListener('keydown', (event) => {
     void synth.unlock();
   }
 }, { signal: listeners.signal });
-window.addEventListener('keyup', (event) => { input.key(event, false); }, { signal: listeners.signal });
+window.addEventListener('keyup', (event) => {
+  input.key(event, false);
+  // macOS never sends keyup for keys released while Command is held, so drop
+  // all held input when Command itself is released instead of leaving one stuck.
+  if (event.key === 'Meta') input.clear();
+}, { signal: listeners.signal });
 window.addEventListener('pointerdown', () => { if (active) void synth.unlock(); }, { signal: listeners.signal });
 window.addEventListener('blur', focusChanged, { signal: listeners.signal });
 window.addEventListener('focus', focusChanged, { signal: listeners.signal });

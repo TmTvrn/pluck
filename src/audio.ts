@@ -357,7 +357,12 @@ export class Synth {
     // started yet: never schedule its stop before its start.
     const from = Math.max(now, voice.startsAt);
     voice.endsAt = Math.min(voice.endsAt, from + A.ramp);
-    hold(voice.gain.gain, from); voice.gain.gain.linearRampToValueAtTime(0, voice.endsAt);
+    const gain = voice.gain.gain;
+    if (voice.startsAt > now) {
+      // Nothing has sounded yet, so mute it outright. The hold() fallback would
+      // read the pre-automation default gain of 1 here and blip at full volume.
+      gain.cancelScheduledValues(now); gain.setValueAtTime(0, now);
+    } else { hold(gain, from); gain.linearRampToValueAtTime(0, voice.endsAt); }
     try { voice.source.stop(voice.endsAt); } catch { /* already stopped */ }
   }
 
