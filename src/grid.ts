@@ -18,6 +18,25 @@ const MAX_REST_DISP_SQ = MAX_REST_DISP * MAX_REST_DISP;
 
 const DEFAULT_COLOR: readonly [number, number, number] = [102, 227, 255];
 
+// Gravity field (see setField): a smooth twist plus a radial pull of the rest
+// lattice around the reactor. Both are radial-only functions of the distance
+// to the core (a pure twist preserves area and a monotonic radial map keeps
+// order), so the deformed lattice can never fold however strong the swirl.
+// Inside FIELD_INNER the lattice turns rigidly; the twist eases out by
+// FIELD_OUTER, and the field is pinned to zero along the arena edges.
+const FIELD_INNER = 150;
+const FIELD_OUTER = 470;
+const PULL_INNER = 110;
+const PULL_OUTER = 480;
+const EDGE_PIN = 120;
+// Colour that node tints relax toward once an impulse's energy has faded.
+const TINT_RELAX = 1.4;
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 // Base mesh: a 1-unit line at ~1.1 device px forces Skia's general stroker and
 // AA scan converter over a canvas-sized path. At <= 1 device px Skia uses its
 // fast hairline rasterizer instead. Up to this device scale, the mesh is drawn
@@ -42,6 +61,19 @@ export class WarpGrid {
   private readonly r: Float32Array;
   private readonly g: Float32Array;
   private readonly b: Float32Array;
+  // Field-displaced rest lattice (rest + gravity twist/pull) and its per-node weights.
+  private readonly baseX: Float32Array;
+  private readonly baseY: Float32Array;
+  private readonly twistWeight: Float32Array;
+  private readonly pullWeight: Float32Array;
+  private readonly edgeWeight: Float32Array;
+  private twist = 0;
+  private pull = 0;
+  private fieldDirty = false;
+  private settleNext = false;
+  private tintR: number = DEFAULT_COLOR[0];
+  private tintG: number = DEFAULT_COLOR[1];
+  private tintB: number = DEFAULT_COLOR[2];
   private well = 1;
   private hasGlow = false;
   // Interned glow colour strings (see rgb()).
@@ -57,10 +89,21 @@ export class WarpGrid {
     this.r = new Float32Array(count);
     this.g = new Float32Array(count);
     this.b = new Float32Array(count);
+    this.baseX = new Float32Array(count); this.baseY = new Float32Array(count);
+    this.twistWeight = new Float32Array(count);
+    this.pullWeight = new Float32Array(count);
+    this.edgeWeight = new Float32Array(count);
+    const W = CONFIG.arena.width; const H = CONFIG.arena.height;
     for (let row = 0; row < this.rows; row++) for (let col = 0; col < this.cols; col++) {
       const i = row * this.cols + col;
-      this.restX[i] = this.x[i] = col * SPACING; this.restY[i] = this.y[i] = row * SPACING;
+      const px = col * SPACING; const py = row * SPACING;
+      this.restX[i] = this.x[i] = this.baseX[i] = px; this.restY[i] = this.y[i] = this.baseY[i] = py;
       this.r[i] = DEFAULT_COLOR[0]; this.g[i] = DEFAULT_COLOR[1]; this.b[i] = DEFAULT_COLOR[2];
+      const radius = Math.hypot(px - CONFIG.castle.x, py - CONFIG.castle.y);
+      this.twistWeight[i] = 1 - smoothstep(FIELD_INNER, FIELD_OUTER, radius);
+      const u = Math.max(0, Math.min(1, (radius - PULL_INNER) / (PULL_OUTER - PULL_INNER)));
+      this.pullWeight[i] = radius > 1 ? Math.sin(Math.PI * u) / radius : 0;
+      this.edgeWeight[i] = smoothstep(0, EDGE_PIN, Math.min(px, W - px, py, H - py));
     }
   }
 
@@ -73,10 +116,13 @@ export class WarpGrid {
       this.vy[i] = 0;
       this.energy[i] = 0;
       this.disp[i] = 0;
-      this.r[i] = DEFAULT_COLOR[0];
-      this.g[i] = DEFAULT_COLOR[1];
-      this.b[i] = DEFAULT_COLOR[2];
+      this.r[i] = this.tintR;
+      this.g[i] = this.tintG;
+      this.b[i] = this.tintB;
+      this.baseX[i] = this.restX[i]!;
+      this.baseY[i] = this.restY[i]!;
     }
+    this.twist = 0; this.pull = 0; this.fieldDirty = false;
     this.hasGlow = false;
     this.well = 1;
   }
@@ -139,16 +185,57 @@ export class WarpGrid {
   /** Depth of the reactor's gravity well; deeper as the core destabilises. */
   setWell(depth: number): void { this.well = depth; }
 
+  /**
+   * Gravity field: rotates the rest lattice around the reactor by up to
+   * `twist` radians (full inside the shield band, easing out across the
+   * gravity band) and pulls it inward by up to `pull` arena units mid-band.
+   * Nodes spring toward the new rest positions, so ease these values.
+   */
+  setField(twist: number, pull: number): void {
+    if (twist === this.twist && pull === this.pull) return;
+    this.twist = twist; this.pull = pull; this.fieldDirty = true;
+  }
+
+  /** Colour that impulse tints relax back toward (the ambient glow tint). */
+  setTint(r: number, g: number, b: number): void { this.tintR = r; this.tintG = g; this.tintB = b; }
+
+  /** On the next update, place every node on its target at rest (no spring travel, no glow). */
+  settle(): void { this.settleNext = true; }
+
+  private updateField(): void {
+    this.fieldDirty = false;
+    const cx = CONFIG.castle.x; const cy = CONFIG.castle.y;
+    const twist = this.twist; const pull = this.pull;
+    for (let i = 0; i < this.x.length; i++) {
+      const restX = this.restX[i]!; const restY = this.restY[i]!;
+      const edge = this.edgeWeight[i]!;
+      if (edge <= 0 || (twist === 0 && pull === 0)) { this.baseX[i] = restX; this.baseY[i] = restY; continue; }
+      const angle = twist * this.twistWeight[i]!;
+      const k = 1 - pull * this.pullWeight[i]!;
+      const dx = restX - cx; const dy = restY - cy;
+      const cos = Math.cos(angle); const sin = Math.sin(angle);
+      const fx = cx + (dx * cos - dy * sin) * k;
+      const fy = cy + (dx * sin + dy * cos) * k;
+      this.baseX[i] = restX + (fx - restX) * edge;
+      this.baseY[i] = restY + (fy - restY) * edge;
+    }
+  }
+
   update(dt: number, time: number): void {
     const step = Math.min(dt, 1 / 30);
     const cx = CONFIG.castle.x; const cy = CONFIG.castle.y;
     const beat = 1 + 0.08 * Math.sin(time * 2.4);
     const decay = step * 1.9;
+    const relax = Math.min(1, step * TINT_RELAX);
+    const settle = this.settleNext;
+    this.settleNext = false;
+    if (this.fieldDirty) this.updateField();
     let active = false;
 
     for (let i = 0; i < this.x.length; i++) {
-      // Rest position sags toward the core with a gaussian well (bounded inside the rest clamp).
-      const restX = this.restX[i]!; const restY = this.restY[i]!;
+      // Rest position (after the gravity field) sags toward the core with a
+      // gaussian well (bounded inside the rest clamp).
+      const restX = this.baseX[i]!; const restY = this.baseY[i]!;
       const rx = restX - cx; const ry = restY - cy;
       const sag = 0.22 * this.well * beat * Math.exp(-(rx * rx + ry * ry) / (2 * 150 * 150));
       let sagX = -rx * sag; let sagY = -ry * sag;
@@ -158,6 +245,20 @@ export class WarpGrid {
         sagX *= scale; sagY *= scale;
       }
       const targetX = restX + sagX; const targetY = restY + sagY;
+
+      // Node tints drift back to the ambient tint as impulse colour fades.
+      this.r[i] = this.r[i]! + (this.tintR - this.r[i]!) * relax;
+      this.g[i] = this.g[i]! + (this.tintG - this.g[i]!) * relax;
+      this.b[i] = this.b[i]! + (this.tintB - this.b[i]!) * relax;
+
+      if (settle) {
+        this.x[i] = targetX; this.y[i] = targetY; this.vx[i] = 0; this.vy[i] = 0;
+        this.disp[i] = 0;
+        const e = Math.max(0, this.energy[i]! - decay);
+        this.energy[i] = e;
+        if (e > 0.06) active = true;
+        continue;
+      }
 
       let nvx = this.vx[i]! + ((targetX - this.x[i]!) * STIFFNESS - this.vx[i]! * DAMPING) * step;
       let nvy = this.vy[i]! + ((targetY - this.y[i]!) * STIFFNESS - this.vy[i]! * DAMPING) * step;
