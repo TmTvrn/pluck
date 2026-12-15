@@ -4,10 +4,10 @@
 // thrust plume, and the ship's ribbon trail. Telegraph cues attached to these
 // entities are drawn through EntityOverlays slots (see common.ts).
 import { CONFIG, PALETTE, TAU } from '../config';
-import { angleDelta, wrappedDelta, WRAP_STEPS } from '../math';
+import { angleDelta, wrap, wrappedDelta, WRAP_STEPS } from '../math';
 import { blobAt, sparkAt } from '../threats';
 import { reactorPhase, thrustAuthority } from '../game';
-import type { Game, GameEvent, Ship } from '../game';
+import type { Game, GameEvent, Ring, Ship } from '../game';
 import { ringBounds, ringAngle, SECTOR_ANGLE } from '../geometry';
 import { GRID_CYAN, RING_COLORS, SIDES, stroke, text, traceWarble } from './common';
 import type { EntityOverlays, GridImpulse, ViewClock } from './common';
@@ -17,17 +17,58 @@ const SPARK_POINTS: readonly (readonly [number, number])[] = [
   [-9, -1], [-6, 2], [-5, 6], [-1, 6], [3, 7], [5, 4],
 ];
 // Nominal streak lengths (arena units) for the cached projectile gradients.
-const BOLT_LENGTH = 22;
-const SPLINTER_TRAIL = 13;
-const ORB_WAKE = 36;
+const BOLT_LENGTH = 28;
+const ORB_WAKE = 46;
+// Presentation scale of a cannon orb (collision radius is unchanged): the
+// committed shot reads heavier than the lock lane that announced it.
+const ORB_SCALE = 1.3;
+// Player bolts within this distance of the ship are drawn after the ship, so
+// the hull and its dark pocket never swallow a freshly fired bolt.
+const BOLT_SHIP_CLEAR = 34;
+// Kinked ricochet needle (head at +x); odd shot ids mirror it.
+const RICOCHET_KINKS: readonly (readonly [number, number])[] = [[9, 0], [3, -2.8], [-2.5, 2.2], [-8, -1.7], [-13.5, 0.7]];
 // Presentation-only scale of the ship drawing (collision is unchanged).
 const SHIP_SCALE = 1.12;
 // Opacity of the dark backing under shield segments, per reactor phase.
 const RING_BACKING = [0.3, 0.45, 0.68] as const;
+// Phase-blob palette: a hot magenta membrane around a dark nucleus (no white).
+const BLOB_RIM = '#FF4FD8';
+const BLOB_FLASH = '#FF8AEA';
+const BLOB_INNER = '#FF9BEA';
+const BLOB_COLLAR = '#10031A';
+const BLOB_NUCLEUS = '#14021C';
+const BLOB_FLINCH = 0.2;
+// Presentation scale of a full-health blob (collision radius is unchanged).
+const BLOB_SCALE = 1.18;
+
+function mixHex(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16); const pb = parseInt(b.slice(1), 16);
+  const channel = (shift: number): number => Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);
+  return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`;
+}
+// Shield ring stroke and fill colours per reactor phase: each ring keeps its
+// own hue but runs warmer as the reactor strains and hot when it is critical.
+const RING_TINT: readonly (readonly string[])[] = [
+  RING_COLORS,
+  RING_COLORS.map((color) => mixHex(color, '#FFA25A', 0.1)),
+  RING_COLORS.map((color) => mixHex(color, '#FF6A40', 0.18)),
+];
+const RING_FILL: readonly (readonly string[])[] = [
+  RING_COLORS,
+  RING_COLORS.map((color) => mixHex(color, '#FF8A4A', 0.25)),
+  RING_COLORS.map((color) => mixHex(color, '#FF4A2A', 0.42)),
+];
+const HOT_STREAK = '#FFB070';
+
+/** Is the shield segment under world angle `theta` alive? `angle` is the ring's interpolated rotation. */
+function segmentAliveAt(ring: Ring, angle: number, theta: number): boolean {
+  const sector = Math.floor(wrap(theta - angle, TAU) / SECTOR_ANGLE) % CONFIG.castle.sectors;
+  return (ring.segments[sector]?.hp ?? 0) > 0;
+}
 
 interface ProjectilePaint {
-  boltSheath: CanvasGradient; boltBody: CanvasGradient; boltCore: CanvasGradient;
-  splinterTrail: CanvasGradient; orbWake: CanvasGradient; orbWakeCore: CanvasGradient; orbCore: CanvasGradient;
+  boltBody: CanvasGradient; boltGlow: CanvasGradient;
+  orbWake: CanvasGradient; orbWakeCore: CanvasGradient; orbCore: CanvasGradient;
 }
 
 export class EntitiesView {
@@ -41,6 +82,10 @@ export class EntitiesView {
   private coreSquash = 0;
   private phaseAccent = 0;
   private trail: { x: number; y: number; boost: boolean }[] = [];
+  // Latest phase-blob hit: the struck membrane dents toward it and flashes.
+  private blobHit = 0;
+  private blobHitX = 0;
+  private blobHitY = 0;
   // Gradients whose geometry and stops never change, built on first use.
   // CanvasGradients live in user space, so one object serves every frame.
   private blobHalo: CanvasGradient | undefined;
@@ -68,8 +113,9 @@ export class EntitiesView {
       case 'reset':
         this.plume = 0; this.thrustAge = 0; this.coreAccent = 0; this.cannonRecoil = 0;
         this.weapon = 0; this.shipDestroyed = false;
-        this.trail.length = 0; this.coreSquash = 0; this.phaseAccent = 0;
+        this.trail.length = 0; this.coreSquash = 0; this.phaseAccent = 0; this.blobHit = 0;
         break;
+      case 'blob-hit': this.blobHit = BLOB_FLINCH; this.blobHitX = event.x; this.blobHitY = event.y; break;
       case 'fire': this.weapon = CONFIG.feedback.weaponRecovery; break;
       case 'zap': this.plume = 0; this.thrustAge = 0; break;
       case 'core-hit': this.coreAccent = CONFIG.feedback.coreHit; this.coreSquash = 1; break;
@@ -94,6 +140,7 @@ export class EntitiesView {
     this.weapon = Math.max(0, this.weapon - dt);
     this.cannonRecoil = Math.max(0, this.cannonRecoil - dt);
     this.coreSquash = Math.max(0, this.coreSquash - dt / 0.22);
+    this.blobHit = Math.max(0, this.blobHit - dt);
     // Ship ribbon trail sampled in presentation time; broken on wrap jumps.
     if (game.playable && !this.shipDestroyed) {
       const last = this.trail[this.trail.length - 1];
@@ -129,20 +176,27 @@ export class EntitiesView {
     c.save(); c.translate(CONFIG.castle.x, CONFIG.castle.y);
     const visibility = reconstructing ? 1 - game.transition / CONFIG.transitions.reconstruction : 1;
     this.drawRingSegments(game, alpha, reconstructing, visibility);
-    if (!reconstructing) this.ringEnergy(game, alpha, overlays);
+    if (!reconstructing) this.ringEnergy(game, alpha, reducedMotion, overlays);
     this.drawCore(game, alpha, reconstructing, visibility, reducedMotion, overlays);
     c.restore();
   }
 
   private drawRingSegments(game: Game, alpha: number, reconstructing: boolean, visibility: number): void {
     const c = this.ctx;
+    const phase = reconstructing ? 0 : reactorPhase(game.coreHealth);
     // Solid dark backing under live segments: the shields read as physical
     // bands even over the reactor glow, which grows with the reactor phase.
-    const backing = (RING_BACKING[reconstructing ? 0 : reactorPhase(game.coreHealth)] ?? 0) * visibility;
+    const backing = (RING_BACKING[phase] ?? 0) * visibility;
+    const tints = RING_TINT[phase] ?? RING_COLORS;
+    const fills = RING_FILL[phase] ?? RING_COLORS;
+    // Later fortresses are better armoured: round 2 adds a rim and rivets,
+    // round 3+ a second rim and notched plating.
+    const armour = Math.min(3, game.round);
     game.rings.forEach((ring, index) => {
       const angle = reconstructing ? (CONFIG.castle.offsets[index] ?? 0) : ringAngle(ring, alpha);
       const { inner, outer } = ringBounds(ring.radius);
-      const color = RING_COLORS[index] ?? PALETTE.shieldOuter;
+      const color = tints[index] ?? PALETTE.shieldOuter;
+      const fillColor = fills[index] ?? color;
       if (backing > 0) {
         c.beginPath();
         for (let sector = 0; sector < CONFIG.castle.sectors; sector++) {
@@ -159,7 +213,7 @@ export class EntitiesView {
         if (!segment || (!reconstructing && segment.hp === 0)) continue;
         const a = angle + sector * SECTOR_ANGLE; const b = a + SECTOR_ANGLE;
         c.beginPath(); c.arc(0, 0, outer, a, b); c.arc(0, 0, inner, b, a, true); c.closePath();
-        c.fillStyle = color; c.globalAlpha = (segment.hp === 1 && !reconstructing ? 0.1 : 0.22) * visibility; c.fill();
+        c.fillStyle = fillColor; c.globalAlpha = (segment.hp === 1 && !reconstructing ? 0.1 : phase === 2 ? 0.27 : 0.22) * visibility; c.fill();
         c.globalAlpha = visibility;
         c.beginPath(); c.arc(0, 0, outer, a, b);
         c.moveTo(Math.cos(a) * inner, Math.sin(a) * inner); c.arc(0, 0, inner, a, b);
@@ -183,7 +237,40 @@ export class EntitiesView {
           stroke(c, PALETTE.text, CONFIG.feedback.secondaryStroke, false);
         }
       }
+      if (armour >= 2) this.ringArmour(ring, angle, inner, outer, color, armour, phase, reconstructing, visibility);
     });
+  }
+
+  /** Round 2+: a thin outer rim and rivets per plate; round 3+ adds an inner rim and notches. Castle space. */
+  private ringArmour(ring: Ring, angle: number, inner: number, outer: number, color: string, level: number, phase: number, reconstructing: boolean, visibility: number): void {
+    const c = this.ctx;
+    const rim = outer + 3.4; const innerRim = inner - 3.4;
+    c.beginPath();
+    for (let sector = 0; sector < CONFIG.castle.sectors; sector++) {
+      if (!reconstructing && (ring.segments[sector]?.hp ?? 0) === 0) continue;
+      const a = angle + sector * SECTOR_ANGLE + 0.04; const b = a + SECTOR_ANGLE - 0.08;
+      c.moveTo(Math.cos(a) * rim, Math.sin(a) * rim); c.arc(0, 0, rim, a, b);
+      if (level >= 3) {
+        c.moveTo(Math.cos(a) * innerRim, Math.sin(a) * innerRim); c.arc(0, 0, innerRim, a, b);
+        for (let notch = 1; notch <= 2; notch++) {
+          const theta = angle + (sector + notch / 3) * SECTOR_ANGLE;
+          const ct = Math.cos(theta); const st = Math.sin(theta);
+          c.moveTo(ct * (outer + 0.5), st * (outer + 0.5)); c.lineTo(ct * (rim + 2.6), st * (rim + 2.6));
+        }
+      }
+    }
+    c.globalAlpha = visibility * 0.62; c.strokeStyle = color; c.lineWidth = 1.2; c.stroke();
+    c.beginPath();
+    for (let sector = 0; sector < CONFIG.castle.sectors; sector++) {
+      if (!reconstructing && (ring.segments[sector]?.hp ?? 0) === 0) continue;
+      for (let end = 0; end < 2; end++) {
+        const theta = angle + (sector + (end === 0 ? 0.15 : 0.85)) * SECTOR_ANGLE;
+        const x = Math.cos(theta) * ring.radius; const y = Math.sin(theta) * ring.radius;
+        c.moveTo(x + 1.25, y); c.arc(x, y, 1.25, 0, TAU);
+      }
+    }
+    c.globalAlpha = visibility * 0.85; c.fillStyle = phase === 2 ? HOT_STREAK : PALETTE.text; c.fill();
+    c.globalAlpha = visibility;
   }
 
   private drawCore(game: Game, alpha: number, reconstructing: boolean, visibility: number, reducedMotion: boolean, overlays: EntityOverlays): void {
@@ -240,7 +327,8 @@ export class EntitiesView {
     }
 
     c.save(); c.translate(jitterX, jitterY); c.scale(squash, 2 - squash);
-    const heart = c.createRadialGradient(0, 0, 0, 0, 0, CONFIG.castle.coreRadius);
+    const critical = phase === 2 && !reconstructing;
+    const heart = c.createRadialGradient(0, 0, 0, 0, 0, CONFIG.castle.coreRadius + (critical ? 6 : 0));
     if (phase === 2) {
       heart.addColorStop(0, '#FFFFFF');
       heart.addColorStop(0.28 + beat * 0.14, '#FFAE52');
@@ -257,46 +345,49 @@ export class EntitiesView {
       heart.addColorStop(1, 'rgba(17, 27, 41, 0.95)');
     }
 
-    if (phase > 0 && !reconstructing) {
-      // Rotating plasma vents + amber/crimson rim flare arcs.
-      c.save(); c.rotate((reducedMotion ? 0 : time) * (phase === 2 ? 3.4 : 1.7));
-      c.globalAlpha = visibility * (0.48 + 0.42 * beat) * (phase === 2 ? 1 : 0.78);
+    if (phase === 1 && !reconstructing) {
+      // Strained: rotating plasma vents + amber rim flare arcs.
+      c.save(); c.rotate((reducedMotion ? 0 : time) * 1.7);
+      c.globalAlpha = visibility * (0.48 + 0.42 * beat) * 0.78;
       c.beginPath();
-      const vents = phase === 2 ? 6 : 4;
-      for (let i = 0; i < vents; i++) {
-        const a = i * TAU / vents;
+      for (let i = 0; i < 4; i++) {
+        const a = i * TAU / 4;
         c.moveTo(Math.cos(a) * (CONFIG.castle.coreRadius + 3), Math.sin(a) * (CONFIG.castle.coreRadius + 3));
-        c.lineTo(Math.cos(a + 0.2) * (CONFIG.castle.coreRadius + (phase === 2 ? 16 : 12)), Math.sin(a + 0.2) * (CONFIG.castle.coreRadius + (phase === 2 ? 16 : 12)));
+        c.lineTo(Math.cos(a + 0.2) * (CONFIG.castle.coreRadius + 12), Math.sin(a + 0.2) * (CONFIG.castle.coreRadius + 12));
       }
-      stroke(c, phase === 2 ? '#FF5538' : PALETTE.warning, CONFIG.feedback.silhouetteStroke);
-
-      // Rotating hot rim flare arcs around the core housing.
+      stroke(c, PALETTE.warning, CONFIG.feedback.silhouetteStroke);
       c.globalAlpha = visibility * (0.55 + 0.35 * beat);
       for (let i = 0; i < 3; i++) {
         const startA = i * TAU / 3;
         c.beginPath();
-        c.arc(0, 0, CONFIG.castle.coreRadius + 4.5, startA, startA + (phase === 2 ? 0.9 : 0.65));
-        stroke(c, phase === 2 ? '#FFF0C8' : PALETTE.warning, phase === 2 ? 2.4 : 1.8, true);
+        c.arc(0, 0, CONFIG.castle.coreRadius + 4.5, startA, startA + 0.65);
+        stroke(c, PALETTE.warning, 1.8, true);
       }
       c.restore(); c.globalAlpha = visibility;
     }
+    // Critical: the armour cage cracks open around an exposed, spiked core.
+    if (critical) this.drawArmourCage(beat, visibility, reducedMotion);
 
     if (this.phaseAccent > 0) {
       c.globalAlpha = visibility * Math.pow(this.phaseAccent / CONFIG.feedback.phase, 2);
       c.beginPath(); c.arc(0, 0, CONFIG.castle.coreRadius + 7, 0, TAU); stroke(c, PALETTE.hostile, CONFIG.feedback.emphasisStroke);
       c.globalAlpha = visibility;
     }
-    c.beginPath();
-    for (let i = 0; i <= 8; i++) {
-      const a = i * TAU / 8 + Math.PI / 8;
-      const x = Math.cos(a) * CONFIG.castle.coreRadius;
-      const y = Math.sin(a) * CONFIG.castle.coreRadius;
-      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    if (critical) {
+      this.drawSpikedCore(heart, beat, visibility, reducedMotion);
+    } else {
+      c.beginPath();
+      for (let i = 0; i <= 8; i++) {
+        const a = i * TAU / 8 + Math.PI / 8;
+        const x = Math.cos(a) * CONFIG.castle.coreRadius;
+        const y = Math.sin(a) * CONFIG.castle.coreRadius;
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.fillStyle = heart; c.fill();
+      stroke(c, phase === 2 ? '#FF5A3C' : phase === 1 ? '#FF9B4E' : PALETTE.hostile, phase === 2 ? CONFIG.feedback.emphasisStroke : CONFIG.feedback.silhouetteStroke);
+      c.beginPath(); c.arc(0, 0, CONFIG.castle.coreRadius, 0, TAU);
+      stroke(c, phase === 2 ? PALETTE.warning : PALETTE.hostile, CONFIG.feedback.secondaryStroke, false);
     }
-    c.fillStyle = heart; c.fill();
-    stroke(c, phase === 2 ? '#FF5A3C' : phase === 1 ? '#FF9B4E' : PALETTE.hostile, phase === 2 ? CONFIG.feedback.emphasisStroke : CONFIG.feedback.silhouetteStroke);
-    c.beginPath(); c.arc(0, 0, CONFIG.castle.coreRadius, 0, TAU);
-    stroke(c, phase === 2 ? PALETTE.warning : PALETTE.hostile, CONFIG.feedback.secondaryStroke, false);
     c.beginPath(); c.arc(0, 0, 8, 0, TAU);
     stroke(c, phase === 2 ? '#FFFFFF' : PALETTE.warning, CONFIG.feedback.secondaryStroke, false);
     const health = reconstructing ? CONFIG.castle.coreHealth : game.coreHealth;
@@ -353,7 +444,7 @@ export class EntitiesView {
     // Exposed glowing breech energy while the pump is racked back.
     if (charging) {
       c.globalAlpha = visibility * (locked ? 0.95 : 0.4 + 0.5 * cannon.elapsed / CONFIG.cannon.charge);
-      c.fillStyle = locked ? '#FFF2D2' : PALETTE.warning;
+      c.fillStyle = locked ? '#FFC48A' : PALETTE.warning;
       c.fillRect(17 - recoil, -2, Math.max(2, muzzle - 20), 4);
       c.globalAlpha = visibility;
     }
@@ -367,8 +458,75 @@ export class EntitiesView {
     for (const rx of [-2, 0, 2]) {
       c.moveTo(pumpX + rx, -5.2); c.lineTo(pumpX + rx, 5.2);
     }
-    stroke(c, locked ? '#FFF2D2' : PALETTE.warning, 1.2, false);
+    stroke(c, locked ? '#FFB27A' : PALETTE.warning, 1.2, false);
     c.restore();
+  }
+
+  /** Critical reactor: six heavy armour plates rotating around the core, forced apart, hot light at their inner edges. Core space. */
+  private drawArmourCage(beat: number, visibility: number, reducedMotion: boolean): void {
+    const c = this.ctx;
+    const R = CONFIG.castle.coreRadius;
+    const push = reducedMotion ? 0.6 : 1.4 * beat;
+    const r0 = R + 8 + push; const r1 = R + 14 + push;
+    const spin = reducedMotion ? 0.3 : -this.clock.time * 1.25;
+    const plates = 6; const span = TAU / plates * 0.6;
+    c.beginPath();
+    for (let i = 0; i < plates; i++) {
+      const a = spin + i * TAU / plates; const b = a + span;
+      c.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); c.arc(0, 0, r1, a, b); c.arc(0, 0, r0, b, a, true); c.closePath();
+    }
+    c.globalAlpha = visibility * 0.95; c.fillStyle = '#1E0A0C'; c.fill();
+    c.globalAlpha = visibility; c.lineJoin = 'round'; stroke(c, '#FF6A3C', 1.6, false);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.beginPath();
+    for (let i = 0; i < plates; i++) {
+      const a = spin + i * TAU / plates;
+      c.moveTo(Math.cos(a + 0.06) * r0, Math.sin(a + 0.06) * r0); c.arc(0, 0, r0, a + 0.06, a + span - 0.06);
+    }
+    c.globalAlpha = visibility * (0.5 + 0.4 * beat); c.strokeStyle = '#FFB060'; c.lineWidth = 2; c.stroke();
+    c.restore();
+    c.beginPath();
+    for (let i = 0; i < plates; i++) {
+      const mid = spin + i * TAU / plates + span / 2; const r = (r0 + r1) / 2;
+      const x = Math.cos(mid) * r; const y = Math.sin(mid) * r;
+      c.moveTo(x + 1.4, y); c.arc(x, y, 1.4, 0, TAU);
+    }
+    c.globalAlpha = visibility * 0.9; c.fillStyle = HOT_STREAK; c.fill();
+    c.globalAlpha = visibility;
+  }
+
+  /** Critical reactor: an eight-spiked, fractured core with glowing seams. Core space. */
+  private drawSpikedCore(heart: CanvasGradient, beat: number, visibility: number, reducedMotion: boolean): void {
+    const c = this.ctx;
+    const R = CONFIG.castle.coreRadius;
+    const spin = reducedMotion ? 0 : this.clock.time * 0.9;
+    c.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = spin + i * TAU / 16;
+      const r = i % 2 === 0 ? R + 5 + beat * 1.5 : R - 3.5;
+      if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r); else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    c.closePath();
+    c.fillStyle = heart; c.fill();
+    c.lineJoin = 'miter';
+    stroke(c, '#FF5A3C', CONFIG.feedback.emphasisStroke);
+    // Fracture seams: dark cracks with a molten thread inside.
+    c.save(); c.rotate(spin + 0.2);
+    c.beginPath();
+    for (let k = 0; k < 4; k++) {
+      const a = k * TAU / 4 + (k % 2) * 0.35;
+      const ca = Math.cos(a); const sa = Math.sin(a);
+      for (let s = 0; s <= 3; s++) {
+        const r = 6 + (R - 7) * s / 3;
+        const perp = s === 0 ? 0 : (s % 2 === 0 ? -2.2 : 2.2) * (k % 2 === 0 ? 1 : -1);
+        const px = ca * r - sa * perp; const py = sa * r + ca * perp;
+        if (s === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+    }
+    c.globalAlpha = visibility * 0.85; c.strokeStyle = '#3A0A06'; c.lineWidth = 2.4; c.stroke();
+    c.globalAlpha = visibility * (0.55 + 0.4 * beat); c.strokeStyle = '#FFD27A'; c.lineWidth = 0.9; c.stroke();
+    c.restore();
+    c.globalAlpha = visibility;
   }
 
   /** Game over: a slit-pupilled eye in the core turns toward the wreck under a slow, swelling halo. Core space. */
@@ -401,29 +559,121 @@ export class EntitiesView {
     c.restore();
   }
 
-  // Energy bands travel along each ring in its spin direction. Reversal
-  // chevrons are drawn by the ring overlay right after each ring's bands.
-  private ringEnergy(game: Game, alpha: number, overlays: EntityOverlays): void {
+  // Energy bands travel along each ring in its spin direction; a straining
+  // reactor adds bands and spins them faster, and a critical one makes the
+  // ring edges glow hot, shed embers and arc plasma between the rings.
+  // Reversal chevrons are drawn by the ring overlay right after each ring's bands.
+  private ringEnergy(game: Game, alpha: number, reducedMotion: boolean, overlays: EntityOverlays): void {
     const c = this.ctx;
+    const phase = reactorPhase(game.coreHealth);
+    const tints = RING_TINT[phase] ?? RING_COLORS;
+    const bands = phase + 2;
+    const steps = phase === 0 ? 10 : phase === 1 ? 12 : 13;
+    const stepArc = phase === 0 ? 0.05 : phase === 1 ? 0.07 : 0.072;
+    const halfArc = Math.max(0.03, stepArc * 0.55);
+    const rate = phase === 2 ? 2.5 : phase === 1 ? 1.75 : 1;
+    const peak = phase === 2 ? 0.75 : phase === 1 ? 0.62 : 0.5;
     c.save(); c.globalCompositeOperation = 'lighter';
+    if (phase === 2) this.plasmaBridges(game, alpha, reducedMotion);
     game.rings.forEach((ring, index) => {
-      const color = RING_COLORS[index] ?? PALETTE.shieldOuter;
+      const color = tints[index] ?? PALETTE.shieldOuter;
       const base = ringAngle(ring, alpha);
-      const head = this.clock.time * Math.sign(ring.speed || 1) * (1.1 + index * 0.25) + index * 2.1;
-      for (let band = 0; band < 2; band++) {
-        const start = head + band * Math.PI;
-        for (let step = 0; step < 10; step++) {
-          const theta = start - Math.sign(ring.speed || 1) * step * 0.05;
-          const sector = Math.floor(((theta - base) % TAU + TAU) % TAU / SECTOR_ANGLE);
-          if ((ring.segments[sector]?.hp ?? 0) === 0) continue;
-          c.globalAlpha = 0.5 * (1 - step / 10);
-          c.beginPath(); c.arc(0, 0, ring.radius, theta - 0.03, theta + 0.03);
-          c.strokeStyle = color; c.lineWidth = CONFIG.feedback.emphasisStroke; c.stroke();
+      const direction = Math.sign(ring.speed || 1);
+      if (phase > 0) this.ringHeat(ring, base, index, phase, direction, reducedMotion);
+      const head = this.clock.time * direction * (1.1 + index * 0.25) * rate + index * 2.1;
+      c.lineWidth = CONFIG.feedback.emphasisStroke;
+      for (let step = 0; step < steps; step++) {
+        c.beginPath();
+        for (let band = 0; band < bands; band++) {
+          const theta = head + band * TAU / bands - direction * step * stepArc;
+          if (!segmentAliveAt(ring, base, theta)) continue;
+          c.moveTo(Math.cos(theta - halfArc) * ring.radius, Math.sin(theta - halfArc) * ring.radius);
+          c.arc(0, 0, ring.radius, theta - halfArc, theta + halfArc);
         }
+        c.globalAlpha = peak * (1 - step / steps);
+        c.strokeStyle = phase > 0 && step < 3 ? HOT_STREAK : color; c.stroke();
       }
       overlays.drawRingOverlay(game, ring, base, index);
     });
     c.restore();
+  }
+
+  /** Strained/critical ring heat: glowing outer edges and, when critical, hot inner edges and shed embers. Additive, castle space. */
+  private ringHeat(ring: Ring, angle: number, index: number, phase: number, direction: number, reducedMotion: boolean): void {
+    const c = this.ctx;
+    const { inner, outer } = ringBounds(ring.radius);
+    const time = this.clock.time;
+    c.beginPath();
+    for (let sector = 0; sector < CONFIG.castle.sectors; sector++) {
+      if ((ring.segments[sector]?.hp ?? 0) === 0) continue;
+      const a = angle + sector * SECTOR_ANGLE; const b = a + SECTOR_ANGLE;
+      c.moveTo(Math.cos(a) * outer, Math.sin(a) * outer); c.arc(0, 0, outer, a, b);
+    }
+    if (phase === 1) {
+      // Strained: a soft warm glow and a crisp amber outer edge over the ring's own hue.
+      c.globalAlpha = 0.18; c.strokeStyle = '#FF7A30'; c.lineWidth = 5; c.stroke();
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 0.75; c.strokeStyle = '#FF9A4A'; c.lineWidth = 1.5; c.stroke();
+      c.globalCompositeOperation = 'lighter';
+      return;
+    }
+    const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 7 + index * 1.9);
+    c.globalAlpha = 0.42 + 0.25 * pulse; c.strokeStyle = '#FF4A28'; c.lineWidth = 4.2; c.stroke();
+    c.globalAlpha = 0.72; c.strokeStyle = '#FFBE84'; c.lineWidth = 1.2; c.stroke();
+    c.beginPath();
+    for (let sector = 0; sector < CONFIG.castle.sectors; sector++) {
+      if ((ring.segments[sector]?.hp ?? 0) === 0) continue;
+      const a = angle + sector * SECTOR_ANGLE; const b = a + SECTOR_ANGLE;
+      c.moveTo(Math.cos(a) * inner, Math.sin(a) * inner); c.arc(0, 0, inner, a, b);
+    }
+    c.globalAlpha = 0.38 + 0.15 * pulse; c.strokeStyle = '#FF6A3C'; c.lineWidth = 2; c.stroke();
+    // Embers peel off the outer edge and lag behind the spin; near ones bright, far ones dim.
+    c.lineWidth = 1.8; c.strokeStyle = '#FF9A48';
+    for (let pass = 0; pass < 2; pass++) {
+      c.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const seed = k * 2.39996 + index * 1.3;
+        const u = reducedMotion ? 0.2 + 0.5 * ((k * 0.37) % 1) : (time * (0.65 + (k % 3) * 0.2) + k * 0.37 + index * 0.21) % 1;
+        if ((u < 0.5) !== (pass === 0)) continue;
+        if (!segmentAliveAt(ring, angle, angle + seed)) continue;
+        const theta = angle + seed - direction * u * 0.22;
+        const r0 = outer + 1.5 + u * 19; const r1 = r0 + 1.5 + 3.5 * (1 - u);
+        c.moveTo(Math.cos(theta) * r0, Math.sin(theta) * r0);
+        c.lineTo(Math.cos(theta + direction * 0.015) * r1, Math.sin(theta + direction * 0.015) * r1);
+      }
+      c.globalAlpha = pass === 0 ? 0.9 : 0.42; c.stroke();
+    }
+  }
+
+  /** Critical reactor: flickering plasma arcs jumping the gaps between adjacent live rings. Additive, castle space. */
+  private plasmaBridges(game: Game, alpha: number, reducedMotion: boolean): void {
+    const c = this.ctx;
+    const time = this.clock.time;
+    const seed = reducedMotion ? 3 : Math.floor(time * 16);
+    c.beginPath();
+    for (let gap = 0; gap + 1 < game.rings.length; gap++) {
+      const outerRing = game.rings[gap]; const innerRing = game.rings[gap + 1];
+      if (!outerRing || !innerRing) continue;
+      const outerAngle = ringAngle(outerRing, alpha); const innerAngle = ringAngle(innerRing, alpha);
+      const from = ringBounds(innerRing.radius).outer + 0.5;
+      const to = ringBounds(outerRing.radius).inner - 0.5;
+      for (let j = 0; j < 3; j++) {
+        const flick = 0.5 + 0.5 * Math.sin(seed * 12.9898 + j * 78.233 + gap * 37.7);
+        if (!reducedMotion && flick < 0.22) continue;
+        const theta = j * TAU / 3 + gap * 1.05 + (reducedMotion ? 0 : time * 0.5 * (gap === 0 ? 1 : -1)) + (flick - 0.5) * 0.3;
+        if (!segmentAliveAt(innerRing, innerAngle, theta) || !segmentAliveAt(outerRing, outerAngle, theta)) continue;
+        const ca = Math.cos(theta); const sa = Math.sin(theta);
+        for (let s = 0; s <= 4; s++) {
+          const r = from + (to - from) * s / 4;
+          const perp = s === 0 || s === 4 ? 0 : Math.sin(seed * 4.7 + j * 7.1 + s * 4.3 + gap * 2.7) * 4.5;
+          const px = ca * r - sa * perp; const py = sa * r + ca * perp;
+          if (s === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        }
+      }
+    }
+    c.lineJoin = 'miter';
+    c.globalAlpha = 0.5; c.strokeStyle = '#FF5A3C'; c.lineWidth = 3.2; c.stroke();
+    c.globalAlpha = 0.9; c.strokeStyle = '#FFE2B8'; c.lineWidth = 1.1; c.stroke();
   }
 
   /** Cannon orbs, then sparks (each wrapped spark copy followed by its spark overlay). */
@@ -436,31 +686,36 @@ export class EntitiesView {
       const x = orb.previous.x + (orb.x - orb.previous.x) * alpha;
       const y = orb.previous.y + (orb.y - orb.previous.y) * alpha;
       const heading = orb.vx !== 0 || orb.vy !== 0 ? Math.atan2(orb.vy, orb.vx) : orb.angle;
-      c.save(); c.translate(x, y); c.rotate(heading);
-      // Hostile plasma slug: red wake, bright red outline, dark rim, solid red-orange core.
+      c.save(); c.translate(x, y); c.rotate(heading); c.scale(ORB_SCALE, ORB_SCALE);
+      // Heavy hostile plasma slug: broad red wake, dark shell, thick hot outline,
+      // white-hot heart (the only white-hot thing in a cannon exchange).
       const wake = reducedMotion ? 1 : 1 + 0.12 * Math.sin(this.clock.time * 36 + orb.id);
       c.globalCompositeOperation = 'lighter';
       c.save(); c.scale(wake, 1);
-      c.beginPath(); c.moveTo(0, -R * 1.1); c.lineTo(-ORB_WAKE, 0); c.lineTo(0, R * 1.1); c.closePath();
+      c.beginPath(); c.moveTo(0, -R * 1.3); c.lineTo(-ORB_WAKE, 0); c.lineTo(0, R * 1.3); c.closePath();
       c.fillStyle = paint.orbWake; c.fill();
-      c.beginPath(); c.moveTo(0, -3.6); c.lineTo(-ORB_WAKE * 0.75, 0); c.lineTo(0, 3.6); c.closePath();
+      c.beginPath(); c.moveTo(0, -4.2); c.lineTo(-ORB_WAKE * 0.75, 0); c.lineTo(0, 4.2); c.closePath();
       c.fillStyle = paint.orbWakeCore; c.fill();
       c.restore();
-      c.beginPath(); c.arc(0, 0, R + 3.2, 0, TAU);
-      stroke(c, '#FF5A3C', 2.2);
       c.globalCompositeOperation = 'source-over';
       c.fillStyle = '#17060A'; c.globalAlpha = 0.95;
-      c.beginPath(); c.arc(0, 0, R + 2, 0, TAU); c.fill();
-      c.globalAlpha = 1; c.fillStyle = paint.orbCore;
-      c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
-      // Four short barbs on the outline make the slug read as a hostile round, not a light.
+      c.beginPath(); c.arc(0, 0, R + 5, 0, TAU); c.fill();
+      c.globalAlpha = 1;
+      c.beginPath(); c.arc(0, 0, R + 3, 0, TAU);
+      stroke(c, '#FF4A2E', 2.8);
+      c.fillStyle = paint.orbCore;
+      c.beginPath(); c.arc(0, 0, R + 0.5, 0, TAU); c.fill();
+      c.fillStyle = '#FFFFFF';
+      c.beginPath(); c.arc(1.4, 0, 2.3, 0, TAU); c.fill();
+      // Four barbs on the shell make the slug read as a hostile round, not a light.
       const spin = reducedMotion ? 0 : this.clock.time * 7 + orb.id;
       c.beginPath();
       for (let i = 0; i < 4; i++) {
         const a = spin + i * Math.PI / 2;
-        c.moveTo(Math.cos(a) * (R + 4.2), Math.sin(a) * (R + 4.2)); c.lineTo(Math.cos(a) * (R + 7.2), Math.sin(a) * (R + 7.2));
+        c.moveTo(Math.cos(a) * (R + 4.5), Math.sin(a) * (R + 4.5)); c.lineTo(Math.cos(a) * (R + 8), Math.sin(a) * (R + 8));
       }
-      stroke(c, '#FFB08A', 1.6, false);
+      c.lineCap = 'round';
+      stroke(c, '#FF9A6A', 2.2, false);
       c.restore();
     }
     for (const spark of game.threats.sparks) {
@@ -546,76 +801,136 @@ export class EntitiesView {
     c.closePath();
   }
 
-  /** Render space-warping, barrier-piercing homing energy blobs. */
+  /**
+   * Phase blobs: a wobbling hot-magenta membrane with a dark nucleus, a dark
+   * collar and a six-pip integrity ring. Damage shrinks and dims the blob and
+   * cracks its membrane; each hit dents it toward the impact for a moment.
+   */
   drawPhaseBlobs(game: Game, alpha: number, reducedMotion: boolean): void {
     if (!game.castleAlive || game.threats.blobs.length === 0) return;
     const c = this.ctx;
     const R = CONFIG.phaseBlob.radius;
-    const t = reducedMotion ? 0 : this.clock.time;
+    const time = this.clock.time;
+    const t = reducedMotion ? 0 : time;
+    let halo = this.blobHalo;
+    if (!halo) {
+      halo = this.blobHalo = c.createRadialGradient(0, 0, R * 0.5, 0, 0, R + 16);
+      halo.addColorStop(0, 'rgba(255, 79, 216, 0.7)');
+      halo.addColorStop(0.55, 'rgba(217, 107, 255, 0.28)');
+      halo.addColorStop(1, 'rgba(217, 107, 255, 0)');
+    }
+    let body = this.blobFill;
+    if (!body) {
+      body = this.blobFill = c.createRadialGradient(0, 0, 1, 0, 0, R + 3);
+      body.addColorStop(0, '#4A0E5C');
+      body.addColorStop(0.5, '#8E1FA2');
+      body.addColorStop(0.82, '#DA3ACB');
+      body.addColorStop(1, '#FF62DE');
+    }
     for (const blob of game.threats.blobs) {
       const pose = blobAt(blob, alpha);
       const remaining = Math.max(0, CONFIG.phaseBlob.lifetime - blob.age);
       const fade = remaining < 0.8 ? Math.max(0.2, remaining / 0.8) : 1;
       const hpRatio = Math.max(0, Math.min(1, blob.hp / CONFIG.phaseBlob.hp));
       const damage = 1 - hpRatio;
-      const speedRatio = Math.min(1.2, Math.hypot(blob.vx, blob.vy) / CONFIG.phaseBlob.speed);
-      const scale = (remaining < 0.8 ? 0.65 + 0.35 * fade : 1) * (0.86 + 0.14 * hpRatio);
-      c.save(); c.translate(pose.x, pose.y); c.scale(scale, scale);
-
-      // Trailing space-warp wake rings scale with current velocity so knockback and drag are visible.
       const speed = Math.hypot(blob.vx, blob.vy);
+      const speedRatio = Math.min(1.2, speed / CONFIG.phaseBlob.speed);
+      let flinch = 0; let dentAngle = 0;
+      if (this.blobHit > 0) {
+        const dx = this.blobHitX - pose.x; const dy = this.blobHitY - pose.y;
+        if (dx * dx + dy * dy < (R + 26) * (R + 26)) { flinch = this.blobHit / BLOB_FLINCH; dentAngle = Math.atan2(dy, dx); }
+      }
+      const pulse = reducedMotion ? 0 : Math.sin(time * (7 + damage * 6) + blob.id);
+      const scale = BLOB_SCALE * (remaining < 0.8 ? 0.65 + 0.35 * fade : 1) * (0.76 + 0.24 * hpRatio) * (1 + 0.05 * pulse) * (1 - 0.1 * flinch);
+      c.save(); c.translate(pose.x - Math.cos(dentAngle) * flinch * 2, pose.y - Math.sin(dentAngle) * flinch * 2); c.scale(scale, scale);
+
+      // Wake: fading membrane echoes behind it, spaced by its current speed.
       if (speed > 20) {
         const backX = -blob.vx / speed; const backY = -blob.vy / speed;
+        c.strokeStyle = BLOB_RIM; c.lineWidth = 1.6;
         for (let i = 1; i <= 2; i++) {
-          const lag = i * (5 + 8 * speedRatio);
-          c.globalAlpha = (0.28 / i) * fade * Math.min(1, speedRatio + 0.2);
-          c.beginPath(); c.arc(backX * lag, backY * lag, R + 3 + i * 3, 0, TAU);
-          stroke(c, PALETTE.phase, 1.5, false);
+          const lag = i * (6 + 9 * speedRatio);
+          c.globalAlpha = (0.36 / i) * fade * Math.min(1, speedRatio + 0.2);
+          c.beginPath(); c.arc(backX * lag, backY * lag, R + 1 - i * 2.5, 0, TAU); c.stroke();
         }
       }
+      // Magenta halo (dims as it weakens), then a dark collar that cuts it out of lanes, grid and flashes.
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = (0.22 + 0.28 * hpRatio) * fade;
+      c.fillStyle = halo; c.beginPath(); c.arc(0, 0, R + 16, 0, TAU); c.fill();
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 0.85 * fade; c.fillStyle = BLOB_COLLAR;
+      c.beginPath(); c.arc(0, 0, R + 5.5, 0, TAU); c.fill();
 
-      // Outer distortion halo.
-      c.globalAlpha = (0.22 + damage * 0.1) * fade;
-      let halo = this.blobHalo;
-      if (!halo) {
-        halo = this.blobHalo = c.createRadialGradient(0, 0, R * 0.4, 0, 0, R + 14);
-        halo.addColorStop(0, 'rgba(217, 107, 255, 0.75)');
-        halo.addColorStop(0.55, 'rgba(255, 120, 79, 0.3)');
-        halo.addColorStop(1, 'rgba(217, 107, 255, 0)');
+      // Integrity pips: one per hit point, lost ones dark.
+      const pips = CONFIG.phaseBlob.hp; const pipSpan = TAU / pips;
+      c.lineCap = 'butt';
+      for (let pass = 0; pass < 2; pass++) {
+        c.beginPath();
+        for (let i = 0; i < pips; i++) {
+          if ((i < blob.hp) !== (pass === 0)) continue;
+          const a = -Math.PI / 2 + i * pipSpan + 0.13;
+          c.moveTo(Math.cos(a) * (R + 9), Math.sin(a) * (R + 9)); c.arc(0, 0, R + 9, a, a + pipSpan - 0.26);
+        }
+        if (pass === 0) { c.globalAlpha = fade; c.strokeStyle = hpRatio <= 0.34 ? '#FF4F8A' : '#FF7AE6'; c.lineWidth = 2.4; }
+        else { c.globalAlpha = 0.7 * fade; c.strokeStyle = '#4A1E58'; c.lineWidth = 1.6; }
+        c.stroke();
       }
-      c.fillStyle = halo; c.beginPath(); c.arc(0, 0, R + 14, 0, TAU); c.fill();
-      // Dark collar: separates the membrane from lanes, grid and hit flashes.
-      c.globalAlpha = 0.7 * fade; c.fillStyle = '#12061C';
-      c.beginPath(); c.arc(0, 0, R + 4.5, 0, TAU); c.fill();
 
-      // Main warbly energy membrane (destabilizes more as shots chip it down).
-      c.globalAlpha = fade;
-      traceWarble(c, R, blob.id * 2.1, t * (1 + damage * 0.45), reducedMotion ? 1.0 : 2.6 + damage * 1.4);
-      let fill = this.blobFill;
-      if (!fill) {
-        fill = this.blobFill = c.createRadialGradient(0, 0, 1, 0, 0, R + 2);
-        fill.addColorStop(0, '#FFF2D2');
-        fill.addColorStop(0.42, PALETTE.hostile);
-        fill.addColorStop(0.85, PALETTE.phase);
-        fill.addColorStop(1, 'rgba(217, 107, 255, 0.3)');
+      // Membrane: wobbles harder as it is chipped down, dents toward a fresh hit.
+      this.traceMembrane(R, blob.id * 2.1, t * (1 + damage * 0.5), reducedMotion ? 1 : 2 + damage * 1.6, dentAngle, flinch * 5);
+      c.globalAlpha = (0.5 + 0.5 * hpRatio) * fade; c.fillStyle = body; c.fill();
+      c.lineJoin = 'round';
+      c.globalAlpha = 0.32 * fade; c.strokeStyle = BLOB_RIM; c.lineWidth = 5.5; c.stroke();
+      c.globalAlpha = fade; c.strokeStyle = flinch > 0.35 ? BLOB_FLASH : BLOB_RIM; c.lineWidth = 2.5; c.stroke();
+      traceWarble(c, R * 0.6, blob.id * 3.7 + 4, -t * 1.2, reducedMotion ? 0.5 : 1.4);
+      c.globalAlpha = 0.6 * fade; c.strokeStyle = BLOB_INNER; c.lineWidth = 1.2; c.stroke();
+
+      // Cracks: one dark fissure per lost hit point, from the nucleus out to the membrane.
+      const cracks = Math.min(5, CONFIG.phaseBlob.hp - Math.max(0, blob.hp));
+      if (cracks > 0) {
+        c.beginPath();
+        for (let k = 0; k < cracks; k++) {
+          const a = blob.id * 0.9 + k * TAU / 5 + 0.4;
+          const ca = Math.cos(a); const sa = Math.sin(a);
+          for (let s = 0; s <= 3; s++) {
+            const r = 5 + (R - 4.5) * s / 3;
+            const perp = s === 0 ? 0 : (s % 2 === 0 ? -1.8 : 1.8);
+            if (s === 0) c.moveTo(ca * r - sa * perp, sa * r + ca * perp); else c.lineTo(ca * r - sa * perp, sa * r + ca * perp);
+          }
+        }
+        c.lineJoin = 'miter';
+        c.globalAlpha = 0.9 * fade; c.strokeStyle = BLOB_COLLAR; c.lineWidth = 2.1; c.stroke();
+        c.globalAlpha = 0.65 * fade; c.strokeStyle = BLOB_FLASH; c.lineWidth = 0.7; c.stroke();
       }
-      c.fillStyle = fill; c.fill();
-      stroke(c, damage > 0.5 ? PALETTE.warning : PALETTE.phase, CONFIG.feedback.silhouetteStroke);
 
-      // Counter-phase inner wobble ring + forward-leaning bright nucleus showing hunt bearing.
-      traceWarble(c, R * 0.56, blob.id * 3.7 + 4, -t * 1.2, reducedMotion ? 0.5 : 1.5);
-      stroke(c, PALETTE.warning, CONFIG.feedback.secondaryStroke, false);
-      c.fillStyle = '#FFF7E0';
-      c.beginPath(); c.arc(Math.cos(pose.angle) * 2.5, Math.sin(pose.angle) * 2.5, 3.5, 0, TAU); c.fill();
-
-      // Once damaged by gunfire, show a crisp remaining-integrity arc around the blob.
-      if (blob.hp < CONFIG.phaseBlob.hp && blob.hp > 0) {
-        c.globalAlpha = 0.85 * fade;
-        c.beginPath(); c.arc(0, 0, R + 6, -Math.PI / 2, -Math.PI / 2 + TAU * hpRatio);
-        stroke(c, hpRatio <= 0.35 ? PALETTE.warning : '#FFF2D2', 1.8, false);
-      }
+      // Dark nucleus leaning toward its hunt bearing, kicked back by a hit.
+      const nx = Math.cos(pose.angle) * 2.5 - Math.cos(dentAngle) * flinch * 2;
+      const ny = Math.sin(pose.angle) * 2.5 - Math.sin(dentAngle) * flinch * 2;
+      c.globalAlpha = fade; c.fillStyle = BLOB_NUCLEUS;
+      c.beginPath(); c.arc(nx, ny, 5.2 - damage * 0.8, 0, TAU); c.fill();
+      c.strokeStyle = '#FF7AF0'; c.lineWidth = 1.5; c.stroke();
+      c.fillStyle = BLOB_FLASH; c.globalAlpha = 0.9 * fade;
+      c.beginPath(); c.arc(nx - 1.6, ny - 1.6, 1.1, 0, TAU); c.fill();
       c.restore();
     }
+  }
+
+  /** Closed wobbling membrane contour; `dent` pushes it in around `dentAngle`. */
+  private traceMembrane(radius: number, seed: number, time: number, amp: number, dentAngle: number, dent: number): void {
+    const c = this.ctx;
+    const steps = 28;
+    c.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const theta = (i / steps) * TAU;
+      let r = radius + amp * (Math.sin(theta * 3 + time * 8 + seed) * 0.65 + Math.cos(theta * 5 - time * 11 + seed * 1.7) * 0.35);
+      if (dent > 0) {
+        const facing = Math.cos(theta - dentAngle);
+        if (facing > 0) r -= dent * facing * facing * facing;
+      }
+      if (i === 0) c.moveTo(Math.cos(theta) * r, Math.sin(theta) * r); else c.lineTo(Math.cos(theta) * r, Math.sin(theta) * r);
+    }
+    c.closePath();
   }
 
   /**
@@ -634,10 +949,9 @@ export class EntitiesView {
     orbCore.addColorStop(0, '#FFF1D6'); orbCore.addColorStop(0.28, '#FFAA62');
     orbCore.addColorStop(0.72, '#FF4A2E'); orbCore.addColorStop(1, '#C01E16');
     this.projectiles = {
-      boltSheath: linear(6, -BOLT_LENGTH, [[0, 'rgba(120, 232, 255, 0.6)'], [0.5, 'rgba(102, 227, 255, 0.3)'], [1, 'rgba(102, 227, 255, 0)']]),
-      boltBody: linear(5, -BOLT_LENGTH * 0.95, [[0, 'rgba(220, 252, 255, 1)'], [0.5, 'rgba(102, 227, 255, 0.9)'], [1, 'rgba(102, 227, 255, 0)']]),
-      boltCore: linear(4.5, -BOLT_LENGTH * 0.72, [[0, 'rgba(255, 255, 255, 1)'], [0.6, 'rgba(255, 255, 255, 0.9)'], [1, 'rgba(255, 255, 255, 0)']]),
-      splinterTrail: linear(0, -SPLINTER_TRAIL, [[0, 'rgba(255, 176, 70, 0.9)'], [0.5, 'rgba(255, 128, 40, 0.4)'], [1, 'rgba(255, 96, 30, 0)']]),
+      // Saturated cyan body: hot pale-cyan head, deep cyan mid, fading tail.
+      boltBody: linear(9, -BOLT_LENGTH, [[0, '#B4F6FF'], [0.18, '#3EDCFF'], [0.45, 'rgba(0, 190, 255, 0.95)'], [0.75, 'rgba(0, 150, 240, 0.55)'], [1, 'rgba(0, 130, 230, 0)']]),
+      boltGlow: linear(10, -BOLT_LENGTH - 6, [[0, 'rgba(40, 200, 255, 0.55)'], [0.5, 'rgba(0, 170, 255, 0.28)'], [1, 'rgba(0, 150, 255, 0)']]),
       orbWake: linear(-CONFIG.cannon.orbRadius, -ORB_WAKE, [[0, 'rgba(255, 92, 54, 1)'], [0.45, 'rgba(255, 64, 40, 0.55)'], [1, 'rgba(255, 50, 35, 0)']]),
       orbWakeCore: linear(-CONFIG.cannon.orbRadius, -ORB_WAKE * 0.75, [[0, 'rgba(255, 220, 170, 1)'], [0.5, 'rgba(255, 150, 80, 0.6)'], [1, 'rgba(255, 120, 60, 0)']]),
       orbCore,
@@ -646,63 +960,111 @@ export class EntitiesView {
   }
 
   /**
-   * Player shots and ricochets. Primary bolts are long cyan-white streaks with a
-   * white-hot core over a dark sleeve (so each one stays countable over bloom
-   * and aim lanes); ricochet splinters are thin, shorter amber-gold needles.
+   * Player shots and ricochets. Primary bolts are thick, saturated-cyan darts
+   * with a pale-cyan head and short fading tail, each inside a tight dark
+   * sleeve so it stays countable over bloom, beams and lock lanes. Ricochets
+   * are short, kinked amber-gold needles with a star tip. Bolts close to the
+   * ship are left to drawShip, which draws them over the hull.
    */
   drawShots(game: Game, alpha: number): void {
-    const c = this.ctx;
     if (game.shots.length === 0) return;
+    this.drawShotLayer(game, alpha, false);
+  }
+
+  /** One layered pass over the shots: `nearShip` selects the bolts drawShip owns (ricochets always go in the main pass). */
+  private drawShotLayer(game: Game, alpha: number, nearShip: boolean): void {
+    const c = this.ctx;
     const paint = this.projectilePaint();
+    const shipShown = !this.shipDestroyed;
+    const shipAlpha = game.playable ? alpha : 1;
+    const shipX = game.ship.previous.x + wrappedDelta(game.ship.previous.x, game.ship.x, CONFIG.arena.width) * shipAlpha;
+    const shipY = game.ship.previous.y + wrappedDelta(game.ship.previous.y, game.ship.y, CONFIG.arena.height) * shipAlpha;
+    // Bolt tail length (stretch factor) for this pass, or 0 when the shot is not in it.
+    const tailOf = (shot: Game['shots'][number]): number => {
+      if (shot.ricochet) return nearShip ? 0 : 1;
+      const stretch = this.boltStretch(shot.vx, shot.vy);
+      if (!shipShown) return nearShip ? 0 : stretch;
+      const distance = Math.hypot(shot.x - shipX, shot.y - shipY);
+      if ((distance < BOLT_SHIP_CLEAR) !== nearShip) return 0;
+      // Near the ship the tail stops short of the hull, so the bolt leaves the nose.
+      return nearShip ? Math.min(stretch, Math.max(0.12, (distance - 12) / BOLT_LENGTH)) : stretch;
+    };
     c.save();
     const world = c.getTransform();
-    // Pass 1 (source-over): a dark sleeve under each primary bolt.
-    c.fillStyle = PALETTE.background;
+    // Pass 1 (source-over): dark sleeves and ricochet under-strokes.
+    c.fillStyle = '#02070D'; c.strokeStyle = '#160A02';
+    c.lineJoin = 'miter'; c.lineCap = 'round';
     for (const shot of game.shots) {
-      if (shot.ricochet) continue;
-      const stretch = this.boltStretch(shot.vx, shot.vy);
-      c.setTransform(world); this.shotSpace(shot, alpha);
-      c.globalAlpha = 0.78;
-      c.beginPath(); c.ellipse(-BOLT_LENGTH * stretch * 0.38, 0, BOLT_LENGTH * stretch * 0.6 + 4.5, 4.3, 0, 0, TAU); c.fill();
-    }
-    // Pass 2 (additive): the light itself.
-    c.globalCompositeOperation = 'lighter';
-    for (const shot of game.shots) {
+      const tail = tailOf(shot); if (tail === 0) continue;
       c.setTransform(world); this.shotSpace(shot, alpha);
       if (shot.ricochet) {
         const life = Math.max(0, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
-        const fade = 0.3 + 0.7 * life;
-        // Short tapered amber trail.
-        c.globalAlpha = fade;
-        c.save(); c.scale(0.55 + 0.45 * life, 1);
-        c.beginPath(); c.moveTo(-3, -1.1); c.lineTo(-3 - SPLINTER_TRAIL, 0); c.lineTo(-3, 1.1); c.closePath();
-        c.fillStyle = paint.splinterTrail; c.fill();
-        c.restore();
-        // Faint warm glow sleeve, then the needle and its white-gold tip.
-        c.globalAlpha = 0.3 * fade; c.fillStyle = '#FF9A3C';
-        c.beginPath(); c.ellipse(0.5, 0, 9, 2.6, 0, 0, TAU); c.fill();
-        c.globalAlpha = fade; c.fillStyle = '#FFBE52';
-        c.beginPath(); c.moveTo(8, 0); c.lineTo(0, -1.45); c.lineTo(-6, 0); c.lineTo(0, 1.45); c.closePath(); c.fill();
-        c.fillStyle = '#FFF6DA';
-        c.beginPath(); c.moveTo(8, 0); c.lineTo(2, -0.7); c.lineTo(-1.5, 0); c.lineTo(2, 0.7); c.closePath(); c.fill();
+        this.traceRicochet(shot.id, 0.6 + 0.4 * life);
+        c.globalAlpha = 0.85 * (0.4 + 0.6 * life); c.lineWidth = 5; c.stroke();
         continue;
       }
-      const stretch = this.boltStretch(shot.vx, shot.vy);
+      const length = BOLT_LENGTH * tail;
+      c.globalAlpha = 0.88;
+      c.beginPath(); c.moveTo(12.5, 0); c.lineTo(4, -4.9); c.lineTo(-8, -3.9); c.lineTo(-length - 1.5, -1.8);
+      c.lineTo(-length - 3, 0); c.lineTo(-length - 1.5, 1.8); c.lineTo(-8, 3.9); c.lineTo(4, 4.9); c.closePath(); c.fill();
+    }
+    // Pass 2 (additive): soft glows.
+    c.globalCompositeOperation = 'lighter';
+    for (const shot of game.shots) {
+      const tail = tailOf(shot); if (tail === 0) continue;
+      c.setTransform(world); this.shotSpace(shot, alpha);
+      if (shot.ricochet) {
+        const life = Math.max(0, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
+        this.traceRicochet(shot.id, 0.6 + 0.4 * life);
+        c.globalAlpha = 0.3 * (0.4 + 0.6 * life); c.strokeStyle = '#FF9A2A'; c.lineWidth = 6; c.stroke();
+        continue;
+      }
       c.globalAlpha = 1;
-      // Tapered streak layers in a stretched frame (fills only, so no stroke distortion).
-      c.save(); c.scale(stretch, 1);
-      c.beginPath(); c.moveTo(6.5, 0); c.lineTo(1.5, -3.3); c.lineTo(-BOLT_LENGTH, -0.9); c.lineTo(-BOLT_LENGTH, 0.9); c.lineTo(1.5, 3.3); c.closePath();
-      c.fillStyle = paint.boltSheath; c.fill();
-      c.beginPath(); c.moveTo(5.5, 0); c.lineTo(2, -2.1); c.lineTo(-BOLT_LENGTH * 0.95, -0.5); c.lineTo(-BOLT_LENGTH * 0.95, 0.5); c.lineTo(2, 2.1); c.closePath();
-      c.fillStyle = paint.boltBody; c.fill();
-      c.beginPath(); c.moveTo(5, 0); c.lineTo(2, -1.2); c.lineTo(-BOLT_LENGTH * 0.72, -0.35); c.lineTo(-BOLT_LENGTH * 0.72, 0.35); c.lineTo(2, 1.2); c.closePath();
-      c.fillStyle = paint.boltCore; c.fill();
+      c.save(); c.scale(tail, 1);
+      c.beginPath(); c.ellipse(-BOLT_LENGTH * 0.3, 0, BOLT_LENGTH * 0.75 + 6, 7, 0, 0, TAU);
+      c.fillStyle = paint.boltGlow; c.fill();
       c.restore();
-      // White-hot elongated head.
-      c.fillStyle = '#FFFFFF'; c.globalAlpha = 1;
-      c.beginPath(); c.ellipse(2, 0, 4, 1.7, 0, 0, TAU); c.fill();
+    }
+    // Pass 3 (source-over): the solid bodies and heads.
+    c.globalCompositeOperation = 'source-over';
+    for (const shot of game.shots) {
+      const tail = tailOf(shot); if (tail === 0) continue;
+      c.setTransform(world); this.shotSpace(shot, alpha);
+      if (shot.ricochet) {
+        const life = Math.max(0, Math.min(1, shot.life / CONFIG.ricochet.lifetime));
+        const fade = 0.4 + 0.6 * life;
+        const reach = 0.6 + 0.4 * life;
+        this.traceRicochet(shot.id, reach);
+        c.globalAlpha = fade; c.strokeStyle = '#FFAA2E'; c.lineWidth = 2.4; c.stroke();
+        // Four-point star tip.
+        const tip = 9 * reach;
+        c.beginPath();
+        c.moveTo(tip + 4.8, 0); c.lineTo(tip + 1, -1); c.lineTo(tip, -4.2); c.lineTo(tip - 1, -1);
+        c.lineTo(tip - 4, 0); c.lineTo(tip - 1, 1); c.lineTo(tip, 4.2); c.lineTo(tip + 1, 1); c.closePath();
+        c.fillStyle = '#FFE39A'; c.fill();
+        continue;
+      }
+      c.globalAlpha = 1;
+      c.save(); c.scale(tail, 1);
+      c.beginPath(); c.moveTo(10 / tail, 0); c.lineTo(3.5 / tail, -3.4); c.lineTo(-8 / tail, -2.4);
+      c.lineTo(-BOLT_LENGTH, -0.6); c.lineTo(-BOLT_LENGTH, 0.6); c.lineTo(-8 / tail, 2.4); c.lineTo(3.5 / tail, 3.4); c.closePath();
+      c.fillStyle = paint.boltBody; c.fill();
+      c.restore();
+      c.fillStyle = '#D2FAFF';
+      c.beginPath(); c.ellipse(3.6, 0, 3.8, 1.8, 0, 0, TAU); c.fill();
     }
     c.restore();
+  }
+
+  /** Kinked ricochet needle path in shot space, head at +x, scaled by `reach`. */
+  private traceRicochet(id: number, reach: number): void {
+    const c = this.ctx;
+    const flip = id % 2 === 0 ? 1 : -1;
+    c.beginPath();
+    for (let i = 0; i < RICOCHET_KINKS.length; i++) {
+      const point = RICOCHET_KINKS[i]!;
+      if (i === 0) c.moveTo(point[0] * reach, point[1] * flip); else c.lineTo(point[0] * reach, point[1] * flip);
+    }
   }
 
   /** Translate and rotate into a shot's interpolated, velocity-aligned local space. */
@@ -757,27 +1119,32 @@ export class EntitiesView {
       for (const sy of WRAP_STEPS) {
         const wx = x + sx * CONFIG.arena.width; const wy = y + sy * CONFIG.arena.height;
         if (wx < -44 || wx > CONFIG.arena.width + 44 || wy < -44 || wy > CONFIG.arena.height + 44) continue;
-        this.drawShipCopy(wx, wy, ship, game.playable, reducedMotion);
+        this.drawShipCopy(wx, wy, ship, game.playable, game.state === 'castle-destroyed', reducedMotion);
         overlays.drawShipOverlay(wx, wy, game, reducedMotion);
       }
     }
+    // Fresh bolts at the nose go over the hull instead of under it.
+    if (game.shots.length > 0) this.drawShotLayer(game, alpha, true);
   }
 
-  private drawShipCopy(x: number, y: number, ship: Ship, playable: boolean, reducedMotion: boolean): void {
+  private drawShipCopy(x: number, y: number, ship: Ship, playable: boolean, exposed: boolean, reducedMotion: boolean): void {
     const c = this.ctx;
     const time = this.clock.time;
     c.save(); c.translate(x, y); c.rotate(ship.angle);
     // Drawn slightly larger than the collision hull so the player is the first
     // thing the eye finds; the collision triangle stays inside the visible hull.
     c.scale(SHIP_SCALE, SHIP_SCALE);
-    // Figure-ground: a soft dark pocket carves the ship out of grid, lanes and bloom.
+    // Figure-ground: a dark pocket carves the ship out of grid, lanes, bloom
+    // and debris; it widens during the castle-kill climax.
     let pocket = this.shipPocket;
     if (!pocket) {
-      pocket = this.shipPocket = c.createRadialGradient(2, 0, 4, 2, 0, 26);
-      pocket.addColorStop(0, 'rgba(3, 6, 12, 0.88)'); pocket.addColorStop(0.6, 'rgba(3, 6, 12, 0.55)');
+      pocket = this.shipPocket = c.createRadialGradient(2, 0, 4, 2, 0, 27);
+      pocket.addColorStop(0, 'rgba(3, 6, 12, 0.93)'); pocket.addColorStop(0.55, 'rgba(3, 6, 12, 0.66)');
       pocket.addColorStop(1, 'rgba(3, 6, 12, 0)');
     }
-    c.fillStyle = pocket; c.beginPath(); c.arc(2, 0, 26, 0, TAU); c.fill();
+    c.fillStyle = pocket;
+    if (exposed) { c.save(); c.scale(1.4, 1.4); c.beginPath(); c.arc(2, 0, 27, 0, TAU); c.fill(); c.restore(); }
+    c.beginPath(); c.arc(2, 0, 27, 0, TAU); c.fill();
     const authority = thrustAuthority(ship.stun);
     const boostFrac = playable && ship.boostTimer > 0 ? ship.boostTimer / CONFIG.boost.decay : 0;
     const boostPlume = boostFrac > 0 ? CONFIG.feedback.boostPlume * 1.45 * boostFrac : 0;
@@ -844,15 +1211,17 @@ export class EntitiesView {
       }
       c.globalAlpha = 1;
     }
-    // Outer contrast rim: an electric-cyan echo of the hull, presentation only
-    // (collision still uses the 85% triangle inside the visible hull below).
+    // Outer contrast rim: an electric-cyan echo of the hull over a dark keyline,
+    // so it stays crisp over white-hot flashes and debris (presentation only;
+    // collision still uses the 85% triangle inside the visible hull below).
     c.lineJoin = 'round';
     c.beginPath(); c.moveTo(-10.5, -11.2); c.lineTo(21, 0); c.lineTo(-10.5, 11.2);
     c.lineTo(-7.5, 0); c.closePath();
     c.save(); c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = PALETTE.playerAccent; c.globalAlpha = 0.3; c.lineWidth = 5; c.stroke();
-    c.globalAlpha = 1; c.lineWidth = 1.6; c.stroke();
+    c.strokeStyle = PALETTE.playerAccent; c.globalAlpha = exposed ? 0.45 : 0.3; c.lineWidth = 7; c.stroke();
     c.restore();
+    c.strokeStyle = '#02070D'; c.globalAlpha = 0.9; c.lineWidth = 3.6; c.stroke();
+    c.strokeStyle = PALETTE.playerAccent; c.globalAlpha = 1; c.lineWidth = exposed ? 2.3 : 2; c.stroke();
     // Keep the 85% triangle strictly within the visible hull. The hull is
     // opaque so lanes and bloom behind it never show through the silhouette.
     c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, -8); c.lineTo(-8, 8); c.closePath();
