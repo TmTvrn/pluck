@@ -40,7 +40,8 @@ export interface QATelemetry {
   rings: { radius: number; alive: number; cracked: number; rebuild: string; warning: number }[];
   cannon: { mode: string; angle: number; elapsed: number; pattern: number; burstRemaining: number };
   phase: { mode: string; angle: number; elapsed: number; charge: number };
-  counts: { shots: number; ricochets: number; sparks: number; pursuingSparks: number; orbs: number; blobs: number };
+  /** playerProjectiles = bolts + ricochets (the game stores both in one list). */
+  counts: { playerProjectiles: number; bolts: number; ricochets: number; sparks: number; pursuingSparks: number; orbs: number; blobs: number };
   loop: { hitStop: number; slowmo: number; slowmoTotal: number; paused: boolean };
   canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number };
   recentEvents: string[];
@@ -450,7 +451,8 @@ export function installQA(ctrl: QAControls): void {
         charge: Number(game.threats.phase.charge.toFixed(3)),
       },
       counts: {
-        shots: game.shots.length,
+        playerProjectiles: game.shots.length,
+        bolts: game.shots.filter((s) => !s.ricochet).length,
         ricochets: game.shots.filter((s) => s.ricochet).length,
         sparks: game.threats.sparks.length,
         pursuingSparks: game.threats.sparks.filter((s) => s.mode === 'pursuing').length,

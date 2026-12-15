@@ -120,7 +120,7 @@ try {
       for (const e of events) seen.add(e.type);
       const t = qa.getTelemetry();
       if (t.state === 'game-over') { qa.restoreState(); }
-      maxShots = Math.max(maxShots, t.counts.shots);
+      maxShots = Math.max(maxShots, t.counts.playerProjectiles);
       maxParticlesHint = Math.max(maxParticlesHint, t.counts.sparks);
       const walk = (value, path) => {
         if (typeof value === 'number' && !Number.isFinite(value) && !path.endsWith('slowmoTotal')) nonFinite.push(`${second}s ${path}=${value}`);
