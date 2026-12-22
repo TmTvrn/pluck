@@ -1,49 +1,39 @@
-:root {
-  color-scheme: dark;
-  background: #080b12;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Arena temperature, mirrored from the renderer (0..1 each): warm = round 2+
-     or strained reactor, hot = critical reactor. */
-  --arena-warm: 0;
-  --arena-hot: 0;
+@import '@fontsource/libre-caslon-text/latin-400.css';
+@import '@fontsource/libre-caslon-text/latin-400-italic.css';
+
+:root { color-scheme: dark; --paper: #f3e6c8; font: 400 clamp(15px, 2.1vmin, 22px)/1.5 'Libre Caslon Text', Georgia, serif; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #2b3050; color: var(--paper); }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; transition: color 2.5s; }
+#ui.dawn { color: #4a3441; }
+#ui > * { position: absolute; opacity: 0; transition: opacity .9s; }
+#ui > .on { opacity: 1; }
+h1, h2 { font-weight: 400; line-height: 1; }
+.sub, .num, #caption, #count { font-style: italic; }
+
+#title { left: 6vw; top: 50%; transform: translateY(-50%); }
+#title h1 { font-size: clamp(56px, 13vmin, 150px); margin-left: -.05em; }
+#title .sub { font-size: 1.3em; margin-top: .5em; }
+#title .press { margin-top: 3em; }
+#title button { display: block; background: none; border: 0; color: inherit; font: inherit; padding: .3em 0; cursor: pointer; text-decoration: underline; text-underline-offset: .25em; text-decoration-thickness: 1px; }
+#title.on button { pointer-events: auto; }
+#title button[hidden] { display: none; }
+#title .more { opacity: .72; margin-top: .3em; }
+
+#card { left: 6vw; bottom: 9vh; max-width: 40ch; }
+#card h2 { font-size: clamp(30px, 6vmin, 64px); margin: .1em 0 .3em; }
+#card .num { opacity: .8; }
+
+#caption { left: 0; right: 0; bottom: 4.5vh; text-align: center; font-size: 1.15em; padding: 0 5vw; }
+#lights { left: 6vw; top: 4.5vh; display: flex; gap: .45em; }
+#lights svg { width: 1.5em; height: 1.3em; fill: var(--paper); transition: opacity .5s, transform .5s; }
+#lights svg.out { opacity: .2; transform: translateY(.35em) rotate(24deg); }
+#count { right: 6vw; top: 4.5vh; opacity: 0; }
+#count.on { opacity: .8; }
+
+@media (max-aspect-ratio: 1/1) {
+  #title { top: 7vh; transform: none; } #title .press { margin-top: 1.2em; }
+  #card { bottom: auto; top: 12vh; }
 }
-* { box-sizing: border-box; }
-html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-body {
-  display: grid; place-items: center;
-  position: relative;
-  /* Letterbox: the canvas now spans the arena and its side-panel consoles, so
-     this only shows on very wide or tall screens beyond them. Keep it quiet:
-     a faint dot lattice in the grid's rhythm, sinking into a deep vignette. */
-  background:
-    radial-gradient(ellipse 58% 72% at 50% 50%, rgba(26, 38, 70, 0.45) 0%, rgba(12, 17, 30, 0.3) 48%, rgba(3, 4, 8, 0) 100%),
-    radial-gradient(circle at 50% 50%, rgba(120, 150, 205, 0.08) 0 1px, transparent 1.6px) 50% 50% / 33px 33px,
-    linear-gradient(90deg, #030409 0%, #080b12 30%, #080b12 70%, #030409 100%);
-}
-/* Temperature washes that bleed out past the consoles into the letterbox. */
-body::before, body::after {
-  content: '';
-  position: fixed; inset: 0;
-  pointer-events: none;
-}
-body::before {
-  opacity: calc(var(--arena-warm) * (1 - var(--arena-hot)));
-  background:
-    radial-gradient(ellipse 50% 70% at 50% 50%, rgba(96, 52, 150, 0.30) 0%, rgba(70, 30, 110, 0.14) 55%, rgba(0, 0, 0, 0) 100%),
-    linear-gradient(90deg, rgba(120, 70, 190, 0.08), rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 78%, rgba(170, 100, 50, 0.08));
-}
-body::after {
-  opacity: var(--arena-hot);
-  background:
-    radial-gradient(ellipse 50% 70% at 50% 50%, rgba(104, 20, 26, 0.3) 0%, rgba(70, 12, 18, 0.16) 55%, rgba(0, 0, 0, 0) 100%),
-    linear-gradient(90deg, rgba(140, 30, 30, 0.12), rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 78%, rgba(140, 30, 30, 0.12));
-}
-canvas {
-  display: block; touch-action: none;
-  position: relative; z-index: 1;
-  /* A thin bezel and a soft halo seat the console in the letterbox. */
-  box-shadow:
-    0 0 0 1px rgba(102, 227, 255, 0.10),
-    0 0 28px 2px rgba(3, 4, 8, 0.85),
-    0 0 120px 30px color-mix(in srgb, rgba(40, 70, 140, 0.12), rgba(160, 36, 32, 0.18) calc(var(--arena-hot) * 100%));
-}
+@media (prefers-reduced-motion: reduce) { #ui > *, #lights svg { transition-duration: .01s; } }

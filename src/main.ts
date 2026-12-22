@@ -1,173 +1,162 @@
 import './style.css';
-import { CONFIG } from './config';
-import { Game } from './game';
-import { Input } from './input';
-import type { InputSnapshot } from './input';
-import { Renderer } from './render';
-import { Synth } from './audio';
-import { installQA } from './qa';
+import { Game, TUNE } from './sim.ts';
+import type { GameEvent, Intent } from './sim.ts';
+import { HEART, MOVEMENTS } from './score.ts';
+import { Input } from './input.ts';
+import { Sound } from './audio.ts';
+import { View } from './view.ts';
 
-const qaMode = new URLSearchParams(window.location.search).get('qa') === '1';
-const canvas = document.querySelector<HTMLCanvasElement>('#arena');
-if (!canvas) throw new Error('The game canvas is missing.');
-const context = canvas.getContext('2d', { alpha: false });
-if (!context) throw new Error('Canvas 2D is unavailable in this browser.');
-const game = new Game();
-const input = new Input();
-const renderer = new Renderer(context);
-const synth = new Synth();
-const listeners = new AbortController();
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-let active = qaMode || (document.hasFocus() && !document.hidden);
-let qaPaused = qaMode;
-let previousTime: number | undefined;
-let accumulator = 0;
-let frame = 0;
-let hitStop = 0;
-let snapWorld = false;
-let lastAlpha = 1;
-// Slow motion: remaining duration and its total, for an eased return to speed.
-let slowmo = 0;
-let slowmoTotal = 1;
+const $ = <T extends HTMLElement>(q: string): T => { const e = document.querySelector<T>(q); if (!e) throw new Error(`Missing ${q}`); return e; };
+const params = new URLSearchParams(location.search);
+const qa = params.get('qa') === '1';
+const stage = $<HTMLCanvasElement>('#stage');
+const ui = $('#ui'); const title = $('#title'); const card = $('#card'); const caption = $('#caption'); const lights = $('#lights'); const count = $('#count');
+const game = new Game(); const input = new Input(stage); const sound = new Sound(); const view = new View(stage);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** Logical units of side panel allowed either side of the arena on wide screens. */
-const MAX_SIDE_PANEL = 260;
+const SAVE = 'tacet';
+interface Save { reached: number; best?: number; }
+let save: Save = { reached: 0 };
+try { const s = JSON.parse(localStorage.getItem(SAVE) ?? '{}') as Partial<Save>; save = { reached: Math.min(4, Math.max(0, Number(s.reached) || 0)), ...(Number(s.best) ? { best: Number(s.best) } : {}) }; } catch { /* storage unavailable */ }
+const store = (): void => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* storage unavailable */ } };
 
-function resize(): void {
-  if (!canvas || !context || window.innerWidth <= 0 || window.innerHeight <= 0) return;
-  const scale = Math.min(window.innerWidth / CONFIG.arena.width, window.innerHeight / CONFIG.arena.compositionHeight);
-  const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.limits.maxDpr);
-  // Wide viewports get designed side panels instead of empty letterbox bars:
-  // the arena stays at logical x 0..width, with `side` units drawn either side.
-  const side = Math.max(0, Math.min(MAX_SIDE_PANEL, (window.innerWidth / scale - CONFIG.arena.width) / 2));
-  const width = (CONFIG.arena.width + 2 * side) * scale;
-  const height = CONFIG.arena.compositionHeight * scale;
-  canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
-  canvas.width = Math.max(1, Math.round(width * dpr)); canvas.height = Math.max(1, Math.round(height * dpr));
-  // Whole-device-pixel arena origin keeps the cached backdrop and clip crisp.
-  context.setTransform(scale * dpr, 0, 0, scale * dpr, Math.round(side * scale * dpr), 0);
-  renderer.setSideWidth(side);
-  renderer.draw(game, input, lastAlpha, synth.muted, reducedMotion.matches);
+// ---- words ---------------------------------------------------------------
+const show = (e: HTMLElement, on: boolean): void => { e.classList.toggle('on', on); };
+let said = ''; let sayFor = 0;
+function say(text: string, seconds = Infinity): void { if (text !== said && text) caption.textContent = text; said = text; sayFor = seconds; show(caption, Boolean(text)); }
+function deal(num: string, head: string, line: string): void { card.querySelector('.num')!.textContent = num; card.querySelector('h2')!.textContent = head; card.querySelector('.sub')!.textContent = line; show(card, true); }
+const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
+const WING = { keys: 'Space', mouse: 'the mouse button', touch: 'the right side', pad: 'any button' };
+const FLY = { keys: 'Fly with the arrow keys, or the mouse.', mouse: 'The moth follows your cursor.', touch: 'Drag on the left side to fly.', pad: 'Fly with the left stick.' };
+const wings = '<svg viewBox="0 0 64 56" aria-hidden="true"><path d="M32 20C24 6 8 6 6 14c-1 10 8 16 20 16-8 4-10 12-4 14s9-6 10-14c1 8 4 16 10 14s4-10-4-14c12 0 21-6 20-16C56 6 40 6 32 20z"/></svg>';
+function drawLights(): void {
+  const total = Math.max(TUNE.lights, game.lights, lights.childElementCount);
+  if (lights.childElementCount !== total) lights.innerHTML = wings.repeat(total);
+  [...lights.children].forEach((e, i) => e.classList.toggle('out', i >= game.lights));
+  lights.setAttribute('aria-label', plural(game.lights, 'light') + ' left');
 }
 
-function focusChanged(): void {
-  if (qaMode) return;
-  active = document.hasFocus() && !document.hidden;
-  input.clear(); game.clearFireBuffer(); synth.silence();
-  renderer.suspend();
-  previousTime = undefined; accumulator = 0; hitStop = 0; slowmo = 0; snapWorld = true;
+// ---- lessons: said once, only when they are useful -------------------------
+const again = $<HTMLButtonElement>('#again');
+let lesson = 0; let flown = 0; let toldClean = false; let toldChord = false; let toldDeep = false;
+function teach(events: readonly GameEvent[], dt: number): void {
+  if (game.state !== 'play') return;
+  if (lesson === 0) { say(FLY[input.device]); flown += Math.hypot(game.moth.vx, game.moth.vy) * dt; if (flown > 260) lesson = 1; }
+  if (lesson === 1) say(`Hold ${WING[input.device]} as a note reaches you.`);
+  for (const e of events) {
+    if (e.type === 'catch' && lesson <= 1) { lesson = 2; say('Let go to give it back.'); }
+    else if (e.type === 'break' && e.pitch >= 0 && lesson === 2) { lesson = 3; say('That window will not sing again. Put them all out.', 5); }
+    else if (e.type === 'catch' && e.clean && !toldClean && lesson >= 3) { toldClean = true; say('Opened at the last moment: that one will go through two walls.', 5); }
+    else if (e.type === 'catch' && e.count === 3 && !toldChord) { toldChord = true; say('A chord. Three is all you can carry.', 4); }
+    else if (e.type === 'blink' && !toldDeep) { toldDeep = true; say('All the way to the eye. It flinched.', 4); }
+    else if (e.type === 'coda') say('Every window is dark. Give it back its last notes.', 5);
+  }
 }
 
-function consumeEvents() {
-  const events = game.drainEvents();
-  if (events.some((event) => event.type === 'clear-input' || event.type === 'reset')) input.clearPresses();
-  for (const event of events) {
-    if (event.type === 'reset') { hitStop = 0; slowmo = 0; snapWorld = true; }
-    if (!reducedMotion.matches) {
-      if (event.type === 'death') hitStop = Math.max(hitStop, CONFIG.feedback.deathStop);
-      if (event.type === 'castle-kill') hitStop = Math.max(hitStop, CONFIG.feedback.castleStop);
-      if (event.type === 'core-hit' && event.counter) hitStop = Math.max(hitStop, CONFIG.feedback.counterStop);
-      if (event.type === 'castle-kill') { slowmo = slowmoTotal = CONFIG.feedback.slowmoCastle; }
-      if (event.type === 'game-over') { slowmo = slowmoTotal = CONFIG.feedback.slowmoDeath; }
+// ---- the evening -----------------------------------------------------------
+function begin(index: number): void {
+  sound.stopReplay();
+  view.setNight(index); ui.classList.remove('dawn'); show(title, false);
+  if (index === 0) { lesson = Math.min(lesson, 3); }
+  if (game.state === 'wake') game.retry(); else game.start(index);
+  lights.innerHTML = ''; drawLights(); show(lights, true); show(count, true);
+  deal(`${game.m.numeral}.`, game.m.name, game.m.line); say('');
+}
+function toTitle(): void {
+  sound.stopReplay();
+  Object.assign(game, new Game()); game.drain(); view.setNight(0); ui.classList.remove('dawn');
+  show(card, false); show(lights, false); show(count, false); say('');
+  $('#press').textContent = input.device === 'touch' ? 'Tap to begin' : 'Press Space or click to begin';
+  $('#more').textContent = save.best ? `Quietest night so far: ${plural(save.best, 'turn')}` : '';
+  again.hidden = save.reached === 0; const m = MOVEMENTS[save.reached]!; again.textContent = `${input.device === 'touch' ? '' : 'C: '}Go on from ${m.numeral}. ${m.name}`;
+  show(title, true);
+}
+function prepareSong(): void {
+  // Keep the order and the rhythm of what was caught, with the waiting taken out.
+  let song = game.song; if (song.length > 80) song = song.filter((_, i) => Math.floor(i * 80 / game.song.length) !== Math.floor((i - 1) * 80 / game.song.length));
+  let at = 2.6; view.replay = song.map((s, i) => { if (i) at += Math.min(3, Math.max(0, s.step - song[i - 1]!.step)) * 0.17 + (s.step === song[i - 1]!.step ? 0.03 : 0); return { at, voice: s.voice, clean: s.clean, pitch: s.pitch }; });
+  const t0 = sound.now; for (const s of view.replay) sound.replay(s.pitch, s.voice, s.clean, t0 + s.at);
+}
+function goOn(): void { sound.unlock(); if (game.state !== 'title' || save.reached === 0) return; lesson = 3; begin(save.reached); again.blur(); }
+again.addEventListener('click', goOn);
+let ending = false;
+function press(): void {
+  sound.unlock();
+  if (paused) { setPaused(false); return; }
+  if (game.state === 'title') begin(0);
+  else if (game.state === 'hush' && game.since > 1.6) begin(game.index + 1);
+  else if (game.state === 'wake' && game.since > 0.9) begin(game.index);
+  else if (game.state === 'dawn' && ending) begin(MOVEMENTS.length);
+}
+input.onPress = press;
+input.onKey = (code) => {
+  sound.unlock();
+  if (code === 'KeyM') { say(sound.toggle() ? 'Sound off' : 'Sound on', 1.2); }
+  else if (code === 'KeyP' || code === 'Escape') setPaused(!paused);
+  else if (code === 'KeyR' && game.state !== 'title') { if (paused) setPaused(false); toTitle(); }
+  else if (code === 'KeyC') goOn();
+};
+
+let paused = false;
+function setPaused(on: boolean): void {
+  if (qa || on === paused || (on && game.state === 'title')) return;
+  paused = on; input.clear();
+  if (on) { sound.suspend(); say('Paused. Press to go on, R to return to the title.'); } else { sound.resume(); say(''); }
+}
+window.addEventListener('blur', () => setPaused(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+
+function consume(dt: number): void {
+  const events = game.drain();
+  for (const e of events) {
+    view.event(e, game);
+    if (e.type === 'hit') drawLights();
+    if (e.type === 'step' && e.step === 3) show(card, false);
+    if (e.type === 'wake') { deal(`${game.m.numeral}. ${game.m.name}`, 'It woke.', 'Every window lights again. Press to try once more.'); say(''); }
+    if (e.type === 'hush' || e.type === 'dawn') {
+      if (game.index < MOVEMENTS.length) save.reached = Math.max(save.reached, Math.min(4, game.index + 1)); store();
+      say(''); show(lights, false); show(count, false);
+      deal(`${game.m.numeral}. ${game.m.name}`, 'Tacet.', `Silent in ${plural(game.turnsTaken[game.index]!, 'turn')}.`);
+    }
+    if (e.type === 'dawn') {
+      ending = false; view.setNight(-1); ui.classList.add('dawn'); prepareSong();
+      deal('Good morning.', 'It slept.', 'This is the song you kept.');
     }
   }
-  renderer.consume(events, game); synth.consume(events);
-  return events;
+  sound.events(events); teach(events, dt);
+}
+function atDawn(): void {
+  const last = view.replay.at(-1)?.at ?? 0;
+  if (ending || game.since < last + 1.8) return;
+  ending = true;
+  const full = game.turnsTaken.length === MOVEMENTS.length && MOVEMENTS.every((_, i) => game.turnsTaken[i]); const total = game.turnsTaken.reduce((a, b) => a + (b || 0), 0);
+  if (full && (!save.best || total < save.best)) { save.best = total; store(); }
+  deal('Good morning.', 'It slept.', `${full ? `Five movements in ${plural(total, 'turn')}. ` : ''}${plural(game.caught, 'note')} caught, ${game.clean} at the last moment.`);
+  say('Press for an encore, or R for the title.');
 }
 
-window.addEventListener('keydown', (event) => {
-  if (!active || event.metaKey || event.ctrlKey || event.altKey) return;
-  const action = input.key(event, true);
-  if (action) {
-    if (!event.repeat) renderer.keyPressed(action);
-    if (!game.playable) { input.take('fire'); input.take('boost'); }
-    void synth.unlock();
-  }
-}, { signal: listeners.signal });
-window.addEventListener('keyup', (event) => {
-  input.key(event, false);
-  // macOS never sends keyup for keys released while Command is held, so drop
-  // all held input when Command itself is released instead of leaving one stuck.
-  if (event.key === 'Meta') input.clear();
-}, { signal: listeners.signal });
-window.addEventListener('pointerdown', () => { if (active) void synth.unlock(); }, { signal: listeners.signal });
-window.addEventListener('blur', focusChanged, { signal: listeners.signal });
-window.addEventListener('focus', focusChanged, { signal: listeners.signal });
-document.addEventListener('visibilitychange', focusChanged, { signal: listeners.signal });
-window.addEventListener('resize', resize, { signal: listeners.signal });
+// ---- time --------------------------------------------------------------------
+let last = performance.now(); let bank = 0;
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+  if (qa) return;
+  if (!paused) advance(dt, input.read(view.toScreen(game.moth), view.cssScale));
+  else input.read(view.toScreen(game.moth), view.cssScale);
+}
+function advance(dt: number, intent: Intent): void {
+  bank += dt;
+  while (bank >= TUNE.tick) { game.update(TUNE.tick, intent); bank -= TUNE.tick; }
+  consume(dt);
+  if (sayFor !== Infinity && said && (sayFor -= dt) <= 0) say('');
+  if (game.state === 'dawn') atDawn();
+  const quiet = game.state === 'play' ? 1 - game.litLeft / game.litTotal : game.state === 'title' || game.state === 'wake' ? 0 : 1;
+  sound.frame(game.time, quiet, game.open, game.hurt - TUNE.hurt + 0.9, game.state === 'dawn');
+  const turn = `turn ${Math.floor(game.turns) + 1}`; if (count.textContent !== turn) count.textContent = turn;
+  view.calm = reduced.matches; view.draw(game, dt);
+}
+window.addEventListener('resize', () => { view.resize(); view.draw(game, 0); });
+view.resize(); toTitle(); requestAnimationFrame(frame);
 
-function animate(milliseconds: number): void {
-  frame = requestAnimationFrame(animate);
-  if (!active || qaPaused) { previousTime = undefined; return; }
-  const elapsed = previousTime === undefined ? 0 : Math.max(0, (milliseconds - previousTime) / 1000);
-  previousTime = milliseconds;
-  // Slow motion eases from slowmoScale back to full speed over its duration.
-  const timeScale = slowmo > 0 && !reducedMotion.matches ? CONFIG.feedback.slowmoScale + (1 - CONFIG.feedback.slowmoScale) * Math.pow(1 - slowmo / slowmoTotal, 2) : 1;
-  slowmo = Math.max(0, slowmo - elapsed);
-  const scaled = elapsed * timeScale;
-  const presentationDelta = Math.min(scaled, CONFIG.simulation.maxPresentationDelta);
-  if (input.take('mute')) { synth.toggle(); renderer.muteChanged(); }
-  if (input.take('hint')) renderer.replayHint();
-  if (input.take('restart')) {
-    game.reset(); input.clearPresses(); accumulator = 0; consumeEvents();
-  }
-  // Presentation runs before new events so their attack is visible for a full
-  // frame. A stopped frame discards elapsed simulation time, never banks a burst.
-  renderer.update(presentationDelta, game, input, reducedMotion.matches);
-  const stopped = hitStop > 0 && !reducedMotion.matches;
-  const remainingStop = hitStop - presentationDelta;
-  hitStop = reducedMotion.matches || remainingStop <= CONFIG.simulation.timerEpsilon ? 0 : remainingStop;
-  if (stopped) { accumulator = 0; snapWorld = true; }
-  else accumulator = Math.min(accumulator + scaled, CONFIG.simulation.step * CONFIG.simulation.maxCatchUpTicks);
-  let ticks = 0;
-  while (accumulator >= CONFIG.simulation.step && ticks < CONFIG.simulation.maxCatchUpTicks) {
-    game.update(CONFIG.simulation.step, input.snapshot());
-    accumulator -= CONFIG.simulation.step; ticks++;
-    snapWorld = false;
-    consumeEvents();
-    if (hitStop > 0) { accumulator = 0; snapWorld = true; break; }
-  }
-  synth.thrust(game.playable && game.ship.thrusting);
-  synth.brake(game.playable && game.ship.braking);
-  synth.engineSpeed(game.playable ? Math.hypot(game.ship.vx, game.ship.vy) : 0);
-  synth.rebuild(game.rings, game.castleAlive);
-  synth.cannon(game.threats.cannon, game.castleAlive);
-  lastAlpha = snapWorld ? 1 : accumulator / CONFIG.simulation.step;
-  renderer.draw(game, input, lastAlpha, synth.muted, reducedMotion.matches);
-}
-
-consumeEvents(); resize(); frame = requestAnimationFrame(animate);
-if (qaMode) {
-  installQA({
-    game, input, renderer, canvas,
-    stepTick: (inputOverride?: Partial<InputSnapshot>) => {
-      const dt = CONFIG.simulation.step;
-      const timeScale = slowmo > 0 && !reducedMotion.matches ? CONFIG.feedback.slowmoScale + (1 - CONFIG.feedback.slowmoScale) * Math.pow(1 - slowmo / slowmoTotal, 2) : 1;
-      slowmo = Math.max(0, slowmo - dt);
-      renderer.update(dt * timeScale, game, input, reducedMotion.matches);
-      if (hitStop > 0 && !reducedMotion.matches) {
-        hitStop = Math.max(0, hitStop - dt);
-        return [];
-      }
-      game.update(dt, { ...input.snapshot(), ...inputOverride });
-      return consumeEvents();
-    },
-    resetLoop: () => {
-      input.clear(); accumulator = 0; hitStop = 0; slowmo = 0; snapWorld = true; lastAlpha = 1;
-      consumeEvents();
-    },
-    drawNow: (alpha = 1) => {
-      lastAlpha = alpha;
-      renderer.draw(game, input, alpha, synth.muted, reducedMotion.matches);
-    },
-    getLoopState: () => ({ hitStop: Number(hitStop.toFixed(3)), slowmo: Number(slowmo.toFixed(3)), slowmoTotal, paused: qaPaused }),
-    setPaused: (paused: boolean) => { qaPaused = paused; },
-  });
-}
-// Development-only handle for inspecting the simulation from the console.
-if (import.meta.env.DEV) Object.assign(window, { __starCastle: { game, Game, CONFIG, renderer, input } });
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    cancelAnimationFrame(frame); listeners.abort(); input.clear(); synth.destroy();
-  });
-}
+// Deterministic control for scripts/capture.mjs; exists only with ?qa=1.
+if (qa) Object.assign(window, { __tacet: { game, view, begin, press, HEART, step(seconds: number, intent: Intent | ((g: Game) => Intent) = { x: 0, y: 0, hold: false }): void { for (let t = 0; t < seconds; t += 1 / 60) advance(1 / 60, typeof intent === 'function' ? intent(game) : intent); } } });

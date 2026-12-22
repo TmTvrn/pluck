@@ -6,3 +6,4 @@ releases/
 .env.*
 !.env.example
 /gauntlet/
+/captures/
