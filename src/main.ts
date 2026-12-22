@@ -39,17 +39,23 @@ function drawLights(): void {
 // ---- lessons: said once, only when they are useful -------------------------
 const again = $<HTMLButtonElement>('#again');
 let lesson = 0; let flown = 0; let toldClean = false; let toldChord = false; let toldDeep = false;
+const told = { rang: false, bat: false, lost: false, turn: false, dart: false };
 function teach(events: readonly GameEvent[], dt: number): void {
   if (game.state !== 'play') return;
   if (lesson === 0) { say(FLY[input.device]); flown += Math.hypot(game.moth.vx, game.moth.vy) * dt; if (flown > 260) lesson = 1; }
   if (lesson === 1) say(`Hold ${WING[input.device]} as a note reaches you.`);
   for (const e of events) {
-    if (e.type === 'catch' && lesson <= 1) { lesson = 2; say('Let go to give it back.'); }
-    else if (e.type === 'break' && e.pitch >= 0 && lesson === 2) { lesson = 3; say('That window will not sing again. Put them all out.', 5); }
-    else if (e.type === 'catch' && e.clean && !toldClean && lesson >= 3) { toldClean = true; say('Opened at the last moment: that one will go through two walls.', 5); }
+    if (e.type === 'catch' && lesson <= 1) { lesson = 2; say('Let go to answer.'); }
+    else if (e.type === 'answer' && e.pitch >= 0 && lesson === 2) { lesson = 3; say('Someone answered. That window can rest now.', 5); }
+    else if (e.type === 'catch' && e.clean && !toldClean && lesson >= 3) { toldClean = true; say('Caught at the last moment: that answer will carry through two walls.', 5); }
     else if (e.type === 'catch' && e.count === 3 && !toldChord) { toldChord = true; say('A chord. Three is all you can carry.', 4); }
-    else if (e.type === 'blink' && !toldDeep) { toldDeep = true; say('All the way to the eye. It flinched.', 4); }
-    else if (e.type === 'coda') say('Every window is dark. Give it back its last notes.', 5);
+    else if (e.type === 'answer' && e.rang && !told.rang && lesson >= 3) { told.rang = true; say('Its own colour. It let that answer straight through.', 5); }
+    else if (e.type === 'bat-aim' && !told.bat) { told.bat = true; say('A bat. It hunts by ear, and open wings make no sound.', 5); }
+    else if (e.type === 'bat-lost' && !told.lost) { told.lost = true; say('It lost you.', 2.5); }
+    else if (e.type === 'reverse-soon' && !told.turn) { told.turn = true; say('The walls are about to turn back.', 3.5); }
+    else if (e.type === 'hit' && !told.dart && lesson >= 3) { told.dart = true; say(`Tap ${WING[input.device]} while flying to dart out of the way.`, 5); }
+    else if (e.type === 'blink' && !toldDeep) { toldDeep = true; say('All the way to the eye. It blinked, and two windows nodded off.', 4.5); }
+    else if (e.type === 'coda') say('Every window has its answer. Now the castle itself is asking.', 5);
   }
 }
 
@@ -111,16 +117,17 @@ function consume(dt: number): void {
   for (const e of events) {
     view.event(e, game);
     if (e.type === 'hit') drawLights();
+    if (e.type === 'coda' || e.type === 'heart') slow = slowed = e.type === 'coda' ? 1 : 0.6;
     if (e.type === 'step' && e.step === 3) show(card, false);
-    if (e.type === 'wake') { deal(`${game.m.numeral}. ${game.m.name}`, 'It woke.', 'Every window lights again. Press to try once more.'); say(''); }
+    if (e.type === 'wake') { deal(`${game.m.numeral}. ${game.m.name}`, 'It lost count.', 'So the watch begins again. Press to try once more.'); say(''); }
     if (e.type === 'hush' || e.type === 'dawn') {
       if (game.index < MOVEMENTS.length) save.reached = Math.max(save.reached, Math.min(4, game.index + 1)); store();
       say(''); show(lights, false); show(count, false);
-      deal(`${game.m.numeral}. ${game.m.name}`, 'Tacet.', `Silent in ${plural(game.turnsTaken[game.index]!, 'turn')}.`);
+      deal(`${game.m.numeral}. ${game.m.name}`, 'Tacet.', `The watch is relieved, in ${plural(game.turnsTaken[game.index]!, 'turn')}.`);
     }
     if (e.type === 'dawn') {
       ending = false; view.setNight(-1); ui.classList.add('dawn'); prepareSong();
-      deal('Good morning.', 'It slept.', 'This is the song you kept.');
+      deal('Good morning.', 'Someone answered.', 'This is what the two of you sang.');
     }
   }
   sound.events(events); teach(events, dt);
@@ -131,7 +138,7 @@ function atDawn(): void {
   ending = true;
   const full = game.turnsTaken.length === MOVEMENTS.length && MOVEMENTS.every((_, i) => game.turnsTaken[i]); const total = game.turnsTaken.reduce((a, b) => a + (b || 0), 0);
   if (full && (!save.best || total < save.best)) { save.best = total; store(); }
-  deal('Good morning.', 'It slept.', `${full ? `Five movements in ${plural(total, 'turn')}. ` : ''}${plural(game.caught, 'note')} caught, ${game.clean} at the last moment.`);
+  deal('Good morning.', 'Someone answered.', `${full ? `Five movements in ${plural(total, 'turn')}. ` : ''}${plural(game.caught, 'note')} caught, ${game.clean} at the last moment.`);
   say('Press for an encore, or R for the title.');
 }
 
@@ -144,14 +151,17 @@ function frame(now: number): void {
   if (!paused) advance(dt, input.read(view.toScreen(game.moth), view.cssScale));
   else input.read(view.toScreen(game.moth), view.cssScale);
 }
+let slow = 0; let slowed = 1;
 function advance(dt: number, intent: Intent): void {
+  // Time stretches when the last window rests and when the eye is reached.
+  slow = Math.max(0, slow - dt); const pace = reduced.matches || slow <= 0 ? 1 : 1 - 0.72 * Math.min(1, slow / (slowed * 0.6)); dt *= pace;
   bank += dt;
   while (bank >= TUNE.tick) { game.update(TUNE.tick, intent); bank -= TUNE.tick; }
   consume(dt);
   if (sayFor !== Infinity && said && (sayFor -= dt) <= 0) say('');
   if (game.state === 'dawn') atDawn();
   const quiet = game.state === 'play' ? 1 - game.litLeft / game.litTotal : game.state === 'title' || game.state === 'wake' ? 0 : 1;
-  sound.frame(game.time, quiet, game.open, game.hurt - TUNE.hurt + 0.9, game.state === 'dawn');
+  sound.frame(game.time, quiet, game.open, game.hurt - TUNE.hurt + 0.9, game.state === 'dawn', game.m.root);
   const turn = `turn ${Math.floor(game.turns) + 1}`; if (count.textContent !== turn) count.textContent = turn;
   view.calm = reduced.matches; view.draw(game, dt);
 }

@@ -18,6 +18,7 @@ export class Sound {
   private kept: GainNode | undefined; // the morning's replay, on its own tap
   private nextChirp = 0;
   private quiet = 0;
+  private root = 62; // the key everything the moth does is answered in
 
   unlock(): void {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
@@ -49,7 +50,8 @@ export class Sound {
   get now(): number { return this.ctx?.currentTime ?? 0; }
 
   /** Per frame: keep the audio clock aligned with the game clock; mix the night in as the song thins. */
-  frame(gameTime: number, quiet: number, wingsOpen: boolean, hurt: number, dawn: boolean): void {
+  frame(gameTime: number, quiet: number, wingsOpen: boolean, hurt: number, dawn: boolean, root: number): void {
+    this.root = root + 12;
     const c = this.ctx; if (!c || c.state !== 'running') return;
     const o = c.currentTime - gameTime;
     this.offset = this.offset === undefined || Math.abs(o - this.offset) > 0.07 ? o : this.offset + (o - this.offset) * 0.04;
@@ -72,20 +74,28 @@ export class Sound {
       case 'catch':
         this.puff(t, 1500, 0.05, 0.12);
         this.pluck(HIGH, 74 + ((e.pitch - 74) % 12), t, this.hands, 0.55);
-        if (e.clean) this.pluck(HIGH, 81 + ((e.pitch - 74) % 12), t + 0.045, this.hands, 0.5);
+        // A run of clean catches climbs.
+        if (e.clean) this.pluck(HIGH, this.root + 12 + [0, 4, 7, 12, 16, 19, 24][Math.min(6, e.streak - 1)]!, t + 0.045, this.hands, 0.6);
         break;
-      case 'throw': this.puff(t, 700, 0.18, 0.2); break;
-      case 'break':
-        this.knock(t, 190 - e.wall * -45, 0.3);
+      case 'full': [0, 7, 12].forEach((n, i) => this.pluck(MID, this.root + n, t + 0.05 + i * 0.05, this.hands, 0.45)); break;
+      case 'throw': this.puff(t, 700, 0.18, 0.2 + e.power * 0.03); this.swoop(t, 260 + e.power * 40, 90, 0.22, 0.1); break;
+      case 'dart': this.puff(t, 1300, 0.14, 0.22); break;
+      case 'answer':
+        this.knock(t, 150 + e.wall * 40, 0.34); this.puff(t + 0.16, 260, 0.12, 0.3); // tips, then lands
+        if (e.rang) [0, 7, 12, 19].forEach((n, i) => this.pluck(HIGH, this.root + n, t + 0.06 + i * 0.055, this.hands, 0.4));
         if (e.pitch >= 0) { this.pluck(e.wall as Voice, e.pitch, t, this.hands, 0.7); this.pluck(e.wall as Voice, e.pitch - 5, t + 0.11, this.hands, 0.35); }
         break;
       case 'blink': this.knock(t, 90, 0.5); break;
-      case 'heart': [0, 7, 12, 16].forEach((n, i) => this.pluck(MID, 62 + n, t + i * 0.07, this.hands, 0.7)); this.knock(t, 80, 0.5); break;
-      case 'coda': for (let i = 0; i < 9; i++) this.knock(t + i * 0.07 + Math.random() * 0.04, 80 + Math.random() * 130, 0.22); break;
+      case 'heart': [0, 7, 12, 16].forEach((n, i) => this.pluck(MID, this.root + n, t + i * 0.07, this.hands, 0.7)); this.knock(t, 80, 0.5); break;
+      case 'coda': for (let i = 0; i < 14; i++) { this.knock(t + 0.12 + i * 0.075, 210 - i * 9, 0.2); this.puff(t + 0.2 + i * 0.075, 240, 0.1, 0.12); } break;
+      case 'bat-aim': for (let i = 0; i < 7; i++) this.swoop(t + i * (0.2 - i * 0.012), 5200, 2600, 0.035, 0.05); break;
+      case 'bat-swoop': this.puff(t, 480, 0.42, 0.5); break;
+      case 'bat-lost': this.swoop(t, 900, 1500, 0.12, 0.06); this.pluck(MID, this.root + 7, t + 0.1, this.hands, 0.5); break;
+      case 'reverse-soon': for (let i = 0; i < 4; i++) this.swoop(t + i * 0.13, 130 + i * 22, 170 + i * 22, 0.11, 0.07); break;
       case 'brush': this.knock(t, 80, 0.4); break;
       case 'hit': this.knock(t, 60, 0.7); [0, 1, 6].forEach((n) => this.pluck(MID, 50 + n, t, this.hands, 0.5)); break;
       case 'wake': [0, 1, 3, 6].forEach((n, i) => this.pluck(LOW, 45 - n, t + 0.1 + i * 0.16, this.hands, 0.9)); break;
-      case 'hush': case 'dawn': this.pad([50, 57, 62, 66], t + 0.35, 4.5); break;
+      case 'hush': case 'dawn': this.puff(t, 330, 2.6, 0.5); this.pad([-12, -5, 0, 4].map((n) => this.root + n), t + 0.35, 5); break;
       default: break;
     }
   }
@@ -123,6 +133,7 @@ export class Sound {
   private knock(at: number, f: number, level: number): void {
     const o = this.tone(f * 1.7, 'sine', at, 0.2, this.env(at, level, 0.002, 0.18, this.hands)); o.frequency.exponentialRampToValueAtTime(f, at + 0.06);
   }
+  private swoop(at: number, from: number, to: number, length: number, level: number): void { const o = this.tone(from, 'triangle', at, length, this.env(at, level, 0.008, length, this.hands)); o.frequency.exponentialRampToValueAtTime(to, at + length); }
   private puff(at: number, f: number, length: number, level: number): void {
     const c = this.ctx!; const s = c.createBufferSource(); s.buffer = this.noise; const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 0.8;
     s.connect(b).connect(this.env(at, level * 3, 0.015, length, this.hands)); s.start(at, Math.random()); s.stop(at + length + 0.1);

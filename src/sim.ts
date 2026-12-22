@@ -11,6 +11,9 @@ export const TUNE = {
   breath: 1.1, regen: 0.62, minBreath: 0.22, carry: 0.55, closeDelay: 0.16, catchRefund: 0.22,
   clean: 0.17, capacity: 3,
   throwSpeed: 760,
+  /** A quick tap folds the wings again at once and darts. */
+  dart: { tap: 0.17, speed: 780, time: 0.17, cost: 0.16 },
+  bat: { every: 11, first: 7, aim: 1.25, lock: 0.5, speed: 820, reach: 15 },
   lights: 5, hurt: 1.5,
   /** Radius at which notes plucked together from all three walls arrive together. */
   chordRadius: 236, chordTime: 0.78,
@@ -34,17 +37,23 @@ export interface Sung { step: number; pitch: number; voice: Voice; clean: boolea
 export type GameEvent =
   | { type: 'begin' | 'hush' | 'dawn' | 'wake' | 'fold' | 'full' }
   | { type: 'open' }
+  | { type: 'dart'; x: number; y: number }
+  | { type: 'bat-aim' | 'bat-swoop' | 'bat-lost' }
+  | { type: 'reverse-soon' }
   | { type: 'cue'; at: number; voice: Voice; pitch: number; slot: number }
   | { type: 'pluck'; voice: Voice; slot: number; pane: number; angle: number }
   | { type: 'step'; step: number; turned: boolean }
-  | { type: 'catch'; voice: Voice; pitch: number; clean: boolean; count: number; x: number; y: number }
+  | { type: 'catch'; voice: Voice; pitch: number; clean: boolean; count: number; streak: number; x: number; y: number }
   | { type: 'throw'; power: number; notes: Held[] }
-  | { type: 'break'; wall: number; pane: number; angle: number; pitch: number; left: number }
+  | { type: 'answer'; wall: number; pane: number; angle: number; pitch: number; left: number; rang: boolean }
   | { type: 'coda' }
   | { type: 'blink' }
   | { type: 'heart'; left: number }
   | { type: 'brush' | 'spent'; x: number; y: number }
   | { type: 'hit'; voice: Voice; lights: number; x: number; y: number };
+
+/** Hunts by ear. Open wings are silent, and it loses you. */
+export interface Bat { mode: 'aim' | 'swoop'; t: number; x: number; y: number; dx: number; dy: number; tx: number; ty: number; }
 
 export type State = 'title' | 'play' | 'hush' | 'wake' | 'dawn';
 export interface Intent { x: number; y: number; hold: boolean; }
@@ -80,6 +89,10 @@ export class Game {
   caught = 0; clean = 0;
   song: Sung[] = [];
   events: GameEvent[] = [];
+  streak = 0;          // clean catches in a row
+  dart = 0;
+  bat: Bat | undefined;
+  private batIn = 0;
   private wasHolding = false;
   private cued = -1;
   private ids = 0;
@@ -110,6 +123,7 @@ export class Game {
     }));
     this.time = -4 * this.m.beat; this.step = -5; this.cued = -5; this.since = 0;
     this.notes = []; this.bolts = []; this.held = [];
+    this.bat = undefined; this.batIn = TUNE.bat.first; this.dart = 0; this.streak = 0;
     this.heart = this.m.heart; this.calmUntil = 0; this.coda = false;
     this.open = false; this.wasHolding = true; this.breath = TUNE.breath; this.closed = 0; this.hurt = 0;
     // A gentle hand for anyone stuck: a spare light after repeated wakings.
@@ -119,7 +133,22 @@ export class Game {
   }
 
   /** Windows a wall has turned by at a given step. Pure, so sound can look ahead. */
-  rotation(wall: Wall, step: number): number { return wall.turn * Math.floor(Math.max(0, step) / this.m.every); }
+  rotation(wall: Wall, step: number): number {
+    const k = Math.floor(Math.max(0, step) / this.m.every); const p = this.m.reverse;
+    if (!p) return wall.turn * k;
+    const t = k % (2 * p); return wall.turn * (t <= p ? t : 2 * p - t);
+  }
+  /** Which way a wall will next turn, and how many of its turns until that changes. */
+  heading(wall: Wall): { dir: number; left: number } {
+    const p = this.m.reverse; if (!p) return { dir: wall.turn, left: Infinity };
+    const t = Math.floor(Math.max(0, this.step) / this.m.every) % (2 * p); return { dir: wall.turn * (t < p ? 1 : -1), left: p - (t % p) };
+  }
+  /** Steps until a lantern next reaches this window, for the breath it takes before singing. */
+  until(wall: Wall, pane: number): number {
+    const at = this.time / this.m.beat; let best = Infinity;
+    for (let s = Math.max(0, this.step + 1); s <= this.step + 2; s++) if (s >= this.calmUntil && this.m.hands.some((h) => this.handSlot(h, s) === mod(pane + this.rotation(wall, s), this.m.steps))) best = Math.min(best, s - at);
+    return best;
+  }
   handSlot(hand: { from: number; dir: number }, step: number): number { return mod(hand.from + hand.dir * step, this.m.steps); }
   handAngle(hand: { from: number; dir: number }): number { return ((hand.from + hand.dir * this.time / this.m.beat) / this.m.steps) * TAU; }
 
@@ -150,6 +179,7 @@ export class Game {
     this.sing();
     this.moveNotes(dt, false);
     this.moveBolts(dt);
+    if (this.state === 'play') this.hunt(dt);
   }
 
   private sing(): void {
@@ -162,6 +192,7 @@ export class Game {
     if (this.time < at) return;
     this.step = next;
     this.events.push({ type: 'step', step: next, turned: next > 0 && next % this.m.every === 0 });
+    if (this.m.reverse && !this.coda && next > 0 && next % this.m.every === 0 && Math.floor(next / this.m.every) % this.m.reverse === this.m.reverse - 1) this.events.push({ type: 'reverse-soon' });
     const late = this.time - at;
     for (const p of this.plucks(next)) {
       const angle = p.voice === HEART ? polar(this.moth.x, this.moth.y).angle : (p.slot / this.m.steps) * TAU;
@@ -174,9 +205,10 @@ export class Game {
   private moveMoth(dt: number, intent: Intent): void {
     const m = this.moth;
     const size = Math.hypot(intent.x, intent.y);
-    const cap = this.open ? TUNE.moth.openSpeed : TUNE.moth.speed;
+    this.dart = Math.max(0, this.dart - dt);
+    const cap = this.dart > 0 ? TUNE.dart.speed : this.open ? TUNE.moth.openSpeed : TUNE.moth.speed;
     const k = cap / Math.max(1, size);
-    const ease = 1 - Math.exp(-TUNE.moth.ease * dt);
+    const ease = 1 - Math.exp(-TUNE.moth.ease * (this.dart > 0 ? 3.2 : 1) * dt);
     m.vx += (intent.x * k - m.vx) * ease; m.vy += (intent.y * k - m.vy) * ease;
     m.x += m.vx * dt; m.y += m.vy * dt;
     const r = Math.hypot(m.x, m.y) || 1;
@@ -208,11 +240,18 @@ export class Game {
 
   private fold(): void {
     this.open = false; this.closed = TUNE.closeDelay; this.breath = Math.max(0, this.breath);
-    if (!this.held.length) { this.events.push({ type: 'fold' }); return; }
+    if (!this.held.length) {
+      if (this.openFor <= TUNE.dart.tap && Math.hypot(this.moth.vx, this.moth.vy) > 20) {
+        this.dart = TUNE.dart.time; this.breath = Math.max(0, this.breath - TUNE.dart.cost);
+        this.events.push({ type: 'dart', x: this.moth.x, y: this.moth.y });
+      } else this.events.push({ type: 'fold' });
+      return;
+    }
     const power = this.held.reduce((n, h) => n + (h.clean ? 2 : 1), 0);
     const { r, angle } = polar(this.moth.x, this.moth.y);
     this.bolts.push({ x: this.moth.x, y: this.moth.y, angle, r, power, notes: this.held });
     this.events.push({ type: 'throw', power, notes: this.held });
+    this.moth.vx += Math.sin(angle) * 130; this.moth.vy -= Math.cos(angle) * 130;
     this.held = [];
   }
 
@@ -230,21 +269,54 @@ export class Game {
         const clean = this.openFor <= T.clean || (this.held.length > 0 && this.held.every((h) => h.clean) && this.openFor <= T.clean + 0.08);
         this.held.push({ voice: n.voice, pitch: n.pitch, clean });
         this.breath = Math.min(T.breath, this.breath + T.catchRefund);
-        this.caught++; if (clean) this.clean++;
+        this.caught++; if (clean) { this.clean++; this.streak++; } else this.streak = 0;
         this.song.push({ step: this.index * 10000 + Math.max(0, this.step), pitch: n.pitch, voice: n.voice, clean });
-        this.events.push({ type: 'catch', voice: n.voice, pitch: n.pitch, clean, count: this.held.length, x: this.moth.x, y: this.moth.y });
+        this.events.push({ type: 'catch', voice: n.voice, pitch: n.pitch, clean, count: this.held.length, streak: this.streak, x: this.moth.x, y: this.moth.y });
         if (this.held.length === T.capacity) this.events.push({ type: 'full' });
         this.notes.splice(i, 1);
       } else if (this.index === 0 && this.caught === 0) {
         // Nobody is hurt by a song they have not learned to catch yet.
         this.notes.splice(i, 1); this.events.push({ type: 'brush', x: this.moth.x, y: this.moth.y });
-      } else if (this.hurt === 0) {
+      } else if (this.hurt === 0 && this.dart === 0) {
         this.notes.splice(i, 1);
-        this.lights--; this.hurt = T.hurt; this.held = []; this.open = false; this.wasHolding = true;
-        this.events.push({ type: 'hit', voice: n.voice, lights: this.lights, x: this.moth.x, y: this.moth.y });
-        if (this.lights <= 0) { this.state = 'wake'; this.since = 0; this.bolts = []; this.events.push({ type: 'wake' }); return; }
+        if (this.strike(n.voice)) return;
       }
     }
+  }
+
+  /** Returns true if that was the last light. */
+  private strike(voice: Voice): boolean {
+    this.lights--; this.hurt = TUNE.hurt; this.held = []; this.open = false; this.wasHolding = true; this.streak = 0;
+    this.events.push({ type: 'hit', voice, lights: this.lights, x: this.moth.x, y: this.moth.y });
+    if (this.lights > 0) return false;
+    this.state = 'wake'; this.since = 0; this.bolts = []; this.bat = undefined; this.events.push({ type: 'wake' }); return true;
+  }
+
+  private hunt(dt: number): void {
+    const T = TUNE.bat; const m = this.moth;
+    if (!this.m.bat || this.coda) { if (this.bat?.mode === 'aim') this.bat = undefined; if (!this.bat) return; }
+    let b = this.bat;
+    if (!b) {
+      if ((this.batIn -= dt) > 0) return;
+      // It comes in over the hills behind the moth, never across the castle.
+      const a = polar(m.x, m.y).angle + (this.random() < 0.5 ? -0.75 : 0.75);
+      b = this.bat = { mode: 'aim', t: 0, x: Math.sin(a) * 470, y: -Math.cos(a) * 470, dx: 0, dy: 0, tx: m.x, ty: m.y };
+      this.events.push({ type: 'bat-aim' });
+    }
+    b.t += dt;
+    if (b.mode === 'aim') {
+      if (b.t < T.aim - T.lock) { b.tx = m.x + m.vx * 0.12; b.ty = m.y + m.vy * 0.12; }
+      if (b.t < T.aim) return;
+      const d = Math.hypot(b.tx - b.x, b.ty - b.y) || 1;
+      b.mode = 'swoop'; b.t = 0; b.dx = (b.tx - b.x) / d; b.dy = (b.ty - b.y) / d; this.events.push({ type: 'bat-swoop' });
+    }
+    b.x += b.dx * T.speed * dt; b.y += b.dy * T.speed * dt;
+    if (Math.hypot(b.x - m.x, b.y - m.y) < T.reach + TUNE.moth.radius && this.hurt === 0 && this.dart === 0 && b.t < 9) {
+      b.t = 10; // one pass is all it gets
+      if (this.open) { this.breath = Math.min(TUNE.breath, this.breath + 0.5); this.events.push({ type: 'bat-lost' }); }
+      else if (this.strike(HEART)) return;
+    }
+    if (Math.hypot(b.x, b.y) > 900) { this.bat = undefined; this.batIn = T.every * (0.8 + this.random() * 0.4); }
   }
 
   private moveBolts(dt: number): void {
@@ -259,8 +331,10 @@ export class Game {
         const pane = mod(slot - this.rotation(wall, this.step), this.m.steps);
         const p = wall.panes[pane]!;
         if (!p.up) continue;
-        b.power--;
-        this.darken(w, pane);
+        // An answer in a window's own voice passes straight through.
+        const rang = p.pitch >= 0 && b.notes.some((h) => h.voice === wall.voice);
+        if (!rang) b.power--;
+        this.settle(w, pane, rang);
         if (b.power <= 0) break;
       }
       if (b.power <= 0) { this.events.push({ type: 'spent', x: b.x, y: b.y }); this.bolts.splice(i, 1); continue; }
@@ -268,11 +342,11 @@ export class Game {
     }
   }
 
-  private darken(w: number, pane: number): void {
+  private settle(w: number, pane: number, rang = false): void {
     const wall = this.walls[w]!; const p = wall.panes[pane]!;
     if (!p.up) return;
     p.up = false;
-    this.events.push({ type: 'break', wall: w, pane, angle: mod(((pane + this.rotation(wall, this.step)) / this.m.steps) * TAU, TAU), pitch: p.pitch, left: this.litLeft });
+    this.events.push({ type: 'answer', wall: w, pane, angle: mod(((pane + this.rotation(wall, this.step)) / this.m.steps) * TAU, TAU), pitch: p.pitch, left: this.litLeft, rang });
     if (this.litLeft > 0 || this.coda) return;
     // The last window is out. What is left of the walls comes down.
     this.coda = true; this.notes = [];
@@ -288,7 +362,7 @@ export class Game {
       this.events.push({ type: 'blink' });
       const lit = this.walls.flatMap((wall, w) => wall.panes.flatMap((p, pane) => p.up && p.pitch >= 0
         ? [{ w, pane, d: Math.abs(turnTo(angle, ((pane + this.rotation(wall, this.step)) / this.m.steps) * TAU)) }] : []));
-      for (const t of lit.sort((a, b) => a.d - b.d).slice(0, 2)) this.darken(t.w, t.pane);
+      for (const t of lit.sort((a, b) => a.d - b.d).slice(0, 2)) this.settle(t.w, t.pane);
       return;
     }
     if (this.step < this.calmUntil) return;

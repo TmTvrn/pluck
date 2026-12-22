@@ -46,4 +46,18 @@ test('mashing at random never breaks the rules', () => {
       const d = Math.hypot(g.moth.x, g.moth.y); assert.ok(d >= TUNE.near - 0.01 && d <= TUNE.far + 0.01); assert.ok(g.held.length <= 3 && g.notes.length < 60 && g.bolts.length < 6);
       if (g.state === 'wake') g.retry(); else if (g.state !== 'play') g.start(g.index + 1); } }
 });
+test('an answer in its own colour costs nothing', () => {
+  const g = parked(); g.walls[0]!.panes[0] = { up: true, pitch: 40, born: 0 }; g.walls[1]!.panes[0] = { up: true, pitch: -1, born: 0 };
+  g.held = [{ voice: 0, pitch: 40, clean: false }]; g.open = true; const e = wait(g, 0.4);
+  assert.deepEqual(g.walls.map((w) => w.panes[0]!.up), [false, false, true]); assert.ok(e.some((x) => x.type === 'answer' && x.rang));
+});
+test('a tap darts, and a dart slips through', () => {
+  const g = parked(); wait(g, 0.3, { x: 1, y: 0, hold: false }); wait(g, 0.05, { x: 1, y: 0, hold: true }); const e = wait(g, 0.1, { x: 1, y: 0, hold: false });
+  assert.ok(e.some((x) => x.type === 'dart')); assert.ok(Math.hypot(g.moth.vx, g.moth.vy) > TUNE.moth.speed * 1.3);
+});
+test('the bat finds folded wings and loses open ones', () => {
+  const swoop = (open: boolean): Game => { const g = new Game(); g.start(3); g.calmUntil = 1e9; for (let t = 0; t < 12 * 120; t++) { const near = g.bat && Math.hypot(g.bat.x - g.moth.x, g.bat.y - g.moth.y) < 260 && g.bat.mode === 'swoop'; g.update(TUNE.tick, { x: 0, y: 0, hold: open && Boolean(near) }); if (g.bat && g.bat.t > 10) break; } return g; };
+  assert.equal(swoop(false).lights, TUNE.lights - 1); assert.equal(swoop(true).lights, TUNE.lights);
+});
+test('walls that change their minds never jump', () => { const g = new Game(); g.start(4); for (const w of g.walls) for (let s = 1; s < 400; s++) assert.ok(Math.abs(g.rotation(w, s) - g.rotation(w, s - 1)) <= 1); });
 test('encores are endless and the finale is not', () => { assert.equal(MOVEMENTS.length, 5); for (let i = 0; i < 40; i++) assert.ok(encore(i).beat >= 0.17); });

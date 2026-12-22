@@ -9,4 +9,6 @@ Rules, balance against bots, timing and rendering are checked automatically. Fee
 5. **The coda and the silence.** Did the ending of a movement land? Is it too slow?
 6. **Difficulty.** Where did you first lose? Where did you stop? Movement and turn count, please.
 7. **Sound.** Is the music pleasant for ten minutes? Is anything too loud or too quiet? Can you hear the night come up as the castle quietens?
-8. **Morning.** Did you recognise the song as yours?
+8. **The bat.** Did you work out that opening your wings hides you? Was the warning long enough?
+9. **Colour matching and darting.** Did you use either on purpose?
+10. **Morning.** Did you recognise the song as yours?
