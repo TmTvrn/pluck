@@ -39,10 +39,11 @@ npm ci && npm run dev
 |---|---|
 | `npm test` | Physics, parts, fights, layout and sound checks, plus a bot that plays the whole game to the ending |
 | `npm run balance` | How three skill levels of bot fare against each Hold |
-| `npm run build` | Typecheck and bundle to `dist/` |
+| `npm run check` | Formatting, folder layers and types |
+| `npm run build` | All of `check`, then bundle to `dist/` |
 | `npm run capture` | Plays every fight in a real browser and photographs it into `captures/` (needs Playwright) |
 
-[`docs/DESIGN.md`](docs/DESIGN.md) holds the world, the material and colour laws and the rules. `src/types.ts` is the contract between modules: `src/sim` is a flat 2D game that never draws, `src/view` shows it in 3D and never changes it. Layout is data in `src/sim/places.ts`; each Hold has a file in `src/sim/holds`. `lookdev.html` shows the materials on their own while the dev server runs; it is not part of the build.
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) shows how the code is laid out and where to go to change something. [`docs/DESIGN.md`](docs/DESIGN.md) holds the world, the material and colour laws and the rules. [`docs/PLAYTEST.md`](docs/PLAYTEST.md) is what to look for when playing. The materials can be seen on their own at `/lookdev/` while the dev server runs; that page is not part of the build.
 
 ## Where it came from
 

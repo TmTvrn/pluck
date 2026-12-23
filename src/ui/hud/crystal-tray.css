@@ -1,0 +1,61 @@
+.tray {
+  justify-self: end;
+  display: flex;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 26px;
+}
+
+.slot {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #1c0b28;
+  box-shadow:
+    inset 0 4px 5px #0009,
+    inset 0 -1px 1px #ffffff2b;
+}
+
+.slot svg {
+  position: absolute;
+  inset: -3px;
+  width: 50px;
+  height: 50px;
+  overflow: visible;
+  filter: drop-shadow(0 3px 2px #0009);
+}
+
+.slot[data-hot='1'] {
+  box-shadow:
+    inset 0 0 0 3px var(--ivory),
+    0 0 0 2px var(--ivory);
+  background: #fff4e455;
+}
+
+.slot.in svg {
+  animation: drop-in 0.3s cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+
+@keyframes drop-in {
+  from {
+    transform: translateY(-20px) scale(1.5);
+  }
+}
+
+@media (max-width: 760px) {
+  .tray {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+
+  .slot {
+    width: 34px;
+    height: 34px;
+  }
+
+  .slot svg {
+    width: 40px;
+    height: 40px;
+  }
+}

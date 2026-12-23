@@ -1,0 +1,40 @@
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 158px;
+  padding: 10px 20px 13px;
+  border-radius: 24px;
+  transform: translateX(-50%);
+  font-size: 17px;
+  white-space: nowrap;
+  transition:
+    opacity 0.25s,
+    translate 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.hint[data-on='0'] {
+  opacity: 0;
+  translate: 0 14px;
+}
+
+.hint kbd {
+  margin-right: 2px;
+}
+
+@media (max-width: 760px) {
+  .hint {
+    bottom: 21%;
+    font-size: 15px;
+    white-space: normal;
+    width: max-content;
+    max-width: 88vw;
+    text-align: center;
+    line-height: 1.7;
+  }
+}
+
+@media (max-height: 520px) and (min-width: 761px) {
+  .hint {
+    bottom: 128px;
+  }
+}

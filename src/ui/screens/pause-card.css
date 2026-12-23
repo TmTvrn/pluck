@@ -1,0 +1,29 @@
+.pause {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #1a08288c;
+}
+
+.pause[data-on='0'] {
+  display: none;
+}
+
+.card {
+  padding: 30px 38px 34px;
+  border-radius: 40px;
+}
+
+.card h2 {
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1.1;
+  margin-bottom: 20px;
+}
+
+.card p {
+  display: flex;
+  gap: 26px;
+  margin-top: 26px;
+}
