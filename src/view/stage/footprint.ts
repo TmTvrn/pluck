@@ -1,38 +1,53 @@
 // What the lens really covers on the ground: much less than a circle, so much less to draw.
 import * as THREE from 'three';
-import type { Frame } from './stage.ts';
+import type { Frame } from './frame.ts';
+
+/** A box on the ground. */
 export interface Footprint {
   x0: number;
   x1: number;
   y0: number;
   y1: number;
 }
-const v = new THREE.Vector3();
-/** Fills `o` with the ground box under the four corners of the screen, plus a margin for tall things and shadows. */
-export function measureFootprint(frame: Frame, o: Footprint, margin = 150): Footprint {
-  const c = frame.lens.position;
-  const most = frame.camera.distance * 2.1;
-  frame.lens.updateMatrixWorld();
-  o.x0 = o.y0 = 1e9;
-  o.x1 = o.y1 = -1e9;
-  for (let i = 0; i < 4; i++) {
-    v.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5)
-      .unproject(frame.lens)
-      .sub(c);
-    const flat = Math.hypot(v.x, v.z) || 1;
-    const t = v.y < -1e-4 ? Math.min(-c.y / v.y, most / flat) : most / flat;
-    const x = c.x + v.x * t;
-    const y = c.z + v.z * t;
-    o.x0 = Math.min(o.x0, x);
-    o.x1 = Math.max(o.x1, x);
-    o.y0 = Math.min(o.y0, y);
-    o.y1 = Math.max(o.y1, y);
+export const makeFootprint = (): Footprint => ({ x0: 0, x1: 0, y0: 0, y1: 0 });
+
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+] as const;
+const ray = new THREE.Vector3();
+
+/** Fills `footprint` with the ground under the four corners of the screen, plus a margin for tall things and shadows. */
+export function measureFootprint({ lens, camera }: Frame, footprint: Footprint, margin = 150): Footprint {
+  const eye = lens.position;
+  const farthest = camera.distance * 2.1;
+  lens.updateMatrixWorld();
+  footprint.x0 = footprint.y0 = 1e9;
+  footprint.x1 = footprint.y1 = -1e9;
+  for (const [across, up] of CORNERS) {
+    ray.set(across, up, 0.5).unproject(lens).sub(eye);
+    const sideways = Math.hypot(ray.x, ray.z) || 1;
+    const looksDown = ray.y < -1e-4;
+    const reach = looksDown ? Math.min(-eye.y / ray.y, farthest / sideways) : farthest / sideways;
+    const x = eye.x + ray.x * reach;
+    const y = eye.z + ray.z * reach;
+    footprint.x0 = Math.min(footprint.x0, x);
+    footprint.x1 = Math.max(footprint.x1, x);
+    footprint.y0 = Math.min(footprint.y0, y);
+    footprint.y1 = Math.max(footprint.y1, y);
   }
-  o.x0 -= margin;
-  o.x1 += margin;
-  o.y0 -= margin;
-  o.y1 += margin;
-  return o;
+  footprint.x0 -= margin;
+  footprint.x1 += margin;
+  footprint.y0 -= margin;
+  footprint.y1 += margin;
+  return footprint;
 }
-export const isWithin = (o: Footprint, x: number, y: number, r = 0): boolean =>
-  x > o.x0 - r && x < o.x1 + r && y > o.y0 - r && y < o.y1 + r;
+
+/** Whether a circle at (x, y) touches the footprint's box. */
+export const isWithin = (footprint: Footprint, x: number, y: number, radius = 0): boolean =>
+  x > footprint.x0 - radius &&
+  x < footprint.x1 + radius &&
+  y > footprint.y0 - radius &&
+  y < footprint.y1 + radius;
