@@ -74,9 +74,9 @@ export class LiveElement {
     this.node.classList.add(className);
   }
 
-  /** Reading the layout makes the browser act on what was written so far. */
+  /** Asking for the animations makes the browser act on what was written so far, without laying out the page. */
   private noticeChanges(): void {
-    void this.node.getBoundingClientRect();
+    this.node.getAnimations();
   }
 }
 
