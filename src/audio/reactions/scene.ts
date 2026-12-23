@@ -1,4 +1,4 @@
-import type { GameEvent, World } from '../../model/index.ts';
+import type { EventOf, GameEvent, World } from '../../model/index.ts';
 import type { LandBreath, Moment } from '../layers/index.ts';
 import type { Instruments, Mixer } from '../mixer/index.ts';
 import { FreeingSequence } from './freeing-sequence.ts';
@@ -25,14 +25,5 @@ export class Scene {
   }
 }
 
-type EventType = GameEvent['type'];
-
-/** The events in a union that can carry a given type, including those that share their shape with others. */
-type EventOf<T extends EventType, E = GameEvent> = E extends { type: EventType }
-  ? T extends E['type']
-    ? E
-    : never
-  : never;
-
 /** What to play when something happens. An event without an entry is silent. */
-export type Reactions = { [T in EventType]?: (event: EventOf<T>, scene: Scene) => void };
+export type Reactions = { [Type in GameEvent['type']]?: (event: EventOf<Type>, scene: Scene) => void };
