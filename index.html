@@ -9,9 +9,9 @@
     <title>TACET</title>
   </head>
   <body>
-    <canvas id="stage" role="img" aria-label="A castle seen from above at night, singing. You are a moth. Move with the arrow keys, W A S D or the mouse. Hold Space or the mouse button to catch notes in your wings, and release to answer. Tap to dart. Answer every lit window, then the castle's eye, so it can sleep."></canvas>
+    <canvas id="stage" role="img" aria-label="A castle seen from above at night, singing. You are a moth. Move with the arrow keys or the mouse. Hold X or the mouse button to catch notes in your wings, and release to answer. Z darts. With three notes held, C eats them to win back a light. Answer every lit window, then the castle's eye, so it can sleep."></canvas>
     <div id="ui">
-      <div id="title"><h1>Tacet</h1><p class="sub">A castle was told to keep singing until someone answered.</p><p class="press" id="press"></p><button type="button" id="again" hidden></button><p class="more" id="more"></p></div>
+      <div id="title"><h1>Tacet</h1><p class="sub">A castle was told to keep singing until someone answered.</p><p class="press" id="press"></p><button type="button" id="again" hidden></button><button type="button" id="fresh" hidden>Begin again from I. Andante</button><p class="more" id="more"></p><p id="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> fly<br /><kbd>Z</kbd> dart <kbd>X</kbd> wings <kbd>C</kbd> mend</p></div>
       <div id="card"><p class="num"></p><h2></h2><p class="sub"></p></div>
       <p id="caption" role="status" aria-live="polite"></p>
       <div id="lights" aria-label="lights left"></div>

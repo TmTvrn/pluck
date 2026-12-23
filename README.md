@@ -12,7 +12,8 @@ Every night a lantern walks the castle's three walls, and each lit window it pas
 
 - **Hold** to open your wings. Notes that reach open wings are caught.
 - **Let go** to answer with everything you caught.
-- **Tap** to dart.
+- **Dart** out of the way when you have to.
+- Holding three notes while hurt, you can **eat the chord** to win back a light instead of answering with it.
 - Each note folds down one wall. Caught **at the last moment**, it folds two. A window answered in **its own colour** lets you through for nothing.
 - An answered window rests: it is gone from the attack *and* from the music.
 - When every window has its answer, the castle lies down flat and its eye asks alone. Answer it until it closes.
@@ -25,14 +26,14 @@ There are five movements, a morning that plays back the song you caught, and end
 
 ## Controls
 
-| | Fly | Wings |
-|---|---|---|
-| Keyboard | arrows or WASD | Space, X or Z |
-| Mouse | the moth follows the cursor | hold the button |
-| Touch | drag on the left side | hold the right side |
-| Gamepad | left stick | any face or shoulder button |
+| | Fly | Wings (hold, release) | Dart | Mend |
+|---|---|---|---|---|
+| Keyboard | arrows | `X` | `Z` | `C` |
+| Mouse | the moth follows the cursor | left button | quick click | right button |
+| Touch | drag on the left side | hold the right side | tap the right side | second tap while holding |
+| Gamepad | left stick | bottom button | right button | left button |
 
-`P` pauses, `M` mutes, `R` returns to the title, `C` on the title continues from the furthest movement you reached.
+`Space` also works as the wings, with a quick tap to dart, and WASD flies. `P` pauses, `M` mutes, `R` returns to the title. On the title, up and down choose between going on and starting over, and `X` confirms.
 
 ## Working on it
 

@@ -38,6 +38,7 @@ export type GameEvent =
   | { type: 'begin' | 'hush' | 'dawn' | 'wake' | 'fold' | 'full' }
   | { type: 'open' }
   | { type: 'dart'; x: number; y: number }
+  | { type: 'mend'; lights: number; notes: Held[]; x: number; y: number }
   | { type: 'bat-aim' | 'bat-swoop' | 'bat-lost' }
   | { type: 'reverse-soon' }
   | { type: 'cue'; at: number; voice: Voice; pitch: number; slot: number }
@@ -56,7 +57,8 @@ export type GameEvent =
 export interface Bat { mode: 'aim' | 'swoop'; t: number; x: number; y: number; dx: number; dy: number; tx: number; ty: number; }
 
 export type State = 'title' | 'play' | 'hush' | 'wake' | 'dawn';
-export interface Intent { x: number; y: number; hold: boolean; }
+/** dart and mend are presses, true for one tick. noTap: the wings key is only wings, because darting has its own. */
+export interface Intent { x: number; y: number; hold: boolean; dart?: boolean; mend?: boolean; noTap?: boolean; }
 
 export const mod = (a: number, n: number): number => ((a % n) + n) % n;
 export const turnTo = (from: number, to: number): number => mod(to - from + Math.PI, TAU) - Math.PI;
@@ -102,6 +104,9 @@ export class Game {
 
   drain(): GameEvent[] { const e = this.events; this.events = []; return e; }
 
+  /** Lights this movement began with, and the most it can have. */
+  get lightsMax(): number { return TUNE.lights + Math.min(2, Math.floor(this.falls / 2)); }
+  get canMend(): boolean { return this.open && this.held.length === TUNE.capacity && this.lights < this.lightsMax; }
   get turns(): number { return Math.max(0, this.time / (this.m.beat * this.m.steps)); }
   get litLeft(): number { return this.walls.reduce((n, w) => n + w.panes.filter((p) => p.up && p.pitch >= 0).length, 0); }
   get litTotal(): number { return this.m.lit[0] + this.m.lit[1] + this.m.lit[2]; }
@@ -127,7 +132,7 @@ export class Game {
     this.heart = this.m.heart; this.calmUntil = 0; this.coda = false;
     this.open = false; this.wasHolding = true; this.breath = TUNE.breath; this.closed = 0; this.hurt = 0;
     // A gentle hand for anyone stuck: a spare light after repeated wakings.
-    this.lights = TUNE.lights + Math.min(2, Math.floor(this.falls / 2));
+    this.lights = this.lightsMax;
     this.state = 'play';
     this.events.push({ type: 'begin' });
   }
@@ -172,6 +177,7 @@ export class Game {
   update(dt: number, intent: Intent): void {
     this.since += dt;
     if (this.state === 'title' || this.state === 'play') this.time += dt;
+    if (this.state === 'play' && intent.dart && this.dart === 0 && this.breath >= TUNE.dart.cost && Math.hypot(intent.x, intent.y) > 0.1) this.leap();
     this.moveMoth(dt, intent);
     if (this.state === 'title') { this.sing(); this.moveNotes(dt, true); return; }
     if (this.state !== 'play') return;
@@ -224,6 +230,11 @@ export class Game {
   private wings(dt: number, intent: Intent): void {
     this.hurt = Math.max(0, this.hurt - dt);
     this.closed = Math.max(0, this.closed - dt);
+    if (intent.mend && this.canMend) {
+      // Eat the chord instead of answering with it.
+      this.lights++; this.events.push({ type: 'mend', lights: this.lights, notes: this.held, x: this.moth.x, y: this.moth.y });
+      this.held = []; this.open = false; this.closed = TUNE.closeDelay; this.wasHolding = true; return;
+    }
     const pressed = intent.hold && !this.wasHolding;
     if (!this.open) {
       this.breath = Math.min(TUNE.breath, this.breath + TUNE.regen * dt);
@@ -235,16 +246,19 @@ export class Game {
     }
     this.openFor += dt;
     this.breath -= dt * (this.held.length ? TUNE.carry : 1); // carrying is easier than waiting: time to aim
-    if (!intent.hold || this.breath <= 0) this.fold();
+    if (!intent.hold || this.breath <= 0) this.fold(!intent.noTap);
   }
 
-  private fold(): void {
+  private leap(): void {
+    this.dart = TUNE.dart.time; this.breath = Math.max(0, this.breath - TUNE.dart.cost);
+    this.events.push({ type: 'dart', x: this.moth.x, y: this.moth.y });
+  }
+
+  private fold(tap: boolean): void {
     this.open = false; this.closed = TUNE.closeDelay; this.breath = Math.max(0, this.breath);
     if (!this.held.length) {
-      if (this.openFor <= TUNE.dart.tap && Math.hypot(this.moth.vx, this.moth.vy) > 20) {
-        this.dart = TUNE.dart.time; this.breath = Math.max(0, this.breath - TUNE.dart.cost);
-        this.events.push({ type: 'dart', x: this.moth.x, y: this.moth.y });
-      } else this.events.push({ type: 'fold' });
+      if (tap && this.openFor <= TUNE.dart.tap && Math.hypot(this.moth.vx, this.moth.vy) > 20) this.leap();
+      else this.events.push({ type: 'fold' });
       return;
     }
     const power = this.held.reduce((n, h) => n + (h.clean ? 2 : 1), 0);

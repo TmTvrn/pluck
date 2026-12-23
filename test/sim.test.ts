@@ -55,6 +55,16 @@ test('a tap darts, and a dart slips through', () => {
   const g = parked(); wait(g, 0.3, { x: 1, y: 0, hold: false }); wait(g, 0.05, { x: 1, y: 0, hold: true }); const e = wait(g, 0.1, { x: 1, y: 0, hold: false });
   assert.ok(e.some((x) => x.type === 'dart')); assert.ok(Math.hypot(g.moth.vx, g.moth.vy) > TUNE.moth.speed * 1.3);
 });
+test('Z darts at once and keeps what is held; X never darts by accident', () => {
+  const g = parked(); g.open = true; g.held = [{ voice: 0, pitch: 40, clean: false }]; g.update(TUNE.tick, { x: 1, y: 0, hold: true, dart: true }); assert.ok(g.dart > 0); assert.equal(g.held.length, 1);
+  const s = parked(); s.update(TUNE.tick, { x: 0, y: 0, hold: false, dart: true }); assert.equal(s.dart, 0, 'needs a direction');
+  const x = parked(); wait(x, 0.3, { x: 1, y: 0, hold: false }); wait(x, 0.05, { x: 1, y: 0, hold: true, noTap: true }); wait(x, 0.02, { x: 1, y: 0, hold: false, noTap: true }); assert.equal(x.dart, 0);
+});
+test('C turns a full chord into a light, and only when one is missing', () => {
+  const full = (lights: number, n: number): Game => { const g = parked(); g.lights = lights; g.open = true; g.held = Array.from({ length: n }, () => ({ voice: 0 as const, pitch: 40, clean: false })); g.update(TUNE.tick, { ...still, hold: true, mend: true }); return g; };
+  const m = full(2, 3); assert.equal(m.lights, 3); assert.equal(m.held.length, 0); assert.equal(m.bolts.length, 0);
+  assert.equal(full(2, 2).lights, 2); assert.equal(full(TUNE.lights, 3).held.length, 3);
+});
 test('the bat finds folded wings and loses open ones', () => {
   const swoop = (open: boolean): Game => { const g = new Game(); g.start(3); g.calmUntil = 1e9; for (let t = 0; t < 12 * 120; t++) { const near = g.bat && Math.hypot(g.bat.x - g.moth.x, g.bat.y - g.moth.y) < 260 && g.bat.mode === 'swoop'; g.update(TUNE.tick, { x: 0, y: 0, hold: open && Boolean(near) }); if (g.bat && g.bat.t > 10) break; } return g; };
   assert.equal(swoop(false).lights, TUNE.lights - 1); assert.equal(swoop(true).lights, TUNE.lights);

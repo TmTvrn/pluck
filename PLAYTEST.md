@@ -11,4 +11,5 @@ Rules, balance against bots, timing and rendering are checked automatically. Fee
 7. **Sound.** Is the music pleasant for ten minutes? Is anything too loud or too quiet? Can you hear the night come up as the castle quietens?
 8. **The bat.** Did you work out that opening your wings hides you? Was the warning long enough?
 9. **Colour matching and darting.** Did you use either on purpose?
-10. **Morning.** Did you recognise the song as yours?
+10. **Z, X, C.** Do the three keys sit well under your hand? Did you ever choose to eat a chord instead of answering?
+11. **Morning.** Did you recognise the song as yours?

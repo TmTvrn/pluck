@@ -79,6 +79,7 @@ export class Sound {
         break;
       case 'full': [0, 7, 12].forEach((n, i) => this.pluck(MID, this.root + n, t + 0.05 + i * 0.05, this.hands, 0.45)); break;
       case 'throw': this.puff(t, 700, 0.18, 0.2 + e.power * 0.03); this.swoop(t, 260 + e.power * 40, 90, 0.22, 0.1); break;
+      case 'mend': e.notes.forEach((n, i) => this.pluck(MID, this.root + [12, 7, 0][i]!, t + i * 0.09, this.hands, 0.5 + (n.clean ? 0.1 : 0))); this.puff(t + 0.05, 420, 0.3, 0.25); this.pluck(HIGH, this.root + 24, t + 0.32, this.hands, 0.6); break;
       case 'dart': this.puff(t, 1300, 0.14, 0.22); break;
       case 'answer':
         this.knock(t, 150 + e.wall * 40, 0.34); this.puff(t + 0.16, 260, 0.12, 0.3); // tips, then lands

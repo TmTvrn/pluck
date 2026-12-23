@@ -30,6 +30,8 @@ const shot = async (name, fn, p = page) => { const info = await p.evaluate(fn); 
 await shot('00-title', () => { __tacet.step(6.2); return __tacet.game.notes.length; });
 await shot('01-andante', () => { __tacet.begin(0); __tacet.step(2.6); __tacet.step(0.6, { x: 0.4, y: 0, hold: false }); return __tacet.game.notes.length; });
 await shot('02-catch', () => { until((g) => g.held.length >= 2); return __tacet.game.held; });
+await shot('02-mend', () => { __tacet.begin(1); until((g) => g.held.length >= 2); const g = __tacet.game; while (g.held.length < 3) g.held.push({ voice: 2, pitch: 74, clean: true }); g.lights = 3; __tacet.step(0.1, { x: 0, y: 0, hold: true }); const before = g.canMend; __tacet.step(1 / 60, { x: 0, y: 0, hold: true, mend: true }); __tacet.step(0.1); return [before, g.lights]; });
+await page.evaluate(() => __tacet.begin(0));
 await shot('03-break', () => { until((g) => !g.held.length && g.litLeft < 9); __tacet.step(0.12); return __tacet.game.litLeft; });
 await shot('04-moto', () => { __tacet.begin(1); until((g) => g.litLeft < 11 && g.notes.length > 4); return __tacet.game.litLeft; });
 await shot('05-duetto', () => { __tacet.begin(2); until((g) => g.litLeft < 8 && g.notes.length > 4); return __tacet.game.litLeft; });

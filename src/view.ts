@@ -97,6 +97,7 @@ export class View {
         break;
       case 'full': this.punch = Math.max(this.punch, 0.5); break;
       case 'throw': this.scatter(g.moth.x, g.moth.y, 3 + e.power, e.notes.map((n) => VOICE[n.voice]), 90); this.meadow.wave(g.moth.x, g.moth.y, 0, 420, 3 + e.power * 1.6, HEART, 150); break;
+      case 'mend': this.ripple(e.x, e.y, 64, 16, PAPER, 0.4, 4); this.ripple(e.x, e.y, 20, 90, VOICE[MID], 0.7, 3); this.scatter(e.x, e.y, 14, [PAPER, ...e.notes.map((n) => VOICE[n.voice])], 120); this.meadow.wave(e.x, e.y, 0, 300, 9, MID, 200); this.punch = Math.max(this.punch, 0.5); break;
       case 'dart': this.scatter(e.x, e.y, 6, [PAPER, VOICE_DARK[HEART]], 70); this.meadow.wave(e.x, e.y, 0, 340, 7, HEART, 90); break;
       case 'blink': this.blink = 1; this.shake = Math.max(this.shake, 0.6); this.punch = 0.9; this.ripple(0, 0, 40, 190, PAPER, 0.7, 4); this.meadow.wave(0, 0, 160, 480, 9, HEART); break;
       case 'heart': this.blink = 1; this.punch = 1; this.ripple(0, 0, 40, 390, PAPER, 1.3, 4); this.meadow.wave(0, 0, 40, 330, 12, HEART); break;
@@ -387,7 +388,9 @@ export class View {
     c.save(); c.translate(m.x, m.y); c.rotate(this.face + Math.PI);
     c.fillStyle = p.ink; c.beginPath(); c.ellipse(0, 2, 3.6 * S, 9.4 * S, 0, 0, TAU); c.fill(); c.fillStyle = VOICE_DARK[LOW]; c.beginPath(); c.arc(0, -6 * S, 3.6 * S, 0, TAU); c.fill();
     c.strokeStyle = PAPER; c.lineWidth = 1.7; c.beginPath(); c.moveTo(-1.5, -9 * S); c.quadraticCurveTo(-3, -14 * S, -8, -16 * S); c.moveTo(1.5, -9 * S); c.quadraticCurveTo(3, -14 * S, 8, -16 * S); c.stroke(); c.restore();
-    g.held.forEach((h, i) => { const a = this.face + (i - 1) * 0.75 + Math.sin(this.t * 5 + i) * 0.05; this.token(h, m.x + Math.sin(a) * 47, m.y - Math.cos(a) * 47, 1.15, p); });
+    // Three notes and a missing light: the chord leans in, asking to be eaten.
+    const near = g.canMend && !this.calm ? 40 + 5 * Math.sin(this.t * 14) : 47;
+    g.held.forEach((h, i) => { const a = this.face + (i - 1) * 0.75 + Math.sin(this.t * 5 + i) * 0.05; this.token(h, m.x + Math.sin(a) * near, m.y - Math.cos(a) * near, 1.15, p); });
     c.globalAlpha = 1;
   }
 
