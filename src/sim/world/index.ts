@@ -1,15 +1,8 @@
-export {
-  TOPPLE_TIME,
-  FREEING_TIME,
-  RESET_SPIN,
-  RISE_TIME,
-  landById,
-  makeWorld,
-  nextHold,
-  openingLands,
-  outerRailOf,
-  progressOf,
-  routeTo,
-  updateWorld,
-} from './world.ts';
-export type { Progress } from './world.ts';
+export { FREEING_TIME, RISE_TIME, openingLands } from './freeing.ts';
+export { landById, outerRailOf } from './lookup.ts';
+export { makeWorld } from './make-world.ts';
+export { progressOf } from './progress.ts';
+export type { Progress } from './progress.ts';
+export { nextHold, routeTo } from './routes.ts';
+export { RESET_SPIN, TOPPLE_TIME } from './toppling.ts';
+export { updateWorld } from './world.ts';
