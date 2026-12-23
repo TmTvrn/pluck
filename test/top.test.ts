@@ -1,8 +1,9 @@
-// OWNER: Mechanic. The hands: every arrow, at every place on a ring, has one meaning. And the body: spin, freedom, rails.
+// The hands: every arrow, at every place on a ring, has one meaning. And the body: spin, freedom, rails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAU, angleOf, pointAt, mod, shortestTurn } from '../src/types.ts';
-import type { GameEvent, Intent, Power, World } from '../src/types.ts';
+import { TAU, angleOf, pointAt, mod, shortestTurn } from '../src/math/index.ts';
+import type { GameEvent, Intent, Power, World } from '../src/model/index.ts';
+import { BLAST, FIELD } from '../src/sim/powers/index.ts';
 import {
   FREE,
   RIDE,
@@ -17,9 +18,27 @@ import {
   releaseTop,
   strikeTop,
   windUp,
-} from '../src/sim/top.ts';
-import { BLAST, FIELD } from '../src/sim/powers.ts';
-import { D, DL, DR, DT, K, L, NONE, R, U, UL, UR, bench, has, idle, open, part, run, shot } from './bench.ts';
+} from '../src/sim/top/index.ts';
+import {
+  D,
+  DL,
+  DR,
+  DT,
+  K,
+  L,
+  NONE,
+  R,
+  U,
+  UL,
+  UR,
+  bench,
+  has,
+  idle,
+  open,
+  part,
+  run,
+  shot,
+} from './support/bench.ts';
 
 const ring = (world: World, id: string) => {
   const rail = world.rails.find((otherRail) => otherRail.id === id);

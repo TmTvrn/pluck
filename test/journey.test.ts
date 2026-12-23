@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, TICK } from '../src/game.ts';
-import { Voyager } from './voyager.ts';
+import { Game, TICK } from '../src/sim/game.ts';
+import { Voyager } from './support/voyager.ts';
 test('the whole game can be played, from the first Hold to the ending, by travelling there', () => {
   const game = new Game();
   const v = new Voyager(1, 3);

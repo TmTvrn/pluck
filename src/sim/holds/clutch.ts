@@ -1,7 +1,9 @@
-// OWNER: Anatomist. The hand. Five fingers, no front, no back. It only wants to hold you.
-import { TAU, angleOf, pointAt, clamp, mod, shortestTurn } from '../../types.ts';
-import type { Hold, Power, Vec, World } from '../../types.ts';
-import { grabTimeLeft, strikeTop, windUp } from '../top.ts';
+// The hand. Five fingers, no front, no back. It only wants to hold you.
+import type { Vec } from '../../math/index.ts';
+import { TAU, angleOf, pointAt, clamp, mod, shortestTurn } from '../../math/index.ts';
+import type { Hold, Power, World } from '../../model/index.ts';
+import { grabTimeLeft, strikeTop, windUp } from '../top/index.ts';
+import type { Kind } from './common.ts';
 import {
   HARM,
   bearing,
@@ -27,7 +29,6 @@ import {
   toward,
   turnBy,
 } from './common.ts';
-import type { Kind } from './common.ts';
 export const FINGERS = 5;
 export const KNUCKLES = 4;
 export const SOCKET = 80;

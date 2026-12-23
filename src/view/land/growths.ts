@@ -1,19 +1,17 @@
-// OWNER: Maker. What grows here. Nothing in this file has a name in our world; the names are what it does.
+// What grows here. Nothing in this file has a name in our world; the names are what it does.
 // Everything is instanced over the whole world and only what is near the view is sent.
 import * as THREE from 'three';
-import { DISH, LANDS, PARTS, allGrooves, landAt, outside } from '../../sim/places.ts';
-import type { LandId } from '../../types.ts';
-import { seededRandom } from '../../types.ts';
-import { cluster, facet, fuse, spar } from '../kit/kit.ts';
-import { lathe as fullLathe, tube as fullTube } from '../kit/kit.ts';
-import type { Piece } from '../kit/kit.ts';
-import { crystal, matte } from '../materials.ts';
-import { LOOK } from '../palette.ts';
-import type { Frame } from '../stage.ts';
-import { footprint, within } from './foot.ts';
-import type { Foot } from './foot.ts';
-import { LAND_IDS, cast, groundAt, lie, near2, nearest, newLie, vn } from './shape.ts';
-import { WAKE, WAKE_UNIFORMS } from './wake.ts';
+import { seededRandom } from '../../math/index.ts';
+import type { LandId } from '../../model/index.ts';
+import { DISH, LANDS, PARTS, allGrooves, landAt, outside } from '../../sim/layout/index.ts';
+import { LOOK } from '../../theme/index.ts';
+import type { Piece } from '../geometry/index.ts';
+import { cluster, facet, fuse, spar, lathe as fullLathe, tube as fullTube } from '../geometry/index.ts';
+import { crystal, matte } from '../materials/index.ts';
+import type { Frame, Foot } from '../stage/index.ts';
+import { footprint, within } from '../stage/index.ts';
+import { WAKE, WAKE_UNIFORMS } from './awakening.ts';
+import { LAND_IDS, cast, groundAt, lie, near2, nearest, newLie, vn } from './terrain.ts';
 type G = THREE.BufferGeometry;
 const V = THREE.Vector3;
 const TAU = Math.PI * 2;

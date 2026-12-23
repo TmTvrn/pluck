@@ -1,6 +1,6 @@
-// OWNER: Anatomist. Exact geometry. A circle swept along a line against a slab of a circle is a point swept against
+// Exact geometry. A circle swept along a line against a slab of a circle is a point swept against
 // that slab grown by the radius: two arcs, two offset end faces and four round corners. No iteration anywhere.
-import type { Cell, Hold, HoldImpact, World } from '../../types.ts';
+import type { Cell, Hold, HoldImpact, World } from '../../model/index.ts';
 
 let bestT = 0;
 let bestNx = 0;

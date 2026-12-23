@@ -1,13 +1,12 @@
-// OWNER: Coordinator.
-import './style.css';
-import { Game, STILL, TICK } from './game.ts';
-import type { Intent } from './types.ts';
-import type { Progress } from './sim/world.ts';
-import { progressOf } from './sim/world.ts';
-import { makeCamera, updateCamera } from './camera.ts';
-import { Input } from './input.ts';
-import { Sound } from './audio.ts';
-import { Ui } from './ui.ts';
+import './ui/style.css';
+import { Sound } from './audio/index.ts';
+import { makeCamera, updateCamera } from './camera/index.ts';
+import { Input } from './input/index.ts';
+import type { Intent } from './model/index.ts';
+import { Game, STILL, TICK } from './sim/game.ts';
+import type { Progress } from './sim/world/index.ts';
+import { progressOf } from './sim/world/index.ts';
+import { Ui } from './ui/index.ts';
 import { View } from './view/view.ts';
 const $ = <T extends HTMLElement>(q: string): T => {
   const e = document.querySelector<T>(q);

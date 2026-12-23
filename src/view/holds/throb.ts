@@ -1,14 +1,14 @@
-// OWNER: Sculptor. The heart: fat satin rubber, laced shut down the front with bone clasps, on five hoses.
+// The heart: fat satin rubber, laced shut down the front with bone clasps, on five hoses.
 import * as THREE from 'three';
-import { clamp } from '../../types.ts';
-import type { GameEvent, Hold } from '../../types.ts';
-import type { Frame } from '../stage.ts';
-import { Many, NORMAL_OF, Soft, ease, lathe, lump } from './clay.ts';
-import type { Pool } from './clay.ts';
-import { Body, T, pose } from './body.ts';
+import { clamp } from '../../math/index.ts';
+import type { GameEvent, Hold } from '../../model/index.ts';
+import type { Piece } from '../geometry/index.ts';
+import { fuse } from '../geometry/index.ts';
+import type { Frame } from '../stage/index.ts';
+import type { Pool } from './creature-kit.ts';
+import { Many, NORMAL_OF, Soft, ease, lathe, lump } from './creature-kit.ts';
+import { Body, T, pose } from './hold-body.ts';
 import { CUSHION, Tubes, bulb } from './organs.ts';
-import { fuse } from '../kit/kit.ts';
-import type { Piece } from '../kit/kit.ts';
 
 /** Squeezes round its waist and wrings a little as it does. */
 export const muscle = (

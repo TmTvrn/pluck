@@ -1,14 +1,14 @@
-// OWNER: Sculptor. All of it. White, enormous, and holding its breath; then, piece by piece, only somebody.
+// All of it. White, enormous, and holding its breath; then, piece by piece, only somebody.
 import * as THREE from 'three';
-import { pointAt, clamp, shortestTurn } from '../../types.ts';
-import type { GameEvent, Hold } from '../../types.ts';
-import type { Frame } from '../stage.ts';
-import { Many, Soft, drift, ease, follow, lathe, lump } from './clay.ts';
-import type { Pool } from './clay.ts';
-import { Body, Heading, T, pose } from './body.ts';
-import { CUSHION, Mouth, Tubes, bulb, cushion, sleeve, tooth } from './organs.ts';
-import { Eye } from './looker.ts';
+import { pointAt, clamp, shortestTurn } from '../../math/index.ts';
+import type { GameEvent, Hold } from '../../model/index.ts';
+import type { Frame } from '../stage/index.ts';
 import { Finger } from './clutch.ts';
+import type { Pool } from './creature-kit.ts';
+import { Many, Soft, drift, ease, follow, lathe, lump } from './creature-kit.ts';
+import { Body, Heading, T, pose } from './hold-body.ts';
+import { Eye } from './looker.ts';
+import { CUSHION, Mouth, Tubes, bulb, cushion, sleeve, tooth } from './organs.ts';
 
 /** Where each part starts: lids, jaws, shell, fingers, chambers. */
 const AT = { jaw: 8, shell: 22, finger: 36, chamber: 45, fjoint: 5 } as const;

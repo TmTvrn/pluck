@@ -1,6 +1,7 @@
-// OWNER: Anatomist. The heart. Everything it does, it does on the beat, and you can see the beat coming down the tubes.
-import { TAU, mod } from '../../types.ts';
-import type { Hold, Power, World } from '../../types.ts';
+// The heart. Everything it does, it does on the beat, and you can see the beat coming down the tubes.
+import { TAU, mod } from '../../math/index.ts';
+import type { Hold, Power, World } from '../../model/index.ts';
+import type { Kind } from './common.ts';
 import {
   makeArcCell,
   bearing,
@@ -19,7 +20,6 @@ import {
   swelling,
   turnBy,
 } from './common.ts';
-import type { Kind } from './common.ts';
 export const CHAMBERS = 5;
 export const ORBIT = 206;
 const VALVES = 8;

@@ -1,11 +1,11 @@
-// OWNER: Sculptor. The ear: a coil of amber silicone round a drum, under a hood that turns to hear you.
+// The ear: a coil of amber silicone round a drum, under a hood that turns to hear you.
 import * as THREE from 'three';
-import { TAU, pointAt, clamp } from '../../types.ts';
-import type { GameEvent, Hold } from '../../types.ts';
-import type { Frame } from '../stage.ts';
-import { NORMAL_OF, Many, Soft, drift, ease, follow, lathe, lump, tube } from './clay.ts';
-import type { Pool } from './clay.ts';
-import { Body, Heading, T, pose } from './body.ts';
+import { TAU, pointAt, clamp } from '../../math/index.ts';
+import type { GameEvent, Hold } from '../../model/index.ts';
+import type { Frame } from '../stage/index.ts';
+import type { Pool } from './creature-kit.ts';
+import { NORMAL_OF, Many, Soft, drift, ease, follow, lathe, lump, tube } from './creature-kit.ts';
+import { Body, Heading, T, pose } from './hold-body.ts';
 import { Hood, leaf } from './organs.ts';
 
 export class Listener extends Body {

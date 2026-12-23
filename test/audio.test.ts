@@ -1,11 +1,10 @@
-// OWNER: Spark. Promises about sound that ears cannot check: never too many at once, never a click, never a gap where a sound should be.
+// Promises about sound that ears cannot check: never too many at once, never a click, never a gap where a sound should be.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Sound } from '../src/audio.ts';
-import { OBJECTS, word } from '../src/audio/objects.ts';
-import { makeWorld } from '../src/sim/world.ts';
-import { seededRandom } from '../src/types.ts';
-import type { GameEvent, HoldKind } from '../src/types.ts';
+import { Sound, OBJECTS, word } from '../src/audio/index.ts';
+import { seededRandom } from '../src/math/index.ts';
+import type { GameEvent, HoldKind } from '../src/model/index.ts';
+import { makeWorld } from '../src/sim/world/index.ts';
 interface Live {
   from: number;
   to: number;

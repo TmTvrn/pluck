@@ -1,8 +1,8 @@
-// OWNER: Anatomist. The eye. The gentle first lesson: it looks, what it looks at fires, you throw it back.
-import { TAU, mod } from '../../types.ts';
-import type { Hold, Power } from '../../types.ts';
-import { aiming, makeArcCell, bearing, feed, near, swell, swelling, takeAim, turnBy } from './common.ts';
+// The eye. The gentle first lesson: it looks, what it looks at fires, you throw it back.
+import { TAU, mod } from '../../math/index.ts';
+import type { Hold, Power } from '../../model/index.ts';
 import type { Kind } from './common.ts';
+import { aiming, makeArcCell, bearing, feed, near, swell, swelling, takeAim, turnBy } from './common.ts';
 const RINGS: readonly { r: number; n: number; speed: number; powers: readonly (Power | undefined)[] }[] = [
   { r: 118, n: 10, speed: 0.2, powers: ['push', undefined, 'mend', undefined, 'bore'] },
   {

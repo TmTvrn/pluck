@@ -1,7 +1,8 @@
-// OWNER: Anatomist. The ear. It cannot see you. It can hear everything you do.
-import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../types.ts';
-import type { Hold, Power, World } from '../../types.ts';
-import { HOLDS } from '../places.ts';
+// The ear. It cannot see you. It can hear everything you do.
+import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../math/index.ts';
+import type { Hold, Power, World } from '../../model/index.ts';
+import { HOLDS } from '../layout/index.ts';
+import type { Kind } from './common.ts';
 import {
   makeArcCell,
   bearing,
@@ -20,7 +21,6 @@ import {
   swelling,
   turnBy,
 } from './common.ts';
-import type { Kind } from './common.ts';
 /** The rail that winds in, as the Guide laid it: it starts at the bottom and ends beside the drum. */
 export const SPIRAL = HOLDS.find((spec) => spec.kind === 'listener')?.spiral ?? {
   r: 330,

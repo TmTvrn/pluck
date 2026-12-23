@@ -47,7 +47,7 @@ const chapter = async (hold, freed) => {
   await p.addStyleTag({ content: '#ui *{transition-duration:.01s!important}' });
   await p.evaluate(
     async ([id, freed]) => {
-      const { Bot, SKILLS, sit } = await import('/test/bot.ts');
+      const { Bot, SKILLS, sit } = await import('/test/support/bot.ts');
       const S = window.__un;
       S.load({ freed, score: 0 });
       sit(S.world, id);

@@ -1,0 +1,22 @@
+export {
+  BURRS,
+  CLEAR,
+  DISH,
+  FLIP,
+  FREE_RAILS,
+  HOLDS,
+  LAMPS,
+  LAMP_JOBS,
+  LANDS,
+  PARTS,
+  ROADS,
+  SOLID,
+  allGrooves,
+  flatness,
+  gapBetween,
+  landAt,
+  landOf,
+  outerRail,
+  outside,
+} from './places.ts';
+export type { PartSpec } from './places.ts';

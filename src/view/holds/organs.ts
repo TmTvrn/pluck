@@ -1,11 +1,11 @@
-// OWNER: Sculptor. Pieces more than one Hold is made of: cushions, teeth, curling hoods, mouths, tongues, tubes and fingers.
+// Pieces more than one Hold is made of: cushions, teeth, curling hoods, mouths, tongues, tubes and fingers.
 import * as THREE from 'three';
-import { Pool, NORMAL_OF, flesh, lathe, lump, shadowOf, sheet } from './clay.ts';
-import type { Mood, Shape } from './clay.ts';
-import { fuse } from '../kit/kit.ts';
-import type { MatteOptions } from '../materials.ts';
-import { ROLE } from '../palette.ts';
-import type { Skin } from './body.ts';
+import { ROLE } from '../../theme/index.ts';
+import { fuse } from '../geometry/index.ts';
+import type { MatteOptions } from '../materials/index.ts';
+import type { Mood, Shape } from './creature-kit.ts';
+import { Pool, NORMAL_OF, flesh, lathe, lump, shadowOf, sheet } from './creature-kit.ts';
+import type { Skin } from './hold-body.ts';
 
 /** A round cushion, piped round its waist, with a dimple for a stone. Radius 27. */
 export const CUSHION = 27;

@@ -1,14 +1,15 @@
-// OWNER: Sculptor. The hand: woven sleeves, stitched pads, and something small and warm in the palm it would rather you did not see.
+// The hand: woven sleeves, stitched pads, and something small and warm in the palm it would rather you did not see.
 import * as THREE from 'three';
-import { TAU, clamp } from '../../types.ts';
-import type { GameEvent, Hold, Vec } from '../../types.ts';
-import type { Frame } from '../stage.ts';
-import { Many, NORMAL_OF, Soft, ease, lathe, lump, sheet } from './clay.ts';
-import type { Pool } from './clay.ts';
-import { Body, T, pose } from './body.ts';
+import type { Vec } from '../../math/index.ts';
+import { TAU, clamp } from '../../math/index.ts';
+import type { GameEvent, Hold } from '../../model/index.ts';
+import { fuse } from '../geometry/index.ts';
+import type { Frame } from '../stage/index.ts';
+import type { Pool } from './creature-kit.ts';
+import { Many, NORMAL_OF, Soft, ease, lathe, lump, sheet } from './creature-kit.ts';
+import { Body, T, pose } from './hold-body.ts';
 import { CUSHION, cushion, sleeve } from './organs.ts';
 import { muscle } from './throb.ts';
-import { fuse } from '../kit/kit.ts';
 
 /** Three broad straps over the palm. As it opens they go slack and slide off to the sides. */
 const STRAP = (u: Record<string, THREE.IUniform>) => ({

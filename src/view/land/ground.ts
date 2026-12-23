@@ -1,14 +1,13 @@
-// OWNER: Maker. The ground itself: one surface, built once in tiles, with every land's colour, relief and feel in it.
+// The ground itself: one surface, built once in tiles, with every land's colour, relief and feel in it.
 import * as THREE from 'three';
-import { DISH, HOLDS, LANDS, PARTS, outerRail, outside } from '../../sim/places.ts';
-import { rippled } from '../fx/ripples.ts';
-import { FEELS, LIGHT, STUDIO, feelUniforms } from '../materials.ts';
-import { FEEL_ID } from '../kit/feels.ts';
-import type { Feel } from '../kit/feels.ts';
-import type { LandId } from '../../types.ts';
-import { FLOOD, LOOK } from '../palette.ts';
-import { CAST_GLSL, LAND_IDS, cast, groundAt, lie, near2, nearest, newLie, ss, vn } from './shape.ts';
-import { WAKE, WAKE_UNIFORMS } from './wake.ts';
+import type { LandId } from '../../model/index.ts';
+import { DISH, HOLDS, LANDS, PARTS, outerRail, outside } from '../../sim/layout/index.ts';
+import { FLOOD, LOOK } from '../../theme/index.ts';
+import { rippled } from '../effects/index.ts';
+import type { Feel } from '../../theme/index.ts';
+import { FEELS, LIGHT, STUDIO, feelUniforms, FEEL_ID } from '../materials/index.ts';
+import { WAKE, WAKE_UNIFORMS } from './awakening.ts';
+import { CAST_GLSL, LAND_IDS, cast, groundAt, lie, near2, nearest, newLie, ss, vn } from './terrain.ts';
 const TILE = 1000;
 const col = (c: string): THREE.Color => new THREE.Color(c);
 const INK = LAND_IDS.map((landId) => {

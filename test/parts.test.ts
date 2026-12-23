@@ -1,11 +1,20 @@
-// OWNER: Mechanic. The table: everything kicks as it should, nothing tunnels, sticks or runs away.
+// The table: everything kicks as it should, nothing tunnels, sticks or runs away.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAU, angleOf, shortestTurn } from '../src/types.ts';
-import type { GameEvent, Part, World } from '../src/types.ts';
-import { BODY, FREE, grabTimeLeft } from '../src/sim/top.ts';
-import { BUMPER, FLIP, RETURNS, SAUCER, SLING, award, flipperInReach, flipperTip } from '../src/sim/parts.ts';
-import { D, DT, L, NONE, R, U, bench, has, idle, open, part, run } from './bench.ts';
+import { TAU, angleOf, shortestTurn } from '../src/math/index.ts';
+import type { GameEvent, Part, World } from '../src/model/index.ts';
+import {
+  BUMPER,
+  FLIP,
+  RETURNS,
+  SAUCER,
+  SLING,
+  award,
+  flipperInReach,
+  flipperTip,
+} from '../src/sim/table/index.ts';
+import { BODY, FREE, grabTimeLeft } from '../src/sim/top/index.ts';
+import { D, DT, L, NONE, R, U, bench, has, idle, open, part, run } from './support/bench.ts';
 
 const table = (...parts: Part[]): World => {
   const world = open(bench(), 0, 0, 0, 0);

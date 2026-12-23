@@ -1,13 +1,13 @@
-// OWNER: Coordinator. Puts the views together.
+// Puts the views together.
 import * as THREE from 'three';
-import type { Camera, GameEvent, World } from '../types.ts';
-import { ActorsView } from './actors.ts';
-import { Fx } from './fx.ts';
+import type { Camera, GameEvent, World } from '../model/index.ts';
+import { ActorsView } from './actors/index.ts';
+import { Fx } from './effects/index.ts';
 import { HoldsView } from './holds/index.ts';
-import { LandView, groundAt } from './land.ts';
-import { PartsView } from './parts.ts';
-import { Stage } from './stage.ts';
-import type { Frame } from './stage.ts';
+import { LandView, groundAt } from './land/index.ts';
+import type { Frame } from './stage/index.ts';
+import { Stage } from './stage/index.ts';
+import { PartsView } from './table/index.ts';
 export class View {
   readonly stage: Stage;
   readonly fx: Fx;

@@ -1,16 +1,25 @@
-// OWNER: Sculptor. The eye: wet, heavy-lidded, and unable to hide what it feels.
+// The eye: wet, heavy-lidded, and unable to hide what it feels.
 import * as THREE from 'three';
-import { clamp, shortestTurn } from '../../types.ts';
-import type { Hold } from '../../types.ts';
-import type { Frame } from '../stage.ts';
-import { NORMAL_OF, Soft, drift, ease, follow, lump, sculpt, solid, shadowOf } from './clay.ts';
-import type { Mood, Shape } from './clay.ts';
-import { fuse } from '../kit/kit.ts';
-import type { Feel } from '../materials.ts';
-
-import { flesh } from './clay.ts';
-import { Body, Heading } from './body.ts';
-import { ROLE } from '../palette.ts';
+import { clamp, shortestTurn } from '../../math/index.ts';
+import type { Hold } from '../../model/index.ts';
+import { ROLE } from '../../theme/index.ts';
+import { fuse } from '../geometry/index.ts';
+import type { Feel } from '../../theme/index.ts';
+import type { Frame } from '../stage/index.ts';
+import type { Mood, Shape } from './creature-kit.ts';
+import {
+  NORMAL_OF,
+  Soft,
+  drift,
+  ease,
+  follow,
+  lump,
+  sculpt,
+  solid,
+  shadowOf,
+  flesh,
+} from './creature-kit.ts';
+import { Body, Heading } from './hold-body.ts';
 
 export interface EyeLook {
   r: number;

@@ -1,7 +1,9 @@
-// OWNER: Anatomist. The mouth. Breathing in, it takes everything. So give it something.
-import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../types.ts';
-import type { Hold, Power, Vec, World } from '../../types.ts';
-import { grabTimeLeft, strikeTop } from '../top.ts';
+// The mouth. Breathing in, it takes everything. So give it something.
+import type { Vec } from '../../math/index.ts';
+import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../math/index.ts';
+import type { Hold, Power, World } from '../../model/index.ts';
+import { grabTimeLeft, strikeTop } from '../top/index.ts';
+import type { Kind } from './common.ts';
 import {
   HARM,
   bearing,
@@ -27,7 +29,6 @@ import {
   swelling,
   turnBy,
 } from './common.ts';
-import type { Kind } from './common.ts';
 const FANGS = 7;
 const FANG_R = 162;
 const MOLARS = 3;

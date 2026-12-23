@@ -1,11 +1,11 @@
-// OWNER: Sculptor. The mouth: foam lips open to the sky, two rows of teeth that slide shut, and a tongue with opinions.
+// The mouth: foam lips open to the sky, two rows of teeth that slide shut, and a tongue with opinions.
 import * as THREE from 'three';
-import { clamp } from '../../types.ts';
-import type { GameEvent, Hold } from '../../types.ts';
-import type { Frame } from '../stage.ts';
-import { Many, Soft, drift, ease } from './clay.ts';
-import type { Pool } from './clay.ts';
-import { Body, Heading, T, pose } from './body.ts';
+import { clamp } from '../../math/index.ts';
+import type { GameEvent, Hold } from '../../model/index.ts';
+import type { Frame } from '../stage/index.ts';
+import type { Pool } from './creature-kit.ts';
+import { Many, Soft, drift, ease } from './creature-kit.ts';
+import { Body, Heading, T, pose } from './hold-body.ts';
 import { CUSHION, Mouth, cushion, tooth } from './organs.ts';
 
 export class Gulper extends Body {

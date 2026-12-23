@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Game, STILL, TICK } from '../src/game.ts';
-import { makeCamera, onScreen, updateCamera } from '../src/camera.ts';
+import { makeCamera, onScreen, updateCamera } from '../src/camera/index.ts';
+import type { Vec } from '../src/math/index.ts';
+import { TAU, pointAt } from '../src/math/index.ts';
+import type { GameEvent, Intent, LandId, World } from '../src/model/index.ts';
+import { Game, STILL, TICK } from '../src/sim/game.ts';
 import { markFree } from '../src/sim/holds/index.ts';
+import type { PartSpec } from '../src/sim/layout/index.ts';
 import {
   BURRS,
   CLEAR,
@@ -22,12 +26,17 @@ import {
   landOf,
   outerRail,
   outside,
-} from '../src/sim/places.ts';
-import type { PartSpec } from '../src/sim/places.ts';
-import { BODY, makeTop, railRadiusAt } from '../src/sim/top.ts';
-import { DOWN, FREEING, RESET_SPIN, makeWorld, nextHold, progressOf, routeTo } from '../src/sim/world.ts';
-import { TAU, pointAt } from '../src/types.ts';
-import type { GameEvent, Intent, LandId, Vec, World } from '../src/types.ts';
+} from '../src/sim/layout/index.ts';
+import { BODY, makeTop, railRadiusAt } from '../src/sim/top/index.ts';
+import {
+  DOWN,
+  FREEING,
+  RESET_SPIN,
+  makeWorld,
+  nextHold,
+  progressOf,
+  routeTo,
+} from '../src/sim/world/index.ts';
 
 const ALL = HOLDS.map((spec) => spec.id);
 const OUTER = ['looker', 'listener', 'gulper', 'throb', 'clutch'];

@@ -1,9 +1,8 @@
-// OWNER: Anatomist.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAU, angleOf, pointAt, seededRandom, shortestTurn } from '../src/types.ts';
-import type { Cell, GameEvent, Hold, World } from '../src/types.ts';
-import { STILL, TICK } from '../src/game.ts';
+import { TAU, angleOf, pointAt, seededRandom, shortestTurn } from '../src/math/index.ts';
+import type { Cell, GameEvent, Hold, World } from '../src/model/index.ts';
+import { STILL, TICK } from '../src/sim/game.ts';
 import {
   damageCell,
   damageOrgan,
@@ -14,12 +13,14 @@ import {
   stunOrgan,
   traceHold,
   traceHolds,
+  HARM,
+  KINDS,
+  sendRing,
 } from '../src/sim/holds/index.ts';
-import { HARM, KINDS, sendRing } from '../src/sim/holds/common.ts';
-import { MINION_R, damageMinion, traceMinions } from '../src/sim/hostiles.ts';
-import { HOLDS } from '../src/sim/places.ts';
-import { makeNoise } from '../src/sim/top.ts';
-import { Bot, SKILLS, arrive, fight, sit } from './bot.ts';
+import { MINION_R, damageMinion, traceMinions } from '../src/sim/hostiles/index.ts';
+import { HOLDS } from '../src/sim/layout/index.ts';
+import { makeNoise } from '../src/sim/top/index.ts';
+import { Bot, SKILLS, arrive, fight, sit } from './support/bot.ts';
 
 const IDS = HOLDS.map((spec) => spec.id);
 /** Distance from a point to a solid cell, by plain projection. */

@@ -1,7 +1,11 @@
-// OWNER: Anatomist. The whole of it. Everything it ever took hold of you with, and then less and less.
-import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../types.ts';
-import type { Hold, Power, Vec, World } from '../../types.ts';
-import { grabTimeLeft, strikeTop } from '../top.ts';
+// The whole of it. Everything it ever took hold of you with, and then less and less.
+import type { Vec } from '../../math/index.ts';
+import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../math/index.ts';
+import type { Hold, Power, World } from '../../model/index.ts';
+import { grabTimeLeft, strikeTop } from '../top/index.ts';
+import type { Grip, Hand } from './clutch.ts';
+import { chain, handle, limber, reachFor, relax, want } from './clutch.ts';
+import type { Kind } from './common.ts';
 import {
   HARM,
   aiming,
@@ -29,9 +33,6 @@ import {
   takeAim,
   turnBy,
 } from './common.ts';
-import type { Kind } from './common.ts';
-import { chain, handle, limber, reachFor, relax, want } from './clutch.ts';
-import type { Grip, Hand } from './clutch.ts';
 import { gale, swallow } from './gulper.ts';
 import { ringPose } from './looker.ts';
 /** Where each part starts in `cells` and `joints`. */

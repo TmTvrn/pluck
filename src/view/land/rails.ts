@@ -1,12 +1,12 @@
-// OWNER: Maker. The rails you ride: a pair of polished wires over round rubber feet, one mesh of each for every Hold and every free rail, so what is out of view costs nothing.
+// The rails you ride: a pair of polished wires over round rubber feet, one mesh of each for every Hold and every free rail, so what is out of view costs nothing.
 import * as THREE from 'three';
-import type { Rail, World } from '../../types.ts';
-import { TAU } from '../../types.ts';
-import { fuse, join, lathe } from '../kit/kit.ts';
-import type { Piece } from '../kit/kit.ts';
-import { matte, steel } from '../materials.ts';
-import { LOOK } from '../palette.ts';
-import { LAND_IDS } from './shape.ts';
+import { TAU } from '../../math/index.ts';
+import type { Rail, World } from '../../model/index.ts';
+import { LOOK } from '../../theme/index.ts';
+import type { Piece } from '../geometry/index.ts';
+import { fuse, join, lathe } from '../geometry/index.ts';
+import { matte, steel } from '../materials/index.ts';
+import { LAND_IDS } from './terrain.ts';
 export const GAUGE = 10;
 export const RAIL_TOP = 12;
 const open = (rail: Rail): boolean => Boolean(rail.spiral);

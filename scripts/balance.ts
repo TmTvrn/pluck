@@ -1,6 +1,6 @@
-// OWNER: Anatomist. node scripts/balance.ts [bouts] [hold] - how hard is each fight, really?
-import { SKILLS, fight } from '../test/bot.ts';
-import { HOLDS } from '../src/sim/places.ts';
+// node scripts/balance.ts [bouts] [hold] - how hard is each fight, really?
+import { HOLDS } from '../src/sim/layout/index.ts';
+import { SKILLS, fight } from '../test/support/bot.ts';
 const bouts = Number(process.argv[2] ?? 12);
 const only = process.argv[3];
 const f = (n: number, d = 0): string => n.toFixed(d).padStart(7);

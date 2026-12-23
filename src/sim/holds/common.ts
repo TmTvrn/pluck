@@ -1,7 +1,8 @@
-// OWNER: Anatomist. The grammar every Hold speaks: sleep and waking, wind-ups, swelling cells, aimed glass, damage, letting go.
-import { TAU, angleOf, pointAt, clamp, mod, seededRandom, shortestTurn } from '../../types.ts';
-import type { Cell, Hold, HoldKind, Joint, LandId, Power, Shot, Vec, World } from '../../types.ts';
-import { BODY, grabTop, isPiercing, releaseTop } from '../top.ts';
+// The grammar every Hold speaks: sleep and waking, wind-ups, swelling cells, aimed glass, damage, letting go.
+import type { Vec } from '../../math/index.ts';
+import { TAU, angleOf, pointAt, clamp, mod, seededRandom, shortestTurn } from '../../math/index.ts';
+import type { Cell, Hold, HoldKind, Joint, LandId, Power, Shot, World } from '../../model/index.ts';
+import { BODY, grabTop, isPiercing, releaseTop } from '../top/index.ts';
 import { clearTo, extent } from './geometry.ts';
 
 /** Seconds a cell swells before it fires. */
