@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { withRipples } from '../../ground/index.ts';
 import { matte } from '../../materials/index.ts';
-import { addInstances, hideInstances, sendFirst, showInstances, writeColor } from './instances.ts';
+import { InstanceList } from './instance-list.ts';
 import { patchShader } from './shader-patch.ts';
 import { tint } from './colors.ts';
 
@@ -31,20 +31,19 @@ interface RunningRing extends RubberRing {
 const matrix = new THREE.Matrix4();
 
 export class RubberRings {
-  private readonly mesh: THREE.InstancedMesh;
+  private readonly instances: InstanceList;
   /** Radius, half width and height of each bead. */
-  private readonly beads = new THREE.InstancedBufferAttribute(new Float32Array(MOST_RINGS * 3), 3);
+  private readonly beads: THREE.InstancedBufferAttribute;
   private readonly rings: RunningRing[] = [];
 
   constructor(scene: THREE.Object3D) {
-    const geometry = flatRibbon();
-    geometry.setAttribute('aBead', this.beads);
-    this.mesh = addInstances(scene, geometry, beadStuff(), MOST_RINGS);
+    this.instances = new InstanceList(scene, flatRibbon(), beadStuff(), MOST_RINGS);
+    this.beads = this.instances.addAttribute('aBead', 3);
   }
 
   clear(): void {
     this.rings.length = 0;
-    hideInstances(this.mesh);
+    this.instances.hide();
   }
 
   /** When there are too many, the oldest gives way. */
@@ -54,29 +53,25 @@ export class RubberRings {
   }
 
   update(dt: number): void {
-    if (!this.rings.length && !this.mesh.visible) return;
+    if (!this.rings.length && !this.instances.isShown) return;
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const ring = this.rings[i]!;
       ring.age += dt;
       if (ring.age >= ring.life) this.rings.splice(i, 1);
     }
-    let shown = 0;
-    for (const ring of this.rings) if (ring.age >= 0) this.draw(ring, shown++);
-    showInstances(this.mesh, shown);
-    if (shown) sendFirst(this.beads, shown);
+    this.instances.begin();
+    for (const ring of this.rings) if (ring.age >= 0) this.draw(ring);
+    this.instances.end();
   }
 
-  private draw(ring: RunningRing, index: number): void {
+  private draw(ring: RunningRing): void {
     const progress = ring.age / ring.life;
     const travelled = 1 - (1 - progress) ** 3;
     const width = ring.thickness * 0.72 * (1 - progress) ** 0.75 * Math.min(1, 0.5 + progress * 8);
     const radius = Math.max(width, ring.from + (ring.to - ring.from) * travelled);
-    matrix
-      .makeTranslation(ring.x, ring.height + 1.5, ring.y)
-      .toArray(this.mesh.instanceMatrix.array, index * 16);
-    this.beads.setXYZ(index, radius, width, width * 0.95);
+    matrix.makeTranslation(ring.x, ring.height + 1.5, ring.y);
     const { r, g, b } = tint(ring.color);
-    writeColor(this.mesh, index, r, g, b);
+    this.beads.setXYZ(this.instances.add(matrix, r, g, b), radius, width, width * 0.95);
   }
 }
 

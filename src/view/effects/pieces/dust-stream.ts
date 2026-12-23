@@ -10,7 +10,7 @@ import { LAND_LOOK } from '../../../theme/index.ts';
 import type { Frame } from '../../stage/index.ts';
 import { crystalStuff, flockStuff } from './debris-materials.ts';
 import { tuftShape } from './debris-shapes.ts';
-import { addInstances, hideInstances, showInstances, writeColor } from './instances.ts';
+import { InstanceList } from './instance-list.ts';
 import { between, chance, pick } from './random.ts';
 
 const MOST_SPECKS = 340;
@@ -57,6 +57,7 @@ const matrix = new THREE.Matrix4();
 const position = new THREE.Vector3();
 const pose = new THREE.Quaternion();
 const scale = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 const distance = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -64,8 +65,8 @@ const isWell = (part: Part): boolean => part.kind === 'well';
 
 export class DustStream {
   gale: Gale | undefined;
-  private readonly tufts: THREE.InstancedMesh;
-  private readonly glints: THREE.InstancedMesh;
+  private readonly tufts: InstanceList;
+  private readonly glints: InstanceList;
   private readonly specks: Speck[] = [];
   private readonly colorsOf = new Map<LandId, SpeckColors>();
   private visibleWells: readonly Part[] = [];
@@ -74,8 +75,8 @@ export class DustStream {
   private frameCount = 0;
 
   constructor(scene: THREE.Object3D) {
-    this.tufts = addInstances(scene, tuftShape(), flockStuff(), MOST_SPECKS);
-    this.glints = addInstances(
+    this.tufts = new InstanceList(scene, tuftShape(), flockStuff(), MOST_SPECKS);
+    this.glints = new InstanceList(
       scene,
       new THREE.OctahedronGeometry(1, 0),
       crystalStuff('#ffffff', 0.3, 1),
@@ -87,8 +88,8 @@ export class DustStream {
     this.pulling = { ...world, parts: world.parts.filter(isWell) };
     this.specks.length = 0;
     this.gale = undefined;
-    hideInstances(this.tufts);
-    hideInstances(this.glints);
+    this.tufts.hide();
+    this.glints.hide();
   }
 
   /** Every awake Hold, and every well: the same forces the top feels. */
@@ -175,10 +176,8 @@ export class DustStream {
   private drift(frame: Frame, dt: number): void {
     const { specks } = this;
     const step = dt * (frame.calm ? 0.6 : 1);
-    let tufts = 0;
-    let glints = 0;
-    let tuftColorsChanged = false;
-    let glintColorsChanged = false;
+    this.tufts.begin();
+    this.glints.begin();
     for (let i = specks.length - 1; i >= 0; i--) {
       const speck = specks[i]!;
       speck.age += dt;
@@ -191,17 +190,12 @@ export class DustStream {
       this.move(speck, i, frame, dt, step);
       const size = speck.size * Math.min(1, speck.age * 3, (speck.life - speck.age) * 2.5);
       if (size < 0.2) continue;
+      const instances = speck.isGlint ? this.glints : this.tufts;
       const { r, g, b } = speck.color;
-      if (!speck.isGlint) {
-        poseSpeck(speck, size).toArray(this.tufts.instanceMatrix.array, tufts * 16);
-        if (writeColor(this.tufts, tufts++, r, g, b)) tuftColorsChanged = true;
-      } else if (glints < MOST_GLINTS) {
-        poseSpeck(speck, size).toArray(this.glints.instanceMatrix.array, glints * 16);
-        if (writeColor(this.glints, glints++, r, g, b)) glintColorsChanged = true;
-      }
+      if (!instances.isFull) instances.add(poseSpeck(speck, size), r, g, b);
     }
-    showInstances(this.tufts, tufts, tuftColorsChanged);
-    showInstances(this.glints, glints, glintColorsChanged);
+    this.tufts.end();
+    this.glints.end();
   }
 
   /** Down the hole of a well, unless it is on its way out already. */
@@ -257,7 +251,7 @@ function poseSpeck(speck: Speck, size: number): THREE.Matrix4 {
     pose.setFromEuler(euler.set(speck.age * speed * 0.05, heading, 0));
     scale.setScalar(size);
   } else {
-    pose.set(0, Math.sin(heading / 2), 0, Math.cos(heading / 2));
+    pose.setFromAxisAngle(UP, heading);
     scale.set(size * 0.8, size * 0.7, size * (1 + Math.min(2.4, speed * 0.016)));
   }
   return matrix.compose(position, pose, scale);

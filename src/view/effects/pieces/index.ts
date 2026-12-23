@@ -1,6 +1,5 @@
 export { BRIGHT_STEEL, DARK_GLASS } from './colors.ts';
 export { Debris } from './debris.ts';
-export type { DustPuff, Shatter, Spray, SteelSpray } from './debris.ts';
 export type { DebrisPool } from './debris-pool.ts';
 export { DustStream } from './dust-stream.ts';
 export { GroundLamps } from './ground-lamps.ts';

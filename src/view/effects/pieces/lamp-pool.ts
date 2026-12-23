@@ -2,36 +2,27 @@
 import * as THREE from 'three';
 import { rippleHeightAt } from '../../ground/index.ts';
 import { tint } from './colors.ts';
-import { addInstances, sendFirst, showInstances, writeColor } from './instances.ts';
+import { InstanceList } from './instance-list.ts';
 import { patchShader } from './shader-patch.ts';
 
 const matrix = new THREE.Matrix4();
 const position = new THREE.Vector3();
 const pose = new THREE.Quaternion();
 const scale = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** Filled afresh every frame: begin(), put() each lamp, end(). */
 export class LampPool {
-  private readonly mesh: THREE.InstancedMesh;
+  private readonly instances: InstanceList;
   private readonly glows: THREE.InstancedBufferAttribute;
-  private count = 0;
-  private colorsChanged = false;
 
-  constructor(
-    scene: THREE.Object3D,
-    geometry: THREE.BufferGeometry,
-    private readonly capacity: number,
-    castsShadow = false,
-  ) {
-    this.glows = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
-    this.glows.setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('aGlow', this.glows);
-    this.mesh = addInstances(scene, geometry, sharedLampStuff(), capacity, castsShadow);
+  constructor(scene: THREE.Object3D, geometry: THREE.BufferGeometry, capacity: number, castsShadow = false) {
+    this.instances = new InstanceList(scene, geometry, sharedLampStuff(), capacity, castsShadow);
+    this.glows = this.instances.addAttribute('aGlow', 1);
   }
 
   begin(): void {
-    this.count = 0;
-    this.colorsChanged = false;
+    this.instances.begin();
   }
 
   /** `angle` is 0 up the screen, clockwise. `glow` is 0 when dark. */
@@ -46,20 +37,17 @@ export class LampPool {
     color: string,
     glow: number,
   ): void {
-    if (this.count >= this.capacity) return;
-    const index = this.count++;
+    if (this.instances.isFull) return;
     position.set(x, height + rippleHeightAt(x, y), y);
-    pose.set(0, Math.sin(-angle / 2), 0, Math.cos(-angle / 2));
+    pose.setFromAxisAngle(UP, -angle);
     scale.set(width, thickness, length);
-    matrix.compose(position, pose, scale).toArray(this.mesh.instanceMatrix.array, index * 16);
+    matrix.compose(position, pose, scale);
     const { r, g, b } = tint(color);
-    if (writeColor(this.mesh, index, r, g, b)) this.colorsChanged = true;
-    this.glows.setX(index, glow);
+    this.glows.setX(this.instances.add(matrix, r, g, b), glow);
   }
 
   end(): void {
-    showInstances(this.mesh, this.count, this.colorsChanged);
-    if (this.count) sendFirst(this.glows, this.count);
+    this.instances.end();
   }
 }
 

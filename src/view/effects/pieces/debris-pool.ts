@@ -5,7 +5,7 @@ import type { Vec } from '../../../math/index.ts';
 import { clamp } from '../../../math/index.ts';
 import { rippleHeightAt } from '../../ground/index.ts';
 import type { Frame } from '../../stage/index.ts';
-import { addInstances, hideInstances, showInstances, writeColor } from './instances.ts';
+import { InstanceList } from './instance-list.ts';
 import { between, chance } from './random.ts';
 import { tint } from './colors.ts';
 
@@ -81,7 +81,7 @@ const place: Vec = { x: 0, y: 0 };
 const flight = { age: 0, speedX: 0, speedUp: 0, speedY: 0, height: 0, squash: 0 };
 
 export class DebrisPool {
-  private readonly mesh: THREE.InstancedMesh;
+  private readonly instances: InstanceList;
   private readonly pieces: Float32Array;
   private readonly habits: Required<DebrisHabits>;
   private count = 0;
@@ -95,12 +95,12 @@ export class DebrisPool {
   ) {
     this.habits = { castsShadow: true, softness: 0, isLight: false, shapeSize: 1, enlarge: 1, ...habits };
     this.pieces = new Float32Array(habits.capacity * STRIDE);
-    this.mesh = addInstances(scene, geometry, material, habits.capacity, this.habits.castsShadow);
+    this.instances = new InstanceList(scene, geometry, material, habits.capacity, this.habits.castsShadow);
   }
 
   clear(): void {
     this.count = 0;
-    hideInstances(this.mesh);
+    this.instances.hide();
   }
 
   /** Sends one piece flying. When the pool is full, an old one gives way. */
@@ -158,14 +158,13 @@ export class DebrisPool {
 
   /** `travel` is the share of its speed a piece really covers: less when motion is reduced. */
   update(frame: Frame, dt: number, travel: number, pull?: Pull): void {
-    if (!this.count && !this.mesh.visible) return;
+    if (!this.count && !this.instances.isShown) return;
     this.frameCount++;
     const { pieces } = this;
     const { visible } = frame;
     const visibleRadius = visible.r + VISIBLE_MARGIN;
     const step = dt * travel;
-    let shown = 0;
-    let colorsChanged = false;
+    this.instances.begin();
     for (let i = this.count - 1; i >= 0; i--) {
       const at = i * STRIDE;
       const age = (flight.age = pieces[at + AGE] = pieces[at + AGE]! + dt);
@@ -176,11 +175,9 @@ export class DebrisPool {
       if (age < 0) continue;
       this.move(at, i, frame, dt, step, pull);
       if (Math.hypot(pieces[at + X]! - visible.x, pieces[at + Y]! - visible.y) > visibleRadius) continue;
-      this.draw(at, step, shown);
-      if (this.paint(at, shown)) colorsChanged = true;
-      shown++;
+      this.draw(at, step);
     }
-    showInstances(this.mesh, shown, colorsChanged);
+    this.instances.end();
   }
 
   /** The last piece takes the empty place. */
@@ -247,7 +244,7 @@ export class DebrisPool {
     for (let axis = 0; axis < 3; axis++) pieces[at + SPIN + axis] = pieces[at + SPIN + axis]! * spinKept;
   }
 
-  private draw(at: number, step: number, index: number): void {
+  private draw(at: number, step: number): void {
     const { pieces, habits } = this;
     const { age } = flight;
     const life = pieces[at + LIFE]!;
@@ -259,18 +256,7 @@ export class DebrisPool {
     else this.turn(at, step);
     matrix.compose(position, pose, scale);
     if (flight.squash > 0.01) flatten(flight.squash, pieces[at + SIZE_Y]!);
-    matrix.toArray(this.mesh.instanceMatrix.array, index * 16);
-  }
-
-  private paint(at: number, index: number): boolean {
-    const { pieces } = this;
-    return writeColor(
-      this.mesh,
-      index,
-      pieces[at + COLOR]!,
-      pieces[at + COLOR + 1]!,
-      pieces[at + COLOR + 2]!,
-    );
+    this.instances.add(matrix, pieces[at + COLOR]!, pieces[at + COLOR + 1]!, pieces[at + COLOR + 2]!);
   }
 
   /** Turns the piece by its spin, and leaves the result in `pose`. */

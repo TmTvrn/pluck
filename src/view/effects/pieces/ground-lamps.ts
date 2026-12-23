@@ -13,6 +13,8 @@ const LINE_DELAY = 0.045;
 interface Lamp {
   x: number;
   y: number;
+  /** Height of the ground there, once it is known. */
+  ground?: number;
   angle: number;
   size: number;
   color: string;
@@ -91,12 +93,14 @@ export class GroundLamps {
     pool.end();
   }
 
-  private draw({ x, y, angle, size, color, age, life }: Lamp, frame: Frame): void {
+  private draw(lamp: Lamp, frame: Frame): void {
+    const { x, y, angle, size, color, age, life } = lamp;
+    lamp.ground ??= frame.ground(x, y);
     const progress = age / life;
     const risen = Math.min(1, progress * 7) * (1 - progress ** 3);
     const width = size * (0.5 + 0.5 * risen);
     const thickness = size * 0.9 * risen + 0.05;
     const glow = 1.1 * (1 - progress);
-    this.pool.put(x, frame.ground(x, y) + 0.4, y, angle, width, thickness, width * 2.6, color, glow);
+    this.pool.put(x, lamp.ground + 0.4, y, angle, width, thickness, width * 2.6, color, glow);
   }
 }
