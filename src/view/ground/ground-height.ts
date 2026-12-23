@@ -1,7 +1,7 @@
 // The true height of the ground: 0 wherever play happens, except in the dish of a well, rising into the wilds.
 import { smoothBetween, valueNoise } from '../../math/index.ts';
 import type { LandId } from '../../model/index.ts';
-import { PART_SPECS, WELL_DISH, distanceOutside } from '../../sim/layout/index.ts';
+import { LAND_SPECS, PART_SPECS, WELL_DISH, distanceOutside } from '../../sim/layout/index.ts';
 import type { LandSpot } from './land-borders.ts';
 import { LAND_IDS, findLand } from './land-borders.ts';
 import type { Relief } from './land-relief.ts';
@@ -27,7 +27,7 @@ const WELLS = PART_SPECS.filter((part) => part.kind === 'well').map((part) => ({
 
 /** Everything there is to know about one spot of ground. */
 export interface GroundSample extends LandSpot {
-  /** Distance to the playable ground; negative within it. */
+  /** Distance to the playable ground, 0 or less within it. */
   outside: number;
   /** 0 where play happens, 1 deep in the wilds. */
   wildness: number;
@@ -50,7 +50,7 @@ export const makeGroundSample = (): GroundSample => ({
 /** Works out everything about a spot at once. */
 export function sampleGround(x: number, y: number, sample: GroundSample): void {
   findLand(x, y, sample);
-  sample.outside = distanceOutside(x, y);
+  sample.outside = distanceIntoWilds(x, y);
   sample.wildness = wildnessAt(sample.outside);
   sample.reliefHeight = shapeRelief(x, y, sample, sample.relief);
   sample.height = wellDepthAt(x, y) || (sample.wildness > 0 ? wildHeight(x, y, sample) : 0);
@@ -61,12 +61,23 @@ const scratch = makeGroundSample();
 export function groundAt(x: number, y: number): number {
   const depth = wellDepthAt(x, y);
   if (depth) return depth;
-  scratch.outside = distanceOutside(x, y);
+  scratch.outside = distanceIntoWilds(x, y);
   scratch.wildness = wildnessAt(scratch.outside);
   if (scratch.wildness <= 0) return 0;
   findLand(x, y, scratch);
   scratch.reliefHeight = shapeRelief(x, y, scratch, scratch.relief);
   return wildHeight(x, y, scratch);
+}
+
+/** Distance to the playable ground, 0 or less within it. */
+function distanceIntoWilds(x: number, y: number): number {
+  // Most points anybody asks about lie inside a land. That is quick to see, without measuring every road.
+  for (const land of LAND_SPECS) {
+    const dx = x - land.x;
+    const dy = y - land.y;
+    if (dx * dx + dy * dy < land.r * land.r) return 0;
+  }
+  return distanceOutside(x, y);
 }
 
 const wildnessAt = (outside: number): number => smoothBetween(20, 280, outside);
