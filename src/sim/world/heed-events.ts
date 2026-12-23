@@ -1,9 +1,9 @@
 // What the journey makes of what has just happened: points, checkpoints, and a Hold letting go.
 import type { GameEvent, World } from '../../model/index.ts';
+import { holdById } from '../holds/index.ts';
 import { awardPoints } from '../table/index.ts';
 import { rememberQuietRailNear, rememberRail } from './checkpoints.ts';
 import { beginFreeing } from './freeing.ts';
-import { holdById } from './lookup.ts';
 
 /** What Holds pay. Table furniture pays for itself. */
 const PAY = {

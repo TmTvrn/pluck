@@ -1,10 +1,11 @@
 // A Hold lets go: the land about it wakes, and the next lands swing open.
 import { smoothstep } from '../../math/index.ts';
 import type { Hold, Land, World } from '../../model/index.ts';
+import { holdById } from '../holds/index.ts';
 import { LAND_SPECS } from '../layout/index.ts';
 import { addSpin } from '../top/index.ts';
 import { replanRoute } from './lamps.ts';
-import { holdById, isFree, landById } from './lookup.ts';
+import { isFree, landById } from './lookup.ts';
 
 /** Seconds the world takes to wake when a Hold lets go. */
 export const FREEING_TIME = 4.6;

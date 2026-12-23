@@ -1,4 +1,4 @@
-// Finding a land, rail or Hold by its name.
+// Finding a land, or rail by its name, and what a Hold's state means.
 import type { Hold, Land, LandId, Rail, World } from '../../model/index.ts';
 import { HOLD_SPECS, outerRailRadius } from '../layout/index.ts';
 
@@ -7,9 +7,6 @@ export const landById = (world: World, landId: LandId): Land =>
 
 export const railById = (world: World, id: string | undefined): Rail | undefined =>
   id === undefined ? undefined : world.rails.find((rail) => rail.id === id);
-
-export const holdById = (world: World, id: string): Hold | undefined =>
-  world.holds.find((hold) => hold.id === id);
 
 export const isFree = (hold: Hold): boolean => hold.freedAt !== undefined;
 

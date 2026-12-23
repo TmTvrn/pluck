@@ -2,9 +2,10 @@
 // shots light up when a flipper is in reach, and sets fill as you clear them.
 import { TAU, clamp } from '../../math/index.ts';
 import type { Hold, Lamp, Land, Part, World } from '../../model/index.ts';
+import { holdById } from '../holds/index.ts';
 import { LAMP_JOBS } from '../layout/index.ts';
 import { flipperInReach } from '../table/index.ts';
-import { holdById, isFree, landById } from './lookup.ts';
+import { isFree, landById } from './lookup.ts';
 import { nextHold, routeTo } from './routes.ts';
 
 /** The way ahead is worked out again after this many ticks, or when something changes it. */
