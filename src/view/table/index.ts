@@ -1,1 +1,1 @@
-export { PartsView } from './table-view.ts';
+export { TableView } from './table-view.ts';
