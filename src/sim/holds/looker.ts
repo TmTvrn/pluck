@@ -1,40 +1,105 @@
 // The eye. The gentle first lesson: it looks, what it looks at fires, you throw it back.
 import { TAU, mod } from '../../math/index.ts';
-import type { Hold, Power } from '../../model/index.ts';
-import type { HoldBehaviour } from './common.ts';
-import { aiming, makeArcCell, bearing, feed, near, swell, swelling, takeAim, turnBy } from './common.ts';
-const RINGS: readonly { r: number; n: number; speed: number; powers: readonly (Power | undefined)[] }[] = [
-  { r: 118, n: 10, speed: 0.2, powers: ['push', undefined, 'mend', undefined, 'bore'] },
-  {
-    r: 168,
-    n: 14,
-    speed: -0.14,
-    powers: ['push', undefined, 'split', undefined, 'push', undefined, 'burst'],
-  },
-];
-export const ringPose = (hold: Hold, from: number, n: number, angle: number): void => {
-  for (let i = 0; i < n; i++) hold.cells[from + i]!.angle = mod(angle + (i * TAU) / n, TAU);
-};
-/** `phrase`: a digit is that many cells at once, o b w one, two in line, or three spread of black glass, . a rest. */
+import type { Aim, Hold, Power, World } from '../../model/index.ts';
+import type { HoldBehaviour, HoldMemory } from './grammar/index.ts';
+import {
+  advanceAim,
+  advanceSwelling,
+  faceTop,
+  isAiming,
+  keepFed,
+  makeArcCell,
+  memoryOf,
+  near,
+  poseRing,
+  powerFrom,
+  remember,
+  sayAct,
+  swell,
+  takeAim,
+} from './grammar/index.ts';
+
+/** Two rings of slabs, the inner turning one way and the outer the other, in radians a second. */
+const THICKNESS = 34;
+const RINGS: readonly { r: number; count: number; speed: number; powers: readonly (Power | undefined)[] }[] =
+  [
+    { r: 118, count: 10, speed: 0.2, powers: ['push', undefined, 'mend', undefined, 'bore'] },
+    {
+      r: 168,
+      count: 14,
+      speed: -0.14,
+      powers: ['push', undefined, 'split', undefined, 'push', undefined, 'burst'],
+    },
+  ];
+
 interface Mood {
+  /** What it does, one mark a beat. A digit is that many cells at once, a letter is aimed glass (GLASS below), a dot is a rest. */
   phrase: string;
+  /** Seconds. */
   beat: number;
-  shot: number;
+  shotSpeed: number;
+  /** Radians a second it can turn its gaze. */
   gaze: number;
-  aim: number;
-  /** Lid at rest. */ lid: number;
-  hide?: boolean;
-  /** Seconds between the rings turning about. */ turn: number;
+  aimTime: number;
+  /** How open the lid is at rest. */
+  lid: number;
+  /** It never blinks, for its lid is as good as shut. */
+  hides: boolean;
+  /** Seconds between the rings turning about. 0: never. */
+  turnAbout: number;
 }
 const MOODS: readonly Mood[] = [
-  { phrase: '1112', beat: 1.3, shot: 200, gaze: 1.1, aim: 1.2, lid: 0.85, turn: 0 },
-  { phrase: '1o2.12', beat: 1.2, shot: 210, gaze: 1.3, aim: 1.15, lid: 0.8, turn: 8 },
-  { phrase: 'b1.w2.', beat: 1.1, shot: 215, gaze: 1.5, aim: 1.2, lid: 0.12, hide: true, turn: 6 },
+  {
+    phrase: '1112',
+    beat: 1.3,
+    shotSpeed: 200,
+    gaze: 1.1,
+    aimTime: 1.2,
+    lid: 0.85,
+    hides: false,
+    turnAbout: 0,
+  },
+  {
+    phrase: '1o2.12',
+    beat: 1.2,
+    shotSpeed: 210,
+    gaze: 1.3,
+    aimTime: 1.15,
+    lid: 0.8,
+    hides: false,
+    turnAbout: 8,
+  },
+  {
+    phrase: 'b1.w2.',
+    beat: 1.1,
+    shotSpeed: 215,
+    gaze: 1.5,
+    aimTime: 1.2,
+    lid: 0.12,
+    hides: true,
+    turnAbout: 6,
+  },
 ];
-const w0 = (hold: Hold): number => {
-  hold.memory.idleA = (hold.memory.idleA ?? 0) + 0.004;
-  return hold.memory.idleA;
-};
+const GLASS: Record<string, Aim['pattern']> = { o: 'single', b: 'burst', w: 'spread' };
+/** Seconds the line stays frozen before the shot. */
+const FROZEN = 0.36;
+const BLINK = 0.13;
+
+interface LookerMemory extends HoldMemory {
+  innerAngle: number;
+  outerAngle: number;
+  /** Which way the rings turn, 1 or -1, and how far they have come round to it. */
+  way: number;
+  turning: number;
+  turnAboutIn: number;
+  /** Seconds to the end of the next blink. */
+  blink: number;
+  /** Where it is in looking idly from side to side. */
+  idling: number;
+}
+
+const moodOf = (hold: Hold): Mood => MOODS[hold.organ.phase]!;
+
 export const looker: HoldBehaviour = {
   hp: 5,
   organ: 62,
@@ -42,81 +107,113 @@ export const looker: HoldBehaviour = {
   phases: [3, 1],
   mend: [0, 18, 14],
   words: { wake: 'look', phases: ['closer', 'stay'], free: 'oh', idle: ['look', 'stay'] },
+
   build(hold) {
-    hold.memory.a0 = 0;
-    hold.memory.a1 = 0;
-    hold.memory.dir = 1;
-    hold.memory.way = 1;
-    hold.memory.flip = 8;
-    hold.memory.blink = 3;
-    RINGS.forEach((q, g) => {
-      for (let i = 0; i < q.n; i++)
-        hold.cells.push(
-          makeArcCell(hold, g, i, q.r, 34, Math.PI / q.n - 0.03, 2, q.powers[i % q.powers.length]),
-        );
+    remember<LookerMemory>(hold, {
+      innerAngle: 0,
+      outerAngle: 0,
+      way: 1,
+      turning: 1,
+      turnAboutIn: 8,
+      blink: 3,
+      idling: 0,
+    });
+    RINGS.forEach(({ r, count, powers }, group) => {
+      const shape = { group, r, thickness: THICKNESS, halfAngle: Math.PI / count - 0.03, hp: 2 };
+      for (let index = 0; index < count; index++)
+        hold.cells.push(makeArcCell(hold, { ...shape, index, power: powerFrom(powers, index) }));
     });
   },
+
   pose(hold) {
-    ringPose(hold, 0, 10, hold.memory.a0!);
-    ringPose(hold, 10, 14, hold.memory.a1!);
+    const { innerAngle, outerAngle } = memoryOf<LookerMemory>(hold);
+    const [inner, outer] = RINGS;
+    poseRing(hold, 0, inner!.count, innerAngle);
+    poseRing(hold, inner!.count, outer!.count, outerAngle);
   },
+
   drift(_world, hold, dt) {
-    const m = hold.memory;
-    const pace = (hold.awake ? 1 + hold.organ.phase * 0.18 : 0.35) * (hold.organ.stunLeft > 0 ? 0.1 : 1);
-    m.dir! += (m.way! - m.dir!) * Math.min(1, dt * 3);
-    m.a0 = mod(m.a0! + RINGS[0]!.speed * m.dir! * pace * dt, TAU);
-    m.a1 = mod(m.a1! + RINGS[1]!.speed * m.dir! * pace * dt, TAU);
-    if (!hold.awake) hold.organ.facing = mod(hold.organ.facing + Math.sin(w0(hold)) * 0.2 * dt, TAU);
+    const memory = memoryOf<LookerMemory>(hold);
+    const { organ } = hold;
+    const [inner, outer] = RINGS;
+    const pace = (hold.awake ? 1 + organ.phase * 0.18 : 0.35) * (organ.stunLeft > 0 ? 0.1 : 1);
+    memory.turning += (memory.way - memory.turning) * Math.min(1, dt * 3);
+    memory.innerAngle = mod(memory.innerAngle + inner!.speed * memory.turning * pace * dt, TAU);
+    memory.outerAngle = mod(memory.outerAngle + outer!.speed * memory.turning * pace * dt, TAU);
+    if (hold.awake) return;
+    memory.idling += 0.004;
+    organ.facing = mod(organ.facing + Math.sin(memory.idling) * 0.2 * dt, TAU);
   },
+
   think(world, hold, dt) {
-    const m = hold.memory;
-    const organ = hold.organ;
-    const q = MOODS[Math.min(2, organ.phase)]!;
+    const memory = memoryOf<LookerMemory>(hold);
+    const mood = moodOf(hold);
     hold.pull = 70;
-    swelling(world, hold, dt, q.shot);
-    if (!hold.aim && !m.burst) organ.facing = turnBy(organ.facing, bearing(world, hold), q.gaze * dt);
-    // The lid: wide while it does something, a blink now and then, and in its last mood shut unless it means it.
-    m.blink! -= dt;
-    if (m.blink! < 0) m.blink = 2.5 + hold.random() * 3;
-    const busy = organ.windUp > 0 || m.burst! > 0 || m.quiet! > 0;
-    m.want = busy ? 1 : q.lid * (m.blink! < 0.13 && !q.hide ? 0 : 1);
-    feed(world, hold, dt, 5, q.shot, near(hold, organ.facing, 1));
-    if (aiming(world, hold, dt, q.gaze * 1.35)) {
-      m.quiet = 0.9;
-      m.rest = q.beat;
+    advanceSwelling(world, hold, dt, mood.shotSpeed);
+    if (!isAiming(hold)) faceTop(world, hold, mood.gaze * dt);
+    moveLid(hold, mood, dt);
+    keepFed(world, hold, dt, 5, mood.shotSpeed, near(hold, hold.organ.facing, 1));
+    if (advanceAim(world, hold, dt, mood.gaze * 1.35)) {
+      memory.quiet = 0.9;
+      memory.rest = mood.beat;
     }
-    if (hold.aim || m.burst! > 0) return;
-    if (q.turn && (m.flip! -= dt) <= 0) {
-      m.flip = q.turn;
-      m.way = -m.way!;
-    }
-    if ((m.rest! -= dt) > 0) return;
-    const mark = q.phrase[m.step! % q.phrase.length]!;
-    m.step!++;
-    m.rest = q.beat;
-    if (mark === 'o' || mark === 'b' || mark === 'w')
-      takeAim(world, hold, q.aim, 0.36, mark === 'o' ? 'single' : mark === 'b' ? 'burst' : 'spread');
-    else if (mark !== '.') {
-      const n = Number(mark);
-      if (n > 1) {
-        world.events.push({ type: 'act', holdId: hold.id, act: 'glare', x: hold.x, y: hold.y });
-        m.quiet = 1.2;
-      }
-      if (!swell(world, hold, n, near(hold, organ.facing, 0.55 + n * 0.15))) {
-        m.rest = 0.08;
-        m.step!--;
-      }
+    if (isAiming(hold)) return;
+    turnRingsAbout(hold, mood, dt);
+    memory.rest -= dt;
+    if (memory.rest <= 0) playNextMark(world, hold, mood);
+  },
+
+  /** Knock, and it looks sooner: straight on to the next glass in its phrase. */
+  shut(_world, hold) {
+    if (hold.aim) return;
+    const memory = memoryOf(hold);
+    const { phrase } = moodOf(hold);
+    memory.rest = Math.min(memory.rest, 0.35);
+    for (let ahead = 0; ahead < phrase.length; ahead++) {
+      if (!GLASS[phrase[(memory.step + ahead) % phrase.length]!]) continue;
+      memory.step += ahead;
+      return;
     }
   },
-  shut(_world, hold) {
-    if (!hold.aim) {
-      hold.memory.rest = Math.min(hold.memory.rest!, 0.35);
-      const p = MOODS[Math.min(2, hold.organ.phase)]!.phrase;
-      for (let i = 0; i < p.length; i++)
-        if ('obw'.includes(p[(hold.memory.step! + i) % p.length]!)) {
-          hold.memory.step! += i;
-          break;
-        }
-    }
-  }, // knock, and it looks sooner
 };
+
+/** Wide while it does something, a blink now and then, and in its last mood shut unless it means it. */
+function moveLid(hold: Hold, mood: Mood, dt: number): void {
+  const memory = memoryOf<LookerMemory>(hold);
+  memory.blink -= dt;
+  if (memory.blink < 0) memory.blink = 2.5 + hold.random() * 3;
+  const isBusy = hold.organ.windUp > 0 || memory.burst > 0 || memory.quiet > 0;
+  const isBlinking = memory.blink < BLINK && !mood.hides;
+  memory.want = isBusy ? 1 : mood.lid * (isBlinking ? 0 : 1);
+}
+
+function turnRingsAbout(hold: Hold, mood: Mood, dt: number): void {
+  if (!mood.turnAbout) return;
+  const memory = memoryOf<LookerMemory>(hold);
+  memory.turnAboutIn -= dt;
+  if (memory.turnAboutIn > 0) return;
+  memory.turnAboutIn = mood.turnAbout;
+  memory.way = -memory.way;
+}
+
+function playNextMark(world: World, hold: Hold, mood: Mood): void {
+  const memory = memoryOf(hold);
+  const mark = mood.phrase[memory.step % mood.phrase.length]!;
+  memory.step++;
+  memory.rest = mood.beat;
+  const pattern = GLASS[mark];
+  if (pattern) takeAim(world, hold, pattern, mood.aimTime, FROZEN);
+  else if (mark !== '.') swellTogether(world, hold, Number(mark));
+}
+
+/** More than one at once is a glare: it opens wide for it. With no cells to swell it tries again in a moment. */
+function swellTogether(world: World, hold: Hold, count: number): void {
+  const memory = memoryOf(hold);
+  if (count > 1) {
+    sayAct(world, hold, 'glare', hold);
+    memory.quiet = 1.2;
+  }
+  if (swell(world, hold, count, near(hold, hold.organ.facing, 0.55 + count * 0.15))) return;
+  memory.rest = 0.08;
+  memory.step--;
+}

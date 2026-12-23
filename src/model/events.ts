@@ -49,3 +49,10 @@ export type GameEvent =
   | { type: 'enter'; land: LandId }
   | { type: 'word'; holdId: string; word: string; x: number; y: number }
   | { type: 'ending' };
+
+/** The event of this type. Unlike `Extract`, it also finds types that share one line above. */
+export type EventOf<Type extends GameEvent['type'], Event = GameEvent> = Event extends { type: infer Types }
+  ? Type extends Types
+    ? Event & { type: Type }
+    : never
+  : never;

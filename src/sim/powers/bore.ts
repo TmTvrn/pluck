@@ -1,7 +1,8 @@
 // Thrown, it goes through one cell after another. Worn, the top is out of phase for a moment and dashes through everything.
 import { angleOf, alongHeading } from '../../math/index.ts';
 import type { World } from '../../model/index.ts';
-import { FLIGHT, canBeHurt } from '../movement/index.ts';
+import { canBeHurt } from '../holds/index.ts';
+import { FLIGHT } from '../movement/index.ts';
 import { TOP_RADIUS, leanDirection } from '../top/index.ts';
 import { pierceHold, pierceMinion, woundOrgan } from './blows.ts';
 import { cutCells, cutMinions, isFreshCut } from './cuts.ts';

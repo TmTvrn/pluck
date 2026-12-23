@@ -25,7 +25,7 @@ math → model → sim → camera, audio, ui, view → app → main.ts
 ## Inside the simulation
 
 ```
-layout → top → table → holds → hostiles → movement → powers → world → game.ts
+layout → top → table → holds/grammar → holds/habits → holds → hostiles → movement → powers → world → game.ts
 ```
 
 | Folder | Holds |
@@ -33,7 +33,9 @@ layout → top → table → holds → hostiles → movement → powers → worl
 | `layout` | Where everything stands: lands, tables, roads, lamps. Data plus questions about it |
 | `top` | What the player's top is, and what can be done to it: spin, strikes, grabs |
 | `table` | Pinball parts: tracing, bouncing, flippers, wells, scoring |
-| `holds` | The six Holds and the grammar they share |
+| `holds/grammar` | What every Hold does: sleep and waking, wind-ups, swelling cells, aimed glass, damage, letting go |
+| `holds/habits` | What more than one Hold does: hands, mouths, listening |
+| `holds` | The six Holds, a file each: its tuning, its body, its moves |
 | `hostiles` | Shots and minions |
 | `movement` | How the top moves: riding rails, flying, bumping into things |
 | `powers` | Catching, throwing and wearing crystals |
