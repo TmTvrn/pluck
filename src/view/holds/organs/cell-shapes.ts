@@ -27,8 +27,8 @@ export const cushion = (skin: Skin, piping = skin.pale): ToyShape =>
       [0, 13.5],
     ];
     return fuse([
-      { g: turned(body, sides), color: WHITE, feel: skin.feel, tint: true, foot: [0.35, 7] },
-      { g: hoop(26.2, 2.1, 9.6, sides), color: piping },
+      { geometry: turned(body, sides), color: WHITE, surface: skin.surface, tint: true, foot: [0.35, 7] },
+      { geometry: hoop(26.2, 2.1, 9.6, sides), color: piping },
     ]);
   });
 
@@ -47,8 +47,8 @@ export const bulb = (skin: Skin): ToyShape =>
       [0, 24],
     ];
     return fuse([
-      { g: turned(body, sides), color: WHITE, feel: skin.feel, tint: true, foot: [0.4, 9] },
-      { g: hoop(27, 2.3, 9, sides), color: skin.raw },
+      { geometry: turned(body, sides), color: WHITE, surface: skin.surface, tint: true, foot: [0.4, 9] },
+      { geometry: hoop(27, 2.3, 9, sides), color: skin.raw },
     ]);
   });
 
@@ -73,11 +73,11 @@ export const tooth = (skin: Skin): ToyShape =>
       [0, 52.6],
     ];
     return fuse([
-      { g: lathe(gum, 0, sides), color: WHITE, feel: skin.feel, tint: true, foot: [0.35, 7] },
+      { geometry: lathe(gum, 0, sides), color: WHITE, surface: skin.surface, tint: true, foot: [0.35, 7] },
       {
-        g: hardEdged(lathe(crown, 0, 8).scale(1.1, 1, 0.74).rotateX(0.24)),
+        geometry: hardEdged(lathe(crown, 0, 8).scale(1.1, 1, 0.74).rotateX(0.24)),
         color: '#fff0c4',
-        feel: 'glaze',
+        surface: 'glaze',
         foot: [0.5, 20],
       },
     ]);
@@ -100,11 +100,16 @@ export const sleeve = (skin: Skin): ToyShape =>
       [0, 1],
     ];
     const band = (along: number): ToyPiece => ({
-      g: new THREE.TorusGeometry(0.96, 0.09, hoopSides(sides), sides).translate(0, 0, -along),
+      geometry: new THREE.TorusGeometry(0.96, 0.09, hoopSides(sides), sides).translate(0, 0, -along),
       color: skin.raw,
     });
     return fuse([
-      { g: lathe(padding, 0, sides).rotateX(-Math.PI / 2), color: WHITE, feel: skin.feel, tint: true },
+      {
+        geometry: lathe(padding, 0, sides).rotateX(-Math.PI / 2),
+        color: WHITE,
+        surface: skin.surface,
+        tint: true,
+      },
       band(0.36),
       band(0.64),
     ]);

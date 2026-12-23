@@ -89,7 +89,7 @@ export class StillFace {
         lid: skin.main,
         fold: new THREE.Color('#e9b7b0'),
         rim: skin.pale,
-        feel: 'plaster',
+        surface: 'plaster',
         scale: 0.4,
         glow: skin.glow,
       },

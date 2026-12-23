@@ -216,7 +216,7 @@ function inhale(world: World, hold: Hold, stage: Stage, dt: number): Breath | un
   }
   memory.want = 1;
   faceTop(world, hold, mood.turnRate * dt);
-  const strength = Math.min(1, memory.t / INHALE_RISE);
+  const strength = Math.min(1, memory.actTime / INHALE_RISE);
   swallow(world, hold);
   if (hold.freedAt !== undefined || !organ.act) return undefined;
   dragOffRail(world, hold, strength, dt);
@@ -226,7 +226,7 @@ function inhale(world: World, hold: Hold, stage: Stage, dt: number): Breath | un
     say(world, hold, 'mine');
     return undefined;
   }
-  if (memory.t > mood.breath) endInhale(world, hold);
+  if (memory.actTime > mood.breath) endInhale(world, hold);
   return { gape: 1, pull: mood.inhale * strength, beat: strength };
 }
 
@@ -272,7 +272,7 @@ function endInhale(world: World, hold: Hold): void {
 /** It has you. It chews, and spits you toward something springy if there is anything in front of it. */
 function chew(world: World, hold: Hold): Breath {
   const memory = memoryOf<GulperMemory>(hold);
-  const gape = 0.1 + 0.2 * Math.abs(Math.sin(memory.t * 13));
+  const gape = 0.1 + 0.2 * Math.abs(Math.sin(memory.actTime * 13));
   memory.want = 0.1;
   const spitAngle = (): number => towardSpringy(world, hold, hold.organ.facing, ['bumper'], 900, 1.1);
   if (chewTop(world, hold, hold.organ.r - 6, spitAngle, SPIT_SPEED)) {
@@ -285,7 +285,7 @@ function chew(world: World, hold: Hold): Breath {
 function spit(_world: World, hold: Hold): Breath {
   const memory = memoryOf<GulperMemory>(hold);
   memory.want = 0.6;
-  if (memory.t > 0.5) finish(hold, moodOf(hold).rest);
+  if (memory.actTime > 0.5) finish(hold, moodOf(hold).rest);
   return { gape: 0.9, pull: QUIET_PULL, beat: 0 };
 }
 
@@ -302,11 +302,11 @@ function blow(world: World, hold: Hold, stage: Stage, dt: number): Breath {
     beginGale(hold);
     if (organ.phase > 1) sendRing(world, hold, hold, 210, 460, blowGaps(hold), 90);
   }
-  const breath = { gape: 0.8, pull: -260, beat: -Math.min(1, memory.t * 4) };
+  const breath = { gape: 0.8, pull: -260, beat: -Math.min(1, memory.actTime * 4) };
   memory.want = 0.25;
   blowGale(world, hold, mood.waves, BETWEEN_WAVES);
   organ.facing = mod(organ.facing + mood.sway * memory.walk * dt, TAU);
-  if (memory.t > mood.waves * BETWEEN_WAVES + 0.35) {
+  if (memory.actTime > mood.waves * BETWEEN_WAVES + 0.35) {
     memory.step++;
     memory.fed = 0;
     finish(hold, mood.rest);

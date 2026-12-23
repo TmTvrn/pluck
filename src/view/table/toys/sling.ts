@@ -11,14 +11,14 @@ const MOST = 64;
 /** Sling: two rubber bands stretched between pegs, over an ivory bed. They bow when struck. */
 export function makeSling(workshop: Workshop, pegs: Pegs): DrawToy {
   const bed = workshop.make(
-    (mould) => fuse([{ g: mould.slab(1, 9, 30, 3), color: ROLE_COLOR.ivory, foot: [0.4, 9] }]),
+    (mould) => fuse([{ geometry: mould.slab(1, 9, 30, 3), color: ROLE_COLOR.ivory, foot: [0.4, 9] }]),
     { material: workshop.rubber, most: MOST, plain: true, isSmall: true },
   );
   const bands = workshop.make(
     (mould) =>
       fuse([
-        { g: mould.strap(9, 9).translate(0, 14, 0), color: '#fff0e0' },
-        { g: mould.strap(13, 14).translate(0, 27, 0), color: '#ffffff', tint: true },
+        { geometry: mould.strap(9, 9).translate(0, 14, 0), color: '#fff0e0' },
+        { geometry: mould.strap(13, 14).translate(0, 27, 0), color: '#ffffff', tint: true },
       ]),
     { material: workshop.stretched, most: MOST, bend: true, keepsShadow: true },
   );

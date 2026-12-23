@@ -7,7 +7,7 @@ import {
   damageCell,
   damageOrgan,
   makeHolds,
-  mid,
+  cellCentre,
   pullAt,
   recoverHold,
   stunOrgan,
@@ -113,7 +113,7 @@ test('touching while leaving is not a hit, buried always is, and the freed are n
   const cell = hold.cells[10]!;
   const p = pointAt(hold, cell.angle, cell.r + 17 + 5 - 0.5);
   const out = pointAt(hold, cell.angle, 230);
-  const m = mid(cell);
+  const m = cellCentre(cell);
   assert.equal(traceHold(hold, p.x, p.y, out.x, out.y, 5), undefined);
   assert.equal(traceHold(hold, p.x, p.y, hold.x, hold.y, 5)?.t, 0);
   assert.equal(traceHold(hold, m.x, m.y, out.x, out.y, 5)?.kind, 'cell');
@@ -179,7 +179,7 @@ test('the anatomy is what the Sculptor was told, and it leaves the rails clear',
     } else if (id !== 'clutch') {
       const inner = Math.min(...world.rails.filter((rail) => rail.holdId === id).map((rail) => rail.r));
       for (const cell of hold.cells) {
-        const p = mid(cell);
+        const p = cellCentre(cell);
         assert.ok(
           inner -
             Math.hypot(p.x - hold.x, p.y - hold.y) -
@@ -468,7 +468,7 @@ test('slip in along the spiral, quietly, and the drum lies open in front of you'
 test('the Gulper eats what you feed it, and chokes on a burst', () => {
   const { w: world, h: hold, run } = scene('gulper');
   let t = 0;
-  while (!(hold.organ.act === 'inhale' && hold.memory.going && hold.memory.t! > 0.6) && t < 20) {
+  while (!(hold.organ.act === 'inhale' && hold.memory.going && hold.memory.actTime! > 0.6) && t < 20) {
     run(TICK, immortal(world));
     t += TICK;
   }

@@ -48,7 +48,7 @@ export class Plinth {
     this.mesh = addFlesh(
       parent,
       lathe(steps, 0, 96),
-      { color: skin.alt, feel: 'plaster', scale: 0.32, glow: skin.glow },
+      { color: skin.alt, surface: 'plaster', scale: 0.32, glow: skin.glow },
       // It flakes at its own pace, and no blow lights it.
       { ...mood, uLoose: this.loose, uFlash: { value: 0 } },
       { ...TILES, uniforms: { uGone: this.gone, uHush: this.hush } },

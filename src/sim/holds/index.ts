@@ -3,7 +3,6 @@ export {
   GLASS_SHOT,
   canBeHurt,
   cellCentre,
-  cellCentre as mid,
   damageCell,
   damageOrgan,
   holdById,

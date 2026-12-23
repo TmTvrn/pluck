@@ -43,8 +43,8 @@ export class Mouth {
       uLip: { value: lipColor },
       uClock: mood.uClock,
     };
-    const { main, feel, scale, glow, raw } = skin;
-    addFlesh(this.root, ringStrip(96, 26, 0), { color: main, feel, scale, glow }, mood, {
+    const { main, surface, scale, glow, raw } = skin;
+    addFlesh(this.root, ringStrip(96, 26, 0), { color: main, surface, scale, glow }, mood, {
       ...LIPS,
       uniforms,
     });
@@ -52,7 +52,7 @@ export class Mouth {
     this.tongue = addFlesh(
       this.root,
       tongueShape(radius),
-      { color: raw, feel: 'pores', scale: 0.75, glow: '#ffb0b8' },
+      { color: raw, surface: 'pores', scale: 0.75, glow: '#ffb0b8' },
       mood,
       { ...TONGUE, uniforms },
     );

@@ -6,7 +6,7 @@ import type { MinionLook } from './minion-kind.ts';
 
 /** A lump of dough that has been sat on, and minds. It hops after you. */
 export const LUMP: MinionLook = {
-  skin: { feel: 'hide', scale: 0.55 },
+  skin: { surface: 'hide', scale: 0.55 },
   body: () =>
     cluster([
       painted(dough(), '#8d6f9a'),

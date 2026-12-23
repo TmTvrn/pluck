@@ -22,7 +22,7 @@ export function begin(world: World, hold: Hold, act: string, seconds: number, pl
   hold.organ.act = act;
   hold.organ.windUp = 0.001;
   memory.windFor = seconds;
-  memory.t = 0;
+  memory.actTime = 0;
   memory.going = 0;
   sayAct(world, hold, act, place);
 }
@@ -32,13 +32,13 @@ export function advance(world: World, hold: Hold, dt: number, place: Vec = hold)
   const memory = memoryOf(hold);
   const { organ } = hold;
   if (!organ.act) return 'idle';
-  memory.t += dt;
+  memory.actTime += dt;
   if (memory.going) return 'going';
-  if (memory.t < memory.windFor) {
-    organ.windUp = windUpShare(memory.t, memory.windFor);
+  if (memory.actTime < memory.windFor) {
+    organ.windUp = windUpShare(memory.actTime, memory.windFor);
     return 'winding';
   }
-  memory.t = 0;
+  memory.actTime = 0;
   memory.going = 1;
   organ.windUp = 0;
   sayAct(world, hold, `${organ.act}!`, place);
@@ -50,7 +50,7 @@ function clearAct(hold: Hold): void {
   hold.organ.act = undefined;
   hold.organ.windUp = 0;
   memory.going = 0;
-  memory.t = 0;
+  memory.actTime = 0;
 }
 
 export function finish(hold: Hold, rest: number): void {

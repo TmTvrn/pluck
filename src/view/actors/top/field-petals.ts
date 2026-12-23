@@ -38,7 +38,7 @@ export class FieldPetals extends InstancedDraw {
   private turn = 0;
 
   constructor(scene: THREE.Scene) {
-    const rubber = matte({ color: '#ffffff', feel: 'rubber', scale: 0.6, glow: '#d6fff2' });
+    const rubber = matte({ color: '#ffffff', surface: 'rubber', scale: 0.6, glow: '#d6fff2' });
     super(scene, petal(), rubber, PETALS, { isTinted: true });
   }
 

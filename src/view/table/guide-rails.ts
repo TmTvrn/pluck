@@ -55,7 +55,7 @@ const railsAlong = (run: THREE.Vector3[]): THREE.BufferGeometry[] => [
 const peg = (): THREE.BufferGeometry =>
   fuse([
     {
-      g: lathe(
+      geometry: lathe(
         [
           [13, 0],
           [11, 8],

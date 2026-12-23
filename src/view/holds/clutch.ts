@@ -75,8 +75,8 @@ export class Clutch extends HoldBody {
     const welt = new THREE.TorusGeometry(80, 3.4, 10, 80).rotateX(Math.PI / 2).translate(0, 18.5, 0);
     return this.addFlesh(
       fuse([
-        { g: cup, color: main, feel: 'weave' },
-        { g: welt, color: raw },
+        { geometry: cup, color: main, surface: 'weave' },
+        { geometry: welt, color: raw },
       ]),
       { color: '#ffffff', mixed: true, scale: 0.55, glow },
     );
@@ -104,7 +104,7 @@ export class Clutch extends HoldBody {
     return Array.from({ length: STRAPS }, (_, i) =>
       this.addFlesh(
         shape,
-        { color: i === 1 ? dark.clone().lerp(main, 0.25) : dark, feel: 'weave', scale: 0.7, glow },
+        { color: i === 1 ? dark.clone().lerp(main, 0.25) : dark, surface: 'weave', scale: 0.7, glow },
         { ...STRAP, uniforms },
       ),
     );
@@ -126,7 +126,7 @@ export class Clutch extends HoldBody {
     const { time, freeFor, windUp } = feelings;
     const finger = this.fingers[f]!;
     const isFist = organ.act === 'fist';
-    const isActive = Boolean(organ.act) && !isFist && (memory.f === f || memory.g === f);
+    const isActive = Boolean(organ.act) && !isFist && (memory.finger === f || memory.otherFinger === f);
     const hello = freeFor ? this.greeting() * WAVING[f]! : 0;
     if (freeFor) this.placeFree(f, angle, hello);
     else finger.follow(hold.joints, f * JOINTS);
@@ -220,7 +220,7 @@ export class Clutch extends HoldBody {
 const fingertip = (): ToyShape => ({
   near: fuse([
     {
-      g: lathe(
+      geometry: lathe(
         [
           [0, 0],
           [20, 0],

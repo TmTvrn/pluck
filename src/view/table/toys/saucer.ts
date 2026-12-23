@@ -27,11 +27,14 @@ export function makeSaucer(workshop: Workshop, lenses: InstancePool): DrawToy {
       ),
     { material: steel(0.1), most: MOST, plain: true, shadow: false },
   );
-  const collar = workshop.make((mould) => fuse([{ g: mould.tyre(41, 8, 6), color: '#ffffff', tint: true }]), {
-    material: workshop.rubber,
-    most: MOST,
-    isSmall: true,
-  });
+  const collar = workshop.make(
+    (mould) => fuse([{ geometry: mould.tyre(41, 8, 6), color: '#ffffff', tint: true }]),
+    {
+      material: workshop.rubber,
+      most: MOST,
+      isSmall: true,
+    },
+  );
 
   return ({ part, motion }, { time, colors }) => {
     const { x, y, r } = part;

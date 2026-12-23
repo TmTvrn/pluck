@@ -15,7 +15,7 @@ export function makeBumper(workshop: Workshop): DrawToy {
     (mould) =>
       fuse([
         {
-          g: mould.lathe(
+          geometry: mould.lathe(
             [
               [50, 0],
               [47, 9],
@@ -26,7 +26,7 @@ export function makeBumper(workshop: Workshop): DrawToy {
             40,
           ),
           color: ROLE_COLOR.ivory,
-          feel: 'rubber',
+          surface: 'rubber',
           foot: [0.45, 12],
         },
       ]),
@@ -35,9 +35,9 @@ export function makeBumper(workshop: Workshop): DrawToy {
   const head = workshop.make(
     (mould) =>
       fuse([
-        { g: mould.tyre(44, 10.5, 0), color: '#ffffff', feel: 'rubber', tint: true },
+        { geometry: mould.tyre(44, 10.5, 0), color: '#ffffff', surface: 'rubber', tint: true },
         {
-          g: mould.lathe(
+          geometry: mould.lathe(
             [
               [38, 2],
               [30, 16],
@@ -48,7 +48,7 @@ export function makeBumper(workshop: Workshop): DrawToy {
             40,
           ),
           color: '#d6d6d6',
-          feel: 'pores',
+          surface: 'pores',
           tint: true,
         },
       ]),

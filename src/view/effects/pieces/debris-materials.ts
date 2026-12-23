@@ -7,10 +7,10 @@ export const crystalStuff = (color: string, lit: number, size = FRAGMENT_SIZE): 
   crystal({ color, lit, size });
 
 export const rubberStuff = (): THREE.Material =>
-  matte({ color: '#ffffff', feel: 'rubber', scale: 1.4, glow: '#c9a08c' });
+  matte({ color: '#ffffff', surface: 'rubber', scale: 1.4, glow: '#c9a08c' });
 
 export const flockStuff = (): THREE.Material =>
-  matte({ color: '#ffffff', feel: 'flock', scale: 1.6, glow: '#d8b8b0' });
+  matte({ color: '#ffffff', surface: 'flock', scale: 1.6, glow: '#d8b8b0' });
 
 export function hotSteelStuff(): THREE.Material {
   const material = steel(0.12);

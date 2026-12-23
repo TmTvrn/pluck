@@ -31,13 +31,13 @@ export function makeGate(workshop: Workshop, pegs: Pegs): DrawToy {
     (mould) =>
       fuse([
         {
-          g: mould.strap(60, 16).translate(0, 32, 0),
+          geometry: mould.strap(60, 16).translate(0, 32, 0),
           color: '#ffffff',
-          feel: 'rubber',
+          surface: 'rubber',
           tint: true,
           foot: [0.5, 20],
         },
-        { g: mould.strap(9, 13).translate(0, 62, 0), color: '#ffffff', tint: true },
+        { geometry: mould.strap(9, 13).translate(0, 62, 0), color: '#ffffff', tint: true },
       ]),
     { material: workshop.stretched, most: MOST, bend: true, keepsShadow: true },
   );

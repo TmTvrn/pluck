@@ -75,7 +75,7 @@ export class Still extends HoldBody {
         new Hoses(
           scene,
           LIMBS,
-          { color: main, feel: 'plaster', scale: 0.4, glow },
+          { color: main, surface: 'plaster', scale: 0.4, glow },
           new THREE.Color('#ffc9a8'),
           this.mood,
         ),
@@ -203,7 +203,8 @@ export class Still extends HoldBody {
       this.pads.add(matrix, color.copy(skin.alt), 0, 0, limb, 30);
     }
     const isGrasping = organ.phase === GRASPING;
-    const isActive = isGrasping && Boolean(organ.act) && (memory.f === limb || memory.g === limb);
+    const isActive =
+      isGrasping && Boolean(organ.act) && (memory.finger === limb || memory.otherFinger === limb);
     const isFist = isGrasping && organ.act === 'fist';
     let rear = 0;
     if (isActive) rear = rearForSwipe(organ.windUp, Boolean(memory.grip));

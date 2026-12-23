@@ -22,14 +22,14 @@ const cords: PlantShape = (mould) => {
       ] as const;
     });
     return {
-      g: mould.tube(path, 6.2, 26, 7),
+      geometry: mould.tube(path, 6.2, 26, 7),
       color: mixed(ridge, strand * 0.14, deep),
-      feel: 'weave',
+      surface: 'weave',
       foot: [0.6, 40],
     };
   });
   const bindings = [-34, 34].map((x): ToyPiece => ({
-    g: mould
+    geometry: mould
       .hoop(15.5, 5, 10, 20)
       .rotateY(Math.PI / 2 + x * 0.018)
       .translate(x, 48, 0),
@@ -41,15 +41,15 @@ const cords: PlantShape = (mould) => {
 /** A knot on a leather seat. */
 const knot: PlantShape = (mould) => [
   {
-    g: new THREE.TorusKnotGeometry(22, 8.5, mould.sides(60, 30), mould.sides(8, 5), 2, 3)
+    geometry: new THREE.TorusKnotGeometry(22, 8.5, mould.sides(60, 30), mould.sides(8, 5), 2, 3)
       .rotateX(1.2)
       .translate(0, 22, 0),
     color: ridge,
-    feel: 'weave',
+    surface: 'weave',
     foot: [0.6, 34],
   },
   {
-    g: mould.lathe(
+    geometry: mould.lathe(
       [
         [40, 0],
         [36, 7],
@@ -60,7 +60,7 @@ const knot: PlantShape = (mould) => [
       20,
     ),
     color: mixed(mid, 0.2),
-    feel: 'hide',
+    surface: 'hide',
     foot: [0.4, 8],
   },
 ];
@@ -68,7 +68,7 @@ const knot: PlantShape = (mould) => [
 /** Three stitches in the ground. */
 const stitches: PlantShape = (mould) =>
   [-1, 0, 1].map((i) => ({
-    g: mould.tube(
+    geometry: mould.tube(
       [
         [i * 8 - 3, -3, -9],
         [i * 8, 7, 0],
@@ -79,7 +79,7 @@ const stitches: PlantShape = (mould) =>
       6,
     ),
     color: ridge,
-    feel: 'weave',
+    surface: 'weave',
     foot: [0.5, 6],
   }));
 

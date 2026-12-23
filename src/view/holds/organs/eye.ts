@@ -18,7 +18,7 @@ export interface EyeLook {
   fold: THREE.Color;
   /** Its wet edge. */
   rim: THREE.Color;
-  feel: Surface;
+  surface: Surface;
   scale: number;
   glow: string;
 }
@@ -54,7 +54,7 @@ export class Eye {
     this.ball = addFlesh(
       this.head,
       new THREE.SphereGeometry(look.radius, 64, 44),
-      { color: look.white, feel: 'glaze', scale: 0.2, glow: '#ffb49a' },
+      { color: look.white, surface: 'glaze', scale: 0.2, glow: '#ffb49a' },
       mood,
       {
         ...EYEBALL,
@@ -86,7 +86,7 @@ export class Eye {
 }
 
 /** Half a sphere of thick hide, folded near its edge, with a rolled wet rim. Its dome points up. */
-function eyelid({ radius, lid, fold, rim, feel }: EyeLook): THREE.BufferGeometry {
+function eyelid({ radius, lid, fold, rim, surface }: EyeLook): THREE.BufferGeometry {
   const outside = halfSphere(radius * 1.1, 56, 26);
   sculpt(outside, (point) => {
     const up = point.y / (radius * 1.1);
@@ -97,12 +97,12 @@ function eyelid({ radius, lid, fold, rim, feel }: EyeLook): THREE.BufferGeometry
     point.z *= swell;
   });
   return fuse([
-    { g: outside, color: lid, feel },
-    { g: turnedInsideOut(halfSphere(radius * 1.02, 40, 14)), color: fold, feel: 'glaze' },
+    { geometry: outside, color: lid, surface },
+    { geometry: turnedInsideOut(halfSphere(radius * 1.02, 40, 14)), color: fold, surface: 'glaze' },
     {
-      g: new THREE.TorusGeometry(radius * 1.085, radius * 0.075, 12, 64).rotateX(Math.PI / 2),
+      geometry: new THREE.TorusGeometry(radius * 1.085, radius * 0.075, 12, 64).rotateX(Math.PI / 2),
       color: rim,
-      feel: 'glaze',
+      surface: 'glaze',
     },
   ]);
 }

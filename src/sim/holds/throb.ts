@@ -172,7 +172,7 @@ function swellTubes(hold: Hold, dt: number): void {
   const { organ } = hold;
   const memory = memoryOf(hold);
   const isBeating = organ.act === 'draw' || organ.act === 'pulse';
-  const strength = isBeating ? organ.windUp || (memory.going ? 1 - memory.t * 3 : 0) : 0;
+  const strength = isBeating ? organ.windUp || (memory.going ? 1 - memory.actTime * 3 : 0) : 0;
   for (let i = 0; i < CHAMBERS; i++) {
     const tube = hold.joints[i]!;
     const swollen = isWhole(hold, i) ? clamp(strength * 1.8 - i * 0.2, 0, 1) : 0;
@@ -210,7 +210,7 @@ const ACTS: Record<string, (world: World, hold: Hold, stage: Stage) => Beat> = {
   skip,
 };
 
-const isStrokeOver = (hold: Hold): boolean => memoryOf(hold).t > moodOf(hold).beat * STROKE;
+const isStrokeOver = (hold: Hold): boolean => memoryOf(hold).actTime > moodOf(hold).beat * STROKE;
 
 /** A long pull, and cells swell. */
 function draw(world: World, hold: Hold, stage: Stage): Beat {
@@ -247,6 +247,6 @@ function skip(world: World, hold: Hold, stage: Stage): Beat {
   const memory = memoryOf(hold);
   memory.want = 1;
   if (stage === 'go' && hold.random() < 0.5) say(world, hold, 'no');
-  if (stage === 'going' && memory.t > moodOf(hold).skip) finish(hold, 0.2);
+  if (stage === 'going' && memory.actTime > moodOf(hold).skip) finish(hold, 0.2);
   return { beat: 0, pull: 0 };
 }

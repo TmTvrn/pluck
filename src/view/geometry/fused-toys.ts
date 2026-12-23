@@ -5,11 +5,11 @@ import type { Surface } from '../../theme/index.ts';
 import { SURFACE_ID } from '../materials/index.ts';
 import { cluster, stripped } from './merging.ts';
 
-/** One piece of a toy: a shape with its own colour and feel. */
+/** One piece of a toy: a shape with its own colour and surface. */
 export interface ToyPiece {
-  g: THREE.BufferGeometry;
+  geometry: THREE.BufferGeometry;
   color: THREE.ColorRepresentation;
-  feel?: Surface;
+  surface?: Surface;
   /** Lets instanceColor dye it. */
   tint?: boolean;
   /** Shades it where it meets the ground: how dark, up to what height. */
@@ -20,7 +20,7 @@ export interface ToyPiece {
 export const fuse = (pieces: readonly ToyPiece[]): THREE.BufferGeometry => cluster(pieces.map(dressed));
 
 function dressed(piece: ToyPiece): THREE.BufferGeometry {
-  const shape = stripped(piece.g);
+  const shape = stripped(piece.geometry);
   const height = shape.attributes.position!;
   const count = height.count;
   const color = new THREE.Color(piece.color);
@@ -34,7 +34,7 @@ function dressed(piece: ToyPiece): THREE.BufferGeometry {
   const same = (value: number): THREE.BufferAttribute =>
     new THREE.BufferAttribute(new Float32Array(count).fill(value), 1);
   shape.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  shape.setAttribute('aFeel', same(SURFACE_ID[piece.feel ?? 'rubber']));
+  shape.setAttribute('aFeel', same(SURFACE_ID[piece.surface ?? 'rubber']));
   shape.setAttribute('aTint', same(piece.tint ? 1 : 0));
   return shape;
 }

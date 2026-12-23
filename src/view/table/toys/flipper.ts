@@ -66,8 +66,8 @@ export function makeFlipper(workshop: Workshop): DrawToy {
   const boot = workshop.make(
     ({ isFine }) =>
       fuse([
-        { g: paddle(27, 18, 27, 6, isFine), color: '#ffffff', tint: true, foot: [0.35, 9] },
-        { g: paddle(17, 8.5, 9, 3, isFine).translate(0, 23, 0), color: ROLE_COLOR.ivory },
+        { geometry: paddle(27, 18, 27, 6, isFine), color: '#ffffff', tint: true, foot: [0.35, 9] },
+        { geometry: paddle(17, 8.5, 9, 3, isFine).translate(0, 23, 0), color: ROLE_COLOR.ivory },
       ]),
     { material: workshop.rubber, most: MOST, keepsShadow: true },
   );

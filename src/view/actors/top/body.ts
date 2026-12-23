@@ -60,7 +60,7 @@ export class Body {
     addSolid(
       this.spinning,
       rubberParts(),
-      bendMaterial(matte({ color: '#ffffff', feel: 'rubber', scale: 0.7, glow: '#ffd7b8' }), {
+      bendMaterial(matte({ color: '#ffffff', surface: 'rubber', scale: 0.7, glow: '#ffd7b8' }), {
         ...TYRE,
         uniforms: { uBlur: this.blur, uSing: this.singing, uHurt: this.hurt },
       }),

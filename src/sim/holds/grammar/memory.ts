@@ -1,8 +1,7 @@
 // What a Hold remembers from one tick to the next. The model keeps it as a bag of numbers, which is all others need;
 // inside the Holds each kind names what it keeps there with an interface of its own.
 //
-// Read from outside, so renaming these means looking there too: t, going, rest, windFor, grip, extent, turn, sure,
-// and what a hand is doing (f, g, b, dir, tx, ty).
+// The view, the warnings and the tests read some of these by name, and no type checks those spellings.
 import type { Hold } from '../../../model/index.ts';
 
 export interface HoldMemory {
@@ -10,7 +9,7 @@ export interface HoldMemory {
   /** Seconds the wind-up is to last. */
   windFor: number;
   /** Seconds into the wind-up, and after it into the act itself. */
-  t: number;
+  actTime: number;
   /** 1 once the wind-up is over. */
   going: number;
   /** Seconds before it may begin another act, and how many it has begun. */
@@ -50,7 +49,7 @@ export interface HoldMemory {
 
 export const newMemory = (): HoldMemory => ({
   windFor: 1,
-  t: 0,
+  actTime: 0,
   going: 0,
   rest: 1.5,
   step: 0,

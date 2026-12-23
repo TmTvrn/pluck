@@ -244,8 +244,8 @@ function yank(world: World, hold: Hold, stage: Stage): void {
   if (stage !== 'going') return;
   const memory = memoryOf<ListenerMemory>(hold);
   const mood = moodOf(hold);
-  memory.tug = yankStrength(mood.pull, memory.t);
-  if (memory.t <= YANK_TIME) return;
+  memory.tug = yankStrength(mood.pull, memory.actTime);
+  if (memory.actTime <= YANK_TIME) return;
   memory.tug = 0;
   memory.heard = world.noise.at;
   finish(hold, mood.rest);
@@ -260,7 +260,7 @@ function shriek(world: World, hold: Hold, stage: Stage): void {
     const gaps = [0, 1, 2, 3].map((i) => ({ angle: first + (i * TAU) / 4, halfAngle: 0.3 }));
     sendRing(world, hold, hold, 215, 440, gaps, 80);
   }
-  if (stage === 'going' && memory.t > 0.5) finish(hold, 2);
+  if (stage === 'going' && memory.actTime > 0.5) finish(hold, 2);
 }
 
 /** Left in peace it imagines things: it strains after some place near you, never quite at you. */

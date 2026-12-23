@@ -8,7 +8,7 @@ const SPIKES = 9;
 
 /** A soft saddle on a cruel wheel. It spins, faster the faster it goes. */
 export const BURR: MinionLook = {
-  skin: { feel: 'ribbed', scale: 0.8 },
+  skin: { surface: 'ribbed', scale: 0.8 },
   body: () =>
     cluster([
       painted(new THREE.TorusGeometry(12, 6.4, 14, 32).rotateX(Math.PI / 2), '#a75a4e'),

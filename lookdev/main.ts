@@ -80,15 +80,15 @@ function add(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y 
 
 function layGround(): void {
   const plane = new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2);
-  add(plane, matte({ color: GROUND.mid, feel: 'flock', scale: 0.12, glow: GROUND.glow }));
+  add(plane, matte({ color: GROUND.mid, surface: 'flock', scale: 0.12, glow: GROUND.glow }));
 }
 
 /** Each surface on a ball and on a block. */
 function showSurfaces(): void {
-  SWATCHES.forEach(([feel, color], i) => {
+  SWATCHES.forEach(([surface, color], i) => {
     const x = -315 + i * 90;
-    add(new THREE.SphereGeometry(36, 48, 32), matte({ color, feel, scale: 0.3 }), x, 30, -190);
-    add(slab(64, 26, 50, 7), matte({ color, feel, scale: 0.3 }), x, 0, -110);
+    add(new THREE.SphereGeometry(36, 48, 32), matte({ color, surface, scale: 0.3 }), x, 30, -190);
+    add(slab(64, 26, 50, 7), matte({ color, surface, scale: 0.3 }), x, 0, -110);
   });
 }
 
@@ -136,7 +136,7 @@ function showSteel(): void {
 
 /** A stretch of a Hold's armoured ring. */
 function showArmour(): void {
-  const hide = matte({ color: GROUND.hold, feel: 'hide', scale: 0.3, glow: GROUND.holdGlow });
+  const hide = matte({ color: GROUND.hold, surface: 'hide', scale: 0.3, glow: GROUND.holdGlow });
   for (let i = 0; i < 5; i++)
     add(arcSlab(120, 32, 0.24, 24, 6), hide, 60, 0, 260).rotation.y = -(i - 2) * 0.53;
 }
@@ -148,5 +148,5 @@ function showTube(): void {
     new THREE.Vector3(320, 20, 110),
     new THREE.Vector3(360, 0, 160),
   ];
-  add(tube(path, 12), matte({ color: '#d08a4a', feel: 'weave', scale: 0.5 }));
+  add(tube(path, 12), matte({ color: '#d08a4a', surface: 'weave', scale: 0.5 }));
 }

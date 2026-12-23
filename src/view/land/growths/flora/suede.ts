@@ -8,7 +8,7 @@ const { ridge, vein, hold, accent } = LAND_LOOK.suede;
 /** Fat pile-covered loops that dive in and out of the ground, buttoned in sea glass. */
 const loops: PlantShape = (mould) => [
   {
-    g: mould.tube(
+    geometry: mould.tube(
       [
         [-44, -18, 6],
         [-40, 26, 2],
@@ -22,11 +22,11 @@ const loops: PlantShape = (mould) => [
       10,
     ),
     color: mixed(ridge, 0.06),
-    feel: 'flock',
+    surface: 'flock',
     foot: [0.62, 46],
   },
   {
-    g: mould.tube(
+    geometry: mould.tube(
       [
         [14, -16, -26],
         [20, 12, -22],
@@ -39,11 +39,11 @@ const loops: PlantShape = (mould) => [
       9,
     ),
     color: mixed(vein, 0.05),
-    feel: 'flock',
+    surface: 'flock',
     foot: [0.6, 26],
   },
-  { g: mould.hoop(17.5, 4.2, 7, 18).rotateX(1.35).translate(-42, 17, 3), color: hold },
-  { g: mould.hoop(17.5, 4.2, 7, 18).rotateX(1.45).rotateZ(0.3).translate(35, 21, 7), color: hold },
+  { geometry: mould.hoop(17.5, 4.2, 7, 18).rotateX(1.35).translate(-42, 17, 3), color: hold },
+  { geometry: mould.hoop(17.5, 4.2, 7, 18).rotateX(1.45).rotateZ(0.3).translate(35, 21, 7), color: hold },
 ];
 
 /** Soft drums piled up, each a different size. */
@@ -56,7 +56,7 @@ const drums: PlantShape = (mould) =>
       [27, 51],
     ] as const
   ).map(([radius, y], i) => ({
-    g: mould
+    geometry: mould
       .lathe(
         [
           [0, y - 2],
@@ -70,7 +70,7 @@ const drums: PlantShape = (mould) =>
       )
       .translate(i * i * 1.4, 0, -i * 2),
     color: mixed(i % 2 ? ridge : vein, i * 0.08, accent),
-    feel: 'flock',
+    surface: 'flock',
     foot: [0.5, 24],
   }));
 
@@ -85,7 +85,7 @@ const tuft: PlantShape = (mould) =>
       [5, -8, 8, 3.4],
     ] as const
   ).map(([x, z, height, radius], i) => ({
-    g: mould
+    geometry: mould
       .lathe(
         [
           [radius * 0.8, -2],
@@ -100,7 +100,7 @@ const tuft: PlantShape = (mould) =>
       .rotateX(z * 0.045)
       .translate(x, 0, z),
     color: mixed(vein, 0.3 + i * 0.14, ridge),
-    feel: 'flock',
+    surface: 'flock',
     foot: [0.7, 10],
   }));
 

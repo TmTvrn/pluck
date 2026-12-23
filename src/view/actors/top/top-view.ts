@@ -33,7 +33,7 @@ export class TopView {
   private isNew = true;
 
   constructor(scene: THREE.Scene) {
-    this.rings = new Hoops(scene, 24, { feel: 'rubber', castsShadow: false, segments: 40 });
+    this.rings = new Hoops(scene, 24, { surface: 'rubber', castsShadow: false, segments: 40 });
     this.body = new Body(scene);
     this.petals = new FieldPetals(scene);
     this.carried = new CarriedCrystals(scene);

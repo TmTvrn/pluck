@@ -2,7 +2,7 @@
 import type { Vec } from '../../math/index.ts';
 import { angleOf } from '../../math/index.ts';
 import type { Hold, HoldImpact, Shot, World } from '../../model/index.ts';
-import { damageCell, mid } from '../holds/index.ts';
+import { damageCell, cellCentre } from '../holds/index.ts';
 import { MINION_RADIUS, damageMinion } from '../hostiles/index.ts';
 import { strikeByShot } from '../table/index.ts';
 import { kickBack, launchTop, makeNoise } from '../top/index.ts';
@@ -73,7 +73,7 @@ function blastHold(
   if (distance > reach + 520) return;
   hold.cells.forEach((cell, i) => {
     if (cell.hp <= 0) return;
-    const middle = mid(cell);
+    const middle = cellCentre(cell);
     const size = cell.kind === 'gem' ? cell.r * 0.5 : 0;
     if (Math.hypot(middle.x - at.x, middle.y - at.y) <= reach + size) damageCell(world, hold, i, 2);
   });

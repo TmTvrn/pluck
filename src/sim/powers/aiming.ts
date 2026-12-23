@@ -1,6 +1,6 @@
 import { angleOf, shortestTurn } from '../../math/index.ts';
 import type { Hold, World } from '../../model/index.ts';
-import { mid, traceHold } from '../holds/index.ts';
+import { cellCentre, traceHold } from '../holds/index.ts';
 import { holdInReach, leanDirection } from '../top/index.ts';
 
 /** A target within `assist` radians of the aim, and `reach` units, finishes the job. */
@@ -45,7 +45,7 @@ function bestTargetNear(world: World, wanted: number): number | undefined {
     offer(hold.x, hold.y, isOrganInSight(world, hold) ? BIAS.organInSight : BIAS.organHidden);
     for (const cell of hold.cells) {
       if (cell.hp <= 0) continue;
-      const middle = mid(cell);
+      const middle = cellCentre(cell);
       offer(middle.x, middle.y, BIAS.cell);
     }
   }

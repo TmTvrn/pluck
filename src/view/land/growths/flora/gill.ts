@@ -12,7 +12,7 @@ const bellows: PlantShape = (mould) => {
     const up = i / 7;
     const radius = (17 + 13 * Math.abs(Math.sin(i * 1.15 + 0.7))) * (1 - up * 0.2);
     return {
-      g: mould
+      geometry: mould
         .lathe(
           [
             [radius * 0.55, 0],
@@ -44,8 +44,8 @@ const bellows: PlantShape = (mould) => {
   );
   return [
     ...ribs,
-    { g: ear.rotateZ(-0.5).translate(39, 78, 0), color: ridge },
-    { g: mould.ball(8, [45, 89, 0], 0.8), color: hold },
+    { geometry: ear.rotateZ(-0.5).translate(39, 78, 0), color: ridge },
+    { geometry: mould.ball(8, [45, 89, 0], 0.8), color: hold },
   ];
 };
 
@@ -55,7 +55,7 @@ const pleats: PlantShape = (mould) =>
     const across = i / 8 - 0.5;
     const height = 52 * (1 - 3 * across * across) + 8;
     return {
-      g: mould
+      geometry: mould
         .hoop(height * 0.5, 5.2, 7, 14, Math.PI)
         .scale(1, 1.25, 1)
         .rotateY(Math.PI / 2 + across * 0.9)
@@ -68,7 +68,7 @@ const pleats: PlantShape = (mould) =>
 /** Three little arches, one inside the other. */
 const arches: PlantShape = (mould) =>
   [0, 1, 2].map((i) => ({
-    g: mould
+    geometry: mould
       .hoop(8 + i * 5, 2.1, 6, 14, Math.PI)
       .rotateY(0.3 * i)
       .translate(0, 0, (i - 1) * 6),

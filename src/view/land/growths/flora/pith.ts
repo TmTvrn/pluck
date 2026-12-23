@@ -29,7 +29,7 @@ const washers: PlantShape = (mould) => {
   ).map(([radius, height, y], i): ToyPiece => {
     const hole = 9 + (i % 2) * 3;
     return {
-      g: mould
+      geometry: mould
         .lathe(
           [
             [radius - 4, 0, 0],
@@ -45,11 +45,11 @@ const washers: PlantShape = (mould) => {
         .rotateY(i)
         .translate(y * 0.16, y, i),
       color: i % 2 ? mixed(ridge, i * 0.1) : mixed(deep, i * 0.14, accent),
-      feel: 'pores',
+      surface: 'pores',
       foot: [0.45, 24],
     };
   });
-  return [{ g: rod, color: hold }, ...foam, { g: mould.ball(9, [17, 92, 6]), color: hold }];
+  return [{ geometry: rod, color: hold }, ...foam, { geometry: mould.ball(9, [17, 92, 6]), color: hold }];
 };
 
 /** Cups that each keep one thing safe. */
@@ -62,7 +62,7 @@ const cups: PlantShape = (mould) =>
     ] as const
   ).flatMap(([radius, x, z, lean], i): ToyPiece[] => [
     {
-      g: mould
+      geometry: mould
         .lathe(
           [
             [radius * 0.45, 0],
@@ -78,10 +78,10 @@ const cups: PlantShape = (mould) =>
         .rotateZ(lean)
         .translate(x, -2, z),
       color: i === 1 ? deep : mixed(ridge, i * 0.12),
-      feel: 'pores',
+      surface: 'pores',
       foot: [0.42, radius * 0.7],
     },
-    { g: mould.ball(radius * 0.5, [x - lean * radius * 0.7, radius * 0.82, z], 1, 11), color: hold },
+    { geometry: mould.ball(radius * 0.5, [x - lean * radius * 0.7, radius * 0.82, z], 1, 11), color: hold },
   ]);
 
 /** Three rings of foam, dropped. */
@@ -93,12 +93,12 @@ const crumbs: PlantShape = (mould) =>
       [4, -5, 12],
     ] as const
   ).map(([radius, x, z], i) => ({
-    g: mould
+    geometry: mould
       .hoop(radius, radius * 0.46, 6, 12)
       .rotateX(Math.PI / 2 + 0.2 * (i - 1))
       .translate(x, radius * 0.34, z),
     color: i === 1 ? hold : ridge,
-    feel: 'pores',
+    surface: 'pores',
     foot: [0.35, 5],
   }));
 

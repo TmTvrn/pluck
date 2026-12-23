@@ -11,7 +11,7 @@ const EMBER = '#ff4a2a';
 
 /** A pompom with a cleft: half bud, half pocket. It bobs, and banks as it flies. */
 export const MOTE: MinionLook = {
-  skin: { feel: 'flock', scale: 0.55 },
+  skin: { surface: 'flock', scale: 0.55 },
   body: () => {
     const pompom = sculpt(new THREE.SphereGeometry(RADIUS, 28, 20), (point) => {
       const angle = Math.atan2(point.x, point.y);

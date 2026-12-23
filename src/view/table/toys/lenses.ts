@@ -17,8 +17,8 @@ export const makeLenses = (workshop: Workshop): InstancePool =>
         0,
         12,
       );
-      const rim = { g: mould.tyre(11.8, 1.9, 0.6, 14, 4), color: '#342a3c' };
-      return fuse([{ g: lens, color: '#ffffff', tint: true }, ...(mould.isFine ? [rim] : [])]);
+      const rim = { geometry: mould.tyre(11.8, 1.9, 0.6, 14, 4), color: '#342a3c' };
+      return fuse([{ geometry: lens, color: '#ffffff', tint: true }, ...(mould.isFine ? [rim] : [])]);
     },
     { material: matte({ color: '#fff', mixed: true, scale: 0.05 }), most: 520, shadow: false },
   );

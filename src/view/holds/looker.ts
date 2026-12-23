@@ -70,12 +70,12 @@ export class Looker extends HoldBody {
     const { alt, raw, glow } = this.skin;
     this.addFlesh(
       new THREE.TorusGeometry(58, 19, 22, 84).rotateX(Math.PI / 2).translate(0, 8, 0),
-      { color: alt, feel: 'hide', scale: 0.42, glow },
+      { color: alt, surface: 'hide', scale: 0.42, glow },
       { ...MOUND, uniforms: { uClock: this.mood.uClock } },
     );
     this.addFlesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2).translate(0, 3, 0), {
       color: raw.clone().multiplyScalar(0.55),
-      feel: 'glaze',
+      surface: 'glaze',
     });
   }
 
@@ -89,7 +89,7 @@ export class Looker extends HoldBody {
       lid: main,
       fold: raw,
       rim: pale,
-      feel: 'hide',
+      surface: 'hide',
       scale: 0.42,
       glow,
     } as const;

@@ -10,20 +10,20 @@ export interface Skin {
   pale: THREE.Color;
   /** Under the skin. */
   raw: THREE.Color;
-  feel: Surface;
+  surface: Surface;
   scale: number;
   glow: string;
 }
 
 type SkinHues = Record<'main' | 'alt' | 'dark' | 'pale' | 'raw' | 'glow', string>;
 
-const skin = (feel: Surface, scale: number, hues: SkinHues): Skin => ({
+const skin = (surface: Surface, scale: number, hues: SkinHues): Skin => ({
   main: new THREE.Color(hues.main),
   alt: new THREE.Color(hues.alt),
   dark: new THREE.Color(hues.dark),
   pale: new THREE.Color(hues.pale),
   raw: new THREE.Color(hues.raw),
-  feel,
+  surface,
   scale,
   glow: hues.glow,
 });

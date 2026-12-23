@@ -136,8 +136,8 @@ export function lookAndListen(world: World, hold: Hold, dt: number, stage: Stage
 
 function yank(hold: Hold): void {
   const memory = memoryOf<StillMemory>(hold);
-  memory.tug = yankStrength(YANK_PULL, memory.t);
-  if (memory.t <= YANK_TIME) return;
+  memory.tug = yankStrength(YANK_PULL, memory.actTime);
+  if (memory.actTime <= YANK_TIME) return;
   memory.tug = 0;
   finish(hold, 1.3);
 }
@@ -177,7 +177,7 @@ export function breatheAndBeat(world: World, hold: Hold, dt: number, stage: Stag
 function draw(world: World, hold: Hold, stage: Stage): Breath {
   if (stage === 'winding') return { ...RESTING, beat: hold.organ.windUp * 0.5 };
   if (stage === 'go') swell(world, hold, 2, nearTop(world, hold, 1));
-  if (memoryOf(hold).t > STROKE) finish(hold, 0.1);
+  if (memoryOf(hold).actTime > STROKE) finish(hold, 0.1);
   return { ...RESTING, pull: 430, beat: 1 };
 }
 
@@ -189,7 +189,7 @@ function pulse(world: World, hold: Hold, stage: Stage): Breath {
     const gaps = [0, 1, 2].map((i) => ({ angle: mod(turn + ((i + 0.5) * TAU) / 3, TAU), halfAngle: 0.3 }));
     sendRing(world, hold, hold, 230, 640, gaps, 170);
   }
-  if (memoryOf(hold).t > STROKE) finish(hold, 0.3);
+  if (memoryOf(hold).actTime > STROKE) finish(hold, 0.3);
   return { ...RESTING, pull: -380, beat: -1 };
 }
 
@@ -197,7 +197,7 @@ function pulse(world: World, hold: Hold, stage: Stage): Breath {
 function skip(_world: World, hold: Hold, stage: Stage): Breath {
   const memory = memoryOf(hold);
   memory.want = 1;
-  if (stage === 'going' && memory.t > SKIP) finish(hold, 0.4);
+  if (stage === 'going' && memory.actTime > SKIP) finish(hold, 0.4);
   return { gape: 0.9, pull: 0, beat: 0 };
 }
 
@@ -207,13 +207,13 @@ function inhale(world: World, hold: Hold, stage: Stage, dt: number): Breath | un
   memory.want = 1;
   faceTop(world, hold, 0.8 * dt);
   if (stage === 'winding') return { ...RESTING, gape: 0.35 + 0.65 * organ.windUp };
-  const strength = Math.min(1, memory.t / INHALE_RISE);
+  const strength = Math.min(1, memory.actTime / INHALE_RISE);
   swallow(world, hold);
   if (hold.freedAt !== undefined || !organ.act) return undefined;
   if (hasCaught(world, hold)) {
     finish(hold, 0);
     begin(world, hold, 'chew', 0.02);
-  } else if (memory.t > BREATH) {
+  } else if (memory.actTime > BREATH) {
     finish(hold, 0);
     begin(world, hold, 'blow', 0.8);
   }
@@ -237,7 +237,7 @@ function blow(world: World, hold: Hold, stage: Stage): Breath {
   }
   if (stage === 'go') beginGale(hold);
   blowGale(world, hold, WAVES, BETWEEN_WAVES);
-  if (memory.t > BLOW) finish(hold, 1);
+  if (memory.actTime > BLOW) finish(hold, 1);
   return { gape: 0.8, pull: -220, beat: -1 };
 }
 

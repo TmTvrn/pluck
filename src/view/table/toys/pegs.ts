@@ -39,12 +39,12 @@ export class Pegs {
       (mould) =>
         fuse([
           {
-            g: mould.lathe(mould.isFine ? FINE_PROFILE : ROUGH_PROFILE, 0, 16),
+            geometry: mould.lathe(mould.isFine ? FINE_PROFILE : ROUGH_PROFILE, 0, 16),
             color: ROLE_COLOR.ivory,
             foot: [0.5, 12],
           },
           {
-            g: mould.tyre(10.5, 5, 20, mould.isFine ? 16 : 9, mould.isFine ? 6 : 4),
+            geometry: mould.tyre(10.5, 5, 20, mould.isFine ? 16 : 9, mould.isFine ? 6 : 4),
             color: '#ffffff',
             tint: true,
           },

@@ -83,7 +83,7 @@ export class Listener extends HoldBody {
     const girth = (t: number): number => 25 * Math.min(1, 0.3 + 5 * Math.sin(Math.min(t, 1 - t) * 3));
     this.addFlesh(taperedTube(coilPath(this.hold.cells), girth, 150, 14).scale(1, 0.2, 1), {
       color: raw.clone().lerp(dark, 0.55),
-      feel: 'glaze',
+      surface: 'glaze',
       scale: 0.3,
       glow,
     });
@@ -102,10 +102,15 @@ export class Listener extends HoldBody {
       [40, 29],
       [40, 20],
     ];
-    this.addFlesh(lathe(rim, 0, 64), { color: main, feel: 'ribbed', scale: 0.6, glow }, undefined, this.ear);
+    this.addFlesh(
+      lathe(rim, 0, 64),
+      { color: main, surface: 'ribbed', scale: 0.6, glow },
+      undefined,
+      this.ear,
+    );
     this.addFlesh(
       new THREE.RingGeometry(0.5, DRUM_RADIUS, 48, 16).rotateX(-Math.PI / 2),
-      { color: raw, feel: 'glaze', scale: 0.35, glow: '#ffc0c0' },
+      { color: raw, surface: 'glaze', scale: 0.35, glow: '#ffc0c0' },
       { ...DRUM, uniforms: { uAmp: this.drumShake, uPush: this.drumBulge, uClock: this.mood.uClock } },
       this.ear,
     );

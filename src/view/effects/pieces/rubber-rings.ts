@@ -98,7 +98,7 @@ function flatRibbon(): THREE.BufferGeometry {
 }
 
 function beadStuff(): THREE.Material {
-  const rubber = matte({ color: '#ffffff', feel: 'rubber', scale: 0.5, glow: '#e8c0a8' });
+  const rubber = matte({ color: '#ffffff', surface: 'rubber', scale: 0.5, glow: '#e8c0a8' });
   return patchShader(withRipples(rubber), {
     name: 'bead',
     vertex: {

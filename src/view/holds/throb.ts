@@ -103,7 +103,7 @@ export class Throb extends HoldBody {
       [55, 11],
       [50, 4],
     ];
-    this.addFlesh(lathe(rim, 0, 72), { color: main, feel: 'glaze', scale: 0.35, glow });
+    this.addFlesh(lathe(rim, 0, 72), { color: main, surface: 'glaze', scale: 0.35, glow });
   }
 
   protected override react(event: GameEvent): void {
@@ -258,8 +258,8 @@ function vessel({ radius, length, x, z, tip, yaw, collar }: Vessel): ToyPiece[] 
     .rotateX(Math.PI / 2)
     .translate(0, length, 0);
   return [
-    { g: stand(lathe(pipe, 0, 32)), color: '#a92244' },
-    { g: stand(lip), color: collar, feel: 'glaze' },
+    { geometry: stand(lathe(pipe, 0, 32)), color: '#a92244' },
+    { geometry: stand(lip), color: collar, surface: 'glaze' },
   ];
 }
 
@@ -267,14 +267,14 @@ function vessel({ radius, length, x, z, tip, yaw, collar }: Vessel): ToyPiece[] 
 const claspShape = (hinge: THREE.Color): THREE.BufferGeometry =>
   fuse([
     {
-      g: new THREE.CapsuleGeometry(4.2, 21, 6, 14).rotateZ(Math.PI / 2).translate(12.5, 3.5, 0),
+      geometry: new THREE.CapsuleGeometry(4.2, 21, 6, 14).rotateZ(Math.PI / 2).translate(12.5, 3.5, 0),
       color: '#ffffff',
-      feel: 'glaze',
+      surface: 'glaze',
       tint: true,
     },
     {
-      g: new THREE.SphereGeometry(6, 16, 10).scale(1, 0.75, 1).translate(0, 3.6, 0),
+      geometry: new THREE.SphereGeometry(6, 16, 10).scale(1, 0.75, 1).translate(0, 3.6, 0),
       color: hinge,
-      feel: 'glaze',
+      surface: 'glaze',
     },
   ]);

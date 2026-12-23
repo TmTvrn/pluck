@@ -33,7 +33,7 @@ const handRadius = (pen: WarningPen, hold: Hold): number => {
   return Math.min(Math.hypot(top.x - hold.x, top.y - hold.y), HAND_REACH);
 };
 /** Where a hand will come down. */
-const target = ({ memory, x, y }: Hold): Vec => ({ x: memory.tx ?? x, y: memory.ty ?? y });
+const target = ({ memory, x, y }: Hold): Vec => ({ x: memory.targetX ?? x, y: memory.targetY ?? y });
 const ear = (hold: Hold): Vec => hold.joints[isStill(hold) ? STILL_EAR : 0] ?? hold;
 /** Just outside everything the Hold is made of. */
 const outside = (hold: Hold): number => (hold.memory.extent ?? hold.organ.r) + 34;
@@ -54,7 +54,7 @@ const sweep: ActWarning = (pen, { hold, progress }) => {
   const radius = handRadius(pen, hold);
   const direction = hold.memory.dir ?? 1;
   const towardTop = headingToTop(pen, hold);
-  const middle = progress < 0.6 ? towardTop : (hold.memory.b ?? towardTop);
+  const middle = progress < 0.6 ? towardTop : (hold.memory.aimAngle ?? towardTop);
   const count = Math.round((SWEEP_WIDTH * radius) / ARROW_SPACING);
   for (let i = 0; i < count; i++) {
     const angle = middle + direction * (-SWEEP_WIDTH / 2 + (SWEEP_WIDTH * (i + 0.5)) / count);
@@ -72,7 +72,7 @@ const closeIn =
   (halfWidth: number): ActWarning =>
   (pen, { hold, progress }) => {
     const radius = handRadius(pen, hold);
-    const middle = hold.memory.b ?? headingToTop(pen, hold);
+    const middle = hold.memory.aimAngle ?? headingToTop(pen, hold);
     for (const side of [-1, 1])
       for (let i = 0; i < 3; i++) {
         const place = pointAt(hold, middle + side * (halfWidth - i * 0.08), radius);

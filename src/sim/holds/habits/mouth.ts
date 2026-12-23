@@ -147,7 +147,7 @@ export function beginGale(hold: Hold): void {
 /** Sends the waves of a blow as their time comes, `apart` seconds between them. */
 export function blowGale(world: World, hold: Hold, waves: number, apart: number): void {
   const memory = memoryOf<MouthMemory>(hold);
-  if (memory.blown < waves && memory.t >= memory.blown * apart) blowWave(world, hold, memory.blown++);
+  if (memory.blown < waves && memory.actTime >= memory.blown * apart) blowWave(world, hold, memory.blown++);
 }
 
 /** One lane carries a crystal, the two beside it are empty, the rest are glass. The crystal's lane walks from wave to wave. */

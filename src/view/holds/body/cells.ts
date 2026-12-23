@@ -68,10 +68,10 @@ export class CellBodies {
     private readonly feelings: Feelings,
     mood: Mood,
   ) {
-    const { feel, scale, glow } = skin;
+    const { surface, scale, glow } = skin;
     const arcs = hold.cells.filter((cell) => cell.kind === 'arc').length;
     this.crystals = sharedCrystalTray(scene);
-    this.slabs = new Slabs(scene, arcs * 2 + 14, { feel, scale, glow }, skin.raw, mood);
+    this.slabs = new Slabs(scene, arcs * 2 + 14, { surface, scale, glow }, skin.raw, mood);
     this.collars = new Hoops(scene, hold.cells.length + 24, {
       scale: 0.6,
       glow,

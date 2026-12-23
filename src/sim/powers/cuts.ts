@@ -3,7 +3,7 @@ import type { Vec } from '../../math/index.ts';
 import { alongHeading, angleOf } from '../../math/index.ts';
 import type { World } from '../../model/index.ts';
 import { privateNotes } from '../../model/index.ts';
-import { damageCell, mid } from '../holds/index.ts';
+import { damageCell, cellCentre } from '../holds/index.ts';
 import { MINION_RADIUS, damageMinion } from '../hostiles/index.ts';
 
 /** Seconds before the same minion can be cut again. */
@@ -47,7 +47,7 @@ export function cutCells(
       continue;
     hold.cells.forEach((cell, i) => {
       if (cell.hp <= 0) return;
-      const middle = mid(cell);
+      const middle = cellCentre(cell);
       const size = cell.kind === 'gem' ? cell.r : cell.thickness / 2 + 6;
       if (Math.hypot(middle.x - blade.x, middle.y - blade.y) > reach + size) return;
       if (isFreshCut(world, cell, rest)) damageCell(world, hold, i, damage);

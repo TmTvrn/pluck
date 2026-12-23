@@ -44,25 +44,25 @@ export interface HandTempo {
 
 export interface HandMemory extends HoldMemory {
   /** The finger in use, and the other one if the move takes two. */
-  f: number;
-  g: number;
+  finger: number;
+  otherFinger: number;
   /** The angle a sweep or fence is laid round, and which way a sweep goes. */
-  b: number;
+  aimAngle: number;
   dir: number;
   /** Where a tap or a reach comes down. */
-  tx: number;
-  ty: number;
+  targetX: number;
+  targetY: number;
   /** 1 once the first of two taps is done. */
   did: number;
 }
 
 export const newHandMemory = (hold: Hold): Omit<HandMemory, keyof HoldMemory> => ({
-  f: 0,
-  g: -1,
-  b: 0,
+  finger: 0,
+  otherFinger: -1,
+  aimAngle: 0,
   dir: 1,
-  tx: hold.x,
-  ty: hold.y,
+  targetX: hold.x,
+  targetY: hold.y,
   did: 0,
 });
 
@@ -87,8 +87,8 @@ export function beginHandMove(world: World, hold: Hold, move: OpeningMove, tempo
   const memory = memoryOf<HandMemory>(hold);
   const usable = handOf(hold).usable(world.top);
   if (!usable.length) return false;
-  memory.f = usable[0]!;
-  memory.g = -1;
+  memory.finger = usable[0]!;
+  memory.otherFinger = -1;
   memory.did = 0;
   if (move === 'fence' && !chooseFence(world, hold, usable)) return false;
   if (move === 'sweep') memory.dir = Math.sign(world.top.orbit) || (hold.random() < 0.5 ? 1 : -1);
@@ -105,9 +105,9 @@ function chooseFence(world: World, hold: Hold, usable: readonly number[]): boole
   const left = usable.find(isLeft);
   const right = usable.find((finger) => !isLeft(finger));
   if (left === undefined || right === undefined) return false;
-  memory.f = left;
-  memory.g = right;
-  memory.b = toTop;
+  memory.finger = left;
+  memory.otherFinger = right;
+  memory.aimAngle = toTop;
   return true;
 }
 
@@ -147,11 +147,11 @@ function end({ hold }: Turn): true {
 function trackTop({ world, hold, memory }: Turn, until: number, seconds: number): void {
   if (hold.organ.windUp >= until) return;
   const { x, y } = predictTop(world, seconds);
-  memory.tx = x;
-  memory.ty = y;
+  memory.targetX = x;
+  memory.targetY = y;
 }
 
-const target = ({ memory }: Turn): Vec => ({ x: memory.tx, y: memory.ty });
+const target = ({ memory }: Turn): Vec => ({ x: memory.targetX, y: memory.targetY });
 
 /** Hurts the top if the finger is on it. */
 function strike({ world, hold, hand }: Turn, finger: number, shoveX = 0, shoveY = 0): void {
@@ -162,7 +162,7 @@ function strike({ world, hold, hand }: Turn, finger: number, shoveX = 0, shoveY 
 /** It rears back, curled, over where you are going to be, and comes down. */
 function tap(turn: Turn): boolean {
   const { world, hold, hand, memory, tempo } = turn;
-  const finger = memory.f;
+  const finger = memory.finger;
   hand.relax(world.time, finger);
   if (!hand.canUse(finger) && !memory.grip) return end(turn);
   if (turn.isWinding) {
@@ -171,18 +171,18 @@ function tap(turn: Turn): boolean {
     return false;
   }
   hand.layOn(finger, target(turn), 24, 0, 1.02);
-  if (memory.t < 0.34) {
+  if (memory.actTime < 0.34) {
     const outward = angleFrom(hold, target(turn));
     strike(turn, finger, Math.sin(outward) * TAP_SHOVE, -Math.cos(outward) * TAP_SHOVE);
   }
-  if (memory.t < 0.62) return false;
+  if (memory.actTime < 0.62) return false;
   end(turn);
   const next = tempo.tapsTwice && !memory.did ? hand.usable(world.top).find((f) => f !== finger) : undefined;
   if (next === undefined) {
     memory.did = 0;
     return true;
   }
-  memory.f = next;
+  memory.finger = next;
   memory.did = 1;
   begin(world, hold, 'tap', tempo.tap * 0.7);
   return false;
@@ -191,41 +191,42 @@ function tap(turn: Turn): boolean {
 /** One finger laid out straight, and drawn across in front of you. */
 function sweep(turn: Turn): boolean {
   const { world, hold, hand, memory, isWinding } = turn;
-  const finger = memory.f;
+  const finger = memory.finger;
   hand.relax(world.time, finger);
   if (!hand.canUse(finger) && !memory.grip) return end(turn);
-  if (isWinding && hold.organ.windUp < 0.6) memory.b = angleFrom(hold, predictTop(world, 0.5));
-  const t = isWinding ? 0 : clamp(memory.t / SWEEP_TIME, 0, 1);
-  const angle = memory.b + memory.dir * (-0.8 + 1.6 * t * t * (3 - 2 * t));
+  if (isWinding && hold.organ.windUp < 0.6) memory.aimAngle = angleFrom(hold, predictTop(world, 0.5));
+  const t = isWinding ? 0 : clamp(memory.actTime / SWEEP_TIME, 0, 1);
+  const angle = memory.aimAngle + memory.dir * (-0.8 + 1.6 * t * t * (3 - 2 * t));
   const place = pointAt(hold, angle, Math.min(range(world, hold), FURTHEST));
   hand.layOn(finger, place, isWinding ? 6 : 16, 0.12 * memory.dir, isWinding ? 0.85 : 1);
   if (isWinding) return false;
   const along = bearing(world, hold) + memory.dir * 0.9;
   strike(turn, finger, Math.sin(along) * SWEEP_SHOVE, -Math.cos(along) * SWEEP_SHOVE);
-  return memory.t >= SWEEP_END && end(turn);
+  return memory.actTime >= SWEEP_END && end(turn);
 }
 
 /** Lays the two fingers either side of you, `apart` from the middle. */
 function layFence({ world, hold, hand, memory }: Turn, apart: number, rate: number): void {
   const distance = Math.min(range(world, hold), FURTHEST);
-  hand.layOn(memory.f, pointAt(hold, memory.b - apart, distance), rate, -0.12);
-  hand.layOn(memory.g, pointAt(hold, memory.b + apart, distance), rate, 0.12);
+  hand.layOn(memory.finger, pointAt(hold, memory.aimAngle - apart, distance), rate, -0.12);
+  hand.layOn(memory.otherFinger, pointAt(hold, memory.aimAngle + apart, distance), rate, 0.12);
 }
 
-const hasLostFence = ({ hand, memory }: Turn): boolean => !hand.canUse(memory.f) || !hand.canUse(memory.g);
+const hasLostFence = ({ hand, memory }: Turn): boolean =>
+  !hand.canUse(memory.finger) || !hand.canUse(memory.otherFinger);
 
 /** A finger comes down on each side of you, and each swells one of its crystals. */
 function fence(turn: Turn): boolean {
   const { world, hold, hand, memory, isWinding } = turn;
-  hand.relax(world.time, memory.f, memory.g);
+  hand.relax(world.time, memory.finger, memory.otherFinger);
   if (hasLostFence(turn)) return end(turn);
   if (turn.stage === 'go')
-    for (const finger of [memory.f, memory.g])
+    for (const finger of [memory.finger, memory.otherFinger])
       swell(world, hold, 1, (cell) => (cell.group === hand.groupOf(finger) ? 0 : 99));
   layFence(turn, isWinding ? 0.95 - 0.3 * hold.organ.windUp : 0.5, 7);
-  if (isWinding || memory.t < FENCE_TIME) return false;
+  if (isWinding || memory.actTime < FENCE_TIME) return false;
   end(turn);
-  const isInside = Math.abs(shortestTurn(memory.b, bearing(world, hold))) < 0.6;
+  const isInside = Math.abs(shortestTurn(memory.aimAngle, bearing(world, hold))) < 0.6;
   if (!turn.tempo.pinches || !isInside) return true;
   begin(world, hold, 'pinch', PINCH_WINDUP);
   return false;
@@ -234,23 +235,23 @@ function fence(turn: Turn): boolean {
 /** The fence trembles, and closes. */
 function pinch(turn: Turn): boolean {
   const { world, hold, hand, memory, isWinding } = turn;
-  hand.relax(world.time, memory.f, memory.g);
+  hand.relax(world.time, memory.finger, memory.otherFinger);
   if (hasLostFence(turn)) return end(turn);
-  if (!isWinding && memory.t < 0.4) {
-    strike(turn, memory.f);
-    strike(turn, memory.g);
+  if (!isWinding && memory.actTime < 0.4) {
+    strike(turn, memory.finger);
+    strike(turn, memory.otherFinger);
   }
   const { windUp } = hold.organ;
   if (isWinding) layFence(turn, 0.5 + 0.12 * Math.sin(windUp * 40) * windUp, 20);
   else layFence(turn, 0.12, 13);
-  return !isWinding && memory.t >= 0.6 && end(turn);
+  return !isWinding && memory.actTime >= 0.6 && end(turn);
 }
 
 /** Comes down open, and if it finds you closes on you. */
 function reach(turn: Turn): boolean {
   const { world, hold, hand, memory } = turn;
   const { top } = world;
-  const finger = memory.f;
+  const finger = memory.finger;
   hand.relax(world.time, finger);
   if (!hand.canUse(finger) && !memory.grip) return end(turn);
   if (turn.isWinding) {
@@ -260,24 +261,24 @@ function reach(turn: Turn): boolean {
   }
   if (memory.grip) return drawBackAndThrow(turn);
   hand.layOn(finger, target(turn), 17, 0.06, 1.04);
-  const hasYou = memory.t < 0.5 && top.surgeLeft <= 0 && hand.isTouching(finger, top);
+  const hasYou = memory.actTime < 0.5 && top.surgeLeft <= 0 && hand.isTouching(finger, top);
   if (hasYou && seize(world, hold, GRAB_TIME)) {
     strikeTop(world, DAMAGE.fling, hold.kind);
-    memory.t = 0.001;
+    memory.actTime = 0.001;
     say(world, hold, 'keep');
     sayAct(world, hold, 'fling', top);
     return false;
   }
-  return memory.t > 0.75 && end(turn);
+  return memory.actTime > 0.75 && end(turn);
 }
 
 /** It has you: a slow draw back, then the throw. */
 function drawBackAndThrow(turn: Turn): boolean {
   const { world, hold, hand, memory } = turn;
   const { top } = world;
-  const finger = memory.f;
+  const finger = memory.finger;
   const tip = hand.tip(finger);
-  const drawn = Math.min(1, memory.t / 0.8);
+  const drawn = Math.min(1, memory.actTime / 0.8);
   hand.want(finger, -0.5 * drawn, 0.3 + 0.5 * drawn, 0.9 - 0.2 * drawn, 8);
   if (!carry(world, hold, tip.x, tip.y)) return end(turn);
   if (grabTimeLeft(world) > 0 && hand.canUse(finger)) return false;
@@ -299,9 +300,9 @@ function fist(turn: Turn): boolean {
     return false;
   }
   for (let f = 0; f < hand.count; f++) hand.want(f, 0.25, 1.15, 0.6, 20);
-  memory.want = memory.t < 0.5 ? 0.6 : 0.1;
+  memory.want = memory.actTime < 0.5 ? 0.6 : 0.1;
   if (turn.stage === 'go') sendRing(world, hold, hold, 225, 480, gapsBetweenFingers(hand), 150);
-  return memory.t >= 1 && end(turn);
+  return memory.actTime >= 1 && end(turn);
 }
 
 const gapsBetweenFingers = (hand: Hand): Gap[] =>

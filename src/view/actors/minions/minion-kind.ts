@@ -41,7 +41,7 @@ export interface Stance {
 
 /** One sort of minion. Its front is -z, and it is modelled at its real size. */
 export interface MinionLook {
-  skin: Pick<MatteOptions, 'feel' | 'scale'>;
+  skin: Pick<MatteOptions, 'surface' | 'scale'>;
   /** The toy itself, painted. */
   body: () => THREE.BufferGeometry;
   /** The hot black splinters that say not to touch. */

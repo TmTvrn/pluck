@@ -8,8 +8,17 @@ const { deep, ridge, vein, toyB } = LAND_LOOK.marrow;
 
 /** Bone that has forgotten which body it was for. */
 const bones: PlantShape = (mould) => {
-  const limb = (g: ToyPiece['g']): ToyPiece => ({ g, color: ridge, feel: 'plaster', foot: [0.55, 40] });
-  const joint = (g: ToyPiece['g']): ToyPiece => ({ g, color: ridge, feel: 'plaster' });
+  const limb = (geometry: ToyPiece['geometry']): ToyPiece => ({
+    geometry,
+    color: ridge,
+    surface: 'plaster',
+    foot: [0.55, 40],
+  });
+  const joint = (geometry: ToyPiece['geometry']): ToyPiece => ({
+    geometry,
+    color: ridge,
+    surface: 'plaster',
+  });
   return [
     limb(
       mould.tube(
@@ -65,9 +74,9 @@ const drops: PlantShape = (mould) =>
       [21, 68, 0.7],
     ] as const
   ).map(([radius, y, flatness], i) => ({
-    g: mould.ball(radius, [i * i * 1.6, y + radius * 0.6 * flatness, i * 1.5], flatness, 16),
+    geometry: mould.ball(radius, [i * i * 1.6, y + radius * 0.6 * flatness, i * 1.5], flatness, 16),
     color: i % 2 ? mixed(vein, 0.1) : i ? toyB : deep,
-    feel: 'rubber',
+    surface: 'rubber',
     foot: [0.5, 24],
   }));
 
@@ -80,9 +89,9 @@ const beads: PlantShape = (mould) =>
       [3.2, 3, 11],
     ] as const
   ).map(([radius, x, z]) => ({
-    g: mould.ball(radius, [x, radius * 0.45, z], 0.75, 12),
+    geometry: mould.ball(radius, [x, radius * 0.45, z], 0.75, 12),
     color: mixed(vein, 0.15, deep),
-    feel: 'rubber',
+    surface: 'rubber',
     foot: [0.4, 5],
   }));
 

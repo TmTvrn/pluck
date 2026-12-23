@@ -15,9 +15,9 @@ export function makeSpinner(workshop: Workshop, pegs: Pegs): DrawToy {
   const vane = workshop.make(
     (mould) =>
       fuse([
-        { g: mould.slab(1, 34, 6, 2.5).translate(0, -17, 0), color: ROLE_COLOR.ivory },
-        { g: mould.slab(0.86, 8, 9, 3).translate(0, 5, 0), color: '#ffffff', tint: true },
-        { g: mould.slab(0.86, 8, 9, 3).translate(0, -13, 0), color: '#ffffff', tint: true },
+        { geometry: mould.slab(1, 34, 6, 2.5).translate(0, -17, 0), color: ROLE_COLOR.ivory },
+        { geometry: mould.slab(0.86, 8, 9, 3).translate(0, 5, 0), color: '#ffffff', tint: true },
+        { geometry: mould.slab(0.86, 8, 9, 3).translate(0, -13, 0), color: '#ffffff', tint: true },
       ]),
     { material: workshop.rubber, most: MOST },
   );

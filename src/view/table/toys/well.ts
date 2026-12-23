@@ -64,12 +64,12 @@ function closeSeam(normals: THREE.BufferAttribute | THREE.InterleavedBufferAttri
 /** Well: a dish that turns, faster as it pulls, in a rubber rim. */
 export function makeWell(workshop: Workshop): DrawToy {
   const dishes = workshop.make(dish(), {
-    material: matte({ color: '#ffffff', vertexColors: true, feel: 'glaze', scale: 0.2 }),
+    material: matte({ color: '#ffffff', vertexColors: true, surface: 'glaze', scale: 0.2 }),
     most: MOST,
     shadow: false,
   });
   const rims = workshop.make(
-    fuse([{ g: new ToyMould(true).tyre(1.03, 0.055, 0.01), color: '#ffffff', tint: true }]),
+    fuse([{ geometry: new ToyMould(true).tyre(1.03, 0.055, 0.01), color: '#ffffff', tint: true }]),
     { material: workshop.rubber, most: MOST },
   );
 

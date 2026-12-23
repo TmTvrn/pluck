@@ -15,8 +15,8 @@ export function makeDropTarget(workshop: Workshop): DrawToy {
   const tile = workshop.make(
     (mould) =>
       fuse([
-        { g: mould.slab(50, 46, 13, 5), color: '#ffffff', tint: true, foot: [0.4, 10] },
-        { g: mould.slab(34, 24, 17, 4).translate(0, 12, 0), color: ROLE_COLOR.ivory },
+        { geometry: mould.slab(50, 46, 13, 5), color: '#ffffff', tint: true, foot: [0.4, 10] },
+        { geometry: mould.slab(34, 24, 17, 4).translate(0, 12, 0), color: ROLE_COLOR.ivory },
       ]),
     { material: workshop.rubber, most: MOST },
   );

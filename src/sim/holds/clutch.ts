@@ -165,7 +165,7 @@ export const clutch: HoldBehaviour = {
   broke(world, hold, index) {
     for (let i = index + 1; i % KNUCKLES.length; i++) dropCell(world, hold, i);
     const memory = memoryOf<ClutchMemory>(hold);
-    const isHoldingFinger = Math.floor(index / KNUCKLES.length) === memory.f;
+    const isHoldingFinger = Math.floor(index / KNUCKLES.length) === memory.finger;
     if (!memory.grip || !isHoldingFinger) return;
     drop(world, hold);
     finish(hold, 0.6);

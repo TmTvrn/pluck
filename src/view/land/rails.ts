@@ -113,8 +113,8 @@ function wireTriangles(pieces: number, sides: number): number[] {
 /** A foot under every so many units of rail, and a broader one at each loose end. */
 function feetOf(rails: readonly Rail[], foot: THREE.BufferGeometry): THREE.BufferGeometry {
   const color = LAND_LOOK[rails[0]!.land].hold;
-  const paintedFoot = fuse([{ g: foot, color, foot: [0.5, 5] }]);
-  const paintedEnd = fuse([{ g: endFoot(), color, foot: [0.5, 8] }]);
+  const paintedFoot = fuse([{ geometry: foot, color, foot: [0.5, 5] }]);
+  const paintedEnd = fuse([{ geometry: endFoot(), color, foot: [0.5, 8] }]);
   const feet: THREE.BufferGeometry[] = [];
   const place = (shape: THREE.BufferGeometry, { x, y }: Vec): void => {
     feet.push(shape.clone().translate(x, 0, y));

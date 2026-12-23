@@ -202,7 +202,7 @@ export class Bot {
       rail,
       r: railRadiusAt(rail, top.angle),
       bearing: angleOf(top.x - hold.x, top.y - hold.y),
-      turn: `${hold.id}${hold.organ.act}${Math.round((world.time - hold.memory.t!) * 5)}`,
+      turn: `${hold.id}${hold.organ.act}${Math.round((world.time - hold.memory.actTime!) * 5)}`,
       plan: newPlan(),
       flee: 0,
       stay: false,
@@ -274,9 +274,9 @@ export class Bot {
     const { top, hold, r, bearing, turn, plan } = look;
     const { memory, organ } = hold;
     const { act } = organ;
-    const isCommitted = organ.windUp > 0.6 || (memory.going! > 0 && memory.t! < 0.35);
+    const isCommitted = organ.windUp > 0.6 || (memory.going! > 0 && memory.actTime! < 0.35);
     if ((act === 'tap' || act === 'reach') && isCommitted && !memory.grip && this.notices(turn)) {
-      const off = shortestTurn(angleOf(memory.tx! - hold.x, memory.ty! - hold.y), bearing);
+      const off = shortestTurn(angleOf(memory.targetX! - hold.x, memory.targetY! - hold.y), bearing);
       if (Math.abs(off) * r < 85)
         look.flee ||= Math.abs(top.orbit) > 0.3 ? Math.sign(top.orbit) : Math.sign(off) || 1;
     }

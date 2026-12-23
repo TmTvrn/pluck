@@ -26,7 +26,7 @@ export class ShotsView {
 
   constructor(scene: THREE.Scene) {
     const tray = sharedCrystalTray(scene);
-    const rubber = { feel: 'rubber', scale: 0.9, glow: '#ffffff', segments: 36 } as const;
+    const rubber = { surface: 'rubber', scale: 0.9, glow: '#ffffff', segments: 36 } as const;
     this.collars = new Hoops(scene, MOST_COLLARS, rubber);
     this.shards = new GlassShards(scene);
     this.swells = new GroundSwells(scene);
