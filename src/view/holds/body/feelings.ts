@@ -93,7 +93,7 @@ export class Feelings {
 
   /** A fast shiver, up to `size` either way. Each `seed` shivers out of step. */
   tremble(seed: number, size: number): number {
-    return this.isCalm ? 0 : Math.sin(this.time * 53 + seed * 2.1) * size;
+    return this.isCalm || size === 0 ? 0 : Math.sin(this.time * 53 + seed * 2.1) * size;
   }
 
   private startle(kick: number): void {

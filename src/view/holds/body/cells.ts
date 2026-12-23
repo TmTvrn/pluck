@@ -239,10 +239,10 @@ export class CellBodies {
   private drawCrystal(i: number, x: number, seat: number, z: number, size: number, yaw: number): void {
     const { feelings } = this;
     const cell = this.hold.cells[i]!;
+    if (!cell.power) return;
     const state = this.states[i]!;
     const ripe = cell.reload > 0 ? 0.3 + 0.4 * (1 - clamp(cell.reload / 1.8, 0, 1)) : 1;
     state.ripeness = approach(state.ripeness, ripe, cell.reload > 2 ? 30 : 7, feelings.dt);
-    if (!cell.power) return;
     const { charge } = cell;
     const swelling = smoothstep(charge);
     const sunk = this.sunk(i);

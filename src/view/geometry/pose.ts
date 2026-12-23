@@ -18,9 +18,8 @@ export function pose(
   pitch = 0,
   roll = 0,
 ): THREE.Matrix4 {
-  return matrix.compose(
-    position.set(x, y, z),
-    rotation.setFromEuler(angles.set(pitch, yaw, roll, 'YXZ')),
-    scale.set(scaleX, scaleY, scaleZ),
-  );
+  // Most things only turn. The general way gives them the same answer, with three times the trigonometry.
+  if (pitch === 0 && roll === 0) rotation.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+  else rotation.setFromEuler(angles.set(pitch, yaw, roll, 'YXZ'));
+  return matrix.compose(position.set(x, y, z), rotation, scale.set(scaleX, scaleY, scaleZ));
 }
