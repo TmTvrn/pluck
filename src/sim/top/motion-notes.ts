@@ -30,7 +30,7 @@ export interface Swing {
 }
 
 /** A change of lane asked for in the middle of another. */
-export interface LaneRequest {
+interface LaneRequest {
   isOutward: boolean;
   x: number;
   y: number;

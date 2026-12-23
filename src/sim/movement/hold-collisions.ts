@@ -1,5 +1,5 @@
 // The top runs into a Hold. Soft things bounce it; a hard enough run cracks a cell, or hurts an organ that is open.
-import type { HoldImpact, Top, World } from '../../model/index.ts';
+import type { HoldImpact, Organ, Top, World } from '../../model/index.ts';
 import { damageCell, damageOrgan } from '../holds/index.ts';
 import type { MotionNotes } from '../top/index.ts';
 import { addSpin, makeNoise } from '../top/index.ts';
@@ -11,8 +11,6 @@ const RAM = {
   cell: { speed: 600, back: 520, rest: 0.3 },
   organ: { speed: 420, back: 760, rest: 0.9 },
 } as const;
-/** An organ this far open can be hurt. */
-const ORGAN_OPEN = 0.35;
 /** Bumps closer together than this, in seconds, are one bump to the ear. */
 const QUIET = 0.09;
 
@@ -52,8 +50,7 @@ function ram(world: World, motion: MotionNotes, impact: HoldImpact, closing: num
     return Math.max(bounce, RAM.cell.back);
   }
   const { organ } = impact.hold;
-  const isOpen = organ.open > ORGAN_OPEN || organ.stunLeft > 0;
-  if (!isOpen || closing <= RAM.organ.speed || !isRested) return Math.max(bounce, BOUNCE.organ);
+  if (!canBeHurt(organ) || closing <= RAM.organ.speed || !isRested) return Math.max(bounce, BOUNCE.organ);
   motion.ramRestLeft = RAM.organ.rest;
   const hpBefore = organ.hp;
   damageOrgan(world, impact.hold, 1, impact.x, impact.y);
@@ -61,6 +58,9 @@ function ram(world: World, motion: MotionNotes, impact: HoldImpact, closing: num
   makeNoise(world, impact.x, impact.y, 1);
   return RAM.organ.back;
 }
+
+/** An organ takes harm while it is open wide enough, or stunned. */
+export const canBeHurt = (organ: Organ): boolean => organ.open > 0.35 || organ.stunLeft > 0;
 
 /** The top is turning, so it always walks a little to the same side off whatever it touches (up from a floor, to the right): more when it spins fast. */
 export function sidestep(top: Top, nx: number, ny: number): void {
