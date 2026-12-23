@@ -1,6 +1,6 @@
 // The top runs into a Hold. Soft things bounce it; a hard enough run cracks a cell, or hurts an organ that is open.
-import type { HoldImpact, Organ, Top, World } from '../../model/index.ts';
-import { damageCell, damageOrgan } from '../holds/index.ts';
+import type { HoldImpact, Top, World } from '../../model/index.ts';
+import { canBeHurt, damageCell, damageOrgan } from '../holds/index.ts';
 import type { MotionNotes } from '../top/index.ts';
 import { addSpin, makeNoise } from '../top/index.ts';
 
@@ -58,9 +58,6 @@ function ram(world: World, motion: MotionNotes, impact: HoldImpact, closing: num
   makeNoise(world, impact.x, impact.y, 1);
   return RAM.organ.back;
 }
-
-/** An organ takes harm while it is open wide enough, or stunned. */
-export const canBeHurt = (organ: Organ): boolean => organ.open > 0.35 || organ.stunLeft > 0;
 
 /** The top is turning, so it always walks a little to the same side off whatever it touches (up from a floor, to the right): more when it spins fast. */
 export function sidestep(top: Top, nx: number, ny: number): void {

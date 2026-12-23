@@ -14,6 +14,8 @@ const ORDER = [
   'sim/layout',
   'sim/top',
   'sim/table',
+  'sim/holds/grammar',
+  'sim/holds/habits',
   'sim/holds',
   'sim/hostiles',
   'sim/movement',

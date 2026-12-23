@@ -1,1 +1,2 @@
-export { makeCamera, onScreen, updateCamera } from './camera.ts';
+export { makeCamera, updateCamera } from './camera.ts';
+export { onScreen } from './lens.ts';
