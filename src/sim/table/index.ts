@@ -9,4 +9,5 @@ export { isSpringy, strikeByShot, strikeByTop } from './striking.ts';
 export { pushOutOfParts, traceParts } from './tracing.ts';
 export type { Touch } from './tracing.ts';
 export { updateParts } from './update-parts.ts';
+export { wellsOf } from './part-index.ts';
 export { addWellPull } from './wells.ts';

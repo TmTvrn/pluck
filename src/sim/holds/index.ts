@@ -1,15 +1,21 @@
-export { GLASS_SHOT, DAMAGE, HOLD_BEHAVIOURS, cellCentre, sendRing, predictTop } from './common.ts';
 export {
+  DAMAGE,
+  GLASS_SHOT,
+  canBeHurt,
+  cellCentre,
+  cellCentre as mid,
   damageCell,
   damageOrgan,
-  makeHolds,
+  holdById,
+  isOrganOpen,
   markFree,
-  mid,
+  predictTop,
   pullAt,
   recoverHold,
+  sendRing,
   stunOrgan,
   sweepCircle,
   traceHold,
   traceHolds,
-  updateHolds,
-} from './holds.ts';
+} from './grammar/index.ts';
+export { HOLD_BEHAVIOURS, makeHolds, updateHolds } from './holds.ts';
