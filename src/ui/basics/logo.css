@@ -1,0 +1,46 @@
+h1 {
+  display: flex;
+  font-weight: 400;
+  font-size: var(--logo-size);
+  line-height: 0.86;
+  letter-spacing: -0.035em;
+}
+
+h1 span {
+  display: block;
+  will-change: transform;
+  transform-origin: 50% 88%;
+}
+
+h1 b {
+  display: block;
+  font-weight: 400;
+  filter: url(#mould);
+  padding: 0.04em 0.02em 0.16em;
+  margin: 0 -0.01em;
+}
+
+h1 .un {
+  color: var(--mint);
+  animation: alive 2.6s calc(var(--index) * -0.9s) infinite ease-in-out;
+}
+
+h1 .still {
+  color: var(--ivory);
+}
+
+@keyframes alive {
+  0%,
+  100% {
+    transform: rotate(-7deg) scale(1, 1.02);
+  }
+  28% {
+    transform: rotate(5deg) translateY(-5%) scale(0.98, 1.04);
+  }
+  55% {
+    transform: rotate(8deg) scale(1.02, 0.97);
+  }
+  80% {
+    transform: rotate(-4deg) translateY(-3%);
+  }
+}

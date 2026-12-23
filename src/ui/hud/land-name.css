@@ -1,0 +1,26 @@
+.land-name {
+  position: absolute;
+  left: max(40px, 4vw);
+  bottom: 44px;
+  font-size: clamp(44px, 7vmin, 72px);
+  line-height: 1;
+  color: var(--color);
+  filter: url(#mould-small);
+  transition:
+    opacity 0.5s,
+    translate 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.land-name[data-on='0'] {
+  opacity: 0;
+  translate: -36px 0;
+}
+
+@media (max-width: 760px) {
+  .land-name {
+    left: 0;
+    right: 0;
+    bottom: 35%;
+    text-align: center;
+  }
+}
