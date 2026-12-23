@@ -1,27 +1,31 @@
-// The ground, its growths, the rails, the lamps, and how it all starts to move when a Hold lets go.
+// The ground, what grows on it and the rails, and how it all starts to move when a Hold lets go.
 import type * as THREE from 'three';
-import type { GameEvent, World } from '../../model/index.ts';
-import type { Frame } from '../stage/index.ts';
+import type { World } from '../../model/index.ts';
 import { updateAwakening } from '../ground/index.ts';
-import { buildGround, setDetail } from './ground.ts';
-import { Growths } from './growths.ts';
+import type { Frame, ViewPart } from '../stage/index.ts';
+import { buildGround } from './ground-mesh.ts';
+import { Growths } from './growths/index.ts';
+import type { LandPieces } from './land-pieces.ts';
 import { buildRails } from './rails.ts';
-export class LandView {
+
+export class LandView implements ViewPart {
   private growths?: Growths;
-  private pieces: THREE.Group[] = [];
-  constructor(private scene: THREE.Scene) {}
+  private pieces: LandPieces[] = [];
+
+  constructor(private readonly scene: THREE.Scene) {}
+
   /** The land never changes shape, so it is built once and only its state is reset. */
   reset(world: World): void {
     if (!this.growths) {
       this.growths = new Growths(this.scene);
-      this.pieces = [buildGround(), buildRails(world)];
-      this.scene.add(...this.pieces);
+      this.pieces = [...buildGround(this.scene), buildRails(world, this.scene)];
     }
     updateAwakening(world);
   }
-  update(frame: Frame, _e: readonly GameEvent[]): void {
+
+  update(frame: Frame): void {
     updateAwakening(frame.world);
-    for (const p of this.pieces) setDetail(p, frame.camera.distance, frame.quality);
+    for (const pieces of this.pieces) pieces.update(frame.camera.distance, frame.quality);
     this.growths?.update(frame);
   }
 }
