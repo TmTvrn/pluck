@@ -20,7 +20,6 @@ export class Sound {
         const context = new AudioContext({ latencyHint: 'interactive' });
         this.context = context;
         this.attach(context);
-        this.soundscape?.prepare();
       }
       if (!this.isSuspended && this.context.state === 'suspended') void this.context.resume();
     } catch {
@@ -59,6 +58,7 @@ export class Sound {
 
   update(world: World, events: readonly GameEvent[], dt: number): void {
     if (!this.soundscape || this.isSuspended) return;
+    if (this.context) this.soundscape.prepareNext();
     this.soundscape.update(world, events, dt, this.muted);
   }
 }

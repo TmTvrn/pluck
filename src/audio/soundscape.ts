@@ -33,9 +33,9 @@ export class Soundscape {
     this.mixer.setMuted(isMuted, glideTime);
   }
 
-  /** Gets every sound ready ahead of time, for when it is to be heard live. */
-  prepare(): void {
-    this.instruments.takes.prepare();
+  /** Gets one more sound ready ahead of time. */
+  prepareNext(): void {
+    this.instruments.takes.prepareNext();
   }
 
   update(world: World, events: readonly GameEvent[], dt: number, isMuted: boolean): void {

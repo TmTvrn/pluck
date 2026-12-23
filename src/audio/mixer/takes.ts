@@ -1,10 +1,11 @@
 // A few recordings of every struck object, so that nothing is heard twice in a row.
 import type { HoldKind } from '../../model/index.ts';
 import type { StruckObject } from '../synthesis/index.ts';
-import { STRUCK_OBJECTS, recordAhead, word } from '../synthesis/index.ts';
+import { STRUCK_OBJECTS, word } from '../synthesis/index.ts';
 import { makeBuffer } from './nodes.ts';
 
 const MOST_TAKES = 4;
+const TAKES_MADE_AHEAD = 3;
 /** Chance that a strike records a new take while there is room for one. */
 const FRESH_CHANCE = 0.3;
 
@@ -12,6 +13,9 @@ export class Takes {
   private readonly context: BaseAudioContext;
   private readonly objects = new Map<StruckObject, { buffers: AudioBuffer[]; last: number }>();
   private readonly words = new Map<string, AudioBuffer>();
+  private readonly toPrepare = (Object.keys(STRUCK_OBJECTS) as StruckObject[]).flatMap((name) =>
+    Array<StruckObject>(TAKES_MADE_AHEAD).fill(name),
+  );
 
   constructor(context: BaseAudioContext) {
     this.context = context;
@@ -32,12 +36,12 @@ export class Takes {
     return buffers[shelf.last]!;
   }
 
-  /** Has every take recorded in the background, so that the first strike of anything never stutters. */
-  prepare(): void {
-    recordAhead(this.context.sampleRate, MOST_TAKES, ({ name, samples }) => {
-      const { buffers } = this.shelfOf(name);
-      if (buffers.length < MOST_TAKES) buffers.push(makeBuffer(this.context, samples));
-    });
+  /** Records one take ahead of time. Called once a frame, so the first strike of anything never stutters. */
+  prepareNext(): void {
+    const name = this.toPrepare.pop();
+    if (!name) return;
+    const { buffers } = this.shelfOf(name);
+    if (buffers.length < MOST_TAKES) buffers.push(this.record(name));
   }
 
   /** A word in the voice of one kind of Hold. Always said the same way. */
