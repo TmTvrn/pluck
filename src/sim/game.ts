@@ -4,7 +4,7 @@ import { updateHolds } from './holds/index.ts';
 import { updateHostiles } from './hostiles/index.ts';
 import { updatePowers, updateThrown } from './powers/index.ts';
 import { updateParts } from './table/index.ts';
-import { updateTop } from './top/index.ts';
+import { updateTop } from './movement/index.ts';
 import type { Progress } from './world/index.ts';
 import { makeWorld, updateWorld } from './world/index.ts';
 export const TICK = 1 / 120;

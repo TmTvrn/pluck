@@ -16,7 +16,8 @@ import {
   distanceOutside,
 } from '../layout/index.ts';
 import { awardPoints, flipperInReach } from '../table/index.ts';
-import { makeTop, updateTop, addSpin } from '../top/index.ts';
+import { updateTop } from '../movement/index.ts';
+import { addSpin, makeTop } from '../top/index.ts';
 
 /** `at` and `time` are optional so an older save still loads. */
 export interface Progress {

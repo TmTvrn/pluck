@@ -5,7 +5,8 @@ import type { GameEvent, Rail, Intent, Part, PartKind, Power, Shot, World } from
 import { makeHolds } from '../../src/sim/holds/index.ts';
 import { updatePowers, updateThrown } from '../../src/sim/powers/index.ts';
 import { updateParts } from '../../src/sim/table/index.ts';
-import { makeTop, updateTop } from '../../src/sim/top/index.ts';
+import { updateTop } from '../../src/sim/movement/index.ts';
+import { makeTop } from '../../src/sim/top/index.ts';
 export const DT = 1 / 120;
 export const K = Math.SQRT1_2;
 export const U = { x: 0, y: -1 };
