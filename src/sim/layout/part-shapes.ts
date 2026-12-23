@@ -40,7 +40,7 @@ export const flipperAim = (flipper: Pick<Part, 'angle' | 'side'>): number =>
   mod(flipper.angle + (flipper.side ?? 1) * FLIPPER_REST_TO_AIM, TAU);
 
 /** Distance from a point to the segment a-b. */
-export function distanceToSegment(point: Vec, a: Vec, b: Vec): number {
+function distanceToSegment(point: Vec, a: Vec, b: Vec): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const t = clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
