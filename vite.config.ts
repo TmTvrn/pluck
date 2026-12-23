@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+/** `vite build --mode single-file` keeps all code in one script, for packing the game into a single page. */
+const SINGLE_FILE = 'single-file';
+
+export default defineConfig(({ mode }) => ({
   // GitHub project Pages and itch.io both host the game beneath a subdirectory.
   base: './',
   build: {
@@ -10,8 +13,10 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         // three.js changes far less often than the game, so returning players keep it in their cache.
-        codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] },
+        codeSplitting: mode !== SINGLE_FILE && {
+          groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }],
+        },
       },
     },
   },
-});
+}));
