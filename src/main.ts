@@ -26,7 +26,7 @@ function advance(dt: number, intent: Intent): void {
   const events = game.drain(); if (events.some((e) => e.type === 'shut' || e.type === 'scrap' || e.type === 'latch')) store();
   updateCamera(cam, game.w, events, dt); sound.update(game.w, events, dt); ui.update(game.w, events, dt); view.draw(game.w, cam, events, dt);
 }
-function frame(now: number): void { requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; if (qa) return; const i = input.read(); if (paused) input.spent(); else advance(dt, i); }
+function frame(now: number): void { requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; if (qa) return; if (!paused) view.pacing(dt); const i = input.read(); if (paused) input.spent(); else advance(dt, i); }
 addEventListener('resize', () => { view.resize(); view.draw(game.w, cam, [], 0); });
 view.resize(); ui.title(Boolean(load())); requestAnimationFrame(frame);
 if (qa) Object.assign(window, { __sky: { get w() { return game.w; }, get cam() { return cam; }, view, begin, load(p: Progress): void { game = new Game(p); cam = makeCamera(game.w); game.start(); }, step(seconds: number, i: Partial<Intent> | ((w: typeof game.w) => Partial<Intent>) = {}): void { for (let t = 0; t < seconds; t += 1 / 60) advance(1 / 60, { ...STILL, ...(typeof i === 'function' ? i(game.w) : i) }); } } });

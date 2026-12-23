@@ -7,8 +7,17 @@ import type { Frame } from './kit.ts';
 export class View {
   readonly fx = new Fx(); readonly sky = new Sky(); readonly castles = new CastleView(); readonly actors = new Actors(); calm = false;
   private c: CanvasRenderingContext2D; private t = 0; private scale = 1;
+  /** Backing resolution, as a share of the screen's. Eases down on slow machines and never thrashes back up. */
+  private quality = 1; private slow = 0; private settled = 0;
   constructor(private canvas: HTMLCanvasElement) { const c = canvas.getContext('2d', { alpha: false }); if (!c) throw new Error('Canvas 2D is unavailable.'); this.c = c; }
-  resize(): void { const d = Math.min(2, devicePixelRatio || 1); this.canvas.width = Math.max(1, Math.round(innerWidth * d)); this.canvas.height = Math.max(1, Math.round(innerHeight * d)); this.scale = Math.min(this.canvas.width / 1100, this.canvas.height / 800); if (this.canvas.width < this.canvas.height) this.scale = this.canvas.width / 760; this.sky.resize(this.canvas.width, this.canvas.height); }
+  resize(): void { const d = Math.min(2, devicePixelRatio || 1) * this.quality; this.canvas.width = Math.max(1, Math.round(innerWidth * d)); this.canvas.height = Math.max(1, Math.round(innerHeight * d)); this.scale = Math.min(this.canvas.width / 1100, this.canvas.height / 800); if (this.canvas.width < this.canvas.height) this.scale = this.canvas.width / 760; this.sky.resize(this.canvas.width, this.canvas.height); }
+  /** Told how long real frames take. Sustained slowness trades sharpness for smoothness, one step at a time. */
+  pacing(seconds: number): void {
+    if (seconds > 0.09) return; // a hitch or a hidden tab, not a trend
+    this.settled += seconds; this.slow += (seconds - this.slow) * 0.03;
+    if (this.settled < 2.5 || this.slow < 0.024 || this.quality <= 0.5) return;
+    this.quality = Math.max(0.5, this.quality * 0.8); this.settled = 0; this.slow = 0.016; this.resize();
+  }
   private ground(w: World, cam: Camera): Ground {
     const near = w.regions.map((r) => ({ g: GROUND[r.id], k: 1 / Math.max(60, Math.hypot(r.x - cam.x, r.y - cam.y) - r.r * 0.6) ** 3 })); const sum = near.reduce((n, q) => n + q.k, 0);
     const out = { ...near[0]!.g }; let had = near[0]!.k; for (const q of near.slice(1)) { had += q.k; if (q.k / sum < 0.004) continue; for (const key of Object.keys(out) as (keyof Ground)[]) out[key] = mix(out[key], q.g[key], q.k / had); } return out;
