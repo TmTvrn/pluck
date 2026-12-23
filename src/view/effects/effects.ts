@@ -7,7 +7,7 @@ import type * as THREE from 'three';
 import type { GameEvent, World } from '../../model/index.ts';
 import { NearMissWatch } from '../../sim/top/index.ts';
 import { clearRipples, updateRipples } from '../ground/index.ts';
-import type { Frame } from '../stage/index.ts';
+import type { Frame, ViewPart } from '../stage/index.ts';
 import { ReactionContext, celebrateNearMiss, noticeVolley, react, updateFreeing } from './reactions/index.ts';
 import { Warnings } from './warnings/index.ts';
 
@@ -16,7 +16,7 @@ const LONGEST_FRAME = 0.05;
 /** Pieces keep creeping through a held frame, so a stop reads as weight and not as a dropped frame. */
 const SLOWEST_RATE = 0.08;
 
-export class Effects {
+export class Effects implements ViewPart {
   /** Read by the stage every frame, in ground units; `punch` is a share of the camera's distance. */
   readonly shake: { readonly x: number; readonly y: number; readonly punch: number };
   private readonly context: ReactionContext;

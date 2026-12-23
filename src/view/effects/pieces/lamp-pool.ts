@@ -1,9 +1,9 @@
 // Cast plastic set in the ground, lit from under: amber when dark, burning when on. It rides whatever wave runs through the ground.
 import * as THREE from 'three';
 import { rippleHeightAt } from '../../ground/index.ts';
+import { patchShader } from '../../materials/index.ts';
 import { tint } from './colors.ts';
 import { InstanceList } from './instance-list.ts';
-import { patchShader } from './shader-patch.ts';
 
 const matrix = new THREE.Matrix4();
 const position = new THREE.Vector3();
@@ -63,33 +63,23 @@ function makeLampStuff(): THREE.Material {
     clearcoatRoughness: 0.22,
     envMapIntensity: 0.7,
   });
-  return patchShader(material, 'lamp', (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        /* glsl */ `#include <common>
-        attribute float aGlow;
-        varying float vGlow;`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        /* glsl */ `#include <begin_vertex>
-        vGlow = aGlow;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        /* glsl */ `#include <common>
-        varying float vGlow;`,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        /* glsl */ `#include <emissivemap_fragment>
-        {
-          float facing = saturate(dot(normal, normalize(vViewPosition)));
-          totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * vGlow * (.18 + .7 * facing * facing);
-          diffuseColor.rgb *= mix(.3, .72, min(vGlow, 1.));
-        }`,
-      );
+  return patchShader(material, {
+    name: 'lamp',
+    vertex: { after: { common: LAMP_VERTEX_HEAD, begin_vertex: 'vGlow = aGlow;' } },
+    fragment: { after: { common: 'varying float vGlow;', emissivemap_fragment: LIGHT_FROM_UNDER } },
   });
 }
+
+const LAMP_VERTEX_HEAD = /* glsl */ `
+attribute float aGlow;
+varying float vGlow;
+`;
+
+/** Brightest where you look straight into it. Dark plastic is darker than its colour. */
+const LIGHT_FROM_UNDER = /* glsl */ `
+{
+  float facing = saturate(dot(normal, normalize(vViewPosition)));
+  totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * vGlow * (.18 + .7 * facing * facing);
+  diffuseColor.rgb *= mix(.3, .72, min(vGlow, 1.));
+}
+`;

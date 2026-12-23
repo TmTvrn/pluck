@@ -1,9 +1,8 @@
 // Soft rubber rings: a fat bead that runs out along the ground and thins to nothing.
 import * as THREE from 'three';
 import { withRipples } from '../../ground/index.ts';
-import { matte } from '../../materials/index.ts';
+import { matte, patchShader } from '../../materials/index.ts';
 import { InstanceList } from './instance-list.ts';
-import { patchShader } from './shader-patch.ts';
 import { tint } from './colors.ts';
 
 const MOST_RINGS = 14;
@@ -100,26 +99,28 @@ function flatRibbon(): THREE.BufferGeometry {
 
 function beadStuff(): THREE.Material {
   const rubber = matte({ color: '#ffffff', feel: 'rubber', scale: 0.5, glow: '#e8c0a8' });
-  return patchShader(withRipples(rubber), 'bead', (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        /* glsl */ `#include <common>
-        attribute vec3 aBead; // radius, half width, height`,
-      )
-      .replace(
-        '#include <beginnormal_vertex>',
-        /* glsl */ `
-        float around = position.x;
-        float across = position.y * 3.14159;
-        vec3 outward = vec3(cos(around), 0., sin(around));
-        vec3 objectNormal = normalize(-outward * cos(across) * aBead.z + vec3(0., sin(across) * aBead.y, 0.));`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        /* glsl */ `#include <begin_vertex>
-        transformed = outward * (aBead.x - cos(across) * aBead.y) + vec3(0., sin(across) * aBead.z, 0.);`,
-      )
-      .replace(/vObj\s*=\s*position/, 'vObj = transformed');
+  return patchShader(withRipples(rubber), {
+    name: 'bead',
+    vertex: {
+      after: { common: BEAD_HEAD, begin_vertex: BEND_POSITION },
+      instead: { beginnormal_vertex: BEND_NORMAL },
+    },
   });
 }
+
+const BEAD_HEAD = /* glsl */ `
+attribute vec3 aBead; // radius, half width, height
+`;
+
+const BEND_NORMAL = /* glsl */ `
+float around = position.x;
+float across = position.y * 3.14159;
+vec3 outward = vec3(cos(around), 0., sin(around));
+vec3 objectNormal = normalize(-outward * cos(across) * aBead.z + vec3(0., sin(across) * aBead.y, 0.));
+`;
+
+/** From here on `position` means the bent strip, so that the grain of the rubber is laid on that and not on the flat one. */
+const BEND_POSITION = /* glsl */ `
+transformed = outward * (aBead.x - cos(across) * aBead.y) + vec3(0., sin(across) * aBead.z, 0.);
+#define position transformed
+`;
