@@ -1,13 +1,14 @@
 // OWNER: Sculptor. The Holds as creatures. One file per kind here; this one makes, updates and lets them go.
-import * as THREE from 'three';
-import { at } from '../../types.ts';
-import type { GameEvent, World } from '../../types.ts';
-import { crystal, matte } from '../materials.ts';
-import { LOOK, POWER } from '../palette.ts';
+import type * as THREE from 'three';
+import type { GameEvent, Hold, HoldKind, World } from '../../types.ts';
 import type { Frame } from '../stage.ts';
+import { trayOf } from './clay.ts';
+import { Body } from './body.ts';
+import { Looker } from './looker.ts'; import { Listener } from './listener.ts'; import { Gulper } from './gulper.ts'; import { Throb } from './throb.ts'; import { Clutch } from './clutch.ts'; import { Still } from './still.ts';
+const MAKE: Record<HoldKind, new (h: Hold, s: THREE.Scene) => Body> = { looker: Looker, listener: Listener, gulper: Gulper, throb: Throb, clutch: Clutch, still: Still };
 export class HoldsView {
-  private cells: { m: THREE.Mesh; h: number; c: number }[] = [];
+  private bodies: Body[] = [];
   constructor(private scene: THREE.Scene) {}
-  reset(w: World): void { this.cells = []; w.holds.forEach((h, hi) => { const o = new THREE.Mesh(new THREE.SphereGeometry(h.organ.r, 48, 32), matte({ color: LOOK[h.land].hold, feel: 'hide', scale: 0.3, glow: LOOK[h.land].holdGlow })); o.position.set(h.x, 20, h.y); o.castShadow = true; this.scene.add(o); h.cells.forEach((c, ci) => { const m = new THREE.Mesh(c.power ? new THREE.OctahedronGeometry(20) : new THREE.BoxGeometry(30, 24, 40), c.power ? crystal({ color: POWER[c.power] }) : matte({ color: LOOK[h.land].hold, feel: 'hide', scale: 0.3 })); m.castShadow = true; this.scene.add(m); this.cells.push({ m, h: hi, c: ci }); }); }); }
-  update(f: Frame, _e: readonly GameEvent[]): void { for (const q of this.cells) { const c = f.w.holds[q.h]!.cells[q.c]!; const p = c.kind === 'arc' ? at(c, c.angle, c.r) : c; q.m.position.set(p.x, 18, p.y); q.m.rotation.y = -c.angle; q.m.visible = c.hp > 0; } }
+  reset(w: World): void { for (const b of this.bodies) b.dispose(); this.bodies = []; for (const h of w.holds) { this.bodies.push(new MAKE[h.kind](h, this.scene)); } }
+  update(f: Frame, e: readonly GameEvent[]): void { const d = f.cam.distance; Body.far = d > (Body.far ? 1780 : 1900); Body.speck = d > 3000; const tray = trayOf(this.scene); tray.back(Body.far); tray.begin(); for (const b of this.bodies) b.update(f, e); }
 }
