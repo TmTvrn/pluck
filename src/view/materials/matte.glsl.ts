@@ -28,10 +28,10 @@ export const MATTE_VERTEX_COLOR = /* glsl */ `
 vColor = vec4(color * mix(vec3(1.), instanceColor.rgb, aTint), 1.);
 #endif`;
 
-// The two tight lines below are replaced, letter for letter, by view/effects/marks.ts, so that the grain rides on
-// what moves about. Things made with bendMaterial() say for themselves where their grain is read.
+// Every copy of a thing gets its own patch of grain, by where it stands. Things that move about would swim through
+// it, so bendMaterial() lets them say where theirs is read.
 export const MATTE_VERTEX = /* glsl */ `
-vObj=position;
+vObj = position;
 vObjNormal = objectNormal;
 vLit = aLit;
 mat3 toView = normalMatrix;
@@ -40,7 +40,7 @@ vSurfaceId = aFeel;
 #endif
 #ifdef USE_INSTANCING
 mat3 instanceTurn = mat3(instanceMatrix);
-vObj=vObj*pow(abs(determinant(instanceTurn)),.3333)+vec3(instanceMatrix[3].x,0.,instanceMatrix[3].z)*.37;
+vObj = vObj * pow(abs(determinant(instanceTurn)), .3333) + vec3(instanceMatrix[3].x, 0., instanceMatrix[3].z) * .37;
 toView = toView * instanceTurn;
 #endif
 vAxisX = toView[0];
