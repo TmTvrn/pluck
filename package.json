@@ -12,7 +12,10 @@
     "capture": "node scripts/capture.mjs",
     "format": "prettier --write .",
     "layers": "node scripts/check-layers.ts",
-    "check": "prettier --check . && node scripts/check-layers.ts && tsc --noEmit"
+    "check": "prettier --check . && node scripts/check-layers.ts && tsc --noEmit",
+    "fingerprint": "node scripts/fingerprint.ts",
+    "pictures": "node scripts/pictures.mjs",
+    "pack": "node scripts/pack-page.mjs"
   },
   "devDependencies": {
     "@fontsource/chango": "^5.3.1",

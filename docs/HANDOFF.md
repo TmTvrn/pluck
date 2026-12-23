@@ -28,17 +28,41 @@ npm run dev
 | `npm run check` | Formatting, folder layers, types |
 | `npm test` | 87 tests, including a bot that plays the whole game |
 | `npm run build` | All of `check`, then the bundle in `dist/` |
+| `npm run fingerprint` | A change left the play exactly as it was |
+| `npm run pictures` | A change left the picture exactly as it was |
+| `npm run pack` | Writes the whole game as one file, `releases/unstill.html` |
 
-`npm run capture` also needs Playwright, which is not in `package.json`.
+`npm run capture` and `npm run pictures` also need Playwright, which is not in `package.json`. How to use the last three is at the top of each script.
 
 ## What Steven has asked for
 
 - It must **not look like a pinball game**: no flippers, no literal bumpers, no table furniture.
 - Keep it **bouncy**, but the bounce should come from tension: strings that stretch, pull and let go, and things getting flung.
 - The reference is *Overstrung*, in the `overstrung` folder of [`stevencasteel/barrack`](https://github.com/stevencasteel/barrack). The rules are in `src/sim/core.js`, the look of the string in `src/view/strings.js`.
+- The other reference is the guide `docs/plans/park/theme-park-visual-design.md` in `TmTvrn/esper-elfy-bopis`, a private repository. What it means for this game is below.
 - **Keep the good ideas and reuse the models and materials.** The catch and throw is a favourite.
 - Arrows, with **Z**, **X** and **C** as the action buttons.
 - Not wanted: annoying music, moths or butterflies, castles, maps, sailboats, a paper theme, an arena where nothing changes, or parts that do not belong together.
+
+## What Overstrung does
+
+- Hold fire and a wire flies out both ways, square to your aim, and bites the first edges it meets. A body that crosses it in flight cuts it.
+- Keep holding and you hold its middle. Walk back and it draws into a V. The harder the pull, the slower you walk, and the more the wire trembles and brightens.
+- Shots it catches slide to the crook. Let go and they are all thrown at once, faster the further you drew.
+- Dash from a drawn string and you are the arrow.
+- A string left standing bats shots back, stops walkers, sags when leaned on, and whips when cut. Its note comes from its length.
+
+The gap in UNSTILL: its bounces happen *to* you. You never load the tension yourself.
+
+## What the theme park guide means here
+
+- **Nothing on show may contradict the place.** Flippers and bumpers belong to a table, not to a living land.
+- **Lands must differ in ground, light, silhouette and way of moving**, not only in props and colour. Ours share too much. Each should be known from a thumbnail, and still be distinct in grey.
+- **Squeeze, then reveal.** A narrow way in makes the next view feel huge. One landmark draws you on, but is not visible from everywhere.
+- **Leave quiet between the big moments**, with somewhere sheltered that looks out on something open.
+- **Spend colour carefully:** about 60% main family, 30% second, and 10% accent saved for what matters.
+- **Mix rhythms of movement:** something always moving, something now and then, something rare.
+- Much of the guide assumes a visitor standing at eye level, and this camera looks down. Overhangs and reveals need a lower camera, or things passing close in front of it.
 
 ## A proposal, not yet agreed
 

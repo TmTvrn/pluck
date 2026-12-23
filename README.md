@@ -42,6 +42,9 @@ npm ci && npm run dev
 | `npm run check` | Formatting, folder layers and types |
 | `npm run build` | All of `check`, then bundle to `dist/` |
 | `npm run capture` | Plays every fight in a real browser and photographs it into `captures/` (needs Playwright) |
+| `npm run pack` | The whole game in one HTML file, `releases/unstill.html` |
+| `npm run fingerprint` | A hash of everything that happens in play. The same before and after a change means the same game |
+| `npm run pictures` | Eight fixed moments, to compare before and after a change (needs Playwright) |
 
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) shows how the code is laid out and where to go to change something. [`docs/DESIGN.md`](docs/DESIGN.md) holds the world, the material and colour laws and the rules. [`docs/PLAYTEST.md`](docs/PLAYTEST.md) is what to look for when playing. The materials can be seen on their own at `/lookdev/` while the dev server runs; that page is not part of the build.
 
