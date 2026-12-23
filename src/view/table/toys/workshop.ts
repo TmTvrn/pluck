@@ -63,7 +63,7 @@ export class Workshop {
     const canKeepShadows = distance <= NO_SHADOWS_BEYOND;
     for (const { pool, keepsShadow } of this.pieces) {
       pool.begin();
-      pool.back(isRough, canKeepShadows && keepsShadow);
+      pool.setDistant(isRough, canKeepShadows && keepsShadow);
     }
   }
 

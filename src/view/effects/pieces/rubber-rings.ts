@@ -37,7 +37,7 @@ export class RubberRings {
 
   constructor(scene: THREE.Object3D) {
     this.instances = new InstanceList(scene, flatRibbon(), beadStuff(), MOST_RINGS);
-    this.beads = this.instances.addAttribute('aBead', 3);
+    this.beads = this.instances.addInput('aBead', 3);
   }
 
   clear(): void {

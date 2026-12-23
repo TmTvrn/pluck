@@ -19,7 +19,7 @@ export class View {
   readonly effects: Effects;
   /** The player asked for less motion. */
   calm = false;
-  /** In the order they are updated: the actors close the tray of gems that the Holds open. */
+  /** In the order they are updated: the actors close the tray of crystals that the Holds open. */
   private readonly parts: readonly ViewPart[];
   private time = 0;
   private readonly onScreen = new THREE.Vector3();

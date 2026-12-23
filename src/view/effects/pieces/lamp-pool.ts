@@ -18,7 +18,7 @@ export class LampPool {
 
   constructor(scene: THREE.Object3D, geometry: THREE.BufferGeometry, capacity: number, castsShadow = false) {
     this.instances = new InstanceList(scene, geometry, sharedLampStuff(), capacity, castsShadow);
-    this.glows = this.instances.addAttribute('aGlow', 1);
+    this.glows = this.instances.addInput('aGlow', 1);
   }
 
   begin(): void {
