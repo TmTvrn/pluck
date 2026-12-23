@@ -15,7 +15,7 @@ let game = new Game(load()); let cam = makeCamera(game.w); let paused = false; l
 const input = new Input(stage); const sound = new Sound(); const view = new View(stage); const ui = new Ui($('#ui'), input);
 function begin(): void { game = new Game(ui.choice === 'continue' ? load() : undefined); cam = makeCamera(game.w); game.start(); input.spent(); }
 function pause(on: boolean): void { if (qa || on === paused || (on && game.w.phase === 'title')) return; paused = on; input.clear(); ui.paused(on); if (on) sound.suspend(); else sound.resume(); }
-input.onPress = () => { sound.unlock(); if (paused) pause(false); else if (game.w.phase === 'title' || (game.w.phase === 'ending' && game.w.since > 6)) { if (game.w.phase === 'ending') { game = new Game(load()); cam = makeCamera(game.w); ui.title(Boolean(load())); } else begin(); } };
+input.onPress = () => { sound.unlock(); if (paused) pause(false); else if (game.w.phase === 'title' || (game.w.phase === 'ending' && game.w.since > 15)) { if (game.w.phase === 'ending') { game = new Game(load()); cam = makeCamera(game.w); ui.title(Boolean(load())); } else begin(); } };
 input.onKey = (code) => { sound.unlock(); if (code === 'KeyM') sound.toggle(); else if (code === 'KeyP' || code === 'Escape') pause(!paused); else ui.key(code, game.w); };
 addEventListener('blur', () => pause(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
 function advance(dt: number, intent: Intent): void {
@@ -23,7 +23,7 @@ function advance(dt: number, intent: Intent): void {
   let ran = false; // a hit stop runs no ticks, and must not swallow a press
   while (bank >= TICK) { game.tick(intent); bank -= TICK; ran = true; if (intent.boost || intent.wear) intent = { ...intent, boost: false, wear: false }; }
   if (ran && !qa) input.spent();
-  const events = game.drain(); if (events.some((e) => e.type === 'shut' || e.type === 'scrap')) store();
+  const events = game.drain(); if (events.some((e) => e.type === 'shut' || e.type === 'scrap' || e.type === 'latch')) store();
   updateCamera(cam, game.w, events, dt); sound.update(game.w, events, dt); ui.update(game.w, events, dt); view.draw(game.w, cam, events, dt);
 }
 function frame(now: number): void { requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; if (qa) return; const i = input.read(); if (paused) input.spent(); else advance(dt, i); }
