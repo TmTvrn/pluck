@@ -5,7 +5,7 @@ import { damageCell, damageEye, stunEye, traceCastle, traceCastles } from './cas
 import { DRONE_R, damageDrone, traceDrones } from './hostiles.ts';
 import { facing, kickBack, piercing } from './ship.ts';
 
-export const NET = { reach: 26, hot: 0.17, capacity: 3, /** Seconds of breath, empty-handed and carrying. */ breath: 1.2, carrying: 2.4, recover: 0.85, rest: 0.22, open: 0.1, least: 0.14, gap: 0.07 } as const;
+export const NET = { reach: 26, hot: 0.14, capacity: 3, /** Seconds of breath, empty-handed and carrying. */ breath: 1.2, carrying: 2.4, recover: 0.85, rest: 0.22, open: 0.1, least: 0.14, gap: 0.07 } as const;
 export const THROW = { speed: 600, hot: 780, life: 1.5, assist: 34 * Math.PI / 180, reach: 640, splinters: 3, splinterLife: 0.95 } as const;
 export const BLAST = { r: 84, hot: 118 } as const;
 export const WORN: Record<Power, number> = { slug: 30, split: 7, drill: 0.42, bomb: 0, mend: 0 };

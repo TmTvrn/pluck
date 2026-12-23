@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "capture": "node scripts/capture.mjs",
-    "check": "npm test && npm run build && npm run capture"
+    "check": "npm test && npm run build && npm run capture",
+    "balance": "node scripts/balance.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
