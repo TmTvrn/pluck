@@ -1,6 +1,6 @@
 // OWNER: Maker. The rails you ride: a pair of polished wires over round rubber feet, one mesh of each for every Hold and every free rail, so what is out of view costs nothing.
 import * as THREE from 'three';
-import type { Groove, World } from '../../types.ts';
+import type { Rail, World } from '../../types.ts';
 import { TAU } from '../../types.ts';
 import { fuse, join, lathe } from '../kit/kit.ts';
 import type { Piece } from '../kit/kit.ts';
@@ -9,15 +9,15 @@ import { LOOK } from '../palette.ts';
 import { LAND_IDS } from './shape.ts';
 export const GAUGE = 10;
 export const RAIL_TOP = 12;
-const open = (g: Groove): boolean => Boolean(g.spiral);
+const open = (g: Rail): boolean => Boolean(g.spiral);
 /** Radius at a share of the way along. */
-const at = (g: Groove, t: number, side: number): THREE.Vector3 => {
+const at = (g: Rail, t: number, side: number): THREE.Vector3 => {
   const s = g.spiral;
   const a = s ? s.from + t * s.turns * TAU : t * TAU;
   const r = (s ? g.r + (s.inner - g.r) * t : g.r) + side;
   return new THREE.Vector3(g.x + Math.sin(a) * r, 0, g.y - Math.cos(a) * r);
 };
-function wire(g: Groove, side: number, y: number, thick: number, fine: boolean): THREE.BufferGeometry {
+function wire(g: Rail, side: number, y: number, thick: number, fine: boolean): THREE.BufferGeometry {
   const turns = g.spiral?.turns ?? 1;
   const n = Math.max(
     Math.ceil(Math.abs(turns) * 40),
@@ -82,10 +82,10 @@ export function buildRails(w: World): THREE.Group {
             0,
             8,
           );
-      const groups = new Map<string, Groove[]>();
-      for (const g of w.grooves)
+      const groups = new Map<string, Rail[]>();
+      for (const g of w.rails)
         if (g.land === id) {
-          const k = g.hold ?? g.id;
+          const k = g.holdId ?? g.id;
           groups.set(k, [...(groups.get(k) ?? []), g]);
         }
       for (const all of groups.values()) {

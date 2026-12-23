@@ -1,6 +1,6 @@
 // OWNER: Sculptor. All of it. White, enormous, and holding its breath; then, piece by piece, only somebody.
 import * as THREE from 'three';
-import { at, clamp, turnTo } from '../../types.ts';
+import { pointAt, clamp, shortestTurn } from '../../types.ts';
 import type { GameEvent, Hold } from '../../types.ts';
 import type { Frame } from '../stage.ts';
 import { Many, Soft, drift, ease, follow, lathe, lump } from './clay.ts';
@@ -120,11 +120,11 @@ export class Still extends Body {
     const { h, dt, t, free } = this;
     const o = h.organ;
     const s = this.skin;
-    const m = h.mind;
+    const m = h.memory;
     const last = o.phase >= LAST || free > 0;
     const asleep = 1 - ease(this.awake);
     const dead = asleep > 0.6;
-    const face = o.face;
+    const face = o.facing;
     this.loose +=
       ((free ? 1 + 0.2 * ease(free / 2.5) : (1 - o.hp / o.maxHp) * 0.96) - this.loose) *
       follow(free ? 1.4 : 2.5, dt);
@@ -140,10 +140,10 @@ export class Still extends Body {
       const c = h.cells[i]!;
       this.arc(c, i, 40, 3);
       if (c.hp > 0 && this.gone(i) < 1) {
-        const p = at(c, c.angle, c.r + 7);
+        const p = pointAt(c, c.angle, c.r + 7);
         this.slabs.add(
           pose(T.m, p.x, 34 + c.charge * 9 - this.gone(i) * 50, p.y, -c.angle),
-          2 * c.half * c.r * 0.99,
+          2 * c.halfAngle * c.r * 0.99,
           17,
           16,
           c.r + 7,
@@ -155,7 +155,7 @@ export class Still extends Body {
         );
       }
     }
-    const g0 = h.joints[4]?.v ?? 0;
+    const g0 = h.joints[4]?.value ?? 0;
     for (let i = AT.jaw; i < AT.shell; i++) {
       const c = h.cells[i]!;
       const bite = o.act === 'chew' ? 0.6 : 0;
@@ -172,12 +172,12 @@ export class Still extends Body {
       if (sunk >= 1) break;
       const c = h.cells[AT.chamber + k]!;
       const j = h.joints[k]!;
-      if (c.hp > 0 || c.at !== Infinity) {
+      if (c.hp > 0 || c.changedAt !== Infinity) {
         this.limp[k]! += (Number(c.hp <= 0 || free > 0) - this.limp[k]!) * Math.min(1, dt * 6);
         this.tubes.add(
           pose(T.m, h.x, 3 - sunk * 34, h.y, -j.angle + this.trembling(k, 0.008 * this.wind)),
           j.r - 20,
-          clamp(j.v, 0, 1),
+          clamp(j.value, 0, 1),
           this.limp[k]!,
           84,
         );
@@ -190,9 +190,17 @@ export class Still extends Body {
       const active = Boolean(o.act) && (m.f === k || m.g === k) && o.phase === 2;
       const fist = o.act === 'fist' && o.phase === 2;
       const up =
-        (active ? (o.wind > 0 ? 0.2 + 0.8 * o.wind : m.grip ? 0.75 : -0.3) : fist ? 0.7 * o.wind - 0.1 : 0) *
+        (active
+          ? o.windUp > 0
+            ? 0.2 + 0.8 * o.windUp
+            : m.grip
+              ? 0.75
+              : -0.3
+          : fist
+            ? 0.7 * o.windUp - 0.1
+            : 0) *
         (1 - asleep);
-      if (h.cells[cells]!.at === Infinity && !alive) continue;
+      if (h.cells[cells]!.changedAt === Infinity && !alive) continue;
       if (alive)
         this.pads.add(
           pose(T.m, h.joints[j0]!.x, 4 - sunk * 40, h.joints[j0]!.y, 0, 1.12, 0.9, 1.12),
@@ -226,7 +234,7 @@ export class Still extends Body {
     }
     // An eye that lives in a mouth. The lips are its lids; when it breathes, it goes down inside.
     for (const e of events)
-      if (e.type === 'act' && e.hold === h.id && e.act === 'offer') {
+      if (e.type === 'act' && e.holdId === h.id && e.act === 'offer') {
         this.gift = -0.25;
         this.lid.kick(3);
       }
@@ -244,7 +252,7 @@ export class Still extends Body {
     if (last) gape = 1;
     let up = dead ? -34 : breathing ? -46 : 14 + 11 * clamp(o.open, 0, 1);
     if (last) up = 30 + 9 * ease(free / 1.5);
-    let air = breathing ? beat : o.wind * 0.3;
+    let air = breathing ? beat : o.windUp * 0.3;
     if (last && !free) air = -0.5 + 0.25 * beat;
     if (free) air = -0.2 + 0.2 * Math.sin(t * 1.3);
     this.blinkIn -= dt;
@@ -255,13 +263,13 @@ export class Still extends Body {
     this.blink = Math.max(0, this.blink - dt * (last ? 3.4 : 6));
     const shutter = Math.sin(this.blink * Math.PI);
     const yaw = this.yaw.to(alert && !free ? face : Math.PI, 9, dt);
-    const off = alert && !free ? clamp(turnTo(yaw, this.toward(f)), -0.5, 0.5) * 0.7 : 0;
+    const off = alert && !free ? clamp(shortestTurn(yaw, this.toward(f)), -0.5, 0.5) * 0.7 : 0;
     let lids = dead ? 0 : last ? 0.74 + 0.08 * Math.sin(t * 2.7) : 1.5;
     let seam = 0.5;
     let gaze = 0.5 - 0.18 * Math.cos(yaw);
     let side = off + 0.12 * drift(t * 2, 5);
     let p = o.act === 'aim' ? 0.12 : last ? 0.62 : o.mood === 'afraid' ? 0.5 : 0.34 + 0.14 * this.fright;
-    const dizzy = o.stun > 0 ? 1 : 0;
+    const dizzy = o.stunLeft > 0 ? 1 : 0;
     gaze += dizzy * Math.cos(t * 7) * 0.35;
     side += dizzy * Math.sin(t * 7) * 0.4;
     lids *= 1 - shutter * 0.97;
@@ -283,7 +291,7 @@ export class Still extends Body {
     // Come close and it leans toward you; come very close and it shuts its eye tight, because it knows what usually happens next.
     let out = 0;
     let lick = 0;
-    const s2 = f.w.top;
+    const s2 = f.world.top;
     const d = Math.hypot(s2.x - h.x, s2.y - h.y);
     const pleading = last && !free && !dead;
     const near = pleading ? ease((420 - d) / 260) : 0;

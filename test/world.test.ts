@@ -24,9 +24,9 @@ import {
   outside,
 } from '../src/sim/places.ts';
 import type { PartSpec } from '../src/sim/places.ts';
-import { BODY, makeTop, railAt } from '../src/sim/top.ts';
+import { BODY, makeTop, railRadiusAt } from '../src/sim/top.ts';
 import { DOWN, FREEING, RESET_SPIN, makeWorld, nextHold, progressOf, routeTo } from '../src/sim/world.ts';
-import { TAU, at } from '../src/types.ts';
+import { TAU, pointAt } from '../src/types.ts';
 import type { GameEvent, Intent, LandId, Vec, World } from '../src/types.ts';
 
 const ALL = HOLDS.map((h) => h.id);
@@ -49,16 +49,26 @@ const run = (
   each?: (w: World, e: GameEvent[]) => boolean | void,
 ): boolean => {
   for (let t = 0; t < seconds; t += TICK) {
-    g.tick(i(g.w));
-    if (each?.(g.w, g.drain())) return true;
+    g.tick(i(g.world));
+    if (each?.(g.world, g.drain())) return true;
   }
   return false;
 };
 const free = (g: Game, x: number, y: number, vx = 0, vy = 0): void => {
-  Object.assign(g.w.top, { mode: 'free', groove: undefined, x, y, vx, vy, orbit: 0, hurt: 99, spin: 0.7 });
+  Object.assign(g.world.top, {
+    mode: 'free',
+    railId: undefined,
+    x,
+    y,
+    vx,
+    vy,
+    orbit: 0,
+    safeFor: 99,
+    spin: 0.7,
+  });
 };
 const shape = (p: PartSpec): PartSpec =>
-  p.kind === 'sling' || p.kind === 'rail' || p.kind === 'gate' || p.kind === 'flipper'
+  p.kind === 'sling' || p.kind === 'wall' || p.kind === 'gate' || p.kind === 'flipper'
     ? p
     : { ...p, x2: p.x, y2: p.y, r: p.kind === 'well' ? p.r * DISH : p.r };
 const shapes = PARTS.map(shape);
@@ -78,7 +88,7 @@ test('nothing on the tables overlaps, and the top fits between any two solid thi
     for (let j = i + 1; j < shapes.length; j++) {
       const a = shapes[i]!;
       const b = shapes[j]!;
-      if (linked(a, b) || (a.set && a.set === b.set)) continue;
+      if (linked(a, b) || (a.bank && a.bank === b.bank)) continue;
       const gap = gapBetween(a, b);
       const solid = SOLID.has(a.kind) && SOLID.has(b.kind);
       assert.ok(gap >= (solid ? BODY * 2 - 3 : 4), `${a.id} and ${b.id}: ${gap.toFixed(0)}`);
@@ -89,14 +99,14 @@ test('no part stands on a rail', () => {
   for (const g of allGrooves())
     for (let k = 0; k < 120; k++) {
       const a = g.spiral ? g.spiral.from + (g.spiral.turns * TAU * k) / 119 : (k * TAU) / 120;
-      const p = at(g, a, railAt(g, a));
+      const p = pointAt(g, a, railRadiusAt(g, a));
       for (const q of shapes)
         assert.ok(
           gapBetween({ ...p, x2: p.x, y2: p.y, r: 0 }, q) >= (q.kind === 'well' ? 10 : BODY),
           `${q.id} on ${g.id}`,
         );
     }
-  const rails = allGrooves().filter((g) => !g.hold && !g.spiral);
+  const rails = allGrooves().filter((g) => !g.holdId && !g.spiral);
   for (const a of rails)
     for (const b of rails)
       if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r + 60, `${a.id} ${b.id}`);
@@ -130,8 +140,8 @@ test('saucers and flippers have somewhere to send you', () => {
             `${p.id} fires into ${q.id}`,
           );
     }
-  for (const s of new Set(PARTS.filter((p) => p.set && p.kind !== 'gate').map((p) => p.set)))
-    assert.ok(PARTS.filter((p) => p.set === s && (p.kind === 'drop' || p.kind === 'lane')).length >= 3, s);
+  for (const s of new Set(PARTS.filter((p) => p.bank && p.kind !== 'gate').map((p) => p.bank)))
+    assert.ok(PARTS.filter((p) => p.bank === s && (p.kind === 'drop' || p.kind === 'lane')).length >= 3, s);
 });
 test('play is on flat ground and lamps lie on it', () => {
   for (const p of PARTS) {
@@ -151,7 +161,6 @@ test('play is on flat ground and lamps lie on it', () => {
 
 /** Holds the arrows toward the next thing on the way, stepping aside when stuck. No flippers, no surges: the least a player will do. */
 function travel(g: Game, to: LandId, seconds: number): { ok: boolean; time: number; hits: number } {
-  const w = g.w;
   let best = Infinity;
   let stuck = 0;
   let side = 0;
@@ -165,7 +174,7 @@ function travel(g: Game, to: LandId, seconds: number): { ok: boolean; time: numb
     seconds,
     (q) => {
       const s = q.top;
-      s.hurt = 9;
+      s.safeFor = 9;
       s.spin = Math.max(s.spin, 0.6);
       time += TICK;
       const d = Math.hypot(goal.x - s.x, goal.y - s.y);
@@ -184,12 +193,12 @@ function travel(g: Game, to: LandId, seconds: number): { ok: boolean; time: numb
           y: aim.x * Math.sin(side) + aim.y * Math.cos(side),
         };
       loose = (loose + 1) % 60;
-      if (s.mode === 'groove' && loose < 8) return STILL;
+      if (s.mode === 'rail' && loose < 8) return STILL;
       return keys(aim.x, aim.y);
     },
     (q, es) => {
       for (const e of es) if (e.type === 'part') hits++;
-      return q.top.groove?.startsWith(`${hold.id}:`) === true;
+      return q.top.railId?.startsWith(`${hold.id}:`) === true;
     },
   );
   return { ok, time, hits };
@@ -201,8 +210,8 @@ test('every road can be flown both ways, in good time, with things to hit on the
       [r.b, r.a],
     ] as const) {
       const g = start(ALL);
-      const w = g.w;
-      const loops = w.grooves.filter((q) => q.land === a && !q.spiral);
+      const w = g.world;
+      const loops = w.rails.filter((q) => q.land === a && !q.spiral);
       let good = 0;
       let slow = 0;
       let hits = 0;
@@ -226,7 +235,7 @@ test('closed lands turn you back, gently, from everywhere', () => {
     for (const l of shut)
       for (let n = 0; n < 8; n++) {
         const g = start([...freed]);
-        const w = g.w;
+        const w = g.world;
         const from = freed.length ? landOf('gill') : landOf('suede');
         const a = Math.atan2(l.y - from.y, l.x - from.x) + (n - 3.5) * 0.12;
         free(g, from.x + Math.cos(a) * 600, from.y + Math.sin(a) * 600, Math.cos(a) * 850, Math.sin(a) * 850);
@@ -237,11 +246,11 @@ test('closed lands turn you back, gently, from everywhere', () => {
           5,
           (q) => ({ ...keys(l.x - q.top.x, l.y - q.top.y), surge: true }),
           (q) => {
-            q.top.hurt = 9;
+            q.top.safeFor = 9;
             q.top.spin = 0.7;
             deep = Math.max(deep, l.r + 10 - Math.hypot(q.top.x - l.x, q.top.y - l.y));
             top = Math.max(top, Math.hypot(q.top.vx, q.top.vy));
-            assert.notEqual(q.here, l.id);
+            assert.notEqual(q.currentLand, l.id);
           },
         );
         assert.ok(deep <= 0, `${l.id}: ${deep} in`);
@@ -260,7 +269,7 @@ test('the wilds bend you home', () => {
       14,
       () => keys(Math.cos(a), Math.sin(a)),
       (q) => {
-        q.top.hurt = 9;
+        q.top.safeFor = 9;
         q.top.spin = 0.7;
         far = Math.max(far, outside(q.top.x, q.top.y));
         assert.ok(Number.isFinite(q.top.x));
@@ -271,10 +280,10 @@ test('the wilds bend you home', () => {
 });
 
 const letGo = (g: Game, id: string): GameEvent[] => {
-  const h = g.w.holds.find((q) => q.id === id)!;
+  const h = g.world.holds.find((q) => q.id === id)!;
   markFree(h);
-  h.freedAt = g.w.time;
-  g.w.events.push({ type: 'freed', hold: id });
+  h.freedAt = g.world.time;
+  g.world.events.push({ type: 'freed', holdId: id });
   const es: GameEvent[] = [];
   run(
     g,
@@ -288,14 +297,14 @@ const letGo = (g: Game, id: string): GameEvent[] => {
 };
 test('freeing wakes a land, opens the next, and the last one ends it', () => {
   const g = start();
-  const w = g.w;
+  const w = g.world;
   const open = (): string =>
     w.lands
       .filter((l) => l.open === 1)
       .map((l) => l.id)
       .join();
   const gates = (id: string): boolean =>
-    w.parts.filter((p) => p.set === `land:${id}`).every((p) => p.state === 1);
+    w.parts.filter((p) => p.bank === `land:${id}`).every((p) => p.state === 1);
   assert.equal(open(), 'suede');
   assert.ok(!gates('gill'));
   const es = letGo(g, 'looker');
@@ -319,33 +328,33 @@ test('freeing wakes a land, opens the next, and the last one ends it', () => {
 });
 test('the way there goes only through open country', () => {
   const g = start(['looker']);
-  assert.equal(routeTo(g.w, 'gill', 'pith').length, 2);
-  const back = routeTo(g.w, 'gill', 'suede');
+  assert.equal(routeTo(g.world, 'gill', 'pith').length, 2);
+  const back = routeTo(g.world, 'gill', 'suede');
   assert.deepEqual(back, [~0]);
-  const w2 = start(OUTER).w;
+  const w2 = start(OUTER).world;
   assert.equal(routeTo(w2, 'marrow', 'plaster').length, 2);
 });
 test('a topple costs a moment: safe rail, spin back, the Hold half recovered', () => {
   for (const id of ALL)
     for (let n = 0; n < 6; n++) {
       const g = start(id === 'looker' ? [] : id === 'still' ? OUTER : ['looker']);
-      const w = g.w;
+      const w = g.world;
       const h = w.holds.find((q) => q.id === id)!;
-      const lane = w.grooves.filter((q) => q.hold === id).at(-1)!;
+      const lane = w.rails.filter((q) => q.holdId === id).at(-1)!;
       w.top = makeTop(lane, n);
-      w.top.hurt = 9;
+      w.top.safeFor = 9;
       run(g, 0.2, () => STILL);
       h.organ.hp = 2;
-      const home = w.grooves.find((q) => q.id === w.checkpoint)!;
+      const home = w.rails.find((q) => q.id === w.checkpoint)!;
       assert.equal(home.land, h.land, 'a topple never costs a journey');
       for (let k = 0; k < 20; k++)
         w.shots.push({
           id: w.nextId++,
-          ...at(home, k * 0.3, home.r),
+          ...pointAt(home, k * 0.3, home.r),
           vx: 0,
           vy: 0,
           r: 9,
-          mine: false,
+          fromPlayer: false,
           hot: false,
           strength: 1,
           age: 0,
@@ -356,12 +365,13 @@ test('a topple costs a moment: safe rail, spin back, the Hold half recovered', (
       const s = w.top;
       assert.equal(w.phase, 'play');
       assert.ok(Math.abs(s.spin - RESET_SPIN) < 0.05);
-      assert.ok(s.hurt > 1.5);
-      assert.equal(s.groove, home.id);
+      assert.ok(s.safeFor > 1.5);
+      assert.equal(s.railId, home.id);
       assert.ok(h.organ.hp > 2 && h.organ.hp < h.organ.maxHp);
       if (id !== 'looker')
         assert.ok(Math.hypot(s.x - h.x, s.y - h.y) > outerRail(HOLDS.find((q) => q.id === id)!));
-      for (const q of w.shots) assert.ok(q.mine || Math.hypot(q.x - s.x, q.y - s.y) > 40, 'inside a shot');
+      for (const q of w.shots)
+        assert.ok(q.fromPlayer || Math.hypot(q.x - s.x, q.y - s.y) > 40, 'inside a shot');
     }
 });
 test('progress survives a round trip', () => {
@@ -369,12 +379,12 @@ test('progress survives a round trip', () => {
   const w = makeWorld(p);
   assert.deepEqual(progressOf(w), p);
   assert.deepEqual(progressOf(makeWorld(JSON.parse(JSON.stringify(progressOf(w))) as typeof p)), p);
-  assert.equal(w.here, 'pith');
-  assert.equal(w.top.groove, 'pith:north');
+  assert.equal(w.currentLand, 'pith');
+  assert.equal(w.top.railId, 'pith:north');
   assert.equal(w.lands.find((l) => l.id === 'pith')!.moving, 1);
   assert.equal(w.lands.find((l) => l.id === 'plaster')!.open, 0);
   assert.equal(
-    makeWorld({ freed: [], score: 0, at: 'gill:north' }).top.groove,
+    makeWorld({ freed: [], score: 0, at: 'gill:north' }).top.railId,
     'looker:1',
     'a rail in closed land is ignored',
   );
@@ -406,7 +416,7 @@ test('the camera never loses the top and never lurches', () => {
   ] as const)
     for (const seed of [1, 2]) {
       const g = start(ALL);
-      const w = g.w;
+      const w = g.world;
       const c = makeCamera(w);
       let steer: Intent = keys(0, -1);
       let turn = seed * 40;
@@ -430,7 +440,7 @@ test('the camera never loses the top and never lurches', () => {
           return steer;
         },
         (q, es) => {
-          q.top.hurt = 9;
+          q.top.safeFor = 9;
           q.top.spin = Math.max(0.6, q.top.spin);
           updateCamera(c, q, es, TICK, aspect, calm);
           if ((t += TICK) < 1.2) {
@@ -453,8 +463,8 @@ test('a fight keeps the Hold and the top in frame', () => {
   for (const aspect of [1.6, 390 / 844])
     for (const h of HOLDS) {
       const g = start(ALL.filter((q) => q !== h.id));
-      const w = g.w;
-      const rail = w.grooves.filter((q) => q.hold === h.id).at(-1)!;
+      const w = g.world;
+      const rail = w.rails.filter((q) => q.holdId === h.id).at(-1)!;
       for (let n = 0; n < 8; n++) {
         w.top = makeTop(rail, (n * TAU) / 8);
         w.holds.find((q) => q.id === h.id)!.awake = true;

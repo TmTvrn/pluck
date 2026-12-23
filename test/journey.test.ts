@@ -11,19 +11,19 @@ test('the whole game can be played, from the first Hold to the ending, by travel
   let parts = 0;
   let busiest = 0;
   let t = 0;
-  for (; t < 60 * 60 && g.w.phase !== 'ending'; t += TICK) {
-    g.tick(v.intent(g.w));
-    busiest = Math.max(busiest, g.w.shots.length + g.w.minions.length);
+  for (; t < 60 * 60 && g.world.phase !== 'ending'; t += TICK) {
+    g.tick(v.intent(g.world));
+    busiest = Math.max(busiest, g.world.shots.length + g.world.minions.length);
     for (const e of g.drain()) {
-      if (e.type === 'freed') freed.push(`${e.hold}@${Math.round(t)}`);
+      if (e.type === 'freed') freed.push(`${e.holdId}@${Math.round(t)}`);
       if (e.type === 'topple') topples++;
       if (e.type === 'part') parts++;
     }
-    assert.ok(Number.isFinite(g.w.top.x + g.w.top.y + g.w.top.spin));
+    assert.ok(Number.isFinite(g.world.top.x + g.world.top.y + g.world.top.spin));
   }
   console.log(
-    `journey ${Math.round(t)} s, topples ${topples}, parts hit ${parts}, busiest ${busiest}, score ${g.w.score}, ${freed.join(' ')} | ${g.w.phase} in ${g.w.here} at ${Math.round(g.w.top.x)},${Math.round(g.w.top.y)} ${g.w.top.mode}`,
+    `journey ${Math.round(t)} s, topples ${topples}, parts hit ${parts}, busiest ${busiest}, score ${g.world.score}, ${freed.join(' ')} | ${g.world.phase} in ${g.world.currentLand} at ${Math.round(g.world.top.x)},${Math.round(g.world.top.y)} ${g.world.top.mode}`,
   );
-  assert.equal(g.w.phase, 'ending');
+  assert.equal(g.world.phase, 'ending');
   assert.equal(freed.length, 6);
 });

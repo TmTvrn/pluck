@@ -172,14 +172,14 @@ export class MinionsView {
   update(f: Frame): void {
     const dt = Math.min(0.05, f.dt);
     for (const k of Object.values(this.sorts)) k.n = 0;
-    for (const d of f.w.minions) {
+    for (const d of f.world.minions) {
       let l = this.lives.get(d.id);
-      if (!l) this.lives.set(d.id, (l = { hot: 0, hop: new Soft(260, 14), turn: 0, seen: 0, born: f.t }));
-      l.seen = f.t;
-      if (Math.hypot(d.x - f.seen.x, d.y - f.seen.y) < f.seen.r + 60) this.one(f, d, l, dt);
+      if (!l) this.lives.set(d.id, (l = { hot: 0, hop: new Soft(260, 14), turn: 0, seen: 0, born: f.time }));
+      l.seen = f.time;
+      if (Math.hypot(d.x - f.visible.x, d.y - f.visible.y) < f.visible.r + 60) this.one(f, d, l, dt);
     }
-    if (this.lives.size > f.w.minions.length)
-      for (const [id, l] of this.lives) if (l.seen < f.t) this.lives.delete(id);
+    if (this.lives.size > f.world.minions.length)
+      for (const [id, l] of this.lives) if (l.seen < f.time) this.lives.delete(id);
     for (const k of Object.values(this.sorts)) k.end();
   }
   private one(f: Frame, d: Minion, l: Life, dt: number): void {
@@ -189,12 +189,12 @@ export class MinionsView {
     const warn = d.mode === 'warning';
     const awake = d.mode === 'hunting' ? 1 : d.mode === 'patrol' ? 0.55 : warn ? 0.4 : 0.05;
     l.hot += (awake - l.hot) * Math.min(1, dt * 9);
-    const t = f.calm ? 0 : f.t + d.id * 1.7;
-    const grow = spring(Math.min(1, (f.t - l.born) * 2.2));
+    const t = f.calm ? 0 : f.time + d.id * 1.7;
+    const grow = spring(Math.min(1, (f.time - l.born) * 2.2));
     const shake = warn && !f.calm ? Math.sin(t * 46) * 1.3 : 0;
     const flash = d.mode !== 'warning' ? Math.min(1, d.flash) : 0;
     let y = 16;
-    let yaw = d.face;
+    let yaw = d.facing;
     let pitch = 0;
     let roll = 0;
     let sx = 1;

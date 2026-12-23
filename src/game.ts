@@ -8,16 +8,16 @@ import { updatePowers, updateThrown } from './sim/powers.ts';
 import { updateHolds } from './sim/holds/index.ts';
 import { updateHostiles } from './sim/hostiles.ts';
 export const TICK = 1 / 120;
-export const STILL: Intent = { x: 0, y: 0, net: false, surge: false, wear: false };
+export const STILL: Intent = { x: 0, y: 0, field: false, surge: false, wear: false };
 export class Game {
-  w: World;
+  world: World;
   constructor(progress?: Progress) {
-    this.w = makeWorld(progress);
+    this.world = makeWorld(progress);
   }
   tick(intent: Intent): void {
-    const w = this.w;
+    const w = this.world;
     w.time += TICK;
-    w.since += TICK;
+    w.phaseTime += TICK;
     const playing = w.phase === 'play';
     const i = playing ? intent : STILL;
     updateParts(w, TICK);
@@ -31,12 +31,12 @@ export class Game {
     updateWorld(w, TICK);
   }
   start(): void {
-    this.w.phase = 'play';
-    this.w.since = 0;
+    this.world.phase = 'play';
+    this.world.phaseTime = 0;
   }
   drain(): GameEvent[] {
-    const e = this.w.events;
-    this.w.events = [];
+    const e = this.world.events;
+    this.world.events = [];
     return e;
   }
 }

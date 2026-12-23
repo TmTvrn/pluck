@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { DISH, LANDS, PARTS, allGrooves, landAt, outside } from '../../sim/places.ts';
 import type { LandId } from '../../types.ts';
-import { rng } from '../../types.ts';
+import { seededRandom } from '../../types.ts';
 import { cluster, facet, fuse, spar } from '../kit/kit.ts';
 import { lathe as fullLathe, tube as fullTube } from '../kit/kit.ts';
 import type { Piece } from '../kit/kit.ts';
@@ -70,7 +70,7 @@ const ball = (r: number, x: number, y: number, z: number, sy = 1, seg = 16): G =
   new THREE.SphereGeometry(r, some(seg, 6), some(seg * 0.6, 3)).scale(1, sy, 1).translate(x, y, z);
 /** A cluster of spars leaning out from one seat. */
 function druse(n: number, len: number, wide: number, seed: number, sides = 6): G {
-  const q = rng(seed);
+  const q = seededRandom(seed);
   return cluster(
     Array.from({ length: n }, (_, i) => {
       const a = i * 2.4 + q();
@@ -89,7 +89,7 @@ function druse(n: number, len: number, wide: number, seed: number, sides = 6): G
 }
 /** Cubes grown through each other. */
 function cubes(n: number, size: number, seed: number): G {
-  const q = rng(seed);
+  const q = seededRandom(seed);
   return cluster(
     Array.from({ length: n }, (_, i) => {
       const s = size * (1 - (i / n) * 0.6) * (0.8 + q() * 0.4);
@@ -107,7 +107,7 @@ function cubes(n: number, size: number, seed: number): G {
 }
 /** Flat blades fanned from one line. */
 function blades(n: number, len: number, wide: number, seed: number): G {
-  const q = rng(seed);
+  const q = seededRandom(seed);
   return cluster(
     Array.from({ length: n }, (_, i) => {
       const t = (i / (n - 1) - 0.5) * 2;
@@ -631,7 +631,7 @@ export class Growths {
       1e9,
       false,
     );
-    const q = rng(77);
+    const q = seededRandom(77);
     const lieAt = newLie();
     const accent = Object.fromEntries(LAND_IDS.map((id) => [id, new THREE.Color(LOOK[id].accent)])) as Record<
       LandId,
@@ -682,7 +682,7 @@ export class Growths {
       for (const g of rails) {
         const d = Math.hypot(x - g.x, y - g.y);
         if (g.spiral ? d < g.r + m : Math.abs(d - g.r) < m) return false;
-        if (g.hold && d < g.r + m) return false;
+        if (g.holdId && d < g.r + m) return false;
       }
       for (const p of PARTS) {
         const r = (p.kind === 'well' ? p.r * DISH : p.r) + m;

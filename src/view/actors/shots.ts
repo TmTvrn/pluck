@@ -170,22 +170,22 @@ export class ShotsView {
     }
   }
   update(f: Frame): void {
-    const { w } = f;
+    const { world: w } = f;
     let glass = 0;
     let waves = 0;
-    uBeat.value = f.calm ? 0.5 : 0.5 + 0.5 * Math.sin(f.t * 17);
+    uBeat.value = f.calm ? 0.5 : 0.5 + 0.5 * Math.sin(f.time * 17);
     this.hoops.begin();
     for (const s of w.shots) {
       if (s.ring) {
         if (waves < 12) this.swell(s, waves++);
         continue;
       }
-      if (Math.hypot(s.x - f.seen.x, s.y - f.seen.y) > f.seen.r + 80) continue;
+      if (Math.hypot(s.x - f.visible.x, s.y - f.visible.y) > f.visible.r + 80) continue;
       const h = f.ground(s.x, s.y) + HIGH;
-      if (s.mine) this.thrown(f, s, h);
+      if (s.fromPlayer) this.thrown(f, s, h);
       else if (s.power) this.offered(f, w, s, s.power, h);
       else if (glass < 160) {
-        this.e.set(0, -angleOf(s.vx, s.vy), f.calm ? 0 : f.t * 7 + s.id, 'YXZ');
+        this.e.set(0, -angleOf(s.vx, s.vy), f.calm ? 0 : f.time * 7 + s.id, 'YXZ');
         this.glass.setMatrixAt(
           glass++,
           this.m.compose(
@@ -216,9 +216,9 @@ export class ShotsView {
       this.gaps[k]!.setXYZW(
         i,
         g[k * 2]?.angle ?? 0,
-        g[k * 2]?.half ?? 0,
+        g[k * 2]?.halfAngle ?? 0,
         g[k * 2 + 1]?.angle ?? 0,
-        g[k * 2 + 1]?.half ?? 0,
+        g[k * 2 + 1]?.halfAngle ?? 0,
       );
   }
   /** The mark that says catch me: an ivory collar. A mint one closes on it, and when they meet, that is the moment. */
@@ -234,14 +234,15 @@ export class ShotsView {
     const away = d - FIELD.reach - s.r;
     const eta = closing > 30 && away > 0 ? away / closing : away <= 0 ? 0 : 9;
     const now = eta < HOT && w.phase === 'play' && top.held.length < 3;
-    if (power === 'bore') this.e.set(0, -a, f.calm ? 0 : f.t * 4, 'YXZ');
-    else this.e.set(f.calm ? 0.5 : 0.5 + 0.35 * Math.sin(f.t * 2.3 + s.id), f.t * 2.1 + s.id, 0.3, 'YXZ');
+    if (power === 'bore') this.e.set(0, -a, f.calm ? 0 : f.time * 4, 'YXZ');
+    else
+      this.e.set(f.calm ? 0.5 : 0.5 + 0.35 * Math.sin(f.time * 2.3 + s.id), f.time * 2.1 + s.id, 0.3, 'YXZ');
     this.tray.add(
       power,
       this.m.compose(this.v.set(s.x, h, s.y), this.q.setFromEuler(this.e), this.s.setScalar(r)),
       now ? 0.8 : 0.14,
     );
-    this.e.set(0.16 * Math.sin(f.t * 3 + s.id), 0, 0.16 * Math.cos(f.t * 3 + s.id));
+    this.e.set(0.16 * Math.sin(f.time * 3 + s.id), 0, 0.16 * Math.cos(f.time * 3 + s.id));
     this.m.compose(this.v.set(s.x, h - 2, s.y), this.q.setFromEuler(this.e), this.s.setScalar(1));
     const rim = r * 1.42 + 2;
     this.hoops.add(this.m, rim, 3.1 * pop, now ? WHITE : IVORY, now ? 0.6 : 0.08);
@@ -262,7 +263,7 @@ export class ShotsView {
     for (let i = 0; i < n; i++) {
       const k = i / n;
       const back = k * far;
-      const spin = f.t * (s.splinter ? 19 : 13) + s.id;
+      const spin = f.time * (s.splinter ? 19 : 13) + s.id;
       if (p === 'bore') this.e.set(0, -a, spin, 'YXZ');
       else this.e.set(spin * 0.8 - k * 2, -a + spin * 0.35 - k * 2, 0, 'YXZ');
       this.m.compose(

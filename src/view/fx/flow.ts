@@ -89,7 +89,7 @@ export class Flow {
     return c;
   }
   update(f: Frame, dt: number): void {
-    const { w, seen } = f;
+    const { world: w, visible: seen } = f;
     if (this.tick++ % 20 === 0) {
       this.wells.length = 0;
       for (const k of w.parts)
@@ -133,7 +133,7 @@ export class Flow {
         const k = Math.hypot(a.x, a.y);
         if (k < 10 || R() > k / 70 + 0.2) continue;
         if (w.holds.some((h) => Math.hypot(h.x - x, h.y - y) < h.organ.r + 60)) continue;
-        const c = this.hues(w.here);
+        const c = this.hues(w.currentLand);
         const glint = R() < 0.16;
         list.push({
           x,

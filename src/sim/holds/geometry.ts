@@ -1,6 +1,6 @@
 // OWNER: Anatomist. Exact geometry. A circle swept along a line against a slab of a circle is a point swept against
 // that slab grown by the radius: two arcs, two offset end faces and four round corners. No iteration anywhere.
-import type { Cell, Hold, Struck, World } from '../../types.ts';
+import type { Cell, Hold, HoldImpact, World } from '../../types.ts';
 
 let bestT = 0;
 let bestNx = 0;
@@ -57,13 +57,15 @@ function sweepBall(px: number, py: number, dx: number, dy: number, rad: number, 
 /** p is relative to the centre of the slab's circle. */
 function sweepArc(px: number, py: number, dx: number, dy: number, rad: number, c: Cell, ci: number): void {
   const mid = c.angle;
-  const inner = c.r - c.thick / 2;
-  const outer = c.r + c.thick / 2;
+  const inner = c.r - c.thickness / 2;
+  const outer = c.r + c.thickness / 2;
   const mx = Math.sin(mid);
   const my = -Math.cos(mid);
-  const ch = Math.cos(c.half);
+  const ch = Math.cos(c.halfAngle);
   const reach =
-    Math.hypot(c.thick / 2 + c.r * (1 - ch), outer * Math.sin(Math.min(c.half, Math.PI / 2))) + rad + 1;
+    Math.hypot(c.thickness / 2 + c.r * (1 - ch), outer * Math.sin(Math.min(c.halfAngle, Math.PI / 2))) +
+    rad +
+    1;
   // Cheap reject: distance from the slab's middle to the path.
   const cx = mx * c.r;
   const cy = my * c.r;
@@ -95,7 +97,7 @@ function sweepArc(px: number, py: number, dx: number, dy: number, rad: number, c
     }
     const deep = inside && sep < 0;
     for (let e = 0; e < 2; e++) {
-      const q = mid + (e ? c.half : -c.half);
+      const q = mid + (e ? c.halfAngle : -c.halfAngle);
       const ux = Math.sin(q);
       const uy = -Math.cos(q);
       const s = e ? 1 : -1;
@@ -156,7 +158,7 @@ function sweepArc(px: number, py: number, dx: number, dy: number, rad: number, c
     }
   }
   for (let e = 0; e < 2; e++) {
-    const q = mid + (e ? c.half : -c.half);
+    const q = mid + (e ? c.halfAngle : -c.halfAngle);
     const ux = Math.sin(q);
     const uy = -Math.cos(q);
     const s = e ? 1 : -1;
@@ -193,7 +195,7 @@ export function traceHold(
   y1: number,
   radius: number,
   skipCells = false,
-): Struck | undefined {
+): HoldImpact | undefined {
   if (h.freedAt !== undefined) return undefined; // it lies open, and nothing about it is hard any more
   const dx = x1 - x0;
   const dy = y1 - y0;
@@ -220,7 +222,7 @@ export function extent(h: Hold): number {
   let far = h.organ.r;
   for (const c of h.cells)
     if (c.hp > 0) {
-      const d = Math.hypot(c.x - h.x, c.y - h.y) + c.r + (c.kind === 'arc' ? c.thick / 2 : 0);
+      const d = Math.hypot(c.x - h.x, c.y - h.y) + c.r + (c.kind === 'arc' ? c.thickness / 2 : 0);
       if (d > far) far = d;
     }
   return far;
@@ -233,14 +235,14 @@ export function traceHolds(
   x1: number,
   y1: number,
   radius: number,
-): Struck | undefined {
-  let first: Struck | undefined;
+): HoldImpact | undefined {
+  let first: HoldImpact | undefined;
   const len = Math.hypot(x1 - x0, y1 - y0);
   for (const h of w.holds) {
     if (h.freedAt !== undefined) continue;
     const dx = x0 - h.x;
     const dy = y0 - h.y;
-    const reach = (h.mind.extent ?? 500) + radius + len + 8;
+    const reach = (h.memory.extent ?? 500) + radius + len + 8;
     if (dx * dx + dy * dy > reach * reach) continue;
     const hit = traceHold(h, x0, y0, x1, y1, radius);
     if (hit && (!first || hit.t < first.t)) first = hit;

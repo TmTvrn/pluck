@@ -1,6 +1,6 @@
 // OWNER: Sculptor. You: polished steel, ivory rubber, a little mint, and a jewel that shows how alive you are.
 import * as THREE from 'three';
-import { TAU, clamp, mod, turnTo } from '../../types.ts';
+import { TAU, clamp, mod, shortestTurn } from '../../types.ts';
 import type { GameEvent, Power, Top, World } from '../../types.ts';
 import { matte, steel } from '../materials.ts';
 import { ROLE } from '../palette.ts';
@@ -225,7 +225,7 @@ export class TopView {
   }
 
   update(f: Frame, events: readonly GameEvent[]): void {
-    const { w } = f;
+    const { world: w } = f;
     const s = w.top;
     const skip = w.time - this.time;
     this.time = w.time;
@@ -237,7 +237,7 @@ export class TopView {
         if (Math.hypot(e.x - s.x, e.y - s.y) < 130) this.hit(e.nx, e.ny, e.speed);
       } else if (e.type === 'latch') this.hit(0, 1, 200);
       else if (e.type === 'hit') {
-        this.struck = f.t;
+        this.struck = f.time;
         const d = Math.hypot(s.vx, s.vy) || 1;
         this.hit(s.vx / d, s.vy / d, 500);
       } else if (e.type === 'surge') {
@@ -251,7 +251,7 @@ export class TopView {
         this.sy = -Math.cos(e.angle);
         this.queue.push(this.queue.shift()!);
         this.queue[2]!.s = 0;
-      } else if (e.type === 'wear') this.puffs.push({ power: e.power, at: f.t, x: e.x, y: e.y, r: 120 });
+      } else if (e.type === 'wear') this.puffs.push({ power: e.power, at: f.time, x: e.x, y: e.y, r: 120 });
       else if (e.type === 'clear-glass') {
         for (const p of this.puffs) if (p.power === 'burst') p.r = e.r;
       } else if (e.type === 'reset') {
@@ -295,20 +295,20 @@ export class TopView {
     if (tilt > 1e-4)
       this.lean.quaternion.setFromAxisAngle(this.v.set(ly / tilt, 0, -lx / tilt), Math.min(1.35, tilt));
     else this.lean.quaternion.identity();
-    this.spin.rotation.y = -mod(s.turned, 1) * TAU;
+    this.spin.rotation.y = -mod(s.totalTurn, 1) * TAU;
     const blur = ease((spin - 0.28) / 0.45);
     uBlur.value = blur;
     uFacet.value = 1 - 0.95 * blur;
     uSing.value += (Number(s.spin >= 0.8 && !down) - uSing.value) * follow(8, dt);
-    const since = f.t - this.struck;
+    const since = f.time - this.struck;
     uHurt.value = down ? 0 : 1 - ease((since - 0.2) / 0.3);
-    const blink = s.hurt > 0 && since > 0.45 && since < 1.4 && !calm && !down && mod(since * 7, 1) < 0.3;
+    const blink = s.safeFor > 0 && since > 0.45 && since < 1.4 && !calm && !down && mod(since * 7, 1) < 0.3;
     this.spin.visible = !blink;
     (this.jewel.material as THREE.MeshPhysicalMaterial).emissiveIntensity =
       0.06 + spin * spin * 1.5 + uSing.value * 0.6;
     const g = f.ground(s.x, s.y);
-    let on = s.mode === 'groove' ? 13 : 1.5;
-    if (s.mode === 'held') for (const k of w.holds) if (k.mind.grip) on = 44;
+    let on = s.mode === 'rail' ? 13 : 1.5;
+    if (s.mode === 'held') for (const k of w.holds) if (k.memory.grip) on = 44;
     this.high += (on - this.high) * follow(16, dt);
     const h = g + this.high;
     // Squash along the line of the blow, bulge across it.
@@ -326,7 +326,7 @@ export class TopView {
     this.worn(f, s, h);
     // A surge leaves rings of itself behind.
     this.ghostWait -= dt;
-    const quick = s.surge > 0 || s.worn?.power === 'bore';
+    const quick = s.surgeLeft > 0 || s.worn?.power === 'bore';
     if (quick && this.ghostWait <= 0) {
       this.ghosts.push({ x: s.x, y: s.y, h: h + 23, k: 1 });
       this.ghostWait = 0.035;
@@ -350,7 +350,9 @@ export class TopView {
       if (s.held[i]?.hot && k.s > 0.3) {
         this.m.compose(
           this.v.set(s.x + Math.sin(k.a) * k.r, h + 31, s.y - Math.cos(k.a) * k.r),
-          this.q.setFromEuler(this.e.set(0.35 * Math.sin(f.t * 5 + i), 0, 0.35 * Math.cos(f.t * 5 + i))),
+          this.q.setFromEuler(
+            this.e.set(0.35 * Math.sin(f.time * 5 + i), 0, 0.35 * Math.cos(f.time * 5 + i)),
+          ),
           this.s.setScalar(1),
         );
         this.rings.add(this.m, 15.5 * k.s, 1.7, WHITE, 0.75);
@@ -360,9 +362,9 @@ export class TopView {
   }
   /** A flower of rubber under the tyre. Open, it is as wide as what it can catch; each petal is a twelfth of your breath. */
   private field(f: Frame, s: Top, h: number, dt: number, down: boolean): void {
-    const o = this.open.to(s.net ? 1 : 0, dt);
+    const o = this.open.to(s.fieldUp ? 1 : 0, dt);
     this.breath += (s.breath - this.breath) * follow(20, dt);
-    this.fieldTurn -= dt * (s.net ? 1.1 : 3.4) * (0.3 + s.spin);
+    this.fieldTurn -= dt * (s.fieldUp ? 1.1 : 3.4) * (0.3 + s.spin);
     const live = this.breath * PETALS;
     const show = !down;
     this.petals.visible = show;
@@ -371,7 +373,7 @@ export class TopView {
     for (let i = 0; i < PETALS; i++) {
       const full = clamp(live - i, 0, 1);
       const a = (i / PETALS) * TAU;
-      const breathe = f.calm ? 0 : Math.sin(f.t * 9 + i * 1.7) * 0.03 * o;
+      const breathe = f.calm ? 0 : Math.sin(f.time * 9 + i * 1.7) * 0.03 * o;
       const fold =
         -0.95 + 1.02 * clamp(o, -0.1, 1.25) - (1 - full) * 0.42 * o + breathe - this.pop * 0.34 * o;
       const size = 0.36 + (reach - 0.36) * clamp(o, 0, 1.2);
@@ -405,16 +407,16 @@ export class TopView {
     for (let i = 0; i < 3; i++) {
       const k = this.queue[i]!;
       const held = s.held[i];
-      const away = s.face + [0, 1.05, 1.95][i]!;
-      k.a += turnTo(k.a, away) * follow(15, dt);
+      const away = s.facing + [0, 1.05, 1.95][i]!;
+      k.a += shortestTurn(k.a, away) * follow(15, dt);
       k.s += ((held ? [1, 0.8, 0.66][i]! : 0) - k.s) * follow(held ? 13 : 26, dt);
-      k.r += ((s.net ? 52 : 41) - (i ? 3 : 0) - k.r) * follow(12, dt);
+      k.r += ((s.fieldUp ? 52 : 41) - (i ? 3 : 0) - k.r) * follow(12, dt);
       if (!held || k.s < 0.03) continue;
-      const bob = f.calm ? 0 : Math.sin(f.t * 4 + i * 2) * 2;
+      const bob = f.calm ? 0 : Math.sin(f.time * 4 + i * 2) * 2;
       this.e.set(
         held.power === 'bore' ? 0 : 0.5,
-        held.power === 'bore' ? -k.a : f.t * (held.hot ? 5 : 1.6) + i,
-        held.power === 'bore' ? f.t * 3 : 0,
+        held.power === 'bore' ? -k.a : f.time * (held.hot ? 5 : 1.6) + i,
+        held.power === 'bore' ? f.time * 3 : 0,
         'YXZ',
       );
       this.m.compose(
@@ -430,7 +432,7 @@ export class TopView {
     const T = this.tray;
     if (p?.power === 'push')
       for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * TAU + f.t * 0.9;
+        const a = (i / 6) * TAU + f.time * 0.9;
         const low = p.left < 3 ? 0.5 + 0.5 * Math.sin(p.left * 14) : 1;
         this.m.compose(
           this.v.set(s.x + Math.sin(a) * 41, h + 22, s.y - Math.cos(a) * 41),
@@ -440,10 +442,10 @@ export class TopView {
         T.add('push', this.m, 0.18 + 0.4 * low);
       }
     if (p?.power === 'split')
-      for (const b of bladesOf(f.w)) {
+      for (const b of bladesOf(f.world)) {
         this.m.compose(
           this.v.set(b.x, h + 20, b.y),
-          this.q.setFromEuler(this.e.set(0, -f.t * 16, 0)),
+          this.q.setFromEuler(this.e.set(0, -f.time * 16, 0)),
           this.s.set(16, 5, 16),
         );
         T.add('split', this.m, 0.7);
@@ -451,7 +453,7 @@ export class TopView {
     if (p?.power === 'bore') {
       const a = Math.atan2(s.vx, -s.vy);
       for (let i = 0; i < 5; i++) {
-        const b = f.t * 14 + (i / 5) * TAU;
+        const b = f.time * 14 + (i / 5) * TAU;
         const sx = Math.cos(b) * 19;
         this.m.compose(
           this.v.set(
@@ -466,7 +468,7 @@ export class TopView {
       }
     }
     for (const o of this.puffs) {
-      const k = (f.t - o.at) / 0.5;
+      const k = (f.time - o.at) / 0.5;
       if (k > 1) continue;
       if (o.power === 'burst')
         for (let i = 0; i < 18; i++) {
@@ -491,7 +493,7 @@ export class TopView {
           T.add('mend', this.m, 0.7);
         }
     }
-    while (this.puffs.length && f.t - this.puffs[0]!.at > 0.5) this.puffs.shift();
+    while (this.puffs.length && f.time - this.puffs[0]!.at > 0.5) this.puffs.shift();
   }
 }
 const ID = new THREE.Quaternion();

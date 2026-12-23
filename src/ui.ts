@@ -46,11 +46,11 @@ const LETS_GO: Record<string, string> = {
 };
 const END = 'Nothing was lost. It only moved.';
 
-type Verb = 'move' | 'net' | 'surge' | 'wear';
+type Verb = 'move' | 'field' | 'surge' | 'wear';
 const KEYS: Record<Input['device'], Record<Verb, string>> = {
-  keys: { move: ARROWS, surge: 'Z', net: 'X', wear: 'C' },
-  pad: { move: 'Stick', surge: 'B', net: 'A', wear: 'Y' },
-  touch: { move: 'Left thumb', surge: 'Tap right', net: 'Hold right', wear: 'Second finger' },
+  keys: { move: ARROWS, surge: 'Z', field: 'X', wear: 'C' },
+  pad: { move: 'Stick', surge: 'B', field: 'A', wear: 'Y' },
+  touch: { move: 'Left thumb', surge: 'Tap right', field: 'Hold right', wear: 'Second finger' },
 };
 
 // ---- Cut gems: a silhouette, a table facet, and light from the upper left -----------------------------------------
@@ -143,19 +143,19 @@ interface Hint {
 }
 const awake = (w: World): Hold | undefined => w.holds.find((h) => h.awake && h.freedAt === undefined);
 const HINTS: Hint[] = [
-  { id: 'move', when: (w) => w.top.mode === 'groove', text: (k) => `${cap(k.move)} swing round the rail` },
+  { id: 'move', when: (w) => w.top.mode === 'rail', text: (k) => `${cap(k.move)} swing round the rail` },
   {
     id: 'throw',
     when: (w, u) => w.top.held.length > 0 && u.knows('catch') && u.since('catch') > 0.25,
-    text: (k) => `Let go of ${cap(k.net)} to throw it back`,
+    text: (k) => `Let go of ${cap(k.field)} to throw it back`,
   },
   {
     id: 'catch',
     when: (w) =>
       w.top.held.length === 0 &&
-      (w.shots.some((s) => !s.mine && s.power) ||
+      (w.shots.some((s) => !s.fromPlayer && s.power) ||
         w.holds.some((h) => h.awake && h.cells.some((c) => c.charge > 0 && c.power))),
-    text: (k) => `Hold ${cap(k.net)} to catch crystal. Never black glass`,
+    text: (k) => `Hold ${cap(k.field)} to catch crystal. Never black glass`,
   },
   {
     id: 'flip',
@@ -170,16 +170,16 @@ const HINTS: Hint[] = [
   {
     id: 'wear',
     when: (w, u) => u.count('throw') >= 3 && w.top.held.length > 0 && !w.top.worn,
-    text: (k) => `Still holding ${cap(k.net)}, press ${cap(k.wear)} to wear it`,
+    text: (k) => `Still holding ${cap(k.field)}, press ${cap(k.wear)} to wear it`,
   },
   {
     id: 'lane-change',
-    when: (w, u) => u.count('throw') >= 4 && awake(w) !== undefined && w.top.mode === 'groove',
+    when: (w, u) => u.count('throw') >= 4 && awake(w) !== undefined && w.top.mode === 'rail',
     text: () => 'Push in or out to change rails',
   },
   {
     id: 'let-go',
-    when: (w, u) => w.lands[0]!.done && w.top.mode === 'groove' && !awake(w) && u.calmFor() > 1,
+    when: (w, u) => w.lands[0]!.done && w.top.mode === 'rail' && !awake(w) && u.calmFor() > 1,
     text: () => 'Push outward to let go of the rail',
   },
   {
@@ -377,7 +377,7 @@ export class Ui {
   }
   private legend(): string {
     const k = KEYS[this.input.device];
-    return `<ul class="legend"><li>${cap(k.move)}<span>ride, steer</span></li><li>${cap(k.surge)}<span>surge, flip</span></li><li>${cap(k.net)}<span>catch, let go to throw</span></li><li>${cap(k.wear)}<span>wear it instead</span></li></ul>`;
+    return `<ul class="legend"><li>${cap(k.move)}<span>ride, steer</span></li><li>${cap(k.surge)}<span>surge, flip</span></li><li>${cap(k.field)}<span>catch, let go to throw</span></li><li>${cap(k.wear)}<span>wear it instead</span></li></ul>`;
   }
   title(hasSave: boolean): void {
     this.saved = hasSave;
@@ -392,7 +392,7 @@ export class Ui {
   private drawTitle(): void {
     this.device = this.input.device;
     const row = (i: number, label: string): string =>
-      `<button data-i="${i}"${i === this.pick ? ' aria-current="true"' : ''}><span>${label}</span>${this.device === 'touch' ? '' : cap(KEYS[this.device as Input['device']].net)}</button>`;
+      `<button data-i="${i}"${i === this.pick ? ' aria-current="true"' : ''}><span>${label}</span>${this.device === 'touch' ? '' : cap(KEYS[this.device as Input['device']].field)}</button>`;
     this.front.innerHTML = `${this.logo()}<p>${PITCH}</p><nav>${this.saved ? row(0, 'Continue') + row(1, 'Begin again') : row(0, 'Begin')}</nav>${this.legend()}`;
     this.front.querySelectorAll<HTMLElement>('button').forEach((b) => {
       b.addEventListener('pointerenter', () => this.choose(Number(b.dataset.i)));
@@ -417,7 +417,7 @@ export class Ui {
     this.put(this.rest, 'on', on ? '1' : '0');
     if (!on) return;
     const k = KEYS[this.input.device];
-    this.rest.innerHTML = `<div class="slab"><h2>Paused</h2>${this.legend()}<p>${this.input.device === 'touch' ? 'Tap to go on' : `<span>${cap(k.net)} go on</span>${this.input.device === 'keys' ? `<span>${cap('M')} sound</span>` : ''}`}</p></div>`;
+    this.rest.innerHTML = `<div class="slab"><h2>Paused</h2>${this.legend()}<p>${this.input.device === 'touch' ? 'Tap to go on' : `<span>${cap(k.field)} go on</span>${this.input.device === 'keys' ? `<span>${cap('M')} sound</span>` : ''}`}</p></div>`;
   }
 
   // ---- every frame
@@ -435,14 +435,14 @@ export class Ui {
     for (const e of events) {
       const did = DID[e.type];
       if (did) this.learn(did);
-      if (e.type === 'word') this.say(w, e.hold, e.word);
+      if (e.type === 'word') this.say(w, e.holdId, e.word);
       else if (e.type === 'enter') this.name(e.land);
       else if (e.type === 'part' && e.kind === 'flipper' && e.speed > 200) this.learn('flip');
       else if (e.type === 'score') {
         if (e.points >= 1500) this.pop(e.points, e.x, e.y, project);
       } else if (e.type === 'freed') {
-        this.gone = { id: e.hold, left: 1.8 };
-        const s = LETS_GO[e.hold];
+        this.gone = { id: e.holdId, left: 1.8 };
+        const s = LETS_GO[e.holdId];
         this.put(this.line, 'html', s ?? '');
       } else if (e.type === 'hit') this.jolt(this.dial, 'hurt');
       else if (e.type === 'singing') this.jolt(this.dial, 'sing');
@@ -458,13 +458,13 @@ export class Ui {
     this.hints(w, dt);
     this.thumb();
     if (this.landFor > 0 && (this.landFor -= dt) <= 0) this.put(this.land, 'on', '0');
-    this.put(this.veil, 'on', w.phase === 'down' && w.since > DOWN - 0.45 ? '1' : '0');
+    this.put(this.veil, 'on', w.phase === 'down' && w.phaseTime > DOWN - 0.45 ? '1' : '0');
     this.put(
       this.line,
       'on',
-      w.phase === 'freeing' && w.since > 1.3 && w.since < FREEING - 0.35 && this.line.innerHTML
+      w.phase === 'freeing' && w.phaseTime > 1.3 && w.phaseTime < FREEING - 0.35 && this.line.innerHTML
         ? '1'
-        : w.phase === 'ending' && w.since > 5.5
+        : w.phase === 'ending' && w.phaseTime > 5.5
           ? '2'
           : '0',
     );
@@ -495,7 +495,7 @@ export class Ui {
     this.reel(w.score);
     if (w.holds.some((h) => h.freedAt !== undefined))
       for (const id of ['move', 'catch', 'throw', 'lane-change', 'wear', 'open', 'let-go']) this.learn(id);
-    if (w.phase !== 'title') this.name(w.here);
+    if (w.phase !== 'title') this.name(w.currentLand);
   }
   private name(id: LandId): void {
     this.land.textContent = NAME[id];
@@ -510,7 +510,7 @@ export class Ui {
     const k = KEYS[this.input.device];
     const v = Math.round(s.spin * 200) / 200;
     this.fill.style.strokeDasharray = `${(v * ARC).toFixed(1)} 999`;
-    this.knob.style.transform = `rotate(${(((this.quiet.matches ? 0 : s.turned * 0.16) * 57.3) % 360).toFixed(0)}deg)`;
+    this.knob.style.transform = `rotate(${(((this.quiet.matches ? 0 : s.totalTurn * 0.16) * 57.3) % 360).toFixed(0)}deg)`;
     this.put(this.times, 'html', `<small>×</small>${spinMultiplier(w)}`);
     this.put(this.dial, 'state', s.spin >= SPIN.sing ? 'sing' : s.spin < 0.2 ? 'low' : '');
     this.dial.setAttribute('aria-valuenow', String(Math.round(v * 100)));
@@ -540,7 +540,7 @@ export class Ui {
             : cap(k.wear),
     );
     if (!touch) this.put(this.surge, 'html', cap(k.surge));
-    const ready = Math.round((1 - Math.min(1, s.surgeWait / 2.2)) * 24) / 24;
+    const ready = Math.round((1 - Math.min(1, s.surgeCooldown / 2.2)) * 24) / 24;
     this.put(this.surge, '--ready', String(ready));
     this.put(this.surge, 'state', ready >= 1 ? 'ready' : '');
   }
@@ -684,7 +684,7 @@ export class Ui {
   private hints(w: World, dt: number): void {
     if (
       w.phase === 'play' &&
-      w.top.mode === 'groove' &&
+      w.top.mode === 'rail' &&
       Math.hypot(w.top.vx, w.top.vy) > 120 &&
       (this.rode += dt) > 0.9 &&
       !this.knows('move')
@@ -714,11 +714,11 @@ export class Ui {
   }
   // ---- the end: the name again, and this time all of it moves
   private ending(w: World): void {
-    if (w.since > 5.4) this.put(this.line, 'html', END);
-    if (w.since < 12 || this.end.dataset.on === '1') return;
+    if (w.phaseTime > 5.4) this.put(this.line, 'html', END);
+    if (w.phaseTime < 12 || this.end.dataset.on === '1') return;
     const m = Math.floor(w.time / 60);
     const s = String(Math.floor(w.time % 60)).padStart(2, '0');
-    this.end.innerHTML = `${this.logo()}<p><span>${w.score.toLocaleString('en')}</span><span>${m}:${s}</span>${this.input.device === 'touch' ? '<span>Tap to spin on</span>' : `<span>${cap(KEYS[this.input.device].net)} spin on</span>`}</p>`;
+    this.end.innerHTML = `${this.logo()}<p><span>${w.score.toLocaleString('en')}</span><span>${m}:${s}</span>${this.input.device === 'touch' ? '<span>Tap to spin on</span>' : `<span>${cap(KEYS[this.input.device].field)} spin on</span>`}</p>`;
     this.put(this.end, 'on', '1');
   }
 }

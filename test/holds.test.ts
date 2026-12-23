@@ -1,7 +1,7 @@
 // OWNER: Anatomist.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAU, angleOf, at, rng, turnTo } from '../src/types.ts';
+import { TAU, angleOf, pointAt, seededRandom, shortestTurn } from '../src/types.ts';
 import type { Cell, GameEvent, Hold, World } from '../src/types.ts';
 import { STILL, TICK } from '../src/game.ts';
 import {
@@ -28,17 +28,17 @@ function gap(c: Cell, x: number, y: number): number {
   const py = y - c.y;
   const r = Math.hypot(px, py);
   if (c.kind === 'gem') return Math.max(0, r - c.r);
-  const inner = c.r - c.thick / 2;
-  const outer = c.r + c.thick / 2;
+  const inner = c.r - c.thickness / 2;
+  const outer = c.r + c.thickness / 2;
   const seg = (q: number): number => {
     const ux = Math.sin(q);
     const uy = -Math.cos(q);
     const l = Math.max(inner, Math.min(outer, px * ux + py * uy));
     return Math.hypot(px - ux * l, py - uy * l);
   };
-  return Math.abs(turnTo(c.angle, angleOf(px, py))) <= c.half
+  return Math.abs(shortestTurn(c.angle, angleOf(px, py))) <= c.halfAngle
     ? Math.max(0, inner - r, r - outer)
-    : Math.min(seg(c.angle - c.half), seg(c.angle + c.half));
+    : Math.min(seg(c.angle - c.halfAngle), seg(c.angle + c.halfAngle));
 }
 /** Any pose at all, not only those a fight would reach. */
 function shuffle(h: Hold, random: () => number): void {
@@ -46,20 +46,20 @@ function shuffle(h: Hold, random: () => number): void {
     c.hp = random() < 0.4 ? 2 : 0;
     if (c.kind === 'arc') {
       c.angle = random() * TAU;
-      c.half = 0.1 + random() * 0.5;
+      c.halfAngle = 0.1 + random() * 0.5;
       if (random() < 0.3) {
         c.x = h.x + random() * 80 - 40;
         c.y = h.y + random() * 80 - 40;
       }
     } else {
-      const p = at(h, random() * TAU, h.organ.r + 40 + random() * 200);
+      const p = pointAt(h, random() * TAU, h.organ.r + 40 + random() * 200);
       c.x = p.x;
       c.y = p.y;
     }
   }
 }
 test('a swept circle meets exactly what a fine march meets, arcs and lumps, in any pose', () => {
-  const random = rng(77);
+  const random = seededRandom(77);
   const holds = makeHolds();
   let hits = 0;
   let arcs = 0;
@@ -68,7 +68,7 @@ test('a swept circle meets exactly what a fine march meets, arcs and lumps, in a
     const h = holds[n % holds.length]!;
     shuffle(h, random);
     const radius = 3 + random() * 22;
-    const p = at(h, random() * TAU, Math.sqrt(random()) * 330);
+    const p = pointAt(h, random() * TAU, Math.sqrt(random()) * 330);
     const b = random() * TAU;
     const len = random() < 0.5 ? 7 : 240;
     const dx = Math.sin(b) * len;
@@ -110,8 +110,8 @@ test('a swept circle meets exactly what a fine march meets, arcs and lumps, in a
 test('touching while leaving is not a hit, buried always is, and the freed are not solid', () => {
   const h = makeHolds()[0]!;
   const c = h.cells[10]!;
-  const p = at(h, c.angle, c.r + 17 + 5 - 0.5);
-  const out = at(h, c.angle, 230);
+  const p = pointAt(h, c.angle, c.r + 17 + 5 - 0.5);
+  const out = pointAt(h, c.angle, 230);
   const m = mid(c);
   assert.equal(traceHold(h, p.x, p.y, out.x, out.y, 5), undefined);
   assert.equal(traceHold(h, p.x, p.y, h.x, h.y, 5)?.t, 0);
@@ -141,13 +141,13 @@ function scene(id: string, angle = Math.PI): Scene {
   };
 }
 const immortal = (w: World) => (): void => {
-  w.top.hurt = 1;
+  w.top.safeFor = 1;
   w.top.spin = 0.7;
 };
 /** Brings an organ to its next phase, or frees it. */
 const press = (w: World, h: Hold): void => {
-  h.organ.stun = 0.1;
-  h.organ.wind = 0;
+  h.organ.stunLeft = 0.1;
+  h.organ.windUp = 0;
   damageOrgan(w, h, 99, h.x, h.y);
 };
 test('the anatomy is what the Sculptor was told, and it leaves the rails clear', () => {
@@ -165,19 +165,19 @@ test('the anatomy is what the Sculptor was told, and it leaves the rails clear',
     run(2, immortal(w));
     assert.deepEqual([h.cells.length, h.joints.length], want[id]);
     if (id === 'listener') {
-      const g = w.grooves.find((q) => q.hold === id && q.spiral)!;
+      const g = w.rails.find((q) => q.holdId === id && q.spiral)!;
       const q = g.spiral!;
       for (let t = 0; t <= 1; t += 0.002) {
-        const p = at(g, q.from + t * q.turns * TAU, g.r + (q.inner - g.r) * t);
+        const p = pointAt(g, q.from + t * q.turns * TAU, g.r + (q.inner - g.r) * t);
         for (const c of h.cells)
           assert.ok(gap(c, p.x, p.y) > 40, `wall ${c.index} is ${gap(c, p.x, p.y).toFixed(0)} from the rail`);
       }
     } else if (id !== 'clutch') {
-      const inner = Math.min(...w.grooves.filter((g) => g.hold === id).map((g) => g.r));
+      const inner = Math.min(...w.rails.filter((g) => g.holdId === id).map((g) => g.r));
       for (const c of h.cells) {
         const p = mid(c);
         assert.ok(
-          inner - Math.hypot(p.x - h.x, p.y - h.y) - (c.kind === 'arc' ? c.thick / 2 : c.r) > 14,
+          inner - Math.hypot(p.x - h.x, p.y - h.y) - (c.kind === 'arc' ? c.thickness / 2 : c.r) > 14,
           `${id} crowds its rail`,
         );
       }
@@ -191,7 +191,7 @@ test('a Hold sleeps until you come, wakes once, and settles again if left', () =
   damageCell(w, h, 1, 3);
   for (let i = 0; i < 9; i++) {
     Object.assign(w.top, { x: 0, y: 1100, vx: 0, vy: 0, mode: 'free' });
-    delete w.top.groove;
+    delete w.top.railId;
     run(1, immortal(w));
   }
   assert.equal(h.awake, false);
@@ -213,14 +213,14 @@ test('every crystal from a cell swells first, and there is always something to c
         for (const c of h.cells)
           if (c.power) {
             c.hp = 0;
-            c.at = Infinity;
+            c.changedAt = Infinity;
           }
       run(30, (es) => {
         immortal(w)();
         since += TICK;
         for (const e of es) {
-          if (e.type === 'charge' && e.hold === id) charged.set(e.cell, w.time);
-          if (e.type === 'fire' && e.hold === id && e.power) {
+          if (e.type === 'charge' && e.holdId === id) charged.set(e.cell, w.time);
+          if (e.type === 'fire' && e.holdId === id && e.power) {
             fired++;
             quiet = Math.max(quiet, since);
             since = 0;
@@ -273,7 +273,7 @@ test('everything it does is wound up first, in every phase', () => {
       run(32, (es) => {
         immortal(w)();
         for (const e of es) {
-          if (e.type === 'act' && e.hold === id) {
+          if (e.type === 'act' && e.holdId === id) {
             if (!e.act.endsWith('!')) began.set(e.act, w.time);
             else {
               const a = e.act.slice(0, -1);
@@ -285,7 +285,7 @@ test('everything it does is wound up first, in every phase', () => {
                 );
             }
           }
-          if (e.type === 'fire' && e.hold === id && !e.power) {
+          if (e.type === 'fire' && e.holdId === id && !e.power) {
             fed++;
             assert.ok(
               ['aim', 'blow', 'answer'].some((a) => w.time - (began.get(a) ?? -9) < 6),
@@ -320,13 +320,13 @@ test('a shut organ takes nothing; a blow during a wind-up counts double and spoi
   const { w, h, run } = scene('clutch');
   run(0.5, immortal(w));
   h.organ.open = 0.1;
-  h.organ.stun = 0;
+  h.organ.stunLeft = 0;
   w.events = [];
   damageOrgan(w, h, 1, h.x, h.y);
   assert.equal(h.organ.hp, h.organ.maxHp);
   assert.equal(w.events[0]?.type, 'organ-shut');
   let t = 0;
-  while (!(h.organ.act === 'fist' && h.organ.wind > 0.5) && t < 40) {
+  while (!(h.organ.act === 'fist' && h.organ.windUp > 0.5) && t < 40) {
     run(TICK, immortal(w));
     t += TICK;
   }
@@ -334,7 +334,7 @@ test('a shut organ takes nothing; a blow during a wind-up counts double and spoi
   w.events = [];
   damageOrgan(w, h, 1, h.x, h.y);
   assert.equal(h.organ.hp, h.organ.maxHp - 2);
-  assert.ok(h.organ.stun > 1 && !h.organ.act);
+  assert.ok(h.organ.stunLeft > 1 && !h.organ.act);
   const hit = w.events.find((e) => e.type === 'organ-hit');
   assert.ok(hit && hit.type === 'organ-hit' && hit.counter);
   press(w, h);
@@ -356,9 +356,9 @@ test('the top is the best thing to throw: a flipper shot into an open organ is w
     for (const c of q.h.cells) c.hp = 0;
     stunOrgan(q.w, q.h, 2);
     q.run(0.3, immortal(q.w));
-    delete q.w.top.groove;
+    delete q.w.top.railId;
     Object.assign(q.w.top, {
-      ...at(q.h, 1, 180),
+      ...pointAt(q.h, 1, 180),
       mode: 'free',
       vx: -Math.sin(1) * speed,
       vy: Math.cos(1) * speed,
@@ -374,14 +374,14 @@ test('freed is free: nothing it made can hurt, and it stays that way', () => {
     run(9, immortal(w));
     while (h.freedAt === undefined) press(w, h);
     run(TICK);
-    assert.ok(!w.shots.some((s) => !s.mine && s.from === id));
-    assert.ok(!w.minions.some((m) => m.home === id));
-    w.top.hurt = 0;
+    assert.ok(!w.shots.some((s) => !s.fromPlayer && s.firedBy === id));
+    assert.ok(!w.minions.some((m) => m.homeId === id));
+    w.top.safeFor = 0;
     const es = run(8, () => {
       w.top.spin = 0.7;
     });
     assert.ok(
-      !es.some((e) => (e.type === 'hit' && e.from !== 'burr') || (e.type === 'act' && e.hold === id)),
+      !es.some((e) => (e.type === 'hit' && e.from !== 'burr') || (e.type === 'act' && e.holdId === id)),
     );
     assert.equal(h.organ.mood, 'free');
     assert.ok(Math.abs(h.pull) < 2);
@@ -392,7 +392,7 @@ test('a topple gives back a little, never a phase, and puts it to sleep', () => 
   const { w, h, run } = scene('gulper');
   run(1, immortal(w));
   press(w, h);
-  h.organ.stun = 0.1;
+  h.organ.stunLeft = 0.1;
   damageOrgan(w, h, 2, h.x, h.y);
   const hp = h.organ.hp;
   recoverHold(w, h);
@@ -406,8 +406,8 @@ test('a topple gives back a little, never a phase, and puts it to sleep', () => 
 test('the Listener turns to the last loud place, fires there and yanks things toward it', () => {
   const { w, h, run } = scene('listener');
   run(1.25, immortal(w));
-  const p = at(h, 0.4, 330);
-  h.mind.rest = 9;
+  const p = pointAt(h, 0.4, 330);
+  h.memory.rest = 9;
   makeNoise(w, p.x, p.y, 1);
   const es = run(2, immortal(w));
   assert.deepEqual(es.flatMap((e) => (e.type === 'act' ? [e.act] : [])).slice(0, 5), [
@@ -417,10 +417,10 @@ test('the Listener turns to the last loud place, fires there and yanks things to
     'answer!',
     'yank',
   ]);
-  assert.ok(Math.abs(turnTo(h.organ.face, angleOf(p.x - h.x, p.y - h.y))) < 0.1);
+  assert.ok(Math.abs(shortestTurn(h.organ.facing, angleOf(p.x - h.x, p.y - h.y))) < 0.1);
   assert.ok(h.organ.open > 0.6, 'open while it listens elsewhere');
   let most = 0;
-  const near = at(h, 0.9, 330);
+  const near = pointAt(h, 0.9, 330);
   run(1.2, () => {
     immortal(w)();
     const a = pullAt(w, near);
@@ -430,21 +430,21 @@ test('the Listener turns to the last loud place, fires there and yanks things to
 });
 test('slip in along the spiral, quietly, and the drum lies open in front of you', () => {
   const { game: s, w, h, run } = scene('listener');
-  const g = w.grooves.find((q) => q.hold === 'listener' && q.spiral)!;
+  const g = w.rails.find((q) => q.holdId === 'listener' && q.spiral)!;
   const a = Math.PI + 1.42 * TAU;
   Object.assign(w.top, {
-    groove: g.id,
-    mode: 'groove',
+    railId: g.id,
+    mode: 'rail',
     angle: a,
     orbit: 0,
-    ...at(g, a, g.r + ((g.spiral!.inner - g.r) * 1.42) / 1.5),
+    ...pointAt(g, a, g.r + ((g.spiral!.inner - g.r) * 1.42) / 1.5),
   });
   run(3.2, immortal(w));
   assert.ok(h.organ.open > 0.45, `open ${h.organ.open}`);
   assert.equal(traceHold(h, w.top.x, w.top.y, h.x, h.y, 9)?.kind, 'organ');
   w.top.held = [{ power: 'push', hot: true }];
   const hp = h.organ.hp;
-  const hold = { ...STILL, net: true };
+  const hold = { ...STILL, field: true };
   for (let n = 0; n < 30; n++) {
     immortal(w)();
     game(w, hold);
@@ -458,12 +458,12 @@ test('slip in along the spiral, quietly, and the drum lies open in front of you'
 test('the Gulper eats what you feed it, and chokes on a burst', () => {
   const { w, h, run } = scene('gulper');
   let t = 0;
-  while (!(h.organ.act === 'inhale' && h.mind.going && h.mind.t! > 0.6) && t < 20) {
+  while (!(h.organ.act === 'inhale' && h.memory.going && h.memory.t! > 0.6) && t < 20) {
     run(TICK, immortal(w));
     t += TICK;
   }
   assert.ok(h.pull > 350);
-  const p = at(h, h.organ.face, 86);
+  const p = pointAt(h, h.organ.facing, 86);
   const hp = h.organ.hp;
   w.shots.push({
     id: 9999,
@@ -473,7 +473,7 @@ test('the Gulper eats what you feed it, and chokes on a burst', () => {
     vy: 0,
     r: 12,
     power: 'burst',
-    mine: true,
+    fromPlayer: true,
     hot: false,
     strength: 1,
     age: 0,
@@ -481,15 +481,21 @@ test('the Gulper eats what you feed it, and chokes on a burst', () => {
   });
   run(0.1, immortal(w));
   assert.ok(h.organ.hp <= hp - 3);
-  assert.ok(h.organ.stun > 1);
+  assert.ok(h.organ.stunLeft > 1);
   assert.ok(!w.shots.some((s) => s.id === 9999));
   const g = scene('gulper');
   g.run(1.5, immortal(g.w));
   let got = false;
   for (let k = 0; k < 20 && !got; k += TICK) {
-    if (g.h.organ.act === 'inhale' && g.h.mind.going && g.w.top.mode !== 'held') {
-      delete g.w.top.groove;
-      Object.assign(g.w.top, { ...at(g.h, g.h.organ.face, 96), mode: 'free', hurt: 0, vx: 0, vy: 0 });
+    if (g.h.organ.act === 'inhale' && g.h.memory.going && g.w.top.mode !== 'held') {
+      delete g.w.top.railId;
+      Object.assign(g.w.top, {
+        ...pointAt(g.h, g.h.organ.facing, 96),
+        mode: 'free',
+        safeFor: 0,
+        vx: 0,
+        vy: 0,
+      });
     }
     got = g.run(TICK).some((e) => e.type === 'grab');
   }
@@ -508,8 +514,8 @@ test('Throb: pull and push take turns, popping a chamber brings the missed beat,
   for (const sheltered of [true, false]) {
     const q = scene('throb');
     q.run(0.05);
-    sit(q.w, 'throb', q.h.mind.turn! + (sheltered ? 0.13 : TAU / 10 + 0.13));
-    q.w.top.hurt = 0;
+    sit(q.w, 'throb', q.h.memory.turn! + (sheltered ? 0.13 : TAU / 10 + 0.13));
+    q.w.top.safeFor = 0;
     q.w.shots = [];
     sendRing(q.w, q.h, q.h, 260, 520, [], 130);
     const spin = q.w.top.spin;
@@ -555,16 +561,16 @@ test('the Still lets go of something in each act, and ends by being touched, ans
     for (let k = 0; k < 3; k++) {
       press(w, h);
       run(2, immortal(w));
-      left.push(h.cells.filter((c) => c.at !== Infinity).length);
+      left.push(h.cells.filter((c) => c.changedAt !== Infinity).length);
     }
     assert.deepEqual(left, [34, 17, 0]);
     assert.equal(h.organ.phase, 3);
-    w.top.hurt = 0;
+    w.top.safeFor = 0;
     assert.ok(!run(6).some((e) => e.type === 'hit' && e.from !== 'burr' && e.from !== 'mend'));
     assert.equal(h.freedAt, undefined);
     if (how === 'touch') {
-      Object.assign(w.top, { ...at(h, 1, 112), mode: 'free' });
-      delete w.top.groove;
+      Object.assign(w.top, { ...pointAt(h, 1, 112), mode: 'free' });
+      delete w.top.railId;
     } else if (how === 'green') stunOrgan(w, h, 1);
     else if (how === 'strike') damageOrgan(w, h, 1, h.x, h.y);
     run(how === 'wait' ? 40 : 0.2, immortal(w));
@@ -595,7 +601,7 @@ test('minions: motes die with their cell, lumps come only if you sit still', () 
     y: 500,
     vx: 0,
     vy: 0,
-    face: 0,
+    facing: 0,
     hp: 2,
     age: 0,
     mode: 'hunting',
@@ -613,7 +619,7 @@ test('minions: motes die with their cell, lumps come only if you sit still', () 
     immortal(q.w)();
     q.game.tick(Math.floor(n * 2) % 4 ? { ...STILL, x: 1, y: 0 } : STILL);
     still += q.game.drain().filter((e) => e.type === 'minion-out' && e.kind === 'lump').length;
-    if (q.w.top.mode !== 'groove') sit(q.w, 'looker');
+    if (q.w.top.mode !== 'rail') sit(q.w, 'looker');
   }
   assert.equal(still, 0);
 });
@@ -636,7 +642,7 @@ test('no fight can stick: a tireless player frees every Hold', () => {
 });
 test('long clumsy lives leave no NaN and nothing piling up', () => {
   for (const id of IDS) {
-    const random = rng(9 + id.length);
+    const random = seededRandom(9 + id.length);
     const { game, w, h } = arrive(id);
     let i = { ...STILL };
     for (let n = 0; n < 70 / TICK; n++) {
@@ -644,14 +650,14 @@ test('long clumsy lives leave no NaN and nothing piling up', () => {
         i = {
           x: Math.round(random() * 2 - 1),
           y: Math.round(random() * 2 - 1),
-          net: random() < 0.5,
+          field: random() < 0.5,
           surge: random() < 0.1,
           wear: random() < 0.05,
         };
       if (n % 1200 === 0)
         for (let k = 0; k < 3; k++) damageCell(w, h, Math.floor(random() * h.cells.length), 2);
       if (n % 2400 === 2000) {
-        h.organ.stun = 0.2;
+        h.organ.stunLeft = 0.2;
         damageOrgan(w, h, 3, h.x, h.y);
       }
       if (w.phase === 'play' && w.top.mode === 'free' && Math.hypot(w.top.x - h.x, w.top.y - h.y) > 900)
@@ -667,17 +673,17 @@ test('long clumsy lives leave no NaN and nothing piling up', () => {
         assert.ok(Number.isFinite(q.x + q.y + q.vx + q.vy), id);
       for (const q of w.shots) assert.ok(!q.ring || q.ring.gaps.length < 16);
       const o = h.organ;
-      assert.ok(Number.isFinite(o.face + o.open + o.hp + o.beat + o.wind + h.pull));
+      assert.ok(Number.isFinite(o.facing + o.open + o.hp + o.beat + o.windUp + h.pull));
       assert.ok(
-        o.open >= -0.01 && o.open <= 1.01 && o.wind >= 0 && o.wind <= 1 && Math.abs(o.beat) <= 1.01,
-        `${id} ${o.open} ${o.wind} ${o.beat}`,
+        o.open >= -0.01 && o.open <= 1.01 && o.windUp >= 0 && o.windUp <= 1 && Math.abs(o.beat) <= 1.01,
+        `${id} ${o.open} ${o.windUp} ${o.beat}`,
       );
       for (const c of h.cells) {
         assert.ok(Number.isFinite(c.x + c.y + c.angle));
         assert.ok(c.hp >= 0 && c.hp <= c.maxHp && c.charge >= 0 && c.charge <= 1);
       }
-      for (const j of h.joints) assert.ok(Number.isFinite(j.x + j.y + j.angle + j.v + j.r));
-      for (const v of Object.values(h.mind)) assert.ok(!Number.isNaN(v));
+      for (const j of h.joints) assert.ok(Number.isFinite(j.x + j.y + j.angle + j.value + j.r));
+      for (const v of Object.values(h.memory)) assert.ok(!Number.isNaN(v));
     }
   }
 });

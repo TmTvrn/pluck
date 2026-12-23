@@ -482,7 +482,7 @@ export class PartsView {
   /** Guide rails never move: one mesh per land. A steel tube at bumper height on rubber-footed pegs. */
   private guides(w: World): void {
     for (const id of LAND_IDS) {
-      const all = w.parts.filter((p) => p.kind === 'rail' && p.land === id);
+      const all = w.parts.filter((p) => p.kind === 'wall' && p.land === id);
       if (!all.length) continue;
       const runs: THREE.Vector3[][] = [];
       for (const p of all) {
@@ -554,12 +554,12 @@ export class PartsView {
     return this.mix;
   }
   update(f: Frame, e: readonly GameEvent[]): void {
-    const { w, dt } = f;
+    const { world: w, dt } = f;
     footprint(f, this.foot, 40);
     const L = this.pools;
-    const far = f.cam.distance > (f.quality > 0.8 ? 1850 : 1500);
-    const high = f.cam.distance > 2600;
-    const tiny = f.cam.distance > 3800;
+    const far = f.camera.distance > (f.quality > 0.8 ? 1850 : 1500);
+    const high = f.camera.distance > 2600;
+    const tiny = f.camera.distance > 3800;
     for (const k in L) {
       L[k]!.begin();
       L[k]!.back(far, !high && KEEP.has(k));
@@ -609,7 +609,7 @@ export class PartsView {
         case 'bumper': {
           const k = p.r / 54;
           const s = ring(m.t) * (f.calm ? 0.5 : 1);
-          const idle = this.alive[i]! * Math.sin(f.t * 2.2 + n) * 0.045;
+          const idle = this.alive[i]! * Math.sin(f.time * 2.2 + n) * 0.045;
           L.skirt!.put(p.x, 0, p.y, 0, k);
           const sq = 1 - s * 0.4 + idle;
           L.head!.put(
@@ -628,7 +628,7 @@ export class PartsView {
             p.x,
             (24 + 33 * sq - s * 4) * k,
             p.y,
-            f.t * (0.25 + 0.6 * this.alive[i]!) + n,
+            f.time * (0.25 + 0.6 * this.alive[i]!) + n,
             k * (1 + lit * 0.35),
             k * (1 + lit * 0.35),
             k * (1 + lit * 0.35),
@@ -664,7 +664,7 @@ export class PartsView {
           const open = Math.min(1, Math.max(0, p.state));
           if (open >= 0.995) break;
           const y = -86 * open * open * (3 - 2 * open);
-          const bend = -m.side * ring(m.t, 22, 4) * 26 + Math.sin(f.t * 1.1 + n * 1.7) * 2.5;
+          const bend = -m.side * ring(m.t, 22, 4) * 26 + Math.sin(f.time * 1.1 + n * 1.7) * 2.5;
           L.skin!.put(mx, y, my, p.angle - quarter, long + 10, 1, 1, c.hold, lit * 0.5, 0, 0, bend);
           L.peg!.put(p.x, y, p.y, 0, 1.5, 1.75, 1.5, c.deep);
           L.stud!.put(p.x, y + 1, p.y, 0, 1.5, 1.75, 1.5);
@@ -696,7 +696,7 @@ export class PartsView {
             1,
             1,
             c.flip,
-            lit * 0.5 + (p === mine ? 0.16 + 0.12 * Math.sin(f.t * 9) : 0),
+            lit * 0.5 + (p === mine ? 0.16 + 0.12 * Math.sin(f.time * 9) : 0),
           );
           L.hub!.put(p.x, 0, p.y, a - quarter, k, 1, 1);
           break;
@@ -755,8 +755,8 @@ export class PartsView {
             const d = p.r + 28 + k * 24;
             const on =
               hold > 0
-                ? Math.max(0, Math.sin(f.t * 12 - k * 1.2))
-                : 0.12 + 0.2 * Math.max(0, Math.sin(f.t * 2.4 - k * 0.7));
+                ? Math.max(0, Math.sin(f.time * 12 - k * 1.2))
+                : 0.12 + 0.2 * Math.max(0, Math.sin(f.time * 2.4 - k * 0.7));
             L.lens!.put(
               p.x + Math.sin(p.angle) * d,
               -0.5,
@@ -794,12 +794,12 @@ export class PartsView {
         }
         case 'crystal': {
           if (p.state >= 1 || !p.power) break;
-          const y = 25 + Math.sin(f.t * 1.8 + n) * 3;
-          L[p.power]!.put(p.x, y, p.y, f.t * 0.8 + n, 1.25, 1.25, 1.25, this.white, 0.25 + lit);
+          const y = 25 + Math.sin(f.time * 1.8 + n) * 3;
+          L[p.power]!.put(p.x, y, p.y, f.time * 0.8 + n, 1.25, 1.25, 1.25, this.white, 0.25 + lit);
           L.stand!.put(p.x, 0, p.y, 0);
           break;
         }
-        case 'rail':
+        case 'wall':
           break;
       }
     }

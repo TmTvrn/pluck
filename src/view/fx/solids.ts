@@ -137,7 +137,7 @@ export class Solids {
     let shown = 0;
     const M = this.mesh.instanceMatrix.array as Float32Array;
     const C = this.mesh.instanceColor!.array as Float32Array;
-    const far = f.seen.r + 120;
+    const far = f.visible.r + 120;
     const step = dt * travel;
     for (let i = this.n - 1; i >= 0; i--) {
       let o = i * W;
@@ -197,7 +197,7 @@ export class Solids {
       d[o + 19] = sq;
       const x = d[o]!;
       const z = d[o + 2]!;
-      if (Math.hypot(x - f.seen.x, z - f.seen.y) > far) continue;
+      if (Math.hypot(x - f.visible.x, z - f.visible.y) > far) continue;
       const end = clamp((life - age) / Math.min(0.5, life * 0.3), 0, 1);
       const e = (Math.min(1, 0.45 + age * 12) * end * (2 - end)) / h.unit;
       p.set(x, y, z);

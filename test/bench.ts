@@ -1,7 +1,7 @@
 // OWNER: Mechanic. A quiet table for tests: Holds that stand still, only the rails and parts a test asks for.
 import assert from 'node:assert/strict';
-import { TAU, rng } from '../src/types.ts';
-import type { GameEvent, Groove, Intent, Part, PartKind, Power, Shot, World } from '../src/types.ts';
+import { TAU, seededRandom } from '../src/types.ts';
+import type { GameEvent, Rail, Intent, Part, PartKind, Power, Shot, World } from '../src/types.ts';
 import { makeHolds } from '../src/sim/holds/index.ts';
 import { makeTop, updateTop } from '../src/sim/top.ts';
 import { updateParts } from '../src/sim/parts.ts';
@@ -17,18 +17,18 @@ export const UR = { x: K, y: -K };
 export const DR = { x: K, y: K };
 export const DL = { x: -K, y: K };
 export const UL = { x: -K, y: -K };
-export const idle: Intent = { x: 0, y: 0, net: false, surge: false, wear: false };
-const circle = (id: string, x: number, y: number, r: number, lane: number, hold?: string): Groove => ({
+export const idle: Intent = { x: 0, y: 0, field: false, surge: false, wear: false };
+const circle = (id: string, x: number, y: number, r: number, lane: number, hold?: string): Rail => ({
   id,
   x,
   y,
   r,
   lane,
   land: 'suede',
-  ...(hold ? { hold } : {}),
+  ...(hold ? { holdId: hold } : {}),
 });
 /** looker: two rails. still: three. left and right: two that touch. coil: a spiral with a ring outside it. arc: an open rail. */
-export const RAILS: Groove[] = [
+export const RAILS: Rail[] = [
   circle('looker:0', 0, 0, 250, 0, 'looker'),
   circle('looker:1', 0, 0, 322, 1, 'looker'),
   circle('still:0', 0, -2750, 360, 0, 'still'),
@@ -51,23 +51,23 @@ export function bench(groove = 'looker:1', degrees = 0): World {
   return {
     phase: 'play',
     time: 1,
-    since: 1,
+    phaseTime: 1,
     top: makeTop(g, (degrees * TAU) / 360),
     holds,
-    grooves,
+    rails: grooves,
     shots: [],
     minions: [],
     parts: [],
     lamps: [],
     lands: [],
-    here: 'suede',
+    currentLand: 'suede',
     checkpoint: groove,
     score: 0,
     combo: 0,
     noise: { x: 0, y: 0, loud: 0, at: -9 },
     events: [],
     nextId: 1,
-    random: rng(7),
+    random: seededRandom(7),
   };
 }
 export function run(w: World, seconds: number, i: Partial<Intent> = {}, each?: () => void): GameEvent[] {
@@ -89,7 +89,7 @@ export const has = (e: GameEvent[], type: GameEvent['type']): boolean => e.some(
 /** Puts the top in the open, at a place and speed. */
 export function open(w: World, x: number, y: number, vx: number, vy: number): World {
   w.top = makeTop({ id: 'x', x, y: y + 1, r: 1, lane: 0, land: 'suede' }, 0);
-  Object.assign(w.top, { mode: 'free', groove: undefined, x, y, vx, vy });
+  Object.assign(w.top, { mode: 'free', railId: undefined, x, y, vx, vy });
   return w;
 }
 let made = 0;
@@ -105,7 +105,7 @@ export function part(kind: PartKind, x: number, y: number, r: number, more: Part
     y2: y,
     angle: 0,
     lit: 0,
-    at: -9,
+    hitAt: -9,
     state: 0,
     ...more,
   };
@@ -119,7 +119,7 @@ export function shot(w: World, x: number, y: number, vx: number, vy: number, pow
     vy,
     r: 9,
     ...(power ? { power } : {}),
-    mine: false,
+    fromPlayer: false,
     hot: false,
     strength: 1,
     age: 0,

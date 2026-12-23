@@ -25,11 +25,11 @@ export class Input {
   private count = 0;
   private surge = false;
   private wear = false;
-  private netTap = false;
+  private fieldTap = false;
   private pad: boolean[] = [];
   private padAxis = { x: 0, y: 0 };
   private thumb: Finger | undefined;
-  private net: Finger | undefined;
+  private field: Finger | undefined;
 
   constructor(target: HTMLElement) {
     window.addEventListener('keydown', (e) => {
@@ -66,12 +66,12 @@ export class Input {
   }
   /** The simulation has acted on what read() last returned. */
   spent(): void {
-    this.surge = this.wear = this.netTap = false;
+    this.surge = this.wear = this.fieldTap = false;
     this.taps.clear();
   }
   clear(): void {
     this.keys.clear();
-    this.thumb = this.net = this.stick = undefined;
+    this.thumb = this.field = this.stick = undefined;
     this.spent();
   }
 
@@ -88,7 +88,7 @@ export class Input {
       x *= Math.SQRT1_2;
       y *= Math.SQRT1_2;
     }
-    let net = down('KeyX') || down('Space') || this.net !== undefined || this.netTap;
+    let field = down('KeyX') || down('Space') || this.field !== undefined || this.fieldTap;
     if (this.stick && !x && !y) {
       x = this.stick.dx;
       y = this.stick.dy;
@@ -99,12 +99,12 @@ export class Input {
         x = pad.x;
         y = pad.y;
       }
-      net ||= pad.net || this.netTap;
+      field ||= pad.field || this.fieldTap;
     }
-    return { x, y, net, surge: this.surge, wear: this.wear };
+    return { x, y, field, surge: this.surge, wear: this.wear };
   }
 
-  private readPad(): { x: number; y: number; net: boolean } | undefined {
+  private readPad(): { x: number; y: number; field: boolean } | undefined {
     const pad =
       typeof navigator.getGamepads === 'function'
         ? [...navigator.getGamepads()].find((p) => p?.connected && p.buttons.length > 3)
@@ -131,7 +131,7 @@ export class Input {
       x = hx * k;
       y = hy * k;
     }
-    if (hit(0) || hit(5) || hit(7)) this.netTap = true;
+    if (hit(0) || hit(5) || hit(7)) this.fieldTap = true;
     if (hit(1) || hit(4) || hit(6)) this.surge = true;
     if (hit(2) || hit(3)) this.wear = true;
     // Menus hear the stick as arrow keys.
@@ -145,7 +145,7 @@ export class Input {
     if (ay && ay !== old.y) this.onKey(ay > 0 ? 'ArrowDown' : 'ArrowUp');
     if (!was[9] && b[9]) this.onKey('KeyP');
     if ((!was[0] && b[0]) || (!was[1] && b[1]) || (!was[2] && b[2]) || (!was[3] && b[3])) this.onPress();
-    return { x, y, net: Boolean(b[0] || b[5] || b[7]) };
+    return { x, y, field: Boolean(b[0] || b[5] || b[7]) };
   }
 
   /** Left half: a stick that begins wherever the thumb lands. Right half: hold for the field, flick a tap to surge, second finger to wear. */
@@ -163,15 +163,18 @@ export class Input {
       if (left && !this.thumb) {
         this.thumb = f;
         this.stick = { x: f.x, y: f.y, dx: 0, dy: 0 };
-      } else if (!left && !this.net) {
-        this.net = f;
-        this.netTap = true;
+      } else if (!left && !this.field) {
+        this.field = f;
+        this.fieldTap = true;
       } else if (!left) this.wear = true;
       this.onPress();
     });
     window.addEventListener('pointermove', (e) => {
-      if (this.net?.id === e.pointerId && Math.hypot(e.clientX - this.net.x, e.clientY - this.net.y) > 24)
-        this.net.far = true;
+      if (
+        this.field?.id === e.pointerId &&
+        Math.hypot(e.clientX - this.field.x, e.clientY - this.field.y) > 24
+      )
+        this.field.far = true;
       const f = this.thumb;
       if (!f || f.id !== e.pointerId) return;
       let dx = e.clientX - f.x;
@@ -189,10 +192,10 @@ export class Input {
     });
     const up = (e: PointerEvent): void => {
       if (this.thumb?.id === e.pointerId) this.thumb = this.stick = undefined;
-      if (this.net?.id === e.pointerId) {
-        if (e.type === 'pointerup' && !this.net.far && performance.now() - this.net.at < 170)
+      if (this.field?.id === e.pointerId) {
+        if (e.type === 'pointerup' && !this.field.far && performance.now() - this.field.at < 170)
           this.surge = true;
-        this.net = undefined;
+        this.field = undefined;
       }
     };
     window.addEventListener('pointerup', up);

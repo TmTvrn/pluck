@@ -1,5 +1,5 @@
 // OWNER: Anatomist. Shots that are not yours, rings along the ground, minions, and what they do to the top.
-import { TAU, angleOf, clamp, mod, turnTo } from '../types.ts';
+import { TAU, angleOf, clamp, mod, shortestTurn } from '../types.ts';
 import type { Hold, HoldKind, Minion, Shot, Top, World } from '../types.ts';
 import { damageCell, mid, pullAt, sweepCircle, traceHold } from './holds/index.ts';
 import { HARM } from './holds/common.ts';
@@ -95,7 +95,7 @@ const watchOf = (w: World): Watch => {
 const witOf = (d: Minion): Wit => {
   let q = wits.get(d);
   if (!q) {
-    q = { cell: 0, wait: 1, spin: 0, heading: d.face, post: -1, x: d.x, y: d.y };
+    q = { cell: 0, wait: 1, spin: 0, heading: d.facing, post: -1, x: d.x, y: d.y };
     wits.set(d, q);
   }
   return q;
@@ -117,12 +117,12 @@ function add(
     y,
     vx: 0,
     vy: 0,
-    face,
+    facing: face,
     hp: kind === 'lump' ? LUMP.hp : 1,
     age: 0,
     mode,
     flash: 0,
-    ...(home ? { home } : {}),
+    ...(home ? { homeId: home } : {}),
   };
   wits.set(d, { cell: 0, wait: 1, spin: 0, heading: face, post: -1, x, y, ...wit });
   w.minions.push(d);
@@ -130,7 +130,11 @@ function add(
 }
 const boring = (s: Top): boolean => s.worn?.power === 'bore' && s.worn.left > 0;
 const touchable = (w: World): boolean =>
-  w.phase === 'play' && w.top.hurt <= 0 && w.top.mode !== 'down' && w.top.mode !== 'held' && !boring(w.top);
+  w.phase === 'play' &&
+  w.top.safeFor <= 0 &&
+  w.top.mode !== 'down' &&
+  w.top.mode !== 'held' &&
+  !boring(w.top);
 
 /** First minion a thrown shot meets. */
 export function traceMinions(
@@ -174,7 +178,7 @@ const crumple = (w: World, d: Minion): void => {
 export function updateHostiles(w: World, dt: number): void {
   const playing = w.phase === 'play';
   for (const s of w.shots)
-    if (!s.mine) {
+    if (!s.fromPlayer) {
       if (s.ring) moveRing(w, s, dt);
       else moveShot(w, s, dt);
     }
@@ -192,7 +196,7 @@ function moveShot(w: World, s: Shot, dt: number): void {
   if (s.age >= s.life) return;
   const x0 = s.x;
   const y0 = s.y;
-  const own = w.holds.find((h) => h.id === s.from);
+  const own = w.holds.find((h) => h.id === s.firedBy);
   // A Hold that is breathing hard bends its own shots too.
   if (own && Math.abs(own.pull) > 200) {
     const a = pullAt(w, s);
@@ -234,7 +238,7 @@ function moveRing(w: World, s: Shot, dt: number): void {
     s.age = s.life;
     return;
   }
-  const own = w.holds.find((h) => h.id === s.from);
+  const own = w.holds.find((h) => h.id === s.firedBy);
   if (own && own.freedAt === undefined && q.gaps.length < 14)
     for (const c of own.cells) {
       if (c.hp <= 0 || (c.kind === 'gem' && c.r < 24)) continue;
@@ -242,17 +246,17 @@ function moveRing(w: World, s: Shot, dt: number): void {
       const d = Math.hypot(p.x - s.x, p.y - s.y);
       if (d <= before - 4 || d > s.r) continue;
       const angle = angleOf(p.x - s.x, p.y - s.y);
-      if (!q.gaps.some((g) => Math.abs(turnTo(g.angle, angle)) < 0.06))
-        q.gaps.push({ angle, half: c.kind === 'arc' ? c.half : (c.r + 14) / d });
+      if (!q.gaps.some((g) => Math.abs(shortestTurn(g.angle, angle)) < 0.06))
+        q.gaps.push({ angle, halfAngle: c.kind === 'arc' ? c.halfAngle : (c.r + 14) / d });
     }
   const t = w.top;
-  if (!touchable(w) || t.surge > 0) return;
+  if (!touchable(w) || t.surgeLeft > 0) return;
   const dx = t.x - s.x;
   const dy = t.y - s.y;
   const d = Math.hypot(dx, dy);
   if (d < before - RING_BITE || d > s.r + RING_BITE) return;
   const a = angleOf(dx, dy);
-  if (q.gaps.some((g) => Math.abs(turnTo(g.angle, a)) < g.half + 4 / (d || 1))) {
+  if (q.gaps.some((g) => Math.abs(shortestTurn(g.angle, a)) < g.halfAngle + 4 / (d || 1))) {
     if (d <= s.r && d > before) windUp(w, 0.035);
     return;
   }
@@ -275,7 +279,7 @@ const perch = (h: Hold, i: number): { x: number; y: number; a: number } => {
   const c = h.cells[i]!;
   const p = mid(c);
   const a = angleOf(p.x - h.x, p.y - h.y);
-  const r = Math.hypot(p.x - h.x, p.y - h.y) + (c.kind === 'arc' ? c.thick / 2 : c.r) + 12;
+  const r = Math.hypot(p.x - h.x, p.y - h.y) + (c.kind === 'arc' ? c.thickness / 2 : c.r) + 12;
   return { x: h.x + Math.sin(a) * r, y: h.y - Math.cos(a) * r, a };
 };
 function spawnMotes(w: World, watch: Watch, dt: number): void {
@@ -283,7 +287,7 @@ function spawnMotes(w: World, watch: Watch, dt: number): void {
     const plan = h.awake && h.freedAt === undefined ? MOTES[h.kind]?.[h.organ.phase] : undefined;
     if (!plan || (watch.moteIn[i] = (watch.moteIn[i] ?? 4) - dt) > 0) return;
     let n = 0;
-    for (const d of w.minions) if (d.kind === 'mote' && d.home === h.id) n++;
+    for (const d of w.minions) if (d.kind === 'mote' && d.homeId === h.id) n++;
     if (n >= plan[0]) {
       watch.moteIn[i] = 1.5;
       return;
@@ -296,7 +300,7 @@ function spawnMotes(w: World, watch: Watch, dt: number): void {
       if (c.hp <= 0) return;
       const p = mid(c);
       const off =
-        Math.abs(turnTo(away, angleOf(p.x - h.x, p.y - h.y))) +
+        Math.abs(shortestTurn(away, angleOf(p.x - h.x, p.y - h.y))) +
         h.random() * 1.6 -
         Math.hypot(p.x - h.x, p.y - h.y) / 60;
       if (off < low) {
@@ -349,7 +353,7 @@ function anticamp(w: World, watch: Watch, dt: number): void {
     }
   if (
     !h ||
-    h.organ.stun > 0 ||
+    h.organ.stunLeft > 0 ||
     (h.kind === 'still' && h.organ.phase > 2) ||
     watch.cool > 0 ||
     far > LUMP.camp ||
@@ -389,20 +393,20 @@ function moveMinion(w: World, d: Minion, dt: number, playing: boolean): void {
   const l = Math.hypot(dx, dy) || 1;
   if (l >= MINION_R[d.kind] + TOP_R + 4) return;
   // Hit one hard enough and it is only another thing to bounce off.
-  if (s.surge > 0 || boring(s) || (s.mode === 'free' && Math.hypot(s.vx, s.vy) > 640)) {
+  if (s.surgeLeft > 0 || boring(s) || (s.mode === 'free' && Math.hypot(s.vx, s.vy) > 640)) {
     damageMinion(w, d, 3, -dx, -dy);
     windUp(w, 0.04);
     makeNoise(w, d.x, d.y, 0.4);
     return;
   }
-  if (l < MINION_R[d.kind] + TOP_R && s.hurt <= 0) {
+  if (l < MINION_R[d.kind] + TOP_R && s.safeFor <= 0) {
     strikeTop(w, HARM.crystal, d.kind, (dx / l) * 180, (dy / l) * 180);
     crumple(w, d);
   }
 }
 function mote(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
   const s = w.top;
-  const h = w.holds.find((o) => o.id === d.home);
+  const h = w.holds.find((o) => o.id === d.homeId);
   if (d.mode === 'docked' || d.mode === 'warning') {
     if (!h || h.freedAt !== undefined) {
       crumple(w, d);
@@ -413,7 +417,7 @@ function mote(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
     d.vy = dt > 0 ? clamp((p.y - d.y) / dt, -300, 300) : 0;
     d.x = p.x;
     d.y = p.y;
-    d.face = q.heading = mod(p.a, TAU);
+    d.facing = q.heading = mod(p.a, TAU);
     if (!playing) return;
     if (h.cells[q.cell]!.hp <= 0) {
       crumple(w, d);
@@ -445,16 +449,16 @@ function mote(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
   let want = angleOf(dx, dy);
   // It arcs around the way you face instead of flying down it.
   if (dist > MOTE.flankFrom) {
-    const cone = Math.max(0, 1 - Math.abs(turnTo(s.face, angleOf(-dx, -dy))) / MOTE.flankCone);
+    const cone = Math.max(0, 1 - Math.abs(shortestTurn(s.facing, angleOf(-dx, -dy))) / MOTE.flankCone);
     want += (d.id % 2 ? 1 : -1) * MOTE.flank * cone * Math.min(1, (dist - MOTE.flankFrom) / 60);
   }
-  const err = turnTo(d.face, want);
+  const err = shortestTurn(d.facing, want);
   const spin = Math.sign(err) * Math.min(MOTE.turn, Math.sqrt(2 * MOTE.turnAccel * Math.abs(err)));
   q.spin += clamp(spin - q.spin, -MOTE.turnAccel * dt, MOTE.turnAccel * dt);
-  d.face = mod(d.face + q.spin * dt, TAU);
+  d.facing = mod(d.facing + q.spin * dt, TAU);
   const a = pullAt(w, d);
-  d.vx += (Math.sin(d.face) * MOTE.accel + a.x * 0.9) * dt;
-  d.vy += (-Math.cos(d.face) * MOTE.accel + a.y * 0.9) * dt;
+  d.vx += (Math.sin(d.facing) * MOTE.accel + a.x * 0.9) * dt;
+  d.vy += (-Math.cos(d.facing) * MOTE.accel + a.y * 0.9) * dt;
   const v = Math.hypot(d.vx, d.vy);
   const cap = MOTE.speed + Math.min(260, Math.hypot(a.x, a.y) * 0.4);
   if (v > cap) {
@@ -482,8 +486,9 @@ function burr(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
   if (d.mode === 'warning') {
     // it stops, turns to you, and bristles; the line is fixed for the last third
     if (q.wait > BURR.warn / 3)
-      d.face = mod(
-        d.face + clamp(turnTo(d.face, angleOf(dx + s.vx * 0.35, dy + s.vy * 0.35)), -7 * dt, 7 * dt),
+      d.facing = mod(
+        d.facing +
+          clamp(shortestTurn(d.facing, angleOf(dx + s.vx * 0.35, dy + s.vy * 0.35)), -7 * dt, 7 * dt),
         TAU,
       );
     d.flash = 1 - q.wait / BURR.warn;
@@ -491,13 +496,13 @@ function burr(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
     if (q.wait <= 0) {
       d.mode = 'hunting';
       q.wait = BURR.swoop;
-      d.vx = Math.sin(d.face) * BURR.speed;
-      d.vy = -Math.cos(d.face) * BURR.speed;
+      d.vx = Math.sin(d.facing) * BURR.speed;
+      d.vy = -Math.cos(d.facing) * BURR.speed;
     }
   } else if (d.mode === 'hunting') {
     const k = 0.35 + (0.65 * q.wait) / BURR.swoop;
-    vx = Math.sin(d.face) * BURR.speed * k;
-    vy = -Math.cos(d.face) * BURR.speed * k;
+    vx = Math.sin(d.facing) * BURR.speed * k;
+    vy = -Math.cos(d.facing) * BURR.speed * k;
     if (q.wait <= 0) {
       d.mode = 'patrol';
       q.wait = BURR.rest;
@@ -510,9 +515,10 @@ function burr(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
     const v = post > 180 ? BURR.cruise * 2 : BURR.cruise;
     vx = (tx / l) * v;
     vy = (ty / l) * v;
-    if (d.vx || d.vy) d.face = mod(d.face + clamp(turnTo(d.face, angleOf(d.vx, d.vy)), -3 * dt, 3 * dt), TAU);
-    const riding = s.mode === 'groove' && w.grooves.find((g) => g.id === s.groove)?.hold !== undefined; // a Hold's rails belong to the Hold
-    if (playing && !riding && q.wait <= 0 && dist < BURR.sight && post < 280 && s.hurt <= 0) {
+    if (d.vx || d.vy)
+      d.facing = mod(d.facing + clamp(shortestTurn(d.facing, angleOf(d.vx, d.vy)), -3 * dt, 3 * dt), TAU);
+    const riding = s.mode === 'rail' && w.rails.find((g) => g.id === s.railId)?.holdId !== undefined; // a Hold's rails belong to the Hold
+    if (playing && !riding && q.wait <= 0 && dist < BURR.sight && post < 280 && s.safeFor <= 0) {
       d.mode = 'warning';
       q.wait = BURR.warn;
     }
@@ -525,7 +531,7 @@ function burr(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
 }
 function lump(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
   const s = w.top;
-  const h = w.holds.find((o) => o.id === d.home);
+  const h = w.holds.find((o) => o.id === d.homeId);
   const want = angleOf(s.x - d.x, s.y - d.y);
   if (d.mode === 'warning') {
     if (!h || h.freedAt !== undefined || !playing) {
@@ -535,23 +541,26 @@ function lump(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
     q.wait -= dt;
     d.flash = clamp(1 - q.wait / LUMP.warn, 0, 1);
     if (q.wait > 0.4)
-      d.face = mod(d.face + clamp(turnTo(d.face, angleOf(s.x - h.x, s.y - h.y)), -2.4 * dt, 2.4 * dt), TAU);
+      d.facing = mod(
+        d.facing + clamp(shortestTurn(d.facing, angleOf(s.x - h.x, s.y - h.y)), -2.4 * dt, 2.4 * dt),
+        TAU,
+      );
     const r = h.organ.r + 14;
-    d.x = h.x + Math.sin(d.face) * r;
-    d.y = h.y - Math.cos(d.face) * r;
+    d.x = h.x + Math.sin(d.facing) * r;
+    d.y = h.y - Math.cos(d.facing) * r;
     if (q.wait <= 0) {
       d.mode = 'hunting';
       d.age = 0;
-      d.vx = Math.sin(d.face) * LUMP.speed;
-      d.vy = -Math.cos(d.face) * LUMP.speed;
+      d.vx = Math.sin(d.facing) * LUMP.speed;
+      d.vy = -Math.cos(d.facing) * LUMP.speed;
     }
     return;
   }
   // It rolls through walls, tires as it goes, and can be shoved.
-  d.face = mod(d.face + clamp(turnTo(d.face, want), -LUMP.turn * dt, LUMP.turn * dt), TAU);
+  d.facing = mod(d.facing + clamp(shortestTurn(d.facing, want), -LUMP.turn * dt, LUMP.turn * dt), TAU);
   const v = Math.max(LUMP.slowest, LUMP.speed * Math.exp(-LUMP.drag * d.age));
-  const ax = Math.sin(d.face) * v - d.vx;
-  const ay = -Math.cos(d.face) * v - d.vy;
+  const ax = Math.sin(d.facing) * v - d.vx;
+  const ay = -Math.cos(d.facing) * v - d.vy;
   const l = Math.hypot(ax, ay) || 1;
   const k = Math.min(l, LUMP.accel * dt) / l;
   d.vx += ax * k;

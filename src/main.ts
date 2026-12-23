@@ -28,7 +28,7 @@ const load = (): Progress | undefined => {
 };
 const store = (): void => {
   try {
-    localStorage.setItem(KEY, JSON.stringify(progressOf(game.w)));
+    localStorage.setItem(KEY, JSON.stringify(progressOf(game.world)));
   } catch {
     /* private mode */
   }
@@ -44,11 +44,11 @@ const view = new View(stage);
 const ui = new Ui($('#ui'), input);
 function fresh(p?: Progress): void {
   game = new Game(p);
-  cam = makeCamera(game.w);
-  view.reset(game.w);
+  cam = makeCamera(game.world);
+  view.reset(game.world);
 }
 function pause(on: boolean): void {
-  if (qa || on === paused || (on && game.w.phase === 'title')) return;
+  if (qa || on === paused || (on && game.world.phase === 'title')) return;
   paused = on;
   input.clear();
   ui.paused(on);
@@ -58,11 +58,11 @@ function pause(on: boolean): void {
 input.onPress = () => {
   sound.unlock();
   if (paused) pause(false);
-  else if (game.w.phase === 'title') {
+  else if (game.world.phase === 'title') {
     fresh(ui.choice === 'continue' ? load() : undefined);
     game.start();
     input.spent();
-  } else if (game.w.phase === 'ending' && game.w.since > 12) {
+  } else if (game.world.phase === 'ending' && game.world.phaseTime > 12) {
     fresh(load());
     ui.title(Boolean(load()));
   }
@@ -71,7 +71,7 @@ input.onKey = (code) => {
   sound.unlock();
   if (code === 'KeyM') sound.toggle();
   else if (code === 'KeyP' || code === 'Escape') pause(!paused);
-  else ui.key(code, game.w);
+  else ui.key(code, game.world);
 };
 addEventListener('blur', () => pause(true));
 document.addEventListener('visibilitychange', () => {
@@ -89,11 +89,11 @@ function advance(dt: number, intent: Intent, show = true): void {
   }
   if (ran && !qa) input.spent();
   const e = game.drain();
-  if (e.some((q) => q.type === 'freed' || q.type === 'latch' || q.type === 'set-done')) store();
-  updateCamera(cam, game.w, e, dt, view.stage.aspect, view.calm);
-  if (show) view.draw(game.w, cam, e, dt);
-  sound.update(game.w, e, dt);
-  ui.update(game.w, e, dt, view.project);
+  if (e.some((q) => q.type === 'freed' || q.type === 'latch' || q.type === 'bank-cleared')) store();
+  updateCamera(cam, game.world, e, dt, view.stage.aspect, view.calm);
+  if (show) view.draw(game.world, cam, e, dt);
+  sound.update(game.world, e, dt);
+  ui.update(game.world, e, dt, view.project);
 }
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -111,7 +111,7 @@ function frame(now: number): void {
 }
 addEventListener('resize', () => {
   view.resize();
-  view.draw(game.w, cam, [], 0);
+  view.draw(game.world, cam, [], 0);
 });
 view.resize();
 fresh(load());
@@ -121,10 +121,10 @@ requestAnimationFrame(frame);
 if (qa)
   Object.assign(window, {
     __un: {
-      get w() {
-        return game.w;
+      get world() {
+        return game.world;
       },
-      get cam() {
+      get camera() {
         return cam;
       },
       view,
@@ -135,14 +135,14 @@ if (qa)
       },
       step(
         seconds: number,
-        i: Partial<Intent> | ((w: Game['w']) => Partial<Intent>) = {},
+        i: Partial<Intent> | ((w: Game['world']) => Partial<Intent>) = {},
         show = true,
       ): void {
         for (let t = 0; t < seconds; t += 1 / 60)
-          advance(1 / 60, { ...STILL, ...(typeof i === 'function' ? i(game.w) : i) }, show);
+          advance(1 / 60, { ...STILL, ...(typeof i === 'function' ? i(game.world) : i) }, show);
       },
       draw(): void {
-        view.draw(game.w, cam, [], 0);
+        view.draw(game.world, cam, [], 0);
       },
     },
   });

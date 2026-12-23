@@ -42,15 +42,15 @@ export class View {
     this.t += dt;
     this.stage.frame(w, cam, e, dt, this.fx.shake);
     const f: Frame = {
-      w,
-      cam,
-      t: this.t,
+      world: w,
+      camera: cam,
+      time: this.t,
       dt,
       calm: this.calm,
       scene: this.stage.scene,
       lens: this.stage.lens,
       ground: groundAt,
-      seen: { x: cam.x, y: cam.y, r: cam.distance * 0.75 * Math.max(1, this.stage.aspect) },
+      visible: { x: cam.x, y: cam.y, r: cam.distance * 0.75 * Math.max(1, this.stage.aspect) },
       quality: this.stage.quality,
     };
     for (const v of [this.land, this.parts, this.holds, this.actors, this.fx]) v.update(f, e);

@@ -196,7 +196,7 @@ export class Clutch extends Body {
     const { h, dt, t, free } = this;
     const o = h.organ;
     const s = this.skin;
-    const m = h.mind;
+    const m = h.memory;
     const asleep = 1 - ease(this.awake);
     const base = Math.atan2((h.joints[0]?.x ?? h.x) - h.x, h.y - (h.joints[0]?.y ?? h.y));
     if (free && !this.still) this.still = h.joints.map((j) => ({ x: j.x, y: j.y }));
@@ -205,7 +205,7 @@ export class Clutch extends Body {
     const waving =
       ease((free - 1.9) / 0.6) * (free < 6.5 ? 1 : 0.35 + 0.65 * ease(Math.sin(t * 0.33) * 3 - 1.6));
     const fist = o.act === 'fist';
-    const going = o.wind === 0;
+    const going = o.windUp === 0;
     for (let f = 0; f < 5; f++) {
       const j0 = f * 5;
       let last = 0;
@@ -219,13 +219,13 @@ export class Clutch extends Body {
             ? m.grip
               ? 0.75
               : -0.3
-            : 0.2 + 0.8 * o.wind
+            : 0.2 + 0.8 * o.windUp
         : fist
           ? going
             ? -0.25
-            : 0.7 * o.wind
+            : 0.7 * o.windUp
           : 0;
-      if (o.stun > 0) up = 0.12 * Math.sin(t * 9 + f);
+      if (o.stunLeft > 0) up = 0.12 * Math.sin(t * 9 + f);
       up = up * (1 - asleep) - 0.12 * asleep;
       const a = base + (f * TAU) / 5;
       const waver = f === 1 || f === 2 || f === 4 ? 0.35 : 1;

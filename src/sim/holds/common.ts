@@ -1,7 +1,7 @@
 // OWNER: Anatomist. The grammar every Hold speaks: sleep and waking, wind-ups, swelling cells, aimed glass, damage, letting go.
-import { TAU, angleOf, at, clamp, mod, rng, turnTo } from '../../types.ts';
+import { TAU, angleOf, pointAt, clamp, mod, seededRandom, shortestTurn } from '../../types.ts';
 import type { Cell, Hold, HoldKind, Joint, LandId, Power, Shot, Vec, World } from '../../types.ts';
-import { BODY, hold, piercing, release } from '../top.ts';
+import { BODY, grabTop, isPiercing, releaseTop } from '../top.ts';
 import { clearTo, extent } from './geometry.ts';
 
 /** Seconds a cell swells before it fires. */
@@ -66,9 +66,9 @@ export const ease = (v: number, to: number, rate: number, dt: number): number =>
   v + (to - v) * (1 - Math.exp(-rate * dt));
 export const toward = (v: number, to: number, step: number): number => v + clamp(to - v, -step, step);
 export const turnBy = (a: number, to: number, step: number): number =>
-  mod(a + clamp(turnTo(a, to), -step, step), TAU);
-const blank = { angle: 0, charge: 0, reload: 0, at: -9 };
-export const arc = (
+  mod(a + clamp(shortestTurn(a, to), -step, step), TAU);
+const blank = { angle: 0, charge: 0, reload: 0, changedAt: -9 };
+export const makeArcCell = (
   h: Hold,
   group: number,
   index: number,
@@ -82,8 +82,8 @@ export const arc = (
   x: h.x,
   y: h.y,
   r,
-  thick,
-  half,
+  thickness: thick,
+  halfAngle: half,
   group,
   index,
   hp,
@@ -91,13 +91,20 @@ export const arc = (
   ...(power ? { power } : {}),
   ...blank,
 });
-export const gem = (h: Hold, group: number, index: number, r: number, hp: number, power?: Power): Cell => ({
+export const makeGemCell = (
+  h: Hold,
+  group: number,
+  index: number,
+  r: number,
+  hp: number,
+  power?: Power,
+): Cell => ({
   kind: 'gem',
   x: h.x,
   y: h.y,
   r,
-  thick: 0,
-  half: 0,
+  thickness: 0,
+  halfAngle: 0,
   group,
   index,
   hp,
@@ -105,7 +112,7 @@ export const gem = (h: Hold, group: number, index: number, r: number, hp: number
   ...(power ? { power } : {}),
   ...blank,
 });
-export const joint = (h: Hold, r = 0): Joint => ({ x: h.x, y: h.y, r, angle: 0, v: 0 });
+export const makeJoint = (h: Hold, r = 0): Joint => ({ x: h.x, y: h.y, r, angle: 0, value: 0 });
 export function makeHold(spec: { id: string; kind: HoldKind; land: LandId } & Vec, seed = 1): Hold {
   const k = KINDS[spec.kind];
   const h: Hold = {
@@ -119,12 +126,12 @@ export function makeHold(spec: { id: string; kind: HoldKind; land: LandId } & Ve
       hp: k.hp,
       maxHp: k.hp,
       phase: 0,
-      face: Math.PI,
+      facing: Math.PI,
       open: 0,
-      stun: 0,
+      stunLeft: 0,
       hurt: 0,
       mood: 'still',
-      wind: 0,
+      windUp: 0,
       beat: 0,
     },
     cells: [],
@@ -132,8 +139,8 @@ export function makeHold(spec: { id: string; kind: HoldKind; land: LandId } & Ve
     pull: 0,
     reach: k.reach,
     awake: false,
-    random: rng(seed),
-    mind: {
+    random: seededRandom(seed),
+    memory: {
       t: 0,
       going: 0,
       rest: 1.5,
@@ -154,60 +161,61 @@ export function makeHold(spec: { id: string; kind: HoldKind; land: LandId } & Ve
   };
   k.build(h);
   k.pose(h, 0);
-  h.mind.extent = extent(h);
+  h.memory.extent = extent(h);
   return h;
 }
-export const mid = (c: Cell): Vec => (c.kind === 'arc' ? at(c, c.angle, c.r) : { x: c.x, y: c.y });
+export const cellCentre = (c: Cell): Vec =>
+  c.kind === 'arc' ? pointAt(c, c.angle, c.r) : { x: c.x, y: c.y };
 
 // ---- Speaking -------------------------------------------------------------------------------
 export function say(w: World, h: Hold, word: string): void {
-  if (w.time - (h.mind.said ?? -9) < 1.2) return;
-  h.mind.said = w.time;
-  w.events.push({ type: 'word', hold: h.id, word, x: h.x, y: h.y });
+  if (w.time - (h.memory.said ?? -9) < 1.2) return;
+  h.memory.said = w.time;
+  w.events.push({ type: 'word', holdId: h.id, word, x: h.x, y: h.y });
 }
 
 // ---- Acts: a wind-up everyone can see, then the thing itself --------------------------------
 /** Starts winding up. 'act' is said now with the plain name, and again with a '!' when it lets rip. */
 export function begin(w: World, h: Hold, act: string, wind: number, p: Vec = h): void {
-  const m = h.mind;
+  const m = h.memory;
   h.organ.act = act;
-  h.organ.wind = 0.001;
+  h.organ.windUp = 0.001;
   m.windFor = wind;
   m.t = 0;
   m.going = 0;
-  w.events.push({ type: 'act', hold: h.id, act, x: p.x, y: p.y });
+  w.events.push({ type: 'act', holdId: h.id, act, x: p.x, y: p.y });
 }
 /** Moves the act on. 'go' once, on the tick the wind-up ends. */
 export function run(w: World, h: Hold, dt: number, p: Vec = h): 'idle' | 'winding' | 'go' | 'going' {
-  const m = h.mind;
+  const m = h.memory;
   const o = h.organ;
   if (!o.act) return 'idle';
   m.t! += dt;
   if (m.going) return 'going';
   if (m.t! < m.windFor!) {
-    o.wind = clamp(m.t! / m.windFor!, 0.001, 0.999);
+    o.windUp = clamp(m.t! / m.windFor!, 0.001, 0.999);
     return 'winding';
   }
   m.t = 0;
   m.going = 1;
-  o.wind = 0;
-  w.events.push({ type: 'act', hold: h.id, act: o.act + '!', x: p.x, y: p.y });
+  o.windUp = 0;
+  w.events.push({ type: 'act', holdId: h.id, act: o.act + '!', x: p.x, y: p.y });
   return 'go';
 }
 export function finish(h: Hold, rest: number): void {
   delete h.organ.act;
-  h.organ.wind = 0;
-  h.mind.going = 0;
-  h.mind.t = 0;
-  h.mind.rest = rest;
+  h.organ.windUp = 0;
+  h.memory.going = 0;
+  h.memory.t = 0;
+  h.memory.rest = rest;
 }
 export function cancel(w: World, h: Hold): void {
   delete h.organ.act;
   delete h.aim;
-  h.organ.wind = 0;
-  h.mind.going = 0;
-  h.mind.t = 0;
-  h.mind.burst = 0;
+  h.organ.windUp = 0;
+  h.memory.going = 0;
+  h.memory.t = 0;
+  h.memory.burst = 0;
   drop(w, h);
   for (const c of h.cells) c.charge = 0;
   KINDS[h.kind].cancel?.(w, h);
@@ -218,8 +226,8 @@ export function cancel(w: World, h: Hold): void {
 export function target(w: World, flight: number): Vec {
   const s = w.top;
   const t = Math.min(0.9, flight) * LEAD;
-  const g = s.mode === 'groove' ? w.grooves.find((q) => q.id === s.groove) : undefined;
-  if (g && !g.spiral) return at(g, s.angle + s.orbit * t, g.r);
+  const g = s.mode === 'rail' ? w.rails.find((q) => q.id === s.railId) : undefined;
+  if (g && !g.spiral) return pointAt(g, s.angle + s.orbit * t, g.r);
   return { x: s.x + s.vx * t, y: s.y + s.vy * t };
 }
 export const isCrystal = (c: Cell): boolean => c.hp > 0 && c.power !== undefined;
@@ -235,7 +243,7 @@ export function swell(w: World, h: Hold, n: number, cost: (c: Cell, i: number) =
   for (const f of found.slice(0, n)) {
     const c = h.cells[f.i]!;
     c.charge = 0.001;
-    w.events.push({ type: 'charge', hold: h.id, cell: f.i, power: c.power! });
+    w.events.push({ type: 'charge', holdId: h.id, cell: f.i, power: c.power! });
   }
   return Math.min(n, found.length);
 }
@@ -243,8 +251,8 @@ export function swell(w: World, h: Hold, n: number, cost: (c: Cell, i: number) =
 export const near =
   (h: Hold, angle: number, wide: number) =>
   (c: Cell): number => {
-    const p = mid(c);
-    const d = Math.abs(turnTo(angle, angleOf(p.x - h.x, p.y - h.y)));
+    const p = cellCentre(c);
+    const d = Math.abs(shortestTurn(angle, angleOf(p.x - h.x, p.y - h.y)));
     return d < wide ? d : 99;
   };
 /** Swelling goes on through anything but a stun. Those that finish together arrive together. */
@@ -261,9 +269,9 @@ export function swelling(w: World, h: Hold, dt: number, speed: number): void {
     const c = h.cells[i]!;
     c.charge = 0;
     c.reload = left <= 4 ? 1.8 : 3.2;
-    const p = mid(c);
+    const p = cellCentre(c);
     const a = angleOf(p.x - h.x, p.y - h.y);
-    const o = (c.kind === 'arc' ? c.thick / 2 : c.r) * 0.6;
+    const o = (c.kind === 'arc' ? c.thickness / 2 : c.r) * 0.6;
     return { x: p.x + Math.sin(a) * o, y: p.y - Math.cos(a) * o, power: c.power!, side: 0 };
   });
   const flight = Math.max(
@@ -272,29 +280,29 @@ export function swelling(w: World, h: Hold, dt: number, speed: number): void {
   );
   const aim = target(w, flight);
   const out = angleOf(aim.x - h.x, aim.y - h.y);
-  for (const p of from) p.side = turnTo(out, angleOf(p.x - h.x, p.y - h.y));
+  for (const p of from) p.side = shortestTurn(out, angleOf(p.x - h.x, p.y - h.y));
   from.sort((a, b) => a.side - b.side);
   from.forEach((p, k) => {
     const side = (k - (from.length - 1) / 2) * 34;
     const to = { x: aim.x + Math.cos(out) * side, y: aim.y + Math.sin(out) * side };
     lob(w, h, p, p.power, to, clamp(Math.hypot(to.x - p.x, to.y - p.y) / flight, speed * 0.7, speed * 1.35));
   });
-  h.mind.fed = 0;
+  h.memory.fed = 0;
 }
 /** Sends a crystal, never back across the Hold: at most 55 degrees off straight out. */
 export function lob(w: World, h: Hold, p: Vec, power: Power, to: Vec, speed: number): void {
   const out = angleOf(p.x - h.x, p.y - h.y);
-  const angle = mod(out + clamp(turnTo(out, angleOf(to.x - p.x, to.y - p.y)), -0.96, 0.96), TAU);
+  const angle = mod(out + clamp(shortestTurn(out, angleOf(to.x - p.x, to.y - p.y)), -0.96, 0.96), TAU);
   shoot(w, h, p.x, p.y, angle, speed, power);
-  w.events.push({ type: 'fire', hold: h.id, power, x: p.x, y: p.y, angle });
+  w.events.push({ type: 'fire', holdId: h.id, power, x: p.x, y: p.y, angle });
 }
 const SPIT: readonly Power[] = ['push', 'burst', 'push', 'bore', 'split'];
 /** Nothing left in the walls? The organ coughs one up itself. A Hold you have stripped still feeds you. */
-export function cough(w: World, h: Hold, speed: number, angle = h.organ.face): void {
-  const p = at(h, angle, h.organ.r + 10);
-  h.mind.coughs = (h.mind.coughs ?? 0) + 1;
-  lob(w, h, p, SPIT[h.mind.coughs % SPIT.length]!, target(w, 0.9), speed);
-  h.mind.fed = 0;
+export function cough(w: World, h: Hold, speed: number, angle = h.organ.facing): void {
+  const p = pointAt(h, angle, h.organ.r + 10);
+  h.memory.coughs = (h.memory.coughs ?? 0) + 1;
+  lob(w, h, p, SPIT[h.memory.coughs % SPIT.length]!, target(w, 0.9), speed);
+  h.memory.fed = 0;
 }
 /** The promise: however it is feeling, something you can catch comes within `most` seconds. */
 export function feed(
@@ -305,12 +313,12 @@ export function feed(
   speed: number,
   cost: (c: Cell, i: number) => number,
 ): void {
-  if ((h.mind.fed! += dt) < most || h.cells.some((c) => c.charge > 0)) return;
+  if ((h.memory.fed! += dt) < most || h.cells.some((c) => c.charge > 0)) return;
   if (!swell(w, h, 1, cost) && !swell(w, h, 1, near(h, bearing(w, h), 1.7))) {
-    if (h.organ.act && !h.mind.going) return;
+    if (h.organ.act && !h.memory.going) return;
     cough(w, h, speed, bearing(w, h));
   }
-  h.mind.fed = Math.min(h.mind.fed!, most - CHARGE - 0.1);
+  h.memory.fed = Math.min(h.memory.fed!, most - CHARGE - 0.1);
 }
 export function shoot(
   w: World,
@@ -323,7 +331,7 @@ export function shoot(
   life = 900,
 ): Shot | undefined {
   let n = 0;
-  for (const s of w.shots) if (!s.mine) n++;
+  for (const s of w.shots) if (!s.fromPlayer) n++;
   if (n >= HOSTILE_CAP) return undefined;
   const s: Shot = {
     id: w.nextId++,
@@ -332,12 +340,12 @@ export function shoot(
     vx: Math.sin(angle) * speed,
     vy: -Math.cos(angle) * speed,
     r: power ? CRYSTAL_R : GLASS.r,
-    mine: false,
+    fromPlayer: false,
     hot: false,
     strength: 1,
     age: 0,
     life: life / speed,
-    from: h.id,
+    firedBy: h.id,
     ...(power ? { power } : {}),
   };
   w.shots.push(s);
@@ -345,9 +353,9 @@ export function shoot(
 }
 // ---- Black glass ----------------------------------------------------------------------------
 export function glass(w: World, h: Hold, angle: number, from?: Vec, speed: number = GLASS.speed): void {
-  const p = from ?? at(h, angle, h.organ.r + 10);
+  const p = from ?? pointAt(h, angle, h.organ.r + 10);
   shoot(w, h, p.x, p.y, angle, speed);
-  w.events.push({ type: 'fire', hold: h.id, x: p.x, y: p.y, angle });
+  w.events.push({ type: 'fire', holdId: h.id, x: p.x, y: p.y, angle });
 }
 /** Looks along `from`..top until `lock`, then freezes, then fires. The line is on `h.aim` for everyone to see. */
 export function takeAim(
@@ -357,16 +365,16 @@ export function takeAim(
   lock: number,
   pattern: 'single' | 'burst' | 'spread',
 ): void {
-  h.aim = { angle: h.organ.face, t: 0, lock: total - lock, total, pattern, from: { x: h.x, y: h.y } };
+  h.aim = { angle: h.organ.facing, elapsed: 0, lock: total - lock, total, pattern, from: { x: h.x, y: h.y } };
   h.organ.act = 'aim';
-  h.mind.windFor = total;
-  h.organ.wind = 0.001;
-  w.events.push({ type: 'aim', hold: h.id }, { type: 'act', hold: h.id, act: 'aim', x: h.x, y: h.y });
+  h.memory.windFor = total;
+  h.organ.windUp = 0.001;
+  w.events.push({ type: 'aim', holdId: h.id }, { type: 'act', holdId: h.id, act: 'aim', x: h.x, y: h.y });
 }
 /** True on the tick it is over. */
 export function aiming(w: World, h: Hold, dt: number, gaze: number): boolean {
   const a = h.aim;
-  const m = h.mind;
+  const m = h.memory;
   if (!a) {
     if (m.burst! > 0 && (m.burstIn! -= dt) <= 0) {
       m.burst!--;
@@ -377,27 +385,27 @@ export function aiming(w: World, h: Hold, dt: number, gaze: number): boolean {
     return false;
   }
   const s = w.top;
-  const before = a.t;
-  a.t += dt;
-  h.organ.wind = clamp(a.t / a.total, 0.001, 0.999);
+  const before = a.elapsed;
+  a.elapsed += dt;
+  h.organ.windUp = clamp(a.elapsed / a.total, 0.001, 0.999);
   if (before < a.lock) {
     const flight = Math.min(0.85, Math.max(0, Math.hypot(s.x - h.x, s.y - h.y) - h.organ.r) / GLASS.speed);
-    h.organ.face = turnBy(
-      h.organ.face,
+    h.organ.facing = turnBy(
+      h.organ.facing,
       angleOf(s.x + s.vx * flight * LEAD - h.x, s.y + s.vy * flight * LEAD - h.y),
       gaze * dt,
     );
-    a.angle = h.organ.face;
-    if (a.t >= a.lock) w.events.push({ type: 'lock', hold: h.id });
+    a.angle = h.organ.facing;
+    if (a.elapsed >= a.lock) w.events.push({ type: 'lock', holdId: h.id });
   }
   a.from.x = h.x + Math.sin(a.angle) * h.organ.r;
   a.from.y = h.y - Math.cos(a.angle) * h.organ.r;
-  if (a.t < a.total) return false;
+  if (a.elapsed < a.total) return false;
   delete h.aim;
   delete h.organ.act;
-  h.organ.wind = 0;
+  h.organ.windUp = 0;
   glass(w, h, a.angle);
-  w.events.push({ type: 'act', hold: h.id, act: 'aim!', x: a.from.x, y: a.from.y });
+  w.events.push({ type: 'act', holdId: h.id, act: 'aim!', x: a.from.x, y: a.from.y });
   if (a.pattern === 'spread') {
     glass(w, h, a.angle - GLASS.spread);
     glass(w, h, a.angle + GLASS.spread);
@@ -416,7 +424,7 @@ export function sendRing(
   p: Vec,
   speed: number,
   max: number,
-  gaps: { angle: number; half: number }[],
+  gaps: { angle: number; halfAngle: number }[],
   from = 40,
 ): void {
   w.shots.push({
@@ -426,12 +434,12 @@ export function sendRing(
     vx: 0,
     vy: 0,
     r: from,
-    mine: false,
+    fromPlayer: false,
     hot: false,
     strength: 1,
     age: 0,
     life: (max - from) / speed + 0.1,
-    from: h.id,
+    firedBy: h.id,
     ring: { speed, max, gaps },
   });
 }
@@ -442,11 +450,11 @@ export const range = (w: World, h: Hold): number => Math.hypot(w.top.x - h.x, w.
 export function wake(w: World, h: Hold): void {
   if (h.awake || h.freedAt !== undefined) return;
   h.awake = true;
-  h.mind.away = 0;
-  h.mind.rest = 1.4;
-  if (!h.mind.met) {
-    h.mind.met = 1;
-    w.events.push({ type: 'wake', hold: h.id });
+  h.memory.away = 0;
+  h.memory.rest = 1.4;
+  if (!h.memory.met) {
+    h.memory.met = 1;
+    w.events.push({ type: 'wake', holdId: h.id });
     say(w, h, KINDS[h.kind].words.wake);
   }
 }
@@ -462,18 +470,19 @@ export function recoverHold(w: World, h: Hold, share = 0.15): void {
   const top = o.phase ? k.phases[o.phase - 1]! : o.maxHp;
   o.hp = Math.min(top, o.hp + Math.ceil(o.maxHp * share));
   settle(w, h);
-  o.stun = 0;
+  o.stunLeft = 0;
   h.cells.forEach((c) => {
-    if (c.hp <= 0 && !c.reload && c.at !== Infinity && h.random() < 0.4) c.reload = 0.3 + h.random() * 1.2;
+    if (c.hp <= 0 && !c.reload && c.changedAt !== Infinity && h.random() < 0.4)
+      c.reload = 0.3 + h.random() * 1.2;
   });
   drop(w, h);
-  for (const s of w.shots) if (!s.mine && s.from === h.id) s.life = 0;
-  for (const q of w.minions) if (q.home === h.id) q.hp = 0;
+  for (const s of w.shots) if (!s.fromPlayer && s.firedBy === h.id) s.life = 0;
+  for (const q of w.minions) if (q.homeId === h.id) q.hp = 0;
 }
 export function update(w: World, h: Hold, dt: number): void {
   const k = KINDS[h.kind];
   const o = h.organ;
-  const m = h.mind;
+  const m = h.memory;
   o.hurt = Math.max(0, o.hurt - dt * 2.5);
   const playing = w.phase === 'play' || w.phase === 'title';
   const s = w.top;
@@ -481,7 +490,7 @@ export function update(w: World, h: Hold, dt: number): void {
     h.awake = false;
     o.hp = 0;
     o.mood = 'free';
-    o.wind = 0;
+    o.windUp = 0;
     h.pull = ease(h.pull, 0, 3, dt);
     o.open = ease(o.open, 1, 2, dt);
     o.beat = ease(o.beat, 0, 2, dt);
@@ -490,7 +499,7 @@ export function update(w: World, h: Hold, dt: number): void {
   const d = range(w, h);
   if (!h.awake && d > 2200) return; // out of sight, holding still
   const riding =
-    s.mode === 'groove' && s.groove !== undefined && w.grooves.find((g) => g.id === s.groove)?.hold === h.id;
+    s.mode === 'rail' && s.railId !== undefined && w.rails.find((g) => g.id === s.railId)?.holdId === h.id;
   if (w.phase === 'play') {
     const land = w.lands.find((l) => l.id === h.land);
     if (!h.awake) {
@@ -498,28 +507,28 @@ export function update(w: World, h: Hold, dt: number): void {
     } else if (riding || d < LEAVE) m.away = 0;
     else if ((m.away! += dt) > AWAY) settle(w, h);
   } else if (h.awake && w.phase !== 'freeing') cancel(w, h);
-  o.stun = Math.max(0, o.stun - dt);
+  o.stunLeft = Math.max(0, o.stunLeft - dt);
   m.quiet = Math.max(0, m.quiet! - dt);
   for (let i = 0; i < h.cells.length; i++) {
     const c = h.cells[i]!;
     if (c.reload > 0 && (c.reload = Math.max(0, c.reload - dt)) === 0 && c.hp <= 0) grow(w, h, i);
   }
   if (h.awake) growing(w, h, k, dt);
-  m.want = o.stun > 0 ? 0.8 : 0.1;
+  m.want = o.stunLeft > 0 ? 0.8 : 0.1;
   if (!h.awake) {
     h.pull = ease(h.pull, 0, 2, dt);
     m.want = 0;
   }
-  if (h.awake && playing && w.since > 1.2 && o.stun <= 0) k.think(w, h, dt);
-  else if (o.stun > 0) h.pull = ease(h.pull, 0, 5, dt);
+  if (h.awake && playing && w.phaseTime > 1.2 && o.stunLeft <= 0) k.think(w, h, dt);
+  else if (o.stunLeft > 0) h.pull = ease(h.pull, 0, 5, dt);
   if (h.freedAt !== undefined) return; // it let go of its own accord
   k.drift?.(w, h, dt);
   k.pose(h, dt);
   m.extent = extent(h);
-  o.open = ease(o.open, m.want!, o.stun > 0 ? 14 : 9, dt);
+  o.open = ease(o.open, m.want!, o.stunLeft > 0 ? 14 : 9, dt);
   o.mood = !h.awake
     ? 'still'
-    : o.wind > 0
+    : o.windUp > 0
       ? 'winding'
       : o.hp <= o.maxHp * 0.25
         ? 'afraid'
@@ -534,13 +543,13 @@ export function update(w: World, h: Hold, dt: number): void {
 }
 function growing(w: World, h: Hold, k: Kind, dt: number): void {
   const every = k.mend[Math.min(h.organ.phase, k.mend.length - 1)] ?? 0;
-  if (!every || (h.mind.mend! -= dt) > 0) return;
-  h.mind.mend = every;
+  if (!every || (h.memory.mend! -= dt) > 0) return;
+  h.memory.mend = every;
   let best = -1;
   let old = w.time - 5;
   h.cells.forEach((c, i) => {
-    if (c.hp <= 0 && c.reload <= 0 && c.at < old) {
-      old = c.at;
+    if (c.hp <= 0 && c.reload <= 0 && c.changedAt < old) {
+      old = c.changedAt;
       best = i;
     }
   });
@@ -550,15 +559,15 @@ function grow(w: World, h: Hold, i: number): void {
   for (let n = KINDS[h.kind].needs?.(i); n !== undefined && h.cells[n]!.hp <= 0; n = KINDS[h.kind].needs?.(i))
     i = n;
   const c = h.cells[i]!;
-  if (h.freedAt !== undefined || c.at === Infinity) return;
+  if (h.freedAt !== undefined || c.changedAt === Infinity) return;
   c.hp = c.maxHp;
-  c.at = w.time;
+  c.changedAt = w.time;
   c.charge = 0;
   c.reload = 1.2;
-  const p = mid(c);
+  const p = cellCentre(c);
   w.events.push({
     type: 'regrow',
-    hold: h.id,
+    holdId: h.id,
     cell: i,
     x: p.x,
     y: p.y,
@@ -572,16 +581,16 @@ function grow(w: World, h: Hold, i: number): void {
 export function damageCell(w: World, h: Hold, i: number, amount: number): void {
   const c = h.cells[i];
   if (!c || c.hp <= 0 || amount <= 0 || h.freedAt !== undefined) return;
-  const p = mid(c);
+  const p = cellCentre(c);
   c.hp = Math.max(0, c.hp - amount);
   if (!c.hp) {
     c.charge = 0;
     c.reload = 0;
-    c.at = w.time;
+    c.changedAt = w.time;
   }
   w.events.push({
     type: c.hp ? 'crack' : 'break',
-    hold: h.id,
+    holdId: h.id,
     cell: i,
     x: p.x,
     y: p.y,
@@ -595,13 +604,13 @@ export function damageCell(w: World, h: Hold, i: number, amount: number): void {
 export function fall(w: World, h: Hold, i: number): void {
   const c = h.cells[i];
   if (!c || c.hp <= 0) return;
-  const p = mid(c);
+  const p = cellCentre(c);
   c.hp = 0;
   c.charge = c.reload = 0;
-  c.at = w.time;
+  c.changedAt = w.time;
   w.events.push({
     type: 'break',
-    hold: h.id,
+    holdId: h.id,
     cell: i,
     x: p.x,
     y: p.y,
@@ -615,7 +624,7 @@ export function shedCell(w: World, h: Hold, i: number): void {
   if (!c) return;
   fall(w, h, i);
   c.charge = c.reload = 0;
-  c.at = Infinity;
+  c.changedAt = Infinity;
 }
 /** Green, and blows struck during a wind-up: it drops what it was doing and hangs open. */
 export function stunOrgan(w: World, h: Hold, seconds: number): void {
@@ -626,7 +635,7 @@ export function stunOrgan(w: World, h: Hold, seconds: number): void {
     return;
   }
   cancel(w, h);
-  h.organ.stun = Math.max(h.organ.stun, seconds);
+  h.organ.stunLeft = Math.max(h.organ.stunLeft, seconds);
 }
 /** The top itself, arriving at speed, is the best thing you can throw. */
 function rammed(w: World, h: Hold): number {
@@ -640,18 +649,18 @@ export function damageOrgan(w: World, h: Hold, amount: number, x: number, y: num
   const k = KINDS[h.kind];
   if (h.freedAt !== undefined || amount <= 0) return;
   if (!h.awake) wake(w, h);
-  if (o.open <= 0.35 && o.stun <= 0) {
-    w.events.push({ type: 'organ-shut', hold: h.id, x, y });
+  if (o.open <= 0.35 && o.stunLeft <= 0) {
+    w.events.push({ type: 'organ-shut', holdId: h.id, x, y });
     k.shut?.(w, h, x, y);
     return;
   }
   amount = Math.max(amount, rammed(w, h));
-  const counter = o.wind > 0;
+  const counter = o.windUp > 0;
   const damage = counter ? Math.min(6, amount * 2) : amount;
   o.hp = Math.max(k.phases[o.phase] ?? 0, o.hp - damage); // no act is ever skipped
   o.hurt = 1;
   if (counter) stunOrgan(w, h, COUNTER);
-  w.events.push({ type: 'organ-hit', hold: h.id, x, y, damage, hp: o.hp, counter });
+  w.events.push({ type: 'organ-hit', holdId: h.id, x, y, damage, hp: o.hp, counter });
   if (o.hp <= 0) {
     free(w, h);
     return;
@@ -666,16 +675,16 @@ export function damageOrgan(w: World, h: Hold, amount: number, x: number, y: num
 function enrage(w: World, h: Hold, k: Kind, phase: number): void {
   cancel(w, h);
   h.organ.phase = phase;
-  h.organ.stun = Math.min(h.organ.stun, 0.6);
-  h.mind.rest = 1.3;
-  h.mind.step = 0;
+  h.organ.stunLeft = Math.min(h.organ.stunLeft, 0.6);
+  h.memory.rest = 1.3;
+  h.memory.step = 0;
   let n = 0;
   for (let i = h.cells.length - 1; i >= 0; i--) {
     const c = h.cells[i]!;
-    if (c.hp <= 0 && c.at !== Infinity && h.random() < 0.45) c.reload = 0.4 + 0.08 * n++;
+    if (c.hp <= 0 && c.changedAt !== Infinity && h.random() < 0.45) c.reload = 0.4 + 0.08 * n++;
   }
-  w.events.push({ type: 'phase', hold: h.id, phase });
-  h.mind.said = -9;
+  w.events.push({ type: 'phase', holdId: h.id, phase });
+  h.memory.said = -9;
   say(w, h, k.words.phases[phase - 1] ?? 'no');
   k.phase?.(w, h, phase);
 }
@@ -686,17 +695,17 @@ export function free(w: World, h: Hold): void {
   h.freedAt = w.time;
   h.organ.hp = 0;
   h.organ.mood = 'free';
-  h.organ.stun = 0;
+  h.organ.stunLeft = 0;
   h.awake = false;
   for (const c of h.cells) c.charge = c.reload = 0;
-  for (const s of w.shots) if (!s.mine && s.from === h.id) s.life = 0; // swept away at the end of the tick, never mid-loop
+  for (const s of w.shots) if (!s.fromPlayer && s.firedBy === h.id) s.life = 0; // swept away at the end of the tick, never mid-loop
   for (const q of w.minions)
-    if (q.home === h.id && q.hp > 0) {
+    if (q.homeId === h.id && q.hp > 0) {
       q.hp = 0;
       w.events.push({ type: 'minion-die', kind: q.kind, x: q.x, y: q.y });
     }
-  w.events.push({ type: 'freed', hold: h.id });
-  h.mind.said = -9;
+  w.events.push({ type: 'freed', holdId: h.id });
+  h.memory.said = -9;
   say(w, h, KINDS[h.kind].words.free);
 }
 /** For a saved game: already let go, long ago. */
@@ -738,10 +747,10 @@ export function pullAt(w: World, p: Vec): Vec {
 /** Off the rail and loose, keeping what speed it had. Only a Hold with its mouth open does this. */
 export function pluck(w: World, h: Hold, inward: number): void {
   const s = w.top;
-  if (s.mode !== 'groove') return;
-  hold(w, 0.01);
+  if (s.mode !== 'rail') return;
+  grabTop(w, 0.01);
   const d = range(w, h) || 1;
-  release(w, ((h.x - s.x) / d) * inward, ((h.y - s.y) / d) * inward);
+  releaseTop(w, ((h.x - s.x) / d) * inward, ((h.y - s.y) / d) * inward);
 }
 /** The Hold takes the top in hand for `seconds`; mashing shortens it. */
 export function seize(w: World, h: Hold, seconds: number): boolean {
@@ -750,22 +759,22 @@ export function seize(w: World, h: Hold, seconds: number): boolean {
     w.phase !== 'play' ||
     s.mode === 'held' ||
     s.mode === 'down' ||
-    s.hurt > 0 ||
-    piercing(s) ||
-    h.mind.grip
+    s.safeFor > 0 ||
+    isPiercing(s) ||
+    h.memory.grip
   )
     return false;
-  hold(w, seconds);
-  h.mind.grip = 1;
-  w.events.push({ type: 'grab', hold: h.id, x: s.x, y: s.y });
+  grabTop(w, seconds);
+  h.memory.grip = 1;
+  w.events.push({ type: 'grab', holdId: h.id, x: s.x, y: s.y });
   return true;
 }
 /** Keeps it at x, y. False once it has slipped away. */
 export function carry(w: World, h: Hold, x: number, y: number): boolean {
   const s = w.top;
-  if (!h.mind.grip) return false;
+  if (!h.memory.grip) return false;
   if (s.mode !== 'held') {
-    h.mind.grip = 0;
+    h.memory.grip = 0;
     return false;
   }
   s.x += (x - s.x) * 0.2;
@@ -773,17 +782,17 @@ export function carry(w: World, h: Hold, x: number, y: number): boolean {
   return true;
 }
 export function fling(w: World, h: Hold, angle: number, speed: number): void {
-  h.mind.grip = 0;
+  h.memory.grip = 0;
   if (w.top.mode !== 'held') return;
-  release(w, Math.sin(angle) * speed, -Math.cos(angle) * speed);
-  w.top.face = angle;
-  w.events.push({ type: 'fling', hold: h.id, x: w.top.x, y: w.top.y });
+  releaseTop(w, Math.sin(angle) * speed, -Math.cos(angle) * speed);
+  w.top.facing = angle;
+  w.events.push({ type: 'fling', holdId: h.id, x: w.top.x, y: w.top.y });
 }
 /** Lets go of whatever it has, gently. */
 export function drop(w: World, h: Hold): void {
-  if (!h.mind.grip) return;
-  h.mind.grip = 0;
+  if (!h.memory.grip) return;
+  h.memory.grip = 0;
   const a = angleOf(w.top.x - h.x, w.top.y - h.y);
-  release(w, Math.sin(a) * 260, -Math.cos(a) * 260);
+  releaseTop(w, Math.sin(a) * 260, -Math.cos(a) * 260);
 }
 export { clearTo };

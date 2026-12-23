@@ -2,9 +2,9 @@
 // One language: yellow lamps come on in order and it happens when the last one lights. Red-hot means it can no longer be changed.
 // A mint arrow means go here. Warnings part round the top, and only the few most urgent are shown.
 import * as THREE from 'three';
-import { TAU, angleOf, at, clamp, turnTo } from '../../types.ts';
+import { TAU, angleOf, pointAt, clamp, shortestTurn } from '../../types.ts';
 import type { Hold, Minion, Shot, Vec } from '../../types.ts';
-import { GLASS, mid, target } from '../../sim/holds/common.ts';
+import { GLASS, cellCentre, target } from '../../sim/holds/common.ts';
 import { ROLE } from '../palette.ts';
 import type { Frame } from '../stage.ts';
 import { STAMP, Stamp } from './shapes.ts';
@@ -55,8 +55,8 @@ export class Warnings {
   }
   update(f: Frame): void {
     this.f = f;
-    const { w } = f;
-    this.z = clamp(f.cam.distance / 1050, 1, 1.45);
+    const { world: w } = f;
+    this.z = clamp(f.camera.distance / 1050, 1, 1.45);
     for (const s of this.all) s.begin();
     this.items.length = 0;
     this.threats.length = 0;
@@ -67,7 +67,7 @@ export class Warnings {
         if (
           h.freedAt !== undefined ||
           !h.awake ||
-          Math.hypot(h.x - f.seen.x, h.y - f.seen.y) > f.seen.r + h.reach
+          Math.hypot(h.x - f.visible.x, h.y - f.visible.y) > f.visible.r + h.reach
         )
           continue;
         this.lanes(h);
@@ -75,7 +75,7 @@ export class Warnings {
         this.act(h);
       }
       for (const q of w.minions) if (q.mode === 'warning' && this.sees(q, 200)) this.rush(q);
-      for (const s of w.shots) if (!s.mine) this.incoming(s);
+      for (const s of w.shots) if (!s.fromPlayer) this.incoming(s);
       this.items.sort((a, b) => a.eta - b.eta);
       for (let i = 0; i < Math.min(FEW, this.items.length); i++) this.items[i]!.draw();
       if (this.inside > 0) this.brackets(w.top, this.inside, this.insideHot);
@@ -84,14 +84,14 @@ export class Warnings {
     for (const s of this.all) s.end();
   }
   private sees(p: Vec, more = 0): boolean {
-    return Math.hypot(p.x - this.f.seen.x, p.y - this.f.seen.y) < this.f.seen.r + more;
+    return Math.hypot(p.x - this.f.visible.x, p.y - this.f.visible.y) < this.f.visible.r + more;
   }
   private h(x: number, y: number): number {
     return this.f.ground(x, y);
   }
   /** How far the top is; things keep clear of it so you are never hidden by your own warning. */
   private clear(x: number, y: number, r: number): boolean {
-    const s = this.f.w.top;
+    const s = this.f.world.top;
     return Math.hypot(x - s.x, y - s.y) > r;
   }
 
@@ -99,24 +99,24 @@ export class Warnings {
   private lanes(h: Hold): void {
     for (const c of h.cells) {
       if (c.hp <= 0 || !c.power || c.charge <= 0.02) continue;
-      const p = mid(c);
+      const p = cellCentre(c);
       const k = c.charge;
       this.items.push({ eta: (1 - k) * 0.55 + 0.35, draw: () => this.lane(h, p, k) });
     }
   }
   /** Lamps come on outward from the cell; it fires as the last one lights. Soft and small: this is something you may want. */
   private lane(h: Hold, p: Vec, k: number): void {
-    const w = this.f.w;
+    const w = this.f.world;
     const to = target(w, 0.7);
     const out = angleOf(p.x - h.x, p.y - h.y);
-    const a = out + clamp(turnTo(out, angleOf(to.x - p.x, to.y - p.y)), -0.96, 0.96);
+    const a = out + clamp(shortestTurn(out, angleOf(to.x - p.x, to.y - p.y)), -0.96, 0.96);
     const len = clamp(Math.hypot(w.top.x - p.x, w.top.y - p.y) - 40, 70, 330);
     const z = this.z;
     const n = Math.floor((len - 24) / SLOT / z);
     const lit = k * (n + 0.4);
     const rise = quart(k * 5);
     for (let i = 0; i < n; i++) {
-      const q = at(p, a, 40 + i * SLOT * z);
+      const q = pointAt(p, a, 40 + i * SLOT * z);
       if (!this.clear(q.x, q.y, 40)) continue;
       const on = i < lit;
       this.chevron.put(
@@ -137,22 +137,22 @@ export class Warnings {
   private aim(h: Hold): void {
     const a = h.aim;
     if (!a) return;
-    const eta = a.total - a.t;
+    const eta = a.total - a.elapsed;
     this.items.push({ eta: eta * 0.6, draw: () => this.groove(h) });
   }
   /** A groove pressed into the ground. Its lips close while it hunts; once it locks they run red-hot from the organ outward, and it fires when the heat arrives. */
   private groove(h: Hold): void {
     const m = h.aim!;
-    const w = this.f.w;
+    const w = this.f.world;
     const s = w.top;
-    const locked = m.t >= m.lock;
-    const rack = locked ? 1 : c01(m.t / m.lock);
-    const heat = locked ? c01((m.t - m.lock) / Math.max(0.05, m.total - m.lock)) : 0;
-    const slam = locked ? c01(1 - (m.t - m.lock) / 0.1) : 0;
+    const locked = m.elapsed >= m.lock;
+    const rack = locked ? 1 : c01(m.elapsed / m.lock);
+    const heat = locked ? c01((m.elapsed - m.lock) / Math.max(0.05, m.total - m.lock)) : 0;
+    const slam = locked ? c01(1 - (m.elapsed - m.lock) / 0.1) : 0;
     const half = 13 + (1 - rack) ** 1.4 * 34 + slam * 6;
-    const from = (h.mind.extent ?? h.organ.r) + 44;
+    const from = (h.memory.extent ?? h.organ.r) + 44;
     const o = { x: h.x, y: h.y };
-    const born = quart(m.t / 0.18);
+    const born = quart(m.elapsed / 0.18);
     const angles =
       m.pattern === 'spread' ? [m.angle, m.angle - GLASS.spread, m.angle + GLASS.spread] : [m.angle];
     angles.forEach((a, lane) => {
@@ -173,7 +173,7 @@ export class Warnings {
         const fade = c01((end - d) / 130);
         const hot = d < front;
         const near = Math.hypot(d - along, off) < 52;
-        const q = at(o, a, d);
+        const q = pointAt(o, a, d);
         if (!this.sees(q, 40)) continue;
         const g = this.h(q.x, q.y);
         if (!near && locked)
@@ -199,8 +199,8 @@ export class Warnings {
       }
     });
     // The dial at the muzzle: six teeth, one for each sixth of the wait.
-    const p = at(o, m.angle, from - 24);
-    const done = c01(m.t / m.total) * 6;
+    const p = pointAt(o, m.angle, from - 24);
+    const done = c01(m.elapsed / m.total) * 6;
     const r = (17 + (1 - rack) * 8) * born;
     for (let i = 0; i < 6; i++) {
       const on = c01(done - i);
@@ -235,16 +235,16 @@ export class Warnings {
     if (
       !o.act ||
       ['aim', 'draw', 'skip', 'spit', 'chew', 'glare', 'fling', 'offer'].includes(o.act) ||
-      o.wind <= 0
+      o.windUp <= 0
     )
       return;
-    const left = (h.mind.windFor ?? 1) * (1 - o.wind);
-    const k = o.wind;
+    const left = (h.memory.windFor ?? 1) * (1 - o.windUp);
+    const k = o.windUp;
     this.items.push({ eta: left, draw: () => this.doom(h, o.act!, k) });
   }
   private doom(h: Hold, act: string, k: number): void {
-    const m = h.mind;
-    const s = this.f.w.top;
+    const m = h.memory;
+    const s = this.f.world.top;
     const b = angleOf(s.x - h.x, s.y - h.y);
     const out = (m.extent ?? h.organ.r) + 34;
     const still = h.kind === 'still';
@@ -264,7 +264,7 @@ export class Warnings {
         const from = k < 0.6 ? b : (m.b ?? b);
         for (let i = 0; i < n; i++) {
           const a = from + d * (-0.85 + (1.7 * (i + 0.5)) / n);
-          const p = at(h, a, r);
+          const p = pointAt(h, a, r);
           if (!this.clear(p.x, p.y, 40)) continue;
           const on = i < k * n;
           this.chevron.put(
@@ -287,7 +287,7 @@ export class Warnings {
         const wide = act === 'pinch' ? 0.5 : 0.65;
         for (const e of [-1, 1])
           for (let i = 0; i < 3; i++) {
-            const p = at(h, (m.b ?? b) + e * (wide - i * 0.08), r);
+            const p = pointAt(h, (m.b ?? b) + e * (wide - i * 0.08), r);
             if (!this.clear(p.x, p.y, 40)) continue;
             const on = i < k * 3.2;
             this.chevron.put(
@@ -347,14 +347,14 @@ export class Warnings {
       case 'inhale':
         for (const e of [-0.36, 0, 0.36])
           for (let i = 0; i < 4; i++) {
-            const p = at(h, h.organ.face + e, 330 - i * 34);
+            const p = pointAt(h, h.organ.facing + e, 330 - i * 34);
             if (!this.clear(p.x, p.y, 40)) continue;
             const on = i < k * 4.4;
             this.chevron.put(
               p.x,
               this.h(p.x, p.y),
               p.y,
-              h.organ.face + e + Math.PI,
+              h.organ.facing + e + Math.PI,
               1.15 - i * 0.08,
               1.1,
               1.15 - i * 0.08,
@@ -365,9 +365,9 @@ export class Warnings {
         break;
       case 'blow':
         for (let j = 0; j < 6; j++) {
-          const a = h.organ.face + ((j - 2.5) * 1.7) / 5;
+          const a = h.organ.facing + ((j - 2.5) * 1.7) / 5;
           for (let i = 0; i < 4; i++) {
-            const p = at(h, a, 214 + i * 30);
+            const p = pointAt(h, a, 214 + i * 30);
             if (!this.clear(p.x, p.y, 40)) continue;
             const on = i < k * 4.4;
             this.chevron.put(
@@ -389,7 +389,7 @@ export class Warnings {
         for (let j = 0; j < 8; j++)
           for (let i = 0; i < 2; i++) {
             const a = (j * TAU) / 8;
-            const q = at(p, a, 150 - i * 34 - 26 * k);
+            const q = pointAt(p, a, 150 - i * 34 - 26 * k);
             if (!this.clear(q.x, q.y, 38)) continue;
             const on = i < k * 2.3;
             this.chevron.put(
@@ -417,7 +417,7 @@ export class Warnings {
             const j = h.joints[0] ?? h;
             const a = angleOf(j.x - h.x, j.y - h.y) + e;
             for (let i = 0; i < 6; i++) {
-              const p = at(h, a, out + i * 34);
+              const p = pointAt(h, a, out + i * 34);
               if (!this.clear(p.x, p.y, 38)) continue;
               const on = i < k * 6.3;
               this.chevron.put(
@@ -466,7 +466,7 @@ export class Warnings {
     const n = Math.round((r * TAU) / 24);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU;
-      if (gaps.some((g) => Math.abs(turnTo(g.angle, a)) < g.half)) continue;
+      if (gaps.some((g) => Math.abs(shortestTurn(g.angle, a)) < g.half)) continue;
       const x = p.x + Math.sin(a) * r;
       const y = p.y - Math.cos(a) * r;
       if (!this.clear(x, y, 32)) continue;
@@ -484,7 +484,7 @@ export class Warnings {
     }
     for (const g of gaps)
       for (let i = 0; i < 4; i++) {
-        const q = at(p, g.angle, way + i * 26);
+        const q = pointAt(p, g.angle, way + i * 26);
         const on = i < k * 4.2;
         this.chevron.put(
           q.x,
@@ -508,18 +508,18 @@ export class Warnings {
       draw: () => {
         const len = q.kind === 'lump' ? 6 : 5;
         for (let i = 0; i < len; i++) {
-          const p = at(q, q.face, 40 + i * SLOT * 0.95);
+          const p = pointAt(q, q.facing, 40 + i * SLOT * 0.95);
           if (!this.clear(p.x, p.y, 36)) continue;
           const on = i < k * len;
           const s = (q.kind === 'lump' ? 1.35 : 0.9) * (1 - i * 0.07);
-          this.chevron.put(p.x, this.h(p.x, p.y), p.y, q.face, s, 1.1, s, on ? WARN : DARK, on ? 0.95 : 0);
+          this.chevron.put(p.x, this.h(p.x, p.y), p.y, q.facing, s, 1.1, s, on ? WARN : DARK, on ? 0.95 : 0);
         }
       },
     });
     this.threats.push({ x: q.x, y: q.y, eta: 1.2 - k });
   }
   private incoming(s: Shot): void {
-    const t = this.f.w.top;
+    const t = this.f.world.top;
     if (s.ring) {
       const d = Math.hypot(t.x - s.x, t.y - s.y) - s.r;
       if (d > 0) this.threats.push({ x: s.x, y: s.y, eta: d / s.ring.speed });
@@ -538,9 +538,9 @@ export class Warnings {
   }
   /** Out of sight: a red-hot splinter stands at the rim of the picture, on the side it comes from. */
   private edges(): void {
-    const { lens, w } = this.f;
+    const { lens, world: w } = this.f;
     for (const h of w.holds)
-      if (h.aim) this.threats.push({ x: h.aim.from.x, y: h.aim.from.y, eta: h.aim.total - h.aim.t });
+      if (h.aim) this.threats.push({ x: h.aim.from.x, y: h.aim.from.y, eta: h.aim.total - h.aim.elapsed });
     this.threats.sort((a, b) => a.eta - b.eta);
     let n = 0;
     const M = 0.9;
@@ -561,7 +561,7 @@ export class Warnings {
       const gx = lens.position.x + from.x * s;
       const gy = lens.position.z + from.z * s;
       const a = angleOf(t.x - gx, t.y - gy);
-      const size = this.f.cam.distance * 0.0125 * (1 + 0.5 * c01(1 - t.eta / 1.5));
+      const size = this.f.camera.distance * 0.0125 * (1 + 0.5 * c01(1 - t.eta / 1.5));
       this.wedge.put(gx, g, gy, a, size, size, size, HEAT, 0.7);
       n++;
     }

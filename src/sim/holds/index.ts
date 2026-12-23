@@ -57,7 +57,7 @@ export {
   pullAt,
   markFree,
   recoverHold,
-  mid,
+  cellCentre as mid,
 } from './common.ts';
 export { traceHolds, traceHold, sweepCircle } from './geometry.ts';
 export { SPIRAL } from './listener.ts';

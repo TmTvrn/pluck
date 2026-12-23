@@ -6,15 +6,15 @@ import { LIGHT, studio } from './materials.ts';
 import { LOOK } from './palette.ts';
 /** Handed to every view each frame. */
 export interface Frame {
-  w: World;
-  cam: Camera;
-  t: number;
+  world: World;
+  camera: Camera;
+  time: number;
   dt: number;
   calm: boolean;
   scene: THREE.Scene;
   lens: THREE.PerspectiveCamera;
   /** Ground height under a point. */ ground: (x: number, y: number) => number;
-  /** Roughly what is on screen: centre and radius on the ground. */ seen: {
+  /** Roughly what is on screen: centre and radius on the ground. */ visible: {
     x: number;
     y: number;
     r: number;

@@ -1,16 +1,16 @@
 // OWNER: Anatomist. The ear. It cannot see you. It can hear everything you do.
-import { TAU, angleOf, at, mod, turnTo } from '../../types.ts';
+import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../types.ts';
 import type { Hold, Power, World } from '../../types.ts';
 import { HOLDS } from '../places.ts';
 import {
-  arc,
+  makeArcCell,
   bearing,
   begin,
   ease,
   feed,
   finish,
   glass,
-  joint,
+  makeJoint,
   near,
   range,
   run,
@@ -51,7 +51,7 @@ const MOODS = [
   { turn: 7, shot: 235, prick: 0.4, cells: 3, yank: 0.6, pull: 1650, rest: 1.6 },
 ] as const;
 function hear(w: World, h: Hold, x: number, y: number, st: string): void {
-  const m = h.mind;
+  const m = h.memory;
   m.earX = x;
   m.earY = y;
   if (st === 'idle') begin(w, h, 'prick', MOODS[Math.min(2, h.organ.phase)]!.prick, { x, y });
@@ -66,7 +66,7 @@ export const listener: Kind = {
   build(h) {
     for (let i = 0; i < WALL.n; i++) {
       const t = ((i + 0.5) / WALL.n) * WALL.turns;
-      const c = arc(
+      const c = makeArcCell(
         h,
         0,
         i,
@@ -79,26 +79,26 @@ export const listener: Kind = {
       c.angle = mod(SPIRAL.from + t * TAU, TAU);
       h.cells.push(c);
     }
-    h.joints.push(joint(h, 90));
-    Object.assign(h.mind, { earX: h.x, earY: h.y + 330, sure: 0, heard: -9, tug: 0, hush: 0 });
+    h.joints.push(makeJoint(h, 90));
+    Object.assign(h.memory, { earX: h.x, earY: h.y + 330, sure: 0, heard: -9, tug: 0, hush: 0 });
   },
   pose(h) {
     const j = h.joints[0]!;
-    const m = h.mind;
+    const m = h.memory;
     j.x = m.earX!;
     j.y = m.earY!;
-    j.v = m.sure!;
-    j.angle = h.organ.face;
+    j.value = m.sure!;
+    j.angle = h.organ.facing;
   }, // a shell does not move; what moves is what it is listening to
   drift(_w, h, dt) {
-    const m = h.mind;
-    if (!h.awake || h.organ.stun > 0) {
+    const m = h.memory;
+    if (!h.awake || h.organ.stunLeft > 0) {
       m.sure = ease(m.sure!, 0, 2, dt);
       m.tug = 0;
     }
   },
   tug(h, p) {
-    const m = h.mind;
+    const m = h.memory;
     if (!(m.tug! > 0)) return undefined;
     const dx = m.earX! - p.x;
     const dy = m.earY! - p.y;
@@ -108,11 +108,11 @@ export const listener: Kind = {
     return { x: (dx / d) * a, y: (dy / d) * a };
   },
   cancel(_w, h) {
-    h.mind.tug = 0;
-    h.mind.sure = 0;
+    h.memory.tug = 0;
+    h.memory.sure = 0;
   },
   think(w, h, dt) {
-    const m = h.mind;
+    const m = h.memory;
     const o = h.organ;
     const q = MOODS[Math.min(2, o.phase)]!;
     h.pull = ease(h.pull, 40, 3, dt);
@@ -120,8 +120,8 @@ export const listener: Kind = {
     const inside = range(w, h) < 235;
     m.hush = w.time - w.noise.at < 1.2 ? 0 : m.hush! + dt;
     const to = angleOf(m.earX! - h.x, m.earY! - h.y);
-    o.face = turnBy(o.face, to, q.turn * dt);
-    const deaf = m.sure! > 0.3 && Math.abs(turnTo(to, bearing(w, h))) > 0.75;
+    o.facing = turnBy(o.facing, to, q.turn * dt);
+    const deaf = m.sure! > 0.3 && Math.abs(shortestTurn(to, bearing(w, h))) > 0.75;
     // Shut while it hears you. Open while it listens somewhere else, and while you are close and it has no idea.
     m.want = o.act === 'yank' ? 1 : deaf ? 0.9 : inside && m.hush! > 1.1 ? 0.85 : m.sure! < 0.2 ? 0.5 : 0.18;
     feed(w, h, dt, 3.2, q.shot, near(h, bearing(w, h), 1.1));
@@ -174,7 +174,7 @@ export const listener: Kind = {
           h,
           215,
           440,
-          [0, 1, 2, 3].map((k) => ({ angle: a + (k * TAU) / 4, half: 0.3 })),
+          [0, 1, 2, 3].map((k) => ({ angle: a + (k * TAU) / 4, halfAngle: 0.3 })),
           80,
         );
       }
@@ -190,10 +190,10 @@ export const listener: Kind = {
     }
     // Left in peace it imagines things: it strains after some place near you, never quite at you.
     const a = bearing(w, h) + (h.random() < 0.5 ? -1 : 1) * (0.7 + h.random() * 0.7);
-    const g = at(h, a, 340);
+    const g = pointAt(h, a, 340);
     hear(w, h, g.x, g.y, 'idle');
   },
   shut(_w, h) {
-    h.mind.rest = Math.min(h.mind.rest!, 0.6);
+    h.memory.rest = Math.min(h.memory.rest!, 0.6);
   },
 };

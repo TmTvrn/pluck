@@ -1,6 +1,6 @@
 // OWNER: Mechanic. The player's body: rails, freedom, bouncing, spin.
-import { TAU, angleOf, at, clamp, mod, turnTo } from '../types.ts';
-import type { Groove, Hold, Intent, Struck, Top, Vec, World } from '../types.ts';
+import { TAU, angleOf, pointAt, clamp, mod, shortestTurn } from '../types.ts';
+import type { Rail, Hold, Intent, HoldImpact, Top, Vec, World } from '../types.ts';
 import { damageCell, damageOrgan, pullAt, traceHolds } from './holds/index.ts';
 import { flip, pushOut, rollOver, strikeByTop, traceParts, wellsAt } from './parts.ts';
 
@@ -133,7 +133,7 @@ function handsOf(s: Top): Hands {
       air: 0,
       crossed: 0,
       gap: Infinity,
-      on: s.groove,
+      on: s.railId,
       x: s.x,
       y: s.y,
       bounced: 9,
@@ -152,24 +152,24 @@ function handsOf(s: Top): Hands {
   return h;
 }
 
-export function makeTop(g: Groove, angle: number): Top {
+export function makeTop(g: Rail, angle: number): Top {
   return {
-    ...at(g, angle, railAt(g, angle)),
+    ...pointAt(g, angle, railRadiusAt(g, angle)),
     vx: 0,
     vy: 0,
-    face: angle + Math.PI,
-    mode: 'groove',
-    groove: g.id,
+    facing: angle + Math.PI,
+    mode: 'rail',
+    railId: g.id,
     angle,
     orbit: 0,
     spin: SPIN.start,
-    turned: 0,
+    totalTurn: 0,
     wobble: 0,
-    hurt: 0,
-    surge: 0,
-    surgeWait: 0,
-    net: false,
-    netFor: 0,
+    safeFor: 0,
+    surgeLeft: 0,
+    surgeCooldown: 0,
+    fieldUp: false,
+    fieldTime: 0,
     breath: 1,
     held: [],
     recoil: 0,
@@ -180,25 +180,25 @@ export function makeTop(g: Groove, angle: number): Top {
 /** The one way to be harmed. Returns false if it was shrugged off. kx, ky is a shove in units a second. */
 export function strikeTop(w: World, amount: number, from: string, kx = 0, ky = 0): boolean {
   const s = w.top;
-  if (s.hurt > 0 || s.spin <= 0 || s.mode === 'down' || piercing(s)) return false;
+  if (s.safeFor > 0 || s.spin <= 0 || s.mode === 'down' || isPiercing(s)) return false;
   if (s.worn?.power === 'push') {
     s.worn = undefined;
-    s.hurt = 0.5;
-    shove(s, kx * 0.4, ky * 0.4);
+    s.safeFor = 0.5;
+    shoveTop(s, kx * 0.4, ky * 0.4);
     w.events.push({ type: 'blocked', x: s.x, y: s.y }, { type: 'worn-out', power: 'push' });
     return false;
   }
   s.spin = Math.max(0, s.spin - amount);
   if (s.spin < 0.005) s.spin = 0;
-  s.hurt = HURT;
-  s.net = false;
-  s.netFor = 0;
+  s.safeFor = HURT;
+  s.fieldUp = false;
+  s.fieldTime = 0;
   w.combo = 0;
   handsOf(s).jolt = 1;
-  const c = facing(w);
+  const c = holdInReach(w);
   // What you carried spills outward, harmless while you are hurt: a quick catch can have it back.
   s.held.forEach((q, n) => {
-    const a = (c ? angleOf(s.x - c.x, s.y - c.y) : s.face + Math.PI) + (n - (s.held.length - 1) / 2) * 0.7;
+    const a = (c ? angleOf(s.x - c.x, s.y - c.y) : s.facing + Math.PI) + (n - (s.held.length - 1) / 2) * 0.7;
     w.shots.push({
       id: w.nextId++,
       x: s.x + Math.sin(a) * 26,
@@ -207,7 +207,7 @@ export function strikeTop(w: World, amount: number, from: string, kx = 0, ky = 0
       vy: -Math.cos(a) * 110 + s.vy * 0.4,
       r: 13,
       power: q.power,
-      mine: false,
+      fromPlayer: false,
       hot: false,
       strength: 1,
       age: 0,
@@ -215,7 +215,7 @@ export function strikeTop(w: World, amount: number, from: string, kx = 0, ky = 0
     });
   });
   s.held = [];
-  shove(s, kx, ky);
+  shoveTop(s, kx, ky);
   makeNoise(w, s.x, s.y, 0.5);
   w.events.push({ type: 'hit', x: s.x, y: s.y, spin: s.spin, from });
   if (s.spin <= 0) topple(w);
@@ -238,8 +238,8 @@ function topple(w: World): void {
   if (s.mode === 'down') return;
   s.spin = 0;
   s.mode = 'down';
-  s.groove = undefined;
-  s.net = false;
+  s.railId = undefined;
+  s.fieldUp = false;
   s.held = [];
   s.worn = undefined;
   w.combo = 0;
@@ -247,8 +247,8 @@ function topple(w: World): void {
   w.events.push({ type: 'topple', x: s.x, y: s.y });
 }
 /** Pushes the top without hurting it. Along a rail it swings; across one it bobs. */
-export function shove(s: Top, kx: number, ky: number): void {
-  if (s.mode === 'groove') {
+export function shoveTop(s: Top, kx: number, ky: number): void {
+  if (s.mode === 'rail') {
     const tx = Math.cos(s.angle);
     const ty = Math.sin(s.angle);
     s.orbit += (kx * tx + ky * ty) / 300;
@@ -260,20 +260,21 @@ export function shove(s: Top, kx: number, ky: number): void {
   }
 }
 /** Something takes hold of the top for `seconds`. While mode is 'held', whoever holds it moves s.x, s.y. Mashing arrows and Z shortens it: let go when heldFor(w) is 0. */
-export function hold(w: World, seconds = 1): void {
+export function grabTop(w: World, seconds = 1): void {
   const s = w.top;
   if (s.mode === 'down' || s.mode === 'held') return;
   const h = handsOf(s);
   s.mode = 'held';
-  s.groove = undefined;
+  s.railId = undefined;
   s.vx = s.vy = s.orbit = 0;
   h.grip = seconds;
   h.over = 0;
 }
 /** Seconds the hold still has; 0 when it should let go, or nothing is held. */
-export const heldFor = (w: World): number => (w.top.mode === 'held' ? Math.max(0, handsOf(w.top).grip) : 0);
+export const grabTimeLeft = (w: World): number =>
+  w.top.mode === 'held' ? Math.max(0, handsOf(w.top).grip) : 0;
 /** Lets the top go at a speed. Rails will not take it back at once. */
-export function release(w: World, vx: number, vy: number): void {
+export function releaseTop(w: World, vx: number, vy: number): void {
   const s = w.top;
   if (s.mode !== 'held') return;
   const h = handsOf(s);
@@ -287,12 +288,12 @@ export function release(w: World, vx: number, vy: number): void {
   h.dir = h.was = 0;
 }
 /** Is it high enough to sing? Throws are stronger then. */
-export const singing = (w: World): boolean => w.top.spin >= SPIN.sing;
+export const isSinging = (w: World): boolean => w.top.spin >= SPIN.sing;
 /** The Hold a throw will go to: the one whose rail you ride, or in the open the nearest that is awake. */
-export function facing(w: World): Hold | undefined {
+export function holdInReach(w: World): Hold | undefined {
   const s = w.top;
-  if (s.mode === 'groove') {
-    const id = w.grooves.find((g) => g.id === s.groove)?.hold;
+  if (s.mode === 'rail') {
+    const id = w.rails.find((g) => g.id === s.railId)?.holdId;
     const c = id === undefined ? undefined : w.holds.find((q) => q.id === id && q.freedAt === undefined);
     if (c) return c;
   }
@@ -309,17 +310,17 @@ export function facing(w: World): Hold | undefined {
   return best;
 }
 /** Out of phase: the bore's dash passes through cells, shots and rails alike. */
-export const piercing = (s: Top): boolean => s.worn?.power === 'bore' && s.worn.left > 0;
+export const isPiercing = (s: Top): boolean => s.worn?.power === 'bore' && s.worn.left > 0;
 /** The push of a throw, felt through the top. */
 export function kickBack(s: Top, angle: number, speed: number): void {
-  if (s.mode === 'groove') handsOf(s).offV += speed;
+  if (s.mode === 'rail') handsOf(s).offV += speed;
   else if (s.mode === 'free') {
     s.vx -= Math.sin(angle) * speed * 0.3;
     s.vy += Math.cos(angle) * speed * 0.3;
   }
 }
 /** Throws a free top, or does nothing: for blasts. */
-export function launch(w: World, vx: number, vy: number): boolean {
+export function launchTop(w: World, vx: number, vy: number): boolean {
   const s = w.top;
   if (s.mode !== 'free') return false;
   s.vx += vx;
@@ -343,13 +344,13 @@ const limit = (s: Top): void => {
 
 // ---- The shape of a rail --------------------------------------------------------------------
 /** The rail's radius at an angle. On a spiral the angle keeps counting past a turn, from spiral.from to spiralEnd(g). A spiral whose inner is its r, with no Hold, is an open arc. */
-export const railAt = (g: Groove, angle: number): number =>
+export const railRadiusAt = (g: Rail, angle: number): number =>
   g.spiral
     ? g.r + (g.spiral.inner - g.r) * clamp((angle - g.spiral.from) / (g.spiral.turns * TAU), 0, 1)
     : g.r;
-export const spiralEnd = (g: Groove): number => (g.spiral ? g.spiral.from + g.spiral.turns * TAU : Infinity);
+export const spiralEnd = (g: Rail): number => (g.spiral ? g.spiral.from + g.spiral.turns * TAU : Infinity);
 /** The angle to use for a point d from the middle, at bearing a: on a spiral, the winding that lies closest. */
-export function windingAt(g: Groove, a: number, d: number): number {
+export function windingAt(g: Rail, a: number, d: number): number {
   if (!g.spiral) return a;
   const { from } = g.spiral;
   const end = spiralEnd(g);
@@ -358,7 +359,7 @@ export function windingAt(g: Groove, a: number, d: number): number {
   let best = q;
   let least = Infinity;
   for (; q <= end + 1e-9; q += TAU) {
-    const gap = Math.abs(railAt(g, q) - d);
+    const gap = Math.abs(railRadiusAt(g, q) - d);
     if (gap < least) {
       least = gap;
       best = q;
@@ -367,18 +368,18 @@ export function windingAt(g: Groove, a: number, d: number): number {
   return best;
 }
 /** Does the rail pass this bearing at all? */
-const passes = (g: Groove, a: number): boolean =>
+const passes = (g: Rail, a: number): boolean =>
   !g.spiral || g.spiral.from + mod(a - g.spiral.from, TAU) <= spiralEnd(g);
 /** Units of radius for each radian of angle. */
-const slope = (g: Groove): number => (g.spiral ? (g.spiral.inner - g.r) / (g.spiral.turns * TAU) : 0);
+const slope = (g: Rail): number => (g.spiral ? (g.spiral.inner - g.r) / (g.spiral.turns * TAU) : 0);
 
 // ---- Each tick ------------------------------------------------------------------------------
 export function updateTop(w: World, dt: number, i: Intent): void {
   const s = w.top;
   const h = handsOf(s);
-  s.hurt = Math.max(0, s.hurt - dt);
-  s.surge = Math.max(0, s.surge - dt);
-  s.surgeWait = Math.max(0, s.surgeWait - dt);
+  s.safeFor = Math.max(0, s.safeFor - dt);
+  s.surgeLeft = Math.max(0, s.surgeLeft - dt);
+  s.surgeCooldown = Math.max(0, s.surgeCooldown - dt);
   s.recoil = Math.max(0, s.recoil - dt * 6);
   h.press = i.surge ? SURGE.buffer : Math.max(0, h.press - dt);
   h.crossed = Math.max(0, h.crossed - dt);
@@ -392,16 +393,16 @@ export function updateTop(w: World, dt: number, i: Intent): void {
   h.jolt *= Math.exp(-dt * 3);
   turning(w, s, h, dt);
   // Placed by someone else (a reset, a story beat): forget the springs, never fling the top.
-  if (h.on !== s.groove || Math.hypot(s.x - h.x, s.y - h.y) > 1) {
+  if (h.on !== s.railId || Math.hypot(s.x - h.x, s.y - h.y) > 1) {
     h.off = h.offV = h.hop = h.dir = h.was = 0;
     h.want = undefined;
     h.gap = Infinity;
-    h.on = s.groove;
+    h.on = s.railId;
   }
-  let g = s.mode === 'groove' ? w.grooves.find((q) => q.id === s.groove) : undefined;
-  if (!g && s.mode === 'groove') {
+  let g = s.mode === 'rail' ? w.rails.find((q) => q.id === s.railId) : undefined;
+  if (!g && s.mode === 'rail') {
     s.mode = 'free';
-    s.groove = undefined;
+    s.railId = undefined;
   }
   const pressed = readArrows(h, i);
   if (s.mode === 'down') {
@@ -419,21 +420,21 @@ export function updateTop(w: World, dt: number, i: Intent): void {
   } else if (s.mode === 'held') struggle(w, s, h, dt, pressed.length + Number(i.surge));
   else {
     if (h.press > 0 && flip(w)) h.press = 0;
-    else if (i.surge && s.surgeWait > SURGE.buffer) w.events.push({ type: 'no-surge' });
+    else if (i.surge && s.surgeCooldown > SURGE.buffer) w.events.push({ type: 'no-surge' });
     if (g) {
-      for (const p of pressed) if (s.mode === 'groove') decide(w, s, h, g, p);
+      for (const p of pressed) if (s.mode === 'rail') decide(w, s, h, g, p);
       h.dirFor += dt;
       h.hop = Math.max(0, h.hop - dt);
-      if (h.want && s.mode === 'groove') {
+      if (h.want && s.mode === 'rail') {
         h.want.left -= dt;
         if (h.want.left <= 0) h.want = undefined;
         else if (h.hop <= 0) {
           const q = h.want;
           h.want = undefined;
-          lane(w, s, h, g, q.out, q);
+          changeLane(w, s, h, g, q.out, q);
         }
       }
-      g = s.mode === 'groove' ? w.grooves.find((q) => q.id === s.groove) : undefined; // it may have hopped, crossed or let go
+      g = s.mode === 'rail' ? w.rails.find((q) => q.id === s.railId) : undefined; // it may have hopped, crossed or let go
     }
     if (g) ride(w, s, h, g, dt, i);
     else fly(w, s, h, dt, i);
@@ -444,13 +445,13 @@ export function updateTop(w: World, dt: number, i: Intent): void {
     h.dir = 0;
     h.loose += dt;
   }
-  h.on = s.groove;
+  h.on = s.railId;
   h.x = s.x;
   h.y = s.y;
 }
 /** Spin: it eases down to a safe low hum, sings when high, wobbles when low or struck. */
 function turning(w: World, s: Top, h: Hands, dt: number): void {
-  s.turned += dt * (0.4 + s.spin * 7.6);
+  s.totalTurn += dt * (0.4 + s.spin * 7.6);
   if (s.mode !== 'down' && w.phase === 'play' && s.spin > SPIN.rest)
     s.spin = Math.max(SPIN.rest, s.spin - SPIN.drain * ((s.spin - SPIN.rest) / (1 - SPIN.rest)) * dt);
   if (!h.sings && s.spin >= SPIN.sing) {
@@ -470,9 +471,9 @@ function struggle(w: World, s: Top, h: Hands, dt: number, mashes: number): void 
   }
   // Whoever holds it should have let go by now.
   if ((h.over += dt) > 0.6) {
-    const c = facing(w);
-    const a = c ? angleOf(s.x - c.x, s.y - c.y) : s.face;
-    release(w, Math.sin(a) * 420, -Math.cos(a) * 420);
+    const c = holdInReach(w);
+    const a = c ? angleOf(s.x - c.x, s.y - c.y) : s.facing;
+    releaseTop(w, Math.sin(a) * 420, -Math.cos(a) * 420);
     h.over = 0;
   }
 }
@@ -534,7 +535,7 @@ function swing(h: Hands, dir: number, p: Vec): void {
   h.keyX = p.x;
   h.keyY = p.y;
 }
-function decide(w: World, s: Top, h: Hands, g: Groove, p: Press): void {
+function decide(w: World, s: Top, h: Hands, g: Rail, p: Press): void {
   if (p.back !== undefined) {
     if (p.back) swing(h, p.back, p);
     return;
@@ -548,7 +549,7 @@ function decide(w: World, s: Top, h: Hands, g: Groove, p: Press): void {
     const c = (h.kx * ox + h.ky * oy) * Math.SQRT1_2;
     if (Math.abs(c) > Math.cos(RIDE.pair)) {
       if (young) h.dir = h.was = 0;
-      lane(w, s, h, g, c > 0, { x: h.kx * Math.SQRT1_2, y: h.ky * Math.SQRT1_2 });
+      changeLane(w, s, h, g, c > 0, { x: h.kx * Math.SQRT1_2, y: h.ky * Math.SQRT1_2 });
       return;
     }
   }
@@ -562,10 +563,10 @@ function decide(w: World, s: Top, h: Hands, g: Groove, p: Press): void {
   if (Math.abs(rad) > Math.cos(cone)) {
     if (p.whole && young) h.dir = h.was = 0;
     if (out || g.spiral || beside(w, s, g, -1)) {
-      lane(w, s, h, g, out, p);
+      changeLane(w, s, h, g, out, p);
       return;
     }
-    if (h.dir || (g.hold !== undefined && Math.abs(along) < 0.2)) return; // the innermost rail: there is nothing further in
+    if (h.dir || (g.holdId !== undefined && Math.abs(along) < 0.2)) return; // the innermost rail: there is nothing further in
   }
   // The arrow opposite the one that began this swing always turns it back, wherever the top has got to.
   if (alive && p.x * h.keyX + p.y * h.keyY < -0.9) swing(h, -alive, p);
@@ -574,22 +575,22 @@ function decide(w: World, s: Top, h: Hands, g: Groove, p: Press): void {
 
 // ---- Between rails --------------------------------------------------------------------------
 /** The next rail of the same Hold, in or out. From a spiral, only at its outermost turn. */
-const beside = (w: World, s: Top, g: Groove, step: number): Groove | undefined =>
-  g.hold === undefined || (g.spiral && (step < 0 || s.angle - g.spiral.from > TAU))
+const beside = (w: World, s: Top, g: Rail, step: number): Rail | undefined =>
+  g.holdId === undefined || (g.spiral && (step < 0 || s.angle - g.spiral.from > TAU))
     ? undefined
-    : w.grooves.find((q) => q.hold === g.hold && q.lane === g.lane + step);
+    : w.rails.find((q) => q.holdId === g.holdId && q.lane === g.lane + step);
 /** Another ring of rail that runs alongside this one here, in the direction `p` pushes. */
 function touching(
   w: World,
   s: Top,
-  g: Groove,
+  g: Rail,
   p: Vec,
   reach: number,
   least = 0.5,
-): { g: Groove; gap: number } | undefined {
+): { g: Rail; gap: number } | undefined {
   if (g.spiral) return undefined;
-  for (const q of w.grooves) {
-    if (q === g || q.spiral || (g.hold !== undefined && q.hold === g.hold)) continue;
+  for (const q of w.rails) {
+    if (q === g || q.spiral || (g.holdId !== undefined && q.holdId === g.holdId)) continue;
     const dx = q.x - s.x;
     const dy = q.y - s.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -599,7 +600,7 @@ function touching(
   }
   return undefined;
 }
-function lane(w: World, s: Top, h: Hands, g: Groove, out: boolean, p: Vec): void {
+function changeLane(w: World, s: Top, h: Hands, g: Rail, out: boolean, p: Vec): void {
   if (h.hop > 0) {
     h.want = { out, x: p.x, y: p.y, left: RIDE.buffer };
     return;
@@ -611,16 +612,16 @@ function lane(w: World, s: Top, h: Hands, g: Groove, out: boolean, p: Vec): void
   }
   const to = beside(w, s, g, out ? 1 : -1);
   if (to) {
-    const r = railAt(g, s.angle);
+    const r = railRadiusAt(g, s.angle);
     const v = s.orbit * r;
     const a = windingAt(to, s.angle, r);
-    const r1 = railAt(to, a);
+    const r1 = railRadiusAt(to, a);
     if (Math.abs(r1 - r) < 170) {
       h.off += r - r1;
       h.offV = 0;
       h.spring = RIDE.hopSpring;
       h.hop = RIDE.hop;
-      s.groove = to.id;
+      s.railId = to.id;
       s.angle = to.spiral ? a : mod(a, TAU);
       s.orbit = v / r1;
       w.events.push({ type: 'lane-change', x: s.x, y: s.y, out });
@@ -630,8 +631,8 @@ function lane(w: World, s: Top, h: Hands, g: Groove, out: boolean, p: Vec): void
   if (out || g.spiral) castOff(w, s, h, g, out ? 1 : -1);
 }
 /** The slingshot: all of the swing, a little more, and a shove outward (or, off a spiral, inward). side 0 runs off an end. */
-function castOff(w: World, s: Top, h: Hands, g: Groove, side: number): void {
-  const v = s.orbit * railAt(g, s.angle) * (side ? RIDE.sling : 1);
+function castOff(w: World, s: Top, h: Hands, g: Rail, side: number): void {
+  const v = s.orbit * railRadiusAt(g, s.angle) * (side ? RIDE.sling : 1);
   const ox = Math.sin(s.angle);
   const oy = -Math.cos(s.angle);
   const k = RIDE.kick * side;
@@ -641,9 +642,9 @@ function castOff(w: World, s: Top, h: Hands, g: Groove, side: number): void {
   w.events.push({ type: 'let-go', x: s.x, y: s.y, speed: Math.hypot(s.vx, s.vy) });
 }
 /** Off the rail and into the open, whatever the reason. */
-function leave(s: Top, h: Hands, g: Groove): void {
+function leave(s: Top, h: Hands, g: Rail): void {
   s.mode = 'free';
-  s.groove = undefined;
+  s.railId = undefined;
   s.orbit = 0;
   s.angle = mod(s.angle, TAU);
   h.left = g.id;
@@ -653,14 +654,14 @@ function leave(s: Top, h: Hands, g: Groove): void {
   h.want = undefined;
 }
 /** Take up a rail at the top's own distance from it; the spring draws the top in. */
-function board(s: Top, h: Hands, g: Groove, v: number, radial: number, spring: number): void {
+function board(s: Top, h: Hands, g: Rail, v: number, radial: number, spring: number): void {
   const dx = s.x - g.x;
   const dy = s.y - g.y;
   const d = Math.hypot(dx, dy);
-  s.mode = 'groove';
-  s.groove = g.id;
+  s.mode = 'rail';
+  s.railId = g.id;
   s.angle = windingAt(g, angleOf(dx, dy), d);
-  const r = railAt(g, s.angle);
+  const r = railRadiusAt(g, s.angle);
   s.orbit = v / r;
   h.off = d - r;
   h.offV = radial;
@@ -668,7 +669,7 @@ function board(s: Top, h: Hands, g: Groove, v: number, radial: number, spring: n
   h.hop = 0;
   h.gap = Infinity;
 }
-function cross(w: World, s: Top, h: Hands, from: Groove, to: Groove): void {
+function cross(w: World, s: Top, h: Hands, from: Rail, to: Rail): void {
   const v = s.orbit * from.r;
   const vx = Math.cos(s.angle) * v;
   const vy = Math.sin(s.angle) * v;
@@ -698,14 +699,14 @@ function pullsAt(w: World, x: number, y: number): Vec {
   drawn.y += p.y;
   return drawn;
 }
-function ride(w: World, s: Top, h: Hands, g: Groove, dt: number, i: Intent): void {
-  const r0 = railAt(g, s.angle);
+function ride(w: World, s: Top, h: Hands, g: Rail, dt: number, i: Intent): void {
+  const r0 = railRadiusAt(g, s.angle);
   const x0 = s.x;
   const y0 = s.y;
-  const drag = s.net ? FIELD_DRAG : 1;
+  const drag = s.fieldUp ? FIELD_DRAG : 1;
   const cruise = Math.min(RIDE.cruise, RIDE.turn * r0) * drag;
   let v = s.orbit * r0;
-  if (h.press > 0 && s.surgeWait <= 0) {
+  if (h.press > 0 && s.surgeCooldown <= 0) {
     const dir = h.dir || (Math.abs(v) > 40 ? Math.sign(v) : h.last);
     if (v * dir < 0) v = 0;
     v = dir * Math.min(SURGE.cap, Math.abs(v) + SURGE.impulse);
@@ -714,17 +715,17 @@ function ride(w: World, s: Top, h: Hands, g: Groove, dt: number, i: Intent): voi
   }
   if (h.dir) {
     const along = v * h.dir;
-    const rate = along < 0 ? RIDE.reverse : along < cruise ? RIDE.gather : s.surge > 0 ? 0.4 : RIDE.bleed;
+    const rate = along < 0 ? RIDE.reverse : along < cruise ? RIDE.gather : s.surgeLeft > 0 ? 0.4 : RIDE.bleed;
     v += (h.dir * cruise - v) * (1 - Math.exp(-rate * dt));
     if (along < 0 && v * h.dir > 0) v = 0;
   }
   // An open arc is a ramp: it carries you through whether you push or not.
-  else v *= Math.exp(-dt / (g.spiral && g.hold === undefined ? 4 : h.glide > 0 ? 0.6 : RIDE.coast));
+  else v *= Math.exp(-dt / (g.spiral && g.holdId === undefined ? 4 : h.glide > 0 ? 0.6 : RIDE.coast));
   if (Math.abs(v) > 30) {
     const p = pullsAt(w, s.x, s.y);
     v += (p.x * Math.cos(s.angle) + p.y * Math.sin(s.angle)) * RIDE.pull * dt;
   }
-  if (piercing(s)) v = Math.sign(v || h.last) * Math.max(Math.abs(v), 900);
+  if (isPiercing(s)) v = Math.sign(v || h.last) * Math.max(Math.abs(v), 900);
   else v = clamp(v, -RIDE.max - 40, RIDE.max + 40);
   // Exact critically damped spring: the same hop at any tick length.
   const k = h.spring;
@@ -739,7 +740,7 @@ function ride(w: World, s: Top, h: Hands, g: Groove, dt: number, i: Intent): voi
     // Riding off an end lets go along the tangent; the inner end of a Hold's spiral is a safe place to stand instead.
     const end = spiralEnd(g);
     const inner = a > end && v > 0;
-    if (inner && g.hold !== undefined) {
+    if (inner && g.holdId !== undefined) {
       a = end;
       v = 0;
     } else if (inner || (a < g.spiral.from && v < 0)) {
@@ -749,10 +750,10 @@ function ride(w: World, s: Top, h: Hands, g: Groove, dt: number, i: Intent): voi
       return;
     }
   }
-  const r1 = railAt(g, a);
+  const r1 = railRadiusAt(g, a);
   s.angle = a;
   s.orbit = v / r1;
-  const p = at(g, a, r1 + h.off);
+  const p = pointAt(g, a, r1 + h.off);
   const tx = Math.cos(a);
   const ty = Math.sin(a);
   const vr = h.offV + slope(g) * s.orbit;
@@ -760,7 +761,7 @@ function ride(w: World, s: Top, h: Hands, g: Groove, dt: number, i: Intent): voi
   s.y = p.y;
   s.vx = tx * v + ty * vr;
   s.vy = ty * v - tx * vr;
-  if (!piercing(s) && blocked(w, s, h, g, x0, y0)) return;
+  if (!isPiercing(s) && blocked(w, s, h, g, x0, y0)) return;
   rollOver(w, x0, y0, s.x, s.y);
   // Riding on through where two rails touch: an arrow that points at the other one carries you over.
   if (!h.crossed && h.hop <= 0 && (i.x || i.y) && Math.abs(v) > 60) {
@@ -772,12 +773,12 @@ function ride(w: World, s: Top, h: Hands, g: Groove, dt: number, i: Intent): voi
     }
     h.gap = n ? n.gap : Infinity;
   } else h.gap = Infinity;
-  const foe = facing(w);
-  if (foe && (foe.id === g.hold || s.held.length)) turnFace(s, angleOf(foe.x - s.x, foe.y - s.y), 26, dt);
+  const foe = holdInReach(w);
+  if (foe && (foe.id === g.holdId || s.held.length)) turnFace(s, angleOf(foe.x - s.x, foe.y - s.y), 26, dt);
   else turnFace(s, s.angle + (Math.PI / 2) * (Math.abs(v) > 12 ? Math.sign(v) : h.last), 20, dt);
 }
 /** Something solid stands across the rail, or has swung on to it. End on, you spring back along the rail; from the side, you are knocked off it. */
-function blocked(w: World, s: Top, h: Hands, g: Groove, x0: number, y0: number): boolean {
+function blocked(w: World, s: Top, h: Hands, g: Rail, x0: number, y0: number): boolean {
   const tx = Math.cos(s.angle);
   const ty = Math.sin(s.angle);
   const part = traceParts(w, x0, y0, s.x, s.y, RIDING);
@@ -813,7 +814,7 @@ function blocked(w: World, s: Top, h: Hands, g: Groove, x0: number, y0: number):
   w.events.push({ type: 'let-go', x: s.x, y: s.y, speed: Math.hypot(s.vx, s.vy) });
   return true;
 }
-function rebound(s: Top, h: Hands, g: Groove, along: number, into: number): void {
+function rebound(s: Top, h: Hands, g: Rail, along: number, into: number): void {
   const v = Math.sign(along) * Math.max(190, into * 0.6);
   board(s, h, g, v, 0, RIDE.hopSpring);
   h.glide = 0.5;
@@ -838,12 +839,12 @@ function lifted(w: World, s: Top): boolean {
   return hit;
 }
 const turnFace = (s: Top, to: number, rate: number, dt: number): void => {
-  s.face = mod(s.face + turnTo(s.face, to) * (1 - Math.exp(-rate * dt)), TAU);
+  s.facing = mod(s.facing + shortestTurn(s.facing, to) * (1 - Math.exp(-rate * dt)), TAU);
 };
 function surged(w: World, s: Top, h: Hands, angle: number): void {
   h.press = 0;
-  s.surge = SURGE.time;
-  s.surgeWait = SURGE.wait;
+  s.surgeLeft = SURGE.time;
+  s.surgeCooldown = SURGE.wait;
   makeNoise(w, s.x, s.y, 0.7);
   w.events.push({ type: 'surge', x: s.x, y: s.y, angle });
 }
@@ -855,12 +856,12 @@ function fly(w: World, s: Top, h: Hands, dt: number, i: Intent): void {
   const on = len > 0.15;
   const ux = on ? i.x / len : 0;
   const uy = on ? i.y / len : 0;
-  const drag = s.net ? FIELD_DRAG : 1;
-  const pierce = piercing(s);
-  if (h.press > 0 && s.surgeWait <= 0) {
+  const drag = s.fieldUp ? FIELD_DRAG : 1;
+  const pierce = isPiercing(s);
+  if (h.press > 0 && s.surgeCooldown <= 0) {
     const v = Math.hypot(s.vx, s.vy);
-    const bx = on ? ux : v > 60 ? s.vx / v : Math.sin(s.face);
-    const by = on ? uy : v > 60 ? s.vy / v : -Math.cos(s.face);
+    const bx = on ? ux : v > 60 ? s.vx / v : Math.sin(s.facing);
+    const by = on ? uy : v > 60 ? s.vy / v : -Math.cos(s.facing);
     const along = s.vx * bx + s.vy * by;
     // A surge is a decision: whatever was carrying you the other way is spent, and most of the sideways drift.
     const sx = (s.vx - bx * along) * 0.6;
@@ -881,7 +882,7 @@ function fly(w: World, s: Top, h: Hands, dt: number, i: Intent): void {
     const push = FREE.thrust * soft * drag * Math.min(1, len) * (along < 0 ? FREE.brake : 1) * dt;
     if (v > 60 && along > -0.2 && soft === 1) {
       const a = angleOf(s.vx, s.vy);
-      const b = a + clamp(turnTo(a, angleOf(ux, uy)), -FREE.grip * dt, FREE.grip * dt);
+      const b = a + clamp(shortestTurn(a, angleOf(ux, uy)), -FREE.grip * dt, FREE.grip * dt);
       s.vx = Math.sin(b) * v;
       s.vy = -Math.cos(b) * v;
     }
@@ -889,7 +890,7 @@ function fly(w: World, s: Top, h: Hands, dt: number, i: Intent): void {
     s.vy += uy * push;
   }
   v = Math.hypot(s.vx, s.vy);
-  const cap = pierce ? 940 : (FREE.cap + ((SURGE.cap - FREE.cap) * s.surge) / SURGE.time) * drag;
+  const cap = pierce ? 940 : (FREE.cap + ((SURGE.cap - FREE.cap) * s.surgeLeft) / SURGE.time) * drag;
   // Thrust never lifts the top past its cap, but speed won some other way is only lost gently.
   let to = Math.min(v, Math.max(cap, before)) * (h.steel > 0 ? 1 : Math.exp(-FREE.drag * dt));
   if (to > cap && h.steel <= 0) to = cap + (to - cap) * Math.exp(-FREE.bleed * dt);
@@ -925,7 +926,7 @@ function fly(w: World, s: Top, h: Hands, dt: number, i: Intent): void {
     if (s.mode === 'free') catchRail(w, s, h, x0, y0);
   }
   if (s.mode !== 'free') return;
-  const c = !on && s.held.length ? facing(w) : undefined;
+  const c = !on && s.held.length ? holdInReach(w) : undefined;
   if (c) turnFace(s, angleOf(c.x - s.x, c.y - s.y), 12, dt);
   else if (on) turnFace(s, angleOf(ux, uy), 13, dt);
   else if (to > 30) turnFace(s, angleOf(s.vx, s.vy), 7, dt);
@@ -964,7 +965,7 @@ function travel(w: World, s: Top, h: Hands, dt: number): void {
     s.y += ny * 0.02;
     if (first) {
       const into = strikeByTop(w, first, nx, ny, x, y);
-      if (first.kind !== 'rail') {
+      if (first.kind !== 'wall') {
         sidestep(s, nx, ny);
         if (into > 40 || first.kind === 'bumper') h.bounced = 0;
       } else {
@@ -978,7 +979,7 @@ function travel(w: World, s: Top, h: Hands, dt: number): void {
     pushOut(w, s, BODY, (p, nx, ny) => {
       if (s.vx * nx + s.vy * ny < 0 || p.kind === 'flipper') {
         strikeByTop(w, p, nx, ny, s.x - nx * BODY, s.y - ny * BODY);
-        if (p.kind !== 'rail') h.bounced = 0;
+        if (p.kind !== 'wall') h.bounced = 0;
       }
     })
   )
@@ -1046,7 +1047,7 @@ function sidestep(s: Top, nx: number, ny: number): void {
   s.vy += nx * k;
 }
 /** The top has met a Hold. Soft things bounce it; a hard enough run cracks a cell, or hurts an organ that is open. */
-function meet(w: World, s: Top, h: Hands, c: Struck): void {
+function meet(w: World, s: Top, h: Hands, c: HoldImpact): void {
   const { nx, ny } = c;
   const into = -(s.vx * nx + s.vy * ny);
   if (into < -1) return;
@@ -1062,7 +1063,7 @@ function meet(w: World, s: Top, h: Hands, c: Struck): void {
       windUp(w, 0.02);
       makeNoise(w, c.x, c.y, 0.8);
     }
-  } else if ((c.hold.organ.open > 0.35 || c.hold.organ.stun > 0) && into > FREE.ramOrgan && h.ram <= 0) {
+  } else if ((c.hold.organ.open > 0.35 || c.hold.organ.stunLeft > 0) && into > FREE.ramOrgan && h.ram <= 0) {
     h.ram = 0.9;
     back = 760;
     const hp = c.hold.organ.hp;
@@ -1073,7 +1074,7 @@ function meet(w: World, s: Top, h: Hands, c: Struck): void {
   s.vx += nx * (back + into);
   s.vy += ny * (back + into);
   sidestep(s, nx, ny);
-  s.surge = 0;
+  s.surgeLeft = 0;
   if (into > 60) h.bounced = 0;
   if (!quiet) {
     w.events.push({ type: 'bump', x: c.x, y: c.y, nx, ny, speed: Math.max(0, into) });
@@ -1083,8 +1084,7 @@ function meet(w: World, s: Top, h: Hands, c: Struck): void {
 
 // ---- Taking up a rail -----------------------------------------------------------------------
 /** A rail just left is let alone until the top is clear of it. */
-const clear = (h: Hands, g: Groove, gap: number): boolean =>
-  !(g.id === h.left && (h.leftFor > 0 || gap < 26));
+const clear = (h: Hands, g: Rail, gap: number): boolean => !(g.id === h.left && (h.leftFor > 0 || gap < 26));
 /** Would this rail be welcome now? Always when you lean along it. Never in the middle of a good bounce, or when you are going through at speed. */
 function welcome(h: Hands, vt: number, vr: number, along: number): boolean {
   const v = Math.hypot(vt, vr);
@@ -1094,7 +1094,7 @@ function welcome(h: Hands, vt: number, vr: number, along: number): boolean {
 }
 /** A rail leans a top in, if the top is already headed for it and would be welcome. */
 function lean(w: World, s: Top, h: Hands, dt: number, ux: number, uy: number): void {
-  for (const g of w.grooves) {
+  for (const g of w.rails) {
     const dx = s.x - g.x;
     const dy = s.y - g.y;
     const far = g.r + FREE.leanReach;
@@ -1102,7 +1102,7 @@ function lean(w: World, s: Top, h: Hands, dt: number, ux: number, uy: number): v
     const a = g.spiral ? angleOf(dx, dy) : 0;
     if (g.spiral && !passes(g, a)) continue;
     const d = Math.hypot(dx, dy) || 1;
-    const gap = d - (g.spiral ? railAt(g, windingAt(g, a, d)) : g.r);
+    const gap = d - (g.spiral ? railRadiusAt(g, windingAt(g, a, d)) : g.r);
     if (Math.abs(gap) > FREE.leanReach || !clear(h, g, Math.abs(gap))) continue;
     const k = -Math.sign(gap);
     const nx = (dx / d) * k;
@@ -1119,17 +1119,17 @@ function lean(w: World, s: Top, h: Hands, dt: number, ux: number, uy: number): v
 }
 function catchRail(w: World, s: Top, h: Hands, x0: number, y0: number): void {
   if (h.left !== undefined && h.leftFor <= 0) {
-    const g = w.grooves.find((q) => q.id === h.left);
+    const g = w.rails.find((q) => q.id === h.left);
     if (!g) h.left = undefined;
     else {
       const a = windingAt(g, angleOf(s.x - g.x, s.y - g.y), Math.hypot(s.x - g.x, s.y - g.y));
-      const q = at(g, a, railAt(g, a));
+      const q = pointAt(g, a, railRadiusAt(g, a));
       if (Math.hypot(q.x - s.x, q.y - s.y) > 26) h.left = undefined;
     }
   }
-  let best: Groove | undefined;
+  let best: Rail | undefined;
   let least = Infinity;
-  for (const g of w.grooves) {
+  for (const g of w.rails) {
     const dx = s.x - g.x;
     const dy = s.y - g.y;
     const reach = g.r + 40;
@@ -1137,7 +1137,7 @@ function catchRail(w: World, s: Top, h: Hands, x0: number, y0: number): void {
     const b = g.spiral ? angleOf(dx, dy) : 0;
     if (g.spiral && !passes(g, b)) continue;
     const d = Math.hypot(dx, dy) || 1;
-    const r = g.spiral ? railAt(g, windingAt(g, b, d)) : g.r;
+    const r = g.spiral ? railRadiusAt(g, windingAt(g, b, d)) : g.r;
     const gap = d - r;
     const before = Math.hypot(x0 - g.x, y0 - g.y) - r;
     const vr = (s.vx * dx + s.vy * dy) / d;
@@ -1180,8 +1180,8 @@ function catchRail(w: World, s: Top, h: Hands, x0: number, y0: number): void {
     h.keyX = h.kx && h.ky ? 0 : h.kx;
     h.keyY = h.kx && h.ky ? 0 : h.ky;
   }
-  if (h.air > 0.4) s.surgeWait = 0;
+  if (h.air > 0.4) s.surgeCooldown = 0;
   h.left = undefined;
   w.combo = 0;
-  w.events.push({ type: 'latch', x: s.x, y: s.y, groove: best.id, speed });
+  w.events.push({ type: 'latch', x: s.x, y: s.y, railId: best.id, speed });
 }

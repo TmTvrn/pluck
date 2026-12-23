@@ -50,20 +50,20 @@ const chapter = async (hold, freed) => {
       const { Bot, SKILLS, sit } = await import('/test/bot.ts');
       const S = window.__un;
       S.load({ freed, score: 0 });
-      sit(S.w, id);
+      sit(S.world, id);
       const bot = new Bot(SKILLS[1], 3);
       window.until = (f, max) => {
         let t = 0;
-        while (!f(S.w) && t < max) {
+        while (!f(S.world) && t < max) {
           S.step(1 / 60, (w) => bot.intent(w), false);
           t += 1 / 60;
         }
-        for (let k = 0; k < 4; k++) S.view.draw(S.w, S.cam, [], 0.4);
+        for (let k = 0; k < 4; k++) S.view.draw(S.world, S.camera, [], 0.4);
         /* let eased poses catch up with the undrawn time */ S.step(0.1, (w) => bot.intent(w), true);
         const i = S.view.stage.renderer.info;
-        return { t: +t.toFixed(1), phase: S.w.phase, calls: i.render.calls, tris: i.render.triangles };
+        return { t: +t.toFixed(1), phase: S.world.phase, calls: i.render.calls, tris: i.render.triangles };
       };
-      window.H = () => S.w.holds.find((h) => h.id === id);
+      window.H = () => S.world.holds.find((h) => h.id === id);
     },
     [hold, freed],
   );
@@ -75,7 +75,7 @@ const chapter = async (hold, freed) => {
   };
   await shot(
     `${hold}-1-fight`,
-    await p.evaluate(() => until((w) => H().awake && w.shots.length > 1 && H().organ.wind > 0.5, 25)),
+    await p.evaluate(() => until((w) => H().awake && w.shots.length > 1 && H().organ.windUp > 0.5, 25)),
   );
   await shot(
     `${hold}-2-late`,
@@ -89,7 +89,10 @@ const chapter = async (hold, freed) => {
   );
   await p
     .evaluate(() =>
-      until((w) => (w.phase === 'play' && w.since > 1.5) || (w.phase === 'ending' && w.since > 9), 20),
+      until(
+        (w) => (w.phase === 'play' && w.phaseTime > 1.5) || (w.phase === 'ending' && w.phaseTime > 9),
+        20,
+      ),
     )
     .then((i) => shot(`${hold}-4-after`, i));
   await p.close();

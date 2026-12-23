@@ -494,17 +494,17 @@ export class Sound {
       0.08,
     );
     this.set(this.hum.band.frequency, f * 7, t, 0.15);
-    const on = s.mode === 'groove' && !down && v > 14;
+    const on = s.mode === 'rail' && !down && v > 14;
     this.set(this.roll.gain.gain, on ? (0.03 + 0.2 * k) * quiet : 0, t, 0.045);
     this.set(this.roll.low.frequency, 150 + 420 * k * sag, t, 0.05);
     this.set(this.roll.high.frequency, 520 + 1500 * k * sag, t, 0.05);
     this.set(
       this.rush.gain.gain,
-      down ? 0 : (0.07 * k ** 1.8 * (on ? 0.5 : 1) + (s.net ? 0.012 : 0)) * quiet,
+      down ? 0 : (0.07 * k ** 1.8 * (on ? 0.5 : 1) + (s.fieldUp ? 0.012 : 0)) * quiet,
       t,
       0.08,
     );
-    this.set(this.rush.band.frequency, 240 + 760 * k + (s.surge > 0 ? 400 : 0), t, 0.07);
+    this.set(this.rush.band.frequency, 240 + 760 * k + (s.surgeLeft > 0 ? 400 : 0), t, 0.07);
     this.set(this.muffle.frequency, 700 + 17300 * this.pace ** 3, t, 0.03);
     // The current, and glass being aimed. Both are air under strain, not alarms.
     let pull = 0;
@@ -524,7 +524,7 @@ export class Sound {
         near = c;
         hp = q.organ.hp / q.organ.maxHp;
       }
-      if (q.aim) aim = Math.max(aim, (q.aim.t / q.aim.total) * c);
+      if (q.aim) aim = Math.max(aim, (q.aim.elapsed / q.aim.total) * c);
     }
     const g = clamp((pull - 60) / 460, 0, 1);
     this.set(this.drag.gain.gain, 0.16 * g * quiet, t, 0.12);
@@ -540,8 +540,8 @@ export class Sound {
   }
   /** A land held still is nearly silent. Freed, it chimes and creaks and breathes, at no fixed times. */
   private land(w: World, dt: number, t: number): void {
-    const p = PLACE[w.here];
-    const l = w.lands.find((q) => q.id === w.here);
+    const p = PLACE[w.currentLand];
+    const l = w.lands.find((q) => q.id === w.currentLand);
     this.open += ((l?.moving ?? 0) - this.open) * Math.min(1, dt * 0.6);
     const o = this.open;
     const quiet = (this.hush > 0 ? 0.05 : 1) * this.wake;
@@ -628,7 +628,7 @@ export class Sound {
         if (e.count % 5 === 0) this.hit('spill', { t: t + 0.03, gain: 0.1, size: 1.1, room: 0.3 });
         break;
       }
-      case 'set-done':
+      case 'bank-cleared':
         this.hit('clunk', { t, gain: 0.3, size: 1.3, rank: 2 });
         this.hit('spill', { t: t + 0.08, gain: 0.24, size: 1.3, rank: 2, room: 0.4 });
         this.hit('spill', { t: t + 0.24, gain: 0.16, size: 0.9, rank: 2, room: 0.5, pan: 0.2 });
@@ -641,15 +641,15 @@ export class Sound {
       case 'no-surge':
         if (this.free('no', 0.2)) this.hit('thunk', { t, gain: 0.07, size: 0.8, cut: 500, rank: 0 });
         break;
-      case 'net-open':
+      case 'field-open':
         this.air({ t, from: 420, to: 1500, q: 1, dur: 0.16, gain: 0.13, attack: 0.03 });
         this.hit('steel', { t, gain: 0.05, size: 0.8, rank: 0 });
         break;
-      case 'net-close':
+      case 'field-close':
         if (this.free('close', 0.05))
           this.air({ t, from: 1200, to: 420, q: 1, dur: 0.1, gain: 0.06, rank: 0 });
         break;
-      case 'net-full':
+      case 'field-full':
         this.hit('glass', { t, gain: 0.06, size: 1.4 });
         break;
       case 'singing':
@@ -722,7 +722,7 @@ export class Sound {
         break;
       // ---- Holds ----
       case 'wake': {
-        const q = of(e.hold);
+        const q = of(e.holdId);
         this.low({ t, from: 38, to: 58, dur: 1.2, gain: 0.24 * q.k, attack: 0.3, rank: 2, room: 0.4 });
         this.hit('stretch', { t: t + 0.1, gain: 0.2 * q.k, size: 1.4, rank: 2, room: 0.4, pan: q.pan });
         this.hit('wet', { t: t + 0.5, gain: 0.2 * q.k, size: 1.6, rank: 2, pan: q.pan });
@@ -730,7 +730,7 @@ export class Sound {
       }
       case 'charge':
         if (this.free('charge', 0.09)) {
-          const q = of(e.hold);
+          const q = of(e.holdId);
           this.hit('swell', { t, gain: 0.13 * q.k, size: span(0.8, 1.25), pan: q.pan });
         }
         break;
@@ -749,18 +749,18 @@ export class Sound {
         break;
       }
       case 'aim': {
-        const q = of(e.hold);
+        const q = of(e.holdId);
         this.hit('stretch', { t, gain: 0.2 * q.k, size: 0.7, rank: 2, pan: q.pan });
         this.hit('clunk', { t, gain: 0.16 * q.k, size: 1.1, rank: 2, pan: q.pan });
         break;
       }
       case 'lock': {
-        const q = of(e.hold);
+        const q = of(e.holdId);
         this.hit('clack', { t, gain: 0.42 * q.k, size: 1.35, rank: 3, pan: q.pan, room: 0.2 });
         break;
       }
       case 'act':
-        this.act(e.act, of(e.hold), at(e.x, e.y), t);
+        this.act(e.act, of(e.holdId), at(e.x, e.y), t);
         break;
       case 'grab':
         this.duck(0.4, 0.4);
@@ -828,7 +828,7 @@ export class Sound {
         break;
       } // no: two flat knocks, going down
       case 'phase':
-        if (of(e.hold).kind === 'still' && e.phase >= 3) {
+        if (of(e.holdId).kind === 'still' && e.phase >= 3) {
           this.hush = 1.6;
           this.duck(0.2, 2);
           this.air({
@@ -862,7 +862,7 @@ export class Sound {
         });
         break;
       case 'freed': {
-        const still = of(e.hold).kind === 'still';
+        const still = of(e.holdId).kind === 'still';
         this.loose = { at: w.time, still, step: 0 };
         this.hush = 9;
         this.duck(0.05, 5);
@@ -886,7 +886,7 @@ export class Sound {
       } // the last blow, then a breath drawn in
       case 'word': {
         if (!this.free('word', 0.3)) break;
-        const q = of(e.hold);
+        const q = of(e.holdId);
         const key = `${q.kind}:${e.word}`;
         let l = this.takes.get(key);
         if (!l)
@@ -1051,9 +1051,9 @@ export class Sound {
       case 'post':
         if (this.free('post', 0.05)) this.hit('thunk', { t, gain: 0.13 * g, size: 0.6, pan, rank: 0 });
         break;
-      case 'rail':
+      case 'wall':
       case 'gate':
-        if (this.free('rail', 0.07))
+        if (this.free('wall', 0.07))
           this.hit('clank', { t, gain: 0.09 * g, size: 0.85, pan, cut: 2400, rank: 0 });
         break;
       case 'lane':

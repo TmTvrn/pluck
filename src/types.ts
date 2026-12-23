@@ -6,14 +6,14 @@ export interface Vec {
   y: number;
 }
 export const mod = (a: number, n: number): number => ((a % n) + n) % n;
-export const turnTo = (from: number, to: number): number => mod(to - from + Math.PI, TAU) - Math.PI;
+export const shortestTurn = (from: number, to: number): number => mod(to - from + Math.PI, TAU) - Math.PI;
 export const angleOf = (x: number, y: number): number => mod(Math.atan2(x, -y), TAU);
-export const at = (c: Vec, angle: number, r: number): Vec => ({
+export const pointAt = (c: Vec, angle: number, r: number): Vec => ({
   x: c.x + Math.sin(angle) * r,
   y: c.y - Math.cos(angle) * r,
 });
 export const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
-export function rng(seed: number): () => number {
+export function seededRandom(seed: number): () => number {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -29,16 +29,16 @@ export type HoldKind = 'looker' | 'listener' | 'gulper' | 'throb' | 'clutch' | '
 export interface Intent {
   x: number;
   y: number;
-  net: boolean;
+  field: boolean;
   /** One press, one tick. */ surge: boolean;
   wear: boolean;
 }
 
 /** A rail to ride. With `inner`, a spiral: radius goes from r to inner over `turns` turns clockwise from angle `from`. */
-export interface Groove extends Vec {
+export interface Rail extends Vec {
   id: string;
   r: number;
-  hold?: string;
+  holdId?: string;
   /** 0 is innermost. */ lane: number;
   land: LandId;
   spiral?: { inner: number; turns: number; from: number };
@@ -51,19 +51,19 @@ export interface Held {
 export interface Top extends Vec {
   vx: number;
   vy: number;
-  /** Where a throw would go. */ face: number;
-  mode: 'groove' | 'free' | 'held' | 'down';
-  groove?: string;
+  /** Where a throw would go. */ facing: number;
+  mode: 'rail' | 'free' | 'held' | 'down';
+  railId?: string;
   /** Along the rail; on a spiral it keeps counting past a turn. */ angle: number;
   orbit: number;
   /** 0..1: life, power and multiplier. */ spin: number;
-  /** Total turns, for drawing. */ turned: number;
+  /** Total turns, for drawing. */ totalTurn: number;
   /** 0..1 how badly it wobbles. */ wobble: number;
-  hurt: number;
-  surge: number;
-  surgeWait: number;
-  net: boolean;
-  netFor: number;
+  safeFor: number;
+  surgeLeft: number;
+  surgeCooldown: number;
+  fieldUp: boolean;
+  fieldTime: number;
   breath: number;
   held: Held[];
   worn?: { power: Power; left: number };
@@ -73,9 +73,9 @@ export interface Top extends Vec {
 export interface Cell extends Vec {
   kind: 'arc' | 'gem';
   r: number;
-  /** arc: radial thickness. gem: unused. */ thick: number;
+  /** arc: radial thickness. gem: unused. */ thickness: number;
   /** arc: centre angle and half width. gem: facing. */ angle: number;
-  half: number;
+  halfAngle: number;
   /** Ring, finger, jaw or chamber index, and place in it. */ group: number;
   index: number;
   hp: number;
@@ -83,30 +83,30 @@ export interface Cell extends Vec {
   power?: Power;
   /** 0..1 as it swells. */ charge: number;
   reload: number;
-  /** Time it last broke or grew. */ at: number;
+  /** Time it last broke or grew. */ changedAt: number;
 }
 export interface Joint extends Vec {
   r: number;
   angle: number;
-  /** Meaning belongs to the kind: finger curl, tube fill, jaw gape... */ v: number;
+  /** Meaning belongs to the kind: finger curl, tube fill, jaw gape... */ value: number;
 }
 export interface Organ {
   r: number;
   hp: number;
   maxHp: number;
   phase: number;
-  /** Where it looks, listens, points. */ face: number;
+  /** Where it looks, listens, points. */ facing: number;
   /** 0 shut, 1 open. Damage needs more than 0.35. */ open: number;
-  stun: number;
+  stunLeft: number;
   hurt: number;
   mood: 'still' | 'aware' | 'angry' | 'winding' | 'afraid' | 'free';
-  /** 0..1 through whatever it is winding up to do; 0 when idle. */ wind: number;
+  /** 0..1 through whatever it is winding up to do; 0 when idle. */ windUp: number;
   act?: string;
   /** Kind-specific cycle: breath, beat... -1..1. */ beat: number;
 }
 export interface Aim {
   angle: number;
-  t: number;
+  elapsed: number;
   lock: number;
   total: number;
   pattern: 'single' | 'burst' | 'spread';
@@ -125,7 +125,7 @@ export interface Hold extends Vec {
   awake: boolean;
   freedAt?: number;
   random: () => number;
-  /** Private to the Hold's own code. */ mind: Record<string, number>;
+  /** Private to the Hold's own code. */ memory: Record<string, number>;
 }
 export interface Shot extends Vec {
   id: number;
@@ -133,17 +133,17 @@ export interface Shot extends Vec {
   vy: number;
   r: number;
   /** No power: black glass, lethal, uncatchable. */ power?: Power;
-  mine: boolean;
+  fromPlayer: boolean;
   hot: boolean;
   strength: number;
   age: number;
   life: number;
-  from?: string;
+  firedBy?: string;
   splinter?: boolean;
   /** Slides along the ground as a widening ring instead of flying: x,y is its centre, r its radius, gaps are safe. */ ring?: {
     speed: number;
     max: number;
-    gaps: { angle: number; half: number }[];
+    gaps: { angle: number; halfAngle: number }[];
   };
 }
 export type MinionKind = 'mote' | 'burr' | 'lump';
@@ -153,10 +153,10 @@ export interface Minion extends Vec {
   kind: MinionKind;
   vx: number;
   vy: number;
-  face: number;
+  facing: number;
   hp: number;
   age: number;
-  home?: string;
+  homeId?: string;
   mode: 'docked' | 'warning' | 'hunting' | 'patrol';
   flash: number;
 }
@@ -168,7 +168,7 @@ export type PartKind =
   | 'drop'
   | 'saucer'
   | 'post'
-  | 'rail'
+  | 'wall'
   | 'lane'
   | 'well'
   | 'crystal'
@@ -183,9 +183,9 @@ export interface Part extends Vec {
   y2: number;
   angle: number;
   /** 0..1, decays after a hit. */ lit: number;
-  /** Time of last hit. */ at: number;
+  /** Time of last hit. */ hitAt: number;
   /** drop: 1 down. gate: 1 open. flipper: 0..1 swing. spinner: spin rate. saucer: seconds left holding. lane: 1 rolled. crystal: 1 taken. */ state: number;
-  set?: string;
+  bank?: string;
   power?: Power;
   side?: 1 | -1;
 }
@@ -193,7 +193,7 @@ export interface Part extends Vec {
 export interface Lamp extends Vec {
   land: LandId;
   on: number;
-  set?: string;
+  bank?: string;
 }
 export interface Land extends Vec {
   id: LandId;
@@ -205,7 +205,7 @@ export interface Land extends Vec {
 }
 
 export type GameEvent =
-  | { type: 'net-open' | 'net-close' | 'net-full' | 'no-surge' | 'singing' }
+  | { type: 'field-open' | 'field-close' | 'field-full' | 'no-surge' | 'singing' }
   | { type: 'catch'; power: Power; hot: boolean; count: number; x: number; y: number }
   | { type: 'throw'; power: Power; hot: boolean; x: number; y: number; angle: number }
   | { type: 'wear'; power: Power; x: number; y: number }
@@ -214,56 +214,56 @@ export type GameEvent =
   | { type: 'surge'; x: number; y: number; angle: number }
   | { type: 'lane-change'; x: number; y: number; out: boolean }
   | { type: 'let-go'; x: number; y: number; speed: number }
-  | { type: 'latch'; x: number; y: number; groove: string; speed: number }
+  | { type: 'latch'; x: number; y: number; railId: string; speed: number }
   | { type: 'part'; kind: PartKind; id: string; x: number; y: number; nx: number; ny: number; speed: number }
   | { type: 'bump'; x: number; y: number; nx: number; ny: number; speed: number }
   | { type: 'combo'; count: number; x: number; y: number }
-  | { type: 'set-done'; set: string; x: number; y: number }
+  | { type: 'bank-cleared'; bank: string; x: number; y: number }
   | { type: 'score'; points: number; x: number; y: number }
   | { type: 'hit'; x: number; y: number; spin: number; from: string }
   | { type: 'topple'; x: number; y: number }
   | { type: 'reset'; x: number; y: number }
-  | { type: 'wake'; hold: string }
-  | { type: 'charge'; hold: string; cell: number; power: Power }
-  | { type: 'fire'; hold: string; power?: Power; x: number; y: number; angle: number }
-  | { type: 'aim' | 'lock'; hold: string }
-  | { type: 'act'; hold: string; act: string; x: number; y: number }
-  | { type: 'grab' | 'fling'; hold: string; x: number; y: number }
+  | { type: 'wake'; holdId: string }
+  | { type: 'charge'; holdId: string; cell: number; power: Power }
+  | { type: 'fire'; holdId: string; power?: Power; x: number; y: number; angle: number }
+  | { type: 'aim' | 'lock'; holdId: string }
+  | { type: 'act'; holdId: string; act: string; x: number; y: number }
+  | { type: 'grab' | 'fling'; holdId: string; x: number; y: number }
   | {
       type: 'crack' | 'break' | 'regrow';
-      hold: string;
+      holdId: string;
       cell: number;
       x: number;
       y: number;
       angle: number;
       power?: Power;
     }
-  | { type: 'organ-hit'; hold: string; x: number; y: number; damage: number; hp: number; counter: boolean }
-  | { type: 'organ-shut'; hold: string; x: number; y: number }
-  | { type: 'phase'; hold: string; phase: number }
-  | { type: 'freed'; hold: string }
+  | { type: 'organ-hit'; holdId: string; x: number; y: number; damage: number; hp: number; counter: boolean }
+  | { type: 'organ-shut'; holdId: string; x: number; y: number }
+  | { type: 'phase'; holdId: string; phase: number }
+  | { type: 'freed'; holdId: string }
   | { type: 'blast'; x: number; y: number; r: number }
   | { type: 'ricochet'; x: number; y: number }
   | { type: 'clear-glass'; x: number; y: number; r: number }
   | { type: 'minion-out' | 'minion-hit' | 'minion-die'; kind: MinionKind; x: number; y: number }
   | { type: 'open-land'; land: LandId }
   | { type: 'enter'; land: LandId }
-  | { type: 'word'; hold: string; word: string; x: number; y: number }
+  | { type: 'word'; holdId: string; word: string; x: number; y: number }
   | { type: 'ending' };
 export type Phase = 'title' | 'play' | 'down' | 'freeing' | 'ending';
 export interface World {
   phase: Phase;
   time: number;
-  since: number;
+  phaseTime: number;
   top: Top;
   holds: Hold[];
-  grooves: Groove[];
+  rails: Rail[];
   shots: Shot[];
   minions: Minion[];
   parts: Part[];
   lamps: Lamp[];
   lands: Land[];
-  here: LandId;
+  currentLand: LandId;
   checkpoint: string;
   score: number;
   combo: number;
@@ -280,6 +280,6 @@ export interface Camera extends Vec {
   vx: number;
   vy: number;
 }
-export type Struck =
+export type HoldImpact =
   | { kind: 'cell'; hold: Hold; cell: number; x: number; y: number; nx: number; ny: number; t: number }
   | { kind: 'organ'; hold: Hold; x: number; y: number; nx: number; ny: number; t: number };

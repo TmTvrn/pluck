@@ -1,16 +1,16 @@
 // OWNER: Mechanic. The table: everything kicks as it should, nothing tunnels, sticks or runs away.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAU, angleOf, turnTo } from '../src/types.ts';
+import { TAU, angleOf, shortestTurn } from '../src/types.ts';
 import type { GameEvent, Part, World } from '../src/types.ts';
-import { BODY, FREE, heldFor } from '../src/sim/top.ts';
+import { BODY, FREE, grabTimeLeft } from '../src/sim/top.ts';
 import { BUMPER, FLIP, RETURNS, SAUCER, SLING, award, flipperInReach, flipperTip } from '../src/sim/parts.ts';
 import { D, DT, L, NONE, R, U, bench, has, idle, open, part, run } from './bench.ts';
 
 const table = (...parts: Part[]): World => {
   const w = open(bench(), 0, 0, 0, 0);
   w.holds = [];
-  w.grooves = [];
+  w.rails = [];
   w.parts = parts;
   return w;
 };
@@ -18,7 +18,7 @@ const speed = (w: World): number => Math.hypot(w.top.vx, w.top.vy);
 const parts = (e: GameEvent[], kind: Part['kind']): GameEvent[] =>
   e.filter((q) => q.type === 'part' && q.kind === kind);
 const go = (w: World, x: number, y: number, vx: number, vy: number): void => {
-  Object.assign(w.top, { x, y, vx, vy, mode: 'free', groove: undefined });
+  Object.assign(w.top, { x, y, vx, vy, mode: 'free', railId: undefined });
 };
 
 test('a bumper always kicks, even at a crawl, and rests a beat', () => {
@@ -39,7 +39,7 @@ test('the top walks to the same side off everything it touches, further when it 
     w.top.spin = spin;
     go(w, Math.sin(a) * 120, -Math.cos(a) * 120, -Math.sin(a) * 500, Math.cos(a) * 500);
     run(w, 0.25);
-    return turnTo(a, angleOf(w.top.vx, w.top.vy));
+    return shortestTurn(a, angleOf(w.top.vx, w.top.vy));
   };
   for (let a = 0; a < TAU; a += 0.5) {
     const k = side(1, a);
@@ -68,7 +68,7 @@ test('steel: a glancing touch slides along at speed, chained pieces and all; a s
     });
     const a = p(n);
     const b = p(n + 1);
-    chain.push(part('rail', a.x, a.y, 8, { x2: b.x, y2: b.y }));
+    chain.push(part('wall', a.x, a.y, 8, { x2: b.x, y2: b.y }));
   }
   const w = table(...chain);
   go(w, 10, 40, 700, 0);
@@ -80,8 +80,8 @@ test('steel: a glancing touch slides along at speed, chained pieces and all; a s
   assert.ok(w.top.y > 280, `followed the bend: ${w.top.y}`);
   go(w, 300, 300, -20, -700);
   const e = run(w, 0.6);
-  assert.ok(parts(e, 'rail').length >= 1 && speed(w) < 640);
-  const v = table(part('rail', -900, 0, 8, { x2: 900, y2: 0 }));
+  assert.ok(parts(e, 'wall').length >= 1 && speed(w) < 640);
+  const v = table(part('wall', -900, 0, 8, { x2: 900, y2: 0 }));
   go(v, -800, -60, 600, 0);
   run(v, 2.2, D);
   assert.equal(v.events.filter((q) => q.type === 'part').length <= 2, true, 'leaning on it does not chatter');
@@ -109,7 +109,7 @@ test('a flipper is a lever: faster at the tip, only with Z, and only within reac
   assert.ok(has(run(w, 0.1, { surge: true }), 'surge'));
   assert.equal(p.state, 0);
   go(w, 90, 60, 0, 0);
-  w.top.surgeWait = 0;
+  w.top.surgeCooldown = 0;
   assert.ok(has(run(w, 0.1, { surge: true }), 'surge'), 'behind it is not in reach');
   go(w, 90, -40, 0, 0);
   run(w, 0.09, { surge: true });
@@ -127,19 +127,24 @@ test('a flipper lifts you off a rail', () => {
   assert.ok(has(e, 'let-go'));
 });
 test('targets fall, a finished set pays once, opens its gate, brings its crystal, and stands up again', () => {
-  const gate = part('gate', 600, -80, 7, { x2: 600, y2: 80, set: 'a' });
-  const gem = part('crystal', 0, 300, 18, { set: 'a', power: 'bore', state: 1 });
-  const w = table(part('drop', 200, 0, 18, { set: 'a' }), part('drop', 200, 60, 18, { set: 'a' }), gate, gem);
+  const gate = part('gate', 600, -80, 7, { x2: 600, y2: 80, bank: 'a' });
+  const gem = part('crystal', 0, 300, 18, { bank: 'a', power: 'bore', state: 1 });
+  const w = table(
+    part('drop', 200, 0, 18, { bank: 'a' }),
+    part('drop', 200, 60, 18, { bank: 'a' }),
+    gate,
+    gem,
+  );
   const [a, b] = [w.parts[0]!, w.parts[1]!];
   go(w, 100, 0, 500, 0);
   let e = run(w, 0.3);
   assert.equal(a.state, 1);
   assert.ok(w.top.vx < 0);
-  assert.ok(!has(e, 'set-done'));
+  assert.ok(!has(e, 'bank-cleared'));
   go(w, 100, 60, 500, 0);
   e = run(w, 0.3);
   assert.equal(b.state, 1);
-  assert.equal(e.filter((q) => q.type === 'set-done').length, 1);
+  assert.equal(e.filter((q) => q.type === 'bank-cleared').length, 1);
   assert.equal(gate.state, 1);
   assert.equal(gem.state, 0);
   go(w, 520, 0, 600, 0);
@@ -155,7 +160,7 @@ test('targets fall, a finished set pays once, opens its gate, brings its crystal
   assert.equal(gem.state, 1);
 });
 test('a shut gate is a wall; a one-way gate is a wall one way', () => {
-  const w = table(part('gate', 300, -200, 7, { x2: 300, y2: 200, set: 'land:gill' }));
+  const w = table(part('gate', 300, -200, 7, { x2: 300, y2: 200, bank: 'land:gill' }));
   go(w, 200, 0, 1100, 0);
   run(w, 0.3);
   assert.ok(w.top.x < 270);
@@ -189,7 +194,7 @@ test('a spinner whirls and lets you through; a lane rolls; a saucer holds a beat
   go(v, 100, 0, 400, 0);
   run(v, 0.4);
   assert.equal(v.top.mode, 'held');
-  assert.ok(heldFor(v) > 0 && s.state > 0);
+  assert.ok(grabTimeLeft(v) > 0 && s.state > 0);
   assert.ok(Math.hypot(v.top.x - 200, v.top.y) < 4);
   e = run(v, SAUCER.holds);
   assert.equal(v.top.mode, 'free');
@@ -220,12 +225,12 @@ test('a well throws you on if you swing round it, and always lets you leave', ()
 test('combos count hits off the rails, multiply what they pay, wind the surge, and end on landing', () => {
   const w = table(part('bumper', -120, 0, 40), part('bumper', 120, 0, 40));
   w.top.spin = 0.1;
-  w.top.surgeWait = 2;
+  w.top.surgeCooldown = 2;
   go(w, 0, 0, 300, 0);
   const e = run(w, 0.8);
   const c = e.filter((q) => q.type === 'combo');
   assert.ok(c.length >= 2);
-  assert.ok(w.top.surgeWait === 0);
+  assert.ok(w.top.surgeCooldown === 0);
   const pay = e.flatMap((q) => (q.type === 'score' ? [q.points] : []));
   assert.ok(pay.at(-1)! > pay[0]!);
   assert.equal(
@@ -236,7 +241,7 @@ test('combos count hits off the rails, multiply what they pay, wind the surge, a
   run(w, 4);
   assert.equal(w.combo, 0);
   w.combo = 7;
-  w.grooves = [{ id: 'g', x: 0, y: 900, r: 80, lane: 0, land: 'suede' }];
+  w.rails = [{ id: 'g', x: 0, y: 900, r: 80, lane: 0, land: 'suede' }];
   go(w, 0, 900, 300, 0);
   assert.ok(has(run(w, 0.5), 'latch'));
   assert.equal(w.combo, 0);
@@ -254,7 +259,7 @@ test('shots bank off bumpers with one more point of strength, and knock targets 
       vy: 0,
       r: 12,
       power: 'push',
-      mine: true,
+      fromPlayer: true,
       hot: false,
       strength: 1,
       age: 0,
@@ -283,25 +288,25 @@ test('long soaks among dozens of parts at every speed: nothing tunnels, sticks, 
       [-S, S, -S, -S],
     ] as const)
       w.parts.push(
-        part(seed % 2 ? 'rail' : 'gate', x, y, 4, { x2, y2, ...(seed % 2 ? {} : { set: 'never' }) }),
+        part(seed % 2 ? 'wall' : 'gate', x, y, 4, { x2, y2, ...(seed % 2 ? {} : { bank: 'never' }) }),
       );
     for (let n = 0; n < 46; n++) {
       const kind = (
-        ['bumper', 'sling', 'post', 'rail', 'drop', 'flipper', 'spinner', 'saucer', 'well', 'lane'] as const
+        ['bumper', 'sling', 'post', 'wall', 'drop', 'flipper', 'spinner', 'saucer', 'well', 'lane'] as const
       )[n % 10]!;
       const x = (r() * 2 - 1) * 600;
       const y = (r() * 2 - 1) * 600;
       if (Math.hypot(x, y) < 130) continue;
       const a = r() * TAU;
       const l = 60 + r() * 120;
-      const seg = kind === 'sling' || kind === 'rail' || kind === 'flipper';
+      const seg = kind === 'sling' || kind === 'wall' || kind === 'flipper';
       w.parts.push(
         part(kind, x, y, seg ? 4 + r() * 8 : kind === 'well' ? 220 : 12 + r() * 40, {
           angle: r() * TAU,
           side: r() < 0.5 ? 1 : -1,
           state: kind === 'well' ? 1 : 0,
           ...(seg ? { x2: x + Math.sin(a) * l, y2: y - Math.cos(a) * l } : {}),
-          ...(kind === 'drop' ? { set: `s${n % 3}` } : {}),
+          ...(kind === 'drop' ? { bank: `s${n % 3}` } : {}),
         }),
       );
     }

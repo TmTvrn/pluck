@@ -12,13 +12,13 @@ export class Near {
   /** True on the frame you got away with it. */
   check(w: World): boolean {
     const t = w.top;
-    const safe = w.phase === 'play' && t.hurt <= 0 && t.mode !== 'down' && t.mode !== 'held';
+    const safe = w.phase === 'play' && t.safeFor <= 0 && t.mode !== 'down' && t.mode !== 'held';
     let yes = false;
     for (const s of w.shots)
       if (s.ring) {
         const d = Math.hypot(t.x - s.x, t.y - s.y);
         const was = this.rings.get(s.id);
-        if (was !== undefined && safe && t.surge <= 0 && d > was && d <= s.r) yes = true;
+        if (was !== undefined && safe && t.surgeLeft <= 0 && d > was && d <= s.r) yes = true;
         this.rings.set(s.id, s.r);
       }
     if (this.rings.size > 24) this.rings.clear();
@@ -30,13 +30,13 @@ export class Near {
         was &&
         act !== was &&
         safe &&
-        t.mode === 'groove' &&
+        t.mode === 'rail' &&
         h.awake &&
-        h.organ.stun <= 0 &&
+        h.organ.stunLeft <= 0 &&
         Math.hypot(t.x - h.x, t.y - h.y) < 420
       )
         yes = true;
-      if (act && GRASP.has(act) && h.mind.going) this.acts.set(h.id, act);
+      if (act && GRASP.has(act) && h.memory.going) this.acts.set(h.id, act);
       else this.acts.delete(h.id);
     }
     return yes;

@@ -23,8 +23,8 @@ export class LandView {
     updateWake(w);
   }
   update(f: Frame, _e: readonly GameEvent[]): void {
-    updateWake(f.w);
-    for (const p of this.pieces) level(p, f.cam.distance, f.quality);
+    updateWake(f.world);
+    for (const p of this.pieces) level(p, f.camera.distance, f.quality);
     this.growths?.update(f);
   }
 }

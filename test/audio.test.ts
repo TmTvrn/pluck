@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Sound } from '../src/audio.ts';
 import { OBJECTS, word } from '../src/audio/objects.ts';
 import { makeWorld } from '../src/sim/world.ts';
-import { rng } from '../src/types.ts';
+import { seededRandom } from '../src/types.ts';
 import type { GameEvent, HoldKind } from '../src/types.ts';
 interface Live {
   from: number;
@@ -75,7 +75,7 @@ function fake(): { ctx: BaseAudioContext; at(t: number): void; now(t: number): n
 }
 test('sound: silent and harmless before a context exists', () => {
   const s = new Sound();
-  s.update(makeWorld(), [{ type: 'net-open' }], 1 / 60);
+  s.update(makeWorld(), [{ type: 'field-open' }], 1 / 60);
   s.suspend();
   s.resume();
   assert.equal(s.toggle(), true);
@@ -91,21 +91,23 @@ test('sound: a flood of events never stacks past the voice cap', () => {
   const hold = w.holds[0]!.id;
   let most = 0;
   const flood: GameEvent[] = [
-    { type: 'break', hold, cell: 0, x, y, angle: 0, power: 'push' },
+    { type: 'break', holdId: hold, cell: 0, x, y, angle: 0, power: 'push' },
     { type: 'blast', x, y, r: 84 },
     { type: 'catch', power: 'push', hot: true, count: 2, x, y },
     { type: 'throw', power: 'split', hot: true, x, y, angle: 0 },
-    { type: 'organ-hit', hold, x, y, damage: 2, hp: 1, counter: true },
-    { type: 'fire', hold, x, y, angle: 0 },
+    { type: 'organ-hit', holdId: hold, x, y, damage: 2, hp: 1, counter: true },
+    { type: 'fire', holdId: hold, x, y, angle: 0 },
     { type: 'part', kind: 'bumper', id: 'none', x, y, nx: 0, ny: 1, speed: 700 },
-    { type: 'act', hold, act: 'blow!', x, y },
+    { type: 'act', holdId: hold, act: 'blow!', x, y },
   ];
   for (let i = 0; i < 240; i++) {
     f.at(i / 60);
     w.time = i / 60;
     s.update(
       w,
-      i === 60 ? [...flood, { type: 'freed', hold }, { type: 'word', hold, word: 'go', x, y }] : flood,
+      i === 60
+        ? [...flood, { type: 'freed', holdId: hold }, { type: 'word', holdId: hold, word: 'go', x, y }]
+        : flood,
       1 / 60,
     );
     most = Math.max(most, f.now(i / 60 + 0.005));
@@ -115,8 +117,8 @@ test('sound: a flood of events never stacks past the voice cap', () => {
 });
 test('sound: every object starts and ends on nothing, fills its range, and is never the same twice', () => {
   for (const [name, make] of Object.entries(OBJECTS)) {
-    const a = make(44100, rng(3));
-    const b = make(44100, rng(4));
+    const a = make(44100, seededRandom(3));
+    const b = make(44100, seededRandom(4));
     let peak = 0;
     let step = 0;
     let same = 0;
@@ -140,7 +142,7 @@ test('sound: every Hold can say every word, and any other', () => {
   const kinds: HoldKind[] = ['looker', 'listener', 'gulper', 'throb', 'clutch', 'still'];
   for (const k of kinds)
     for (const t of ['stay', 'hush', 'mine', 'let go']) {
-      const d = word(16000, rng(1), t, k);
+      const d = word(16000, seededRandom(1), t, k);
       let e = 0;
       for (const x of d) {
         assert.ok(Number.isFinite(x));

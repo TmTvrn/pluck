@@ -11,7 +11,7 @@ const v = new THREE.Vector3();
 /** Fills `o` with the ground box under the four corners of the screen, plus a margin for tall things and shadows. */
 export function footprint(f: Frame, o: Foot, margin = 150): Foot {
   const c = f.lens.position;
-  const most = f.cam.distance * 2.1;
+  const most = f.camera.distance * 2.1;
   f.lens.updateMatrixWorld();
   o.x0 = o.y0 = 1e9;
   o.x1 = o.y1 = -1e9;

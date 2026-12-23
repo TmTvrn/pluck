@@ -1,6 +1,6 @@
 // OWNER: Sculptor. What every Hold has in common to look at: a mood, a skin, and cells that swell, crack, break and bud.
 import * as THREE from 'three';
-import { angleOf, at, clamp, turnTo } from '../../types.ts';
+import { angleOf, pointAt, clamp, shortestTurn } from '../../types.ts';
 import type { Cell, GameEvent, Hold, LandId, Vec } from '../../types.ts';
 import type { Feel } from '../materials.ts';
 import type { Frame } from '../stage.ts';
@@ -158,7 +158,7 @@ export abstract class Body {
   update(f: Frame, events: readonly GameEvent[]): void {
     const h = this.h;
     const o = h.organ;
-    const near = Math.hypot(h.x - f.seen.x, h.y - f.seen.y) < f.seen.r + this.reach;
+    const near = Math.hypot(h.x - f.visible.x, h.y - f.visible.y) < f.visible.r + this.reach;
     if (!near && !this.shown) return;
     this.shown = near;
     this.root.visible = near;
@@ -169,19 +169,19 @@ export abstract class Body {
       this.close();
       return;
     }
-    const skip = f.w.time - this.time;
+    const skip = f.world.time - this.time;
     const first = this.fresh;
     this.fresh = false;
     const dt = (this.dt = first || skip > 0.25 ? 4 : Math.min(0.05, f.dt));
     /* catches up after being out of sight, so the first frame is already right */ this.calm = f.calm;
-    this.t = f.t + h.x * 0.013;
-    this.time = f.w.time;
-    this.free = h.freedAt === undefined ? 0 : Math.max(0.0001, f.w.time - h.freedAt);
+    this.t = f.time + h.x * 0.013;
+    this.time = f.world.time;
+    this.free = h.freedAt === undefined ? 0 : Math.max(0.0001, f.world.time - h.freedAt);
     this.awake +=
       ((h.awake || this.free ? 1 : 0) - this.awake) *
-      follow(h.awake ? 2.4 : 1.1, first && f.w.time < 0.5 && !this.free ? 0 : dt);
+      follow(h.awake ? 2.4 : 1.1, first && f.world.time < 0.5 && !this.free ? 0 : dt);
     for (const e of events)
-      if ('hold' in e && e.hold === h.id) {
+      if ('holdId' in e && e.holdId === h.id) {
         if (e.type === 'crack' || e.type === 'break') {
           this.life[e.cell]?.jolt.kick(e.type === 'break' ? 0 : -16);
           this.fright = Math.max(this.fright, 0.6);
@@ -193,7 +193,7 @@ export abstract class Body {
           this.fright = 1;
         } else if (e.type === 'act') {
           this.act = e.act;
-          this.actAt = f.t;
+          this.actAt = f.time;
         } else if (e.type === 'wake' || e.type === 'phase') {
           this.fright = 1;
           this.shock.kick(7);
@@ -201,12 +201,12 @@ export abstract class Body {
       }
     this.fright = Math.max(0, this.fright - dt * 1.4);
     this.shock.to(0, dt);
-    this.wind += (o.wind - this.wind) * follow(26, dt);
+    this.wind += (o.windUp - this.wind) * follow(26, dt);
     const u = this.mood;
     u.uDust.value = (1 - ease(this.awake)) * (this.free ? 0 : 1);
     u.uFlash.value = clamp(o.hurt * o.hurt * 0.8, 0, 0.8);
     u.uWind.value = this.wind;
-    u.uT.value = f.calm ? f.t * 0.3 : f.t;
+    u.uT.value = f.calm ? f.time * 0.3 : f.time;
     this.live(f, events);
     this.close();
   }
@@ -281,22 +281,22 @@ export abstract class Body {
       );
   }
   /** A slab of a ring: thick, soft, and showing what it is up to. */
-  protected arc(c: Cell, i: number, high = 22, base = 0, stone = Math.min(14, c.thick * 0.44)): void {
-    if (c.at === Infinity && c.hp <= 0) return;
+  protected arc(c: Cell, i: number, high = 22, base = 0, stone = Math.min(14, c.thickness * 0.44)): void {
+    if (c.changedAt === Infinity && c.hp <= 0) return;
     const l = this.life[i]!;
     const s = this.skin;
     const j = clamp(l.jolt.to(0, this.dt), -0.5, 0.5);
     const sink = this.gone(i);
     if (sink >= 1) return;
-    const long = 2 * c.half * c.r;
+    const long = 2 * c.halfAngle * c.r;
     const yaw = -c.angle;
     if (c.hp <= 0) {
       // the raw bed, and perhaps a bud
-      const p = at(c, c.angle, c.r);
+      const p = pointAt(c, c.angle, c.r);
       this.slabs.add(
         pose(T.m, p.x, base - sink * 12, p.y, yaw),
         long * 0.9,
-        c.thick * 0.74,
+        c.thickness * 0.74,
         6,
         c.r,
         T.c.copy(s.raw).multiplyScalar(0.62),
@@ -310,7 +310,7 @@ export abstract class Body {
         this.slabs.add(
           pose(T.m, p.x, base + 4, p.y, yaw),
           long * (0.2 + 0.4 * k),
-          c.thick * (0.35 + 0.35 * k),
+          c.thickness * (0.35 + 0.35 * k),
           6 + 12 * k * (1 + 0.1 * Math.sin(this.t * 22)),
           c.r,
           T.c.copy(s.raw).lerp(s.pale, 0.5),
@@ -322,12 +322,12 @@ export abstract class Body {
       }
       return;
     }
-    const age = this.time - c.at;
+    const age = this.time - c.changedAt;
     const grown = age < 0.7 && age >= 0 ? spring(age / 0.7) : 1;
     const q = ease(c.charge);
     const breath = this.calm ? 0 : Math.sin(this.t * 1.7 + i * 0.9) * 0.6 * this.awake;
     const r = c.r + j * 14;
-    const p = at(c, c.angle, r);
+    const p = pointAt(c, c.angle, r);
     const H = (high + breath + q * 9) * (0.3 + 0.7 * grown);
     T.d.copy(c.power ? s.main : s.alt);
     if (!c.power) T.d.lerp(s.dark, 0.14 + 0.1 * (i % 3));
@@ -335,7 +335,7 @@ export abstract class Body {
     this.slabs.add(
       pose(T.m, p.x + this.trembling(i, q * 1.3), base - sink * (high + 8), p.y, yaw + j * 0.12),
       long * (0.6 + 0.4 * grown),
-      (c.thick + q * 7) * (0.6 + 0.4 * grown),
+      (c.thickness + q * 7) * (0.6 + 0.4 * grown),
       H,
       c.r,
       T.d,
@@ -362,7 +362,7 @@ export abstract class Body {
       unit: number;
     },
   ): void {
-    if (c.at === Infinity && c.hp <= 0) return;
+    if (c.changedAt === Infinity && c.hp <= 0) return;
     const l = this.life[i]!;
     const s = this.skin;
     const j = clamp(l.jolt.to(0, this.dt), -0.5, 0.5);
@@ -398,7 +398,7 @@ export abstract class Body {
       );
       return;
     }
-    const age = this.time - c.at;
+    const age = this.time - c.changedAt;
     const grown = c.hp <= 0 ? g : age < 0.7 && age >= 0 ? 0.35 + 0.65 * spring(age / 0.7) : 1;
     const q = ease(c.charge);
     const breath = this.calm ? 0 : Math.sin(this.t * 1.7 + i * 0.9) * 0.02 * this.awake;
@@ -438,7 +438,7 @@ export abstract class Body {
   }
   /** Turns a wandering value toward the top when awake, or lets it drift. */
   protected toward(f: Frame): number {
-    const s = f.w.top;
+    const s = f.world.top;
     return angleOf(s.x - this.h.x, s.y - this.h.y);
   }
 }
@@ -449,7 +449,7 @@ export class Heading {
     this.a = a;
   }
   to(b: number, rate: number, dt: number): number {
-    this.a += turnTo(this.a, b) * follow(rate, dt);
+    this.a += shortestTurn(this.a, b) * follow(rate, dt);
     return this.a;
   }
 }

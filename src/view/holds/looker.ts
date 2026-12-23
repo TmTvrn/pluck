@@ -1,6 +1,6 @@
 // OWNER: Sculptor. The eye: wet, heavy-lidded, and unable to hide what it feels.
 import * as THREE from 'three';
-import { clamp, turnTo } from '../../types.ts';
+import { clamp, shortestTurn } from '../../types.ts';
 import type { Hold } from '../../types.ts';
 import type { Frame } from '../stage.ts';
 import { NORMAL_OF, Soft, drift, ease, follow, lump, sculpt, solid, shadowOf } from './clay.ts';
@@ -169,31 +169,31 @@ export class Looker extends Body {
     L.in -= dt;
     if (L.in <= 0) {
       L.in = 0.5 + Math.abs(drift(t, 3)) * 2.2;
-      L.sa = o.wind > 0 ? 0 : drift(t * 7, 5) * 0.22;
+      L.sa = o.windUp > 0 ? 0 : drift(t * 7, 5) * 0.22;
     }
     const see = this.awake > 0.5 && !this.free;
-    const dizzy = o.stun > 0 ? ease(o.stun) : 0;
-    const yaw = this.yaw.to(see ? o.face : Math.PI + drift(t * 0.3, 1) * 0.3, o.wind > 0 ? 18 : 9, dt);
-    const off = see ? clamp(turnTo(yaw, this.toward(f)), -0.6, 0.6) : 0;
+    const dizzy = o.stunLeft > 0 ? ease(o.stunLeft) : 0;
+    const yaw = this.yaw.to(see ? o.facing : Math.PI + drift(t * 0.3, 1) * 0.3, o.windUp > 0 ? 18 : 9, dt);
+    const off = see ? clamp(shortestTurn(yaw, this.toward(f)), -0.6, 0.6) : 0;
     const away = Math.cos(yaw);
     L.a += (clamp(off * 0.6 + L.sa, -0.5, 0.5) - L.a) * follow(26, dt);
     const seat = 0.5 - 0.2 * away;
     this.blinkIn -= dt;
     if (this.blinkIn <= 0) {
       this.blinkIn = 1.6 + Math.abs(drift(t * 5, 9)) * 5;
-      if (o.wind === 0) this.blink = 1;
+      if (o.windUp === 0) this.blink = 1;
     }
     this.blink = Math.max(0, this.blink - dt * 6.5);
     const shutter = Math.sin(Math.min(1, this.blink) * Math.PI);
     // Heavy lids say whether it can be hurt: a slit is shut, wide is open. Fright and aim pull them up.
     const asleep = 1 - ease(this.awake);
-    const aim = o.act === 'aim' ? o.wind : 0;
+    const aim = o.act === 'aim' ? o.windUp : 0;
     const tired = o.hp / o.maxHp < 0.3 ? 0.12 : 0;
     let want = o.open < 0.35 ? 0.13 + o.open * 0.5 : 0.3 + (o.open - 0.35) * 1.25;
     want = Math.max(want, this.fright * 0.55 * Number(o.open > 0.35));
     want = want * (1 - asleep) + 0.02 * asleep - tired * o.open;
     want *= 1 - shutter * 0.96;
-    let squint = o.wind > 0 ? 0.35 * Math.sin(Math.min(1, o.wind * 3) * Math.PI) : 0;
+    let squint = o.windUp > 0 ? 0.35 * Math.sin(Math.min(1, o.windUp * 3) * Math.PI) : 0;
     let seam = seat - 0.02 + asleep * 0.35;
     const p = dizzy
       ? 0.44
@@ -205,7 +205,7 @@ export class Looker extends Body {
             ? 0.24
             : 0.36 + 0.08 * drift(t, 2) + 0.16 * this.fright;
     E.u.uFlush.value +=
-      ((o.mood === 'angry' || o.wind > 0 ? 0.8 : o.phase * 0.35) - E.u.uFlush.value) * follow(5, dt);
+      ((o.mood === 'angry' || o.windUp > 0 ? 0.8 : o.phase * 0.35) - E.u.uFlush.value) * follow(5, dt);
     let gaze = seat + dizzy * Math.cos(t * 7) * 0.4;
     let side = L.a + dizzy * Math.sin(t * 7) * 0.45;
     let x = jolt.x;

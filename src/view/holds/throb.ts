@@ -227,7 +227,7 @@ export class Throb extends Body {
     const o = h.organ;
     const asleep = 1 - ease(this.awake);
     for (const e of events)
-      if (e.type === 'act' && e.hold === h.id && e.act.endsWith('!'))
+      if (e.type === 'act' && e.holdId === h.id && e.act.endsWith('!'))
         this.squeeze.kick(e.act === 'pulse!' ? -26 : 12);
     const dance = free ? ease((free - 1.3) / 1) : 0;
     const step = t * 4.4;
@@ -247,7 +247,7 @@ export class Throb extends Body {
       const cell = h.cells[main]!;
       const dead = cell.hp <= 0 && !free;
       this.limp[g]! += (Number(dead) - this.limp[g]!) * Math.min(1, dt * 6);
-      const v = free ? dance * ((t * 0.7 + g * 0.2) % 1) : o.stun > 0 ? 0 : j.v;
+      const v = free ? dance * ((t * 0.7 + g * 0.2) % 1) : o.stunLeft > 0 ? 0 : j.value;
       const sway = free
         ? dance * Math.sin(step * 0.5 + g * 1.26) * 0.1
         : this.trembling(g, 0.012 * this.wind);

@@ -82,7 +82,7 @@ const rigOf = (c: Camera): Rig => {
 
 /** Low and close, the Hold on one side and room for the name on the other. */
 function titleShot(w: World, aspect: number, calm: boolean): Shot {
-  const t = calm ? 0 : w.since;
+  const t = calm ? 0 : w.phaseTime;
   let h: Vec = w.top;
   let near = 900;
   for (const q of w.holds) {
@@ -128,9 +128,9 @@ function playShot(w: World, r: Rig, aspect: number, calm: boolean): Shot {
     k: 4.6,
     kz: 2.2,
   };
-  if (s.mode === 'groove') {
-    const g = w.grooves.find((q) => q.id === s.groove);
-    if (g && !g.hold) {
+  if (s.mode === 'rail') {
+    const g = w.rails.find((q) => q.id === s.railId);
+    if (g && !g.holdId) {
       out.x += (g.x - s.x) * 0.5;
       out.y += (g.y - s.y) * 0.5;
     }
@@ -187,7 +187,7 @@ function playShot(w: World, r: Rig, aspect: number, calm: boolean): Shot {
 }
 function freeingShot(w: World, r: Rig, aspect: number, calm: boolean): Shot {
   const h = r.from ?? w.holds[0]!;
-  const t = w.since;
+  const t = w.phaseTime;
   const tall = aspect < 0.8 ? 1.5 : 1;
   const base: Shot = {
     x: mix(h.x, w.top.x, 0.15),
@@ -239,9 +239,9 @@ function freeingShot(w: World, r: Rig, aspect: number, calm: boolean): Shot {
 }
 /** Up and up, until all of it is in the frame and all of it is moving. */
 function endingShot(w: World, aspect: number, calm: boolean): Shot {
-  const t = soft(w.since / 15);
+  const t = soft(w.phaseTime / 15);
   const tall = aspect < 0.8;
-  const drift = calm ? 0 : Math.sin(w.since * 0.09) * 0.16 * t;
+  const drift = calm ? 0 : Math.sin(w.phaseTime * 0.09) * 0.16 * t;
   const still = landById(w, 'plaster');
   const far = tall ? 7600 : 5900;
   return {
@@ -301,7 +301,7 @@ export function updateCamera(
   for (const e of events) {
     if (e.type === 'part' && e.kind === 'flipper' && e.speed > 520 && w.top.mode === 'free') r.launch = 1.1;
     else if (e.type === 'freed') {
-      const h = w.holds.find((q) => q.id === e.hold);
+      const h = w.holds.find((q) => q.id === e.holdId);
       if (h) r.from = h;
     } else if (e.type === 'latch') r.launch = Math.min(r.launch, 0.2);
     else if (e.type === 'reset') {

@@ -2,14 +2,14 @@
 import { TAU, mod } from '../../types.ts';
 import type { Hold, Power, World } from '../../types.ts';
 import {
-  arc,
+  makeArcCell,
   bearing,
   begin,
   ease,
   feed,
   finish,
-  gem,
-  joint,
+  makeGemCell,
+  makeJoint,
   near,
   run,
   say,
@@ -24,7 +24,7 @@ export const CHAMBERS = 5;
 export const ORBIT = 206;
 const VALVES = 8;
 const BIG: Power[] = ['push', 'burst', 'split', 'bore', 'push'];
-export const chamberAt = (h: Hold, i: number): number => mod(h.mind.turn! + (i * TAU) / CHAMBERS, TAU);
+export const chamberAt = (h: Hold, i: number): number => mod(h.memory.turn! + (i * TAU) / CHAMBERS, TAU);
 export const alive = (h: Hold, i: number): boolean => h.cells[i * 3]!.hp > 0;
 /** `beat` seconds a beat, `ring` how fast its rings run, `skip` how long the missed beat stays open. */
 const MOODS = [
@@ -39,12 +39,12 @@ const count = (h: Hold): number => {
 };
 /** A living chamber cuts the ring as it passes. A popped one never sent its share, so there the gap is wide. */
 function pulse(w: World, h: Hold, speed: number, turned: boolean): void {
-  const gaps: { angle: number; half: number }[] = [];
+  const gaps: { angle: number; halfAngle: number }[] = [];
   for (let i = 0; i < CHAMBERS; i++)
     if (!alive(h, i) || turned)
       gaps.push({
         angle: mod(chamberAt(h, i) + (turned ? Math.PI / CHAMBERS : 0), TAU),
-        half: turned ? 0.27 : 0.42,
+        halfAngle: turned ? 0.27 : 0.42,
       });
   sendRing(w, h, h, speed, 520, gaps, 130);
 }
@@ -56,28 +56,28 @@ export const throb: Kind = {
   mend: [16, 13, 11],
   words: { wake: 'keep', phases: ['stay', 'no'], free: 'rest', idle: ['keep', 'keep'] },
   build(h) {
-    h.mind.turn = 0.3;
-    h.mind.n = 0;
-    h.mind.missed = 0;
-    h.mind.valve = 0;
+    h.memory.turn = 0.3;
+    h.memory.n = 0;
+    h.memory.missed = 0;
+    h.memory.valve = 0;
     for (let i = 0; i < CHAMBERS; i++) {
       h.cells.push(
-        gem(h, i, 0, 36, 2, BIG[i]),
-        gem(h, i, 1, 21, 2, i % 2 ? 'mend' : undefined),
-        gem(h, i, 2, 21, 2, i % 2 ? undefined : 'push'),
+        makeGemCell(h, i, 0, 36, 2, BIG[i]),
+        makeGemCell(h, i, 1, 21, 2, i % 2 ? 'mend' : undefined),
+        makeGemCell(h, i, 2, 21, 2, i % 2 ? undefined : 'push'),
       );
-      h.joints.push(joint(h, ORBIT));
+      h.joints.push(makeJoint(h, ORBIT));
     }
     for (let i = 0; i < VALVES; i++)
       h.cells.push(
-        arc(h, CHAMBERS, i, 104, 24, (Math.PI / VALVES) * 0.5, 2, i % 4 === 0 ? 'mend' : undefined),
+        makeArcCell(h, CHAMBERS, i, 104, 24, (Math.PI / VALVES) * 0.5, 2, i % 4 === 0 ? 'mend' : undefined),
       );
   },
   pose(h) {
     for (let i = 0; i < CHAMBERS; i++) {
       const a = chamberAt(h, i);
       const j = h.joints[i]!;
-      const r = ORBIT + 8 * j.v;
+      const r = ORBIT + 8 * j.value;
       j.x = h.x + Math.sin(a) * r;
       j.y = h.y - Math.cos(a) * r;
       j.angle = a;
@@ -92,31 +92,31 @@ export const throb: Kind = {
       }
     }
     for (let i = 0; i < VALVES; i++)
-      h.cells[CHAMBERS * 3 + i]!.angle = mod(h.mind.valve! + (i * TAU) / VALVES, TAU);
+      h.cells[CHAMBERS * 3 + i]!.angle = mod(h.memory.valve! + (i * TAU) / VALVES, TAU);
   },
   drift(_w, h, dt) {
-    const m = h.mind;
+    const m = h.memory;
     const o = h.organ;
     const q = MOODS[Math.min(2, o.phase)]!;
-    const pace = !h.awake ? 0.25 : o.stun > 0 ? 0.1 : 1;
+    const pace = !h.awake ? 0.25 : o.stunLeft > 0 ? 0.1 : 1;
     m.turn = mod(m.turn! + q.turn * pace * dt, TAU);
     m.valve = mod(m.valve! - q.turn * 2.2 * pace * dt, TAU);
     // The beat runs out along the tubes one after another, so you see it coming.
-    const w0 = o.act === 'draw' || o.act === 'pulse' ? o.wind || (m.going ? 1 - m.t! * 3 : 0) : 0;
+    const w0 = o.act === 'draw' || o.act === 'pulse' ? o.windUp || (m.going ? 1 - m.t! * 3 : 0) : 0;
     for (let i = 0; i < CHAMBERS; i++) {
       const v = Math.max(0, Math.min(1, w0 * 1.8 - i * 0.2));
-      h.joints[i]!.v = ease(h.joints[i]!.v, alive(h, i) ? v : 0, 14, dt);
+      h.joints[i]!.value = ease(h.joints[i]!.value, alive(h, i) ? v : 0, 14, dt);
     }
-    if (!h.awake || o.stun > 0)
+    if (!h.awake || o.stunLeft > 0)
       o.beat = ease(o.beat, h.awake ? 0 : Math.sin((m.doze = (m.doze ?? 0) + dt * 1.2)) * 0.15, 4, dt);
   },
   think(w, h, dt) {
-    const m = h.mind;
+    const m = h.memory;
     const o = h.organ;
     const q = MOODS[Math.min(2, o.phase)]!;
     const st = run(w, h, dt);
     swelling(w, h, dt, q.shot);
-    o.face = turnBy(o.face, bearing(w, h), dt);
+    o.facing = turnBy(o.facing, bearing(w, h), dt);
     feed(w, h, dt, 5, q.shot, near(h, bearing(w, h), 1.2));
     let beat = 0;
     let pull = 60;
@@ -133,7 +133,7 @@ export const throb: Kind = {
         } else begin(w, h, m.n! % 2 ? 'draw' : 'pulse', up);
       }
     } else if (o.act === 'draw') {
-      if (st === 'winding') beat = o.wind * 0.5;
+      if (st === 'winding') beat = o.windUp * 0.5;
       else {
         beat = 1;
         pull = 470;
@@ -141,7 +141,7 @@ export const throb: Kind = {
         if (m.t! > q.beat * 0.42) finish(h, 0.02);
       }
     } else if (o.act === 'pulse' || o.act === 'race') {
-      if (st === 'winding') beat = -o.wind * 0.5;
+      if (st === 'winding') beat = -o.windUp * 0.5;
       else {
         beat = -1;
         pull = -420;
@@ -166,9 +166,9 @@ export const throb: Kind = {
     const c = h.cells[i]!;
     if (c.group >= CHAMBERS || c.index) return;
     for (const k of [1, 2]) fall(w, h, i + k);
-    h.mind.missed = 1;
+    h.memory.missed = 1;
   }, // it misses its next beat
   phase(_w, h) {
-    h.mind.n = 0;
+    h.memory.n = 0;
   },
 };

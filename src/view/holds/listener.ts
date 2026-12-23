@@ -1,6 +1,6 @@
 // OWNER: Sculptor. The ear: a coil of amber silicone round a drum, under a hood that turns to hear you.
 import * as THREE from 'three';
-import { TAU, at, clamp } from '../../types.ts';
+import { TAU, pointAt, clamp } from '../../types.ts';
 import type { GameEvent, Hold } from '../../types.ts';
 import type { Frame } from '../stage.ts';
 import { NORMAL_OF, Many, Soft, drift, ease, follow, lathe, lump, tube } from './clay.ts';
@@ -35,7 +35,7 @@ export class Listener extends Body {
       const b = c[n + 1]!;
       let d = b.angle - a.angle;
       if (d < 0) d += TAU;
-      const p = at({ x: 0, y: 0 }, a.angle + d * f, a.r + (b.r - a.r) * f);
+      const p = pointAt({ x: 0, y: 0 }, a.angle + d * f, a.r + (b.r - a.r) * f);
       return new THREE.Vector3(p.x, 0, p.y);
     });
     lump(
@@ -133,11 +133,11 @@ export class Listener extends Body {
     const asleep = 1 - ease(this.awake);
     for (const e of events)
       if (e.type === 'surge' || e.type === 'part' || e.type === 'break' || e.type === 'throw') {
-        this.noisy = f.t;
+        this.noisy = f.time;
         this.buzz = Math.max(this.buzz, 0.7);
       }
-    if (o.act === 'shriek') this.buzz = Math.max(this.buzz, 0.5 + o.wind);
-    if (this.act.endsWith('!') && f.t - this.actAt < 0.05) this.buzz = 1.4;
+    if (o.act === 'shriek') this.buzz = Math.max(this.buzz, 0.5 + o.windUp);
+    if (this.act.endsWith('!') && f.time - this.actAt < 0.05) this.buzz = 1.4;
     this.buzz *= Math.exp(-dt * 2.6);
     this.skinU.uAmp.value = this.calm ? Math.min(0.3, this.buzz) : this.buzz + 0.04 * this.awake;
     const lie = free ? ease((free - 0.4) / 1.8) : 0;
@@ -148,14 +148,14 @@ export class Listener extends Body {
       if (c.hp <= 0) return;
       const s = this.skin;
       const yaw = -c.angle;
-      const age = this.time - c.at;
+      const age = this.time - c.changedAt;
       if (age >= 0 && age < 0.4) return;
       const q = c.charge;
-      const p = at(c, c.angle, c.r + 6);
+      const p = pointAt(c, c.angle, c.r + 6);
       if (!c.power || lie > 0)
         this.slabs.add(
           pose(T.m, p.x, high - 9 + q * 9, p.y, yaw),
-          2 * c.half * c.r * 0.985,
+          2 * c.halfAngle * c.r * 0.985,
           15,
           15,
           c.r + 6,
@@ -168,12 +168,12 @@ export class Listener extends Body {
       if (c.power) return;
       const n = 4;
       for (let k = 0; k < n; k++) {
-        const a = c.angle + ((k + 0.5) / n - 0.5) * 2 * c.half * 0.86;
-        const b = at(c, a, c.r - 8);
+        const a = c.angle + ((k + 0.5) / n - 0.5) * 2 * c.halfAngle * 0.86;
+        const b = pointAt(c, a, c.r - 8);
         const wx = pull.x + h.x - b.x;
         const wy = pull.y + h.y - b.y;
         const wl = Math.hypot(wx, wy) || 1;
-        const v = (ear?.v ?? 0) * this.awake;
+        const v = (ear?.value ?? 0) * this.awake;
         const sway = free
           ? Math.sin(t * 1.5 + a * 3) * 0.3
           : this.buzz * 0.5 * (this.calm ? 0 : Math.sin(t * 47 + i * 3 + k * 5)) +
@@ -196,7 +196,7 @@ export class Listener extends Body {
       this.flick = 1;
     }
     this.flick = Math.max(0, this.flick - dt * 4);
-    const alert = f.t - this.noisy < 0.5 ? 1 : 0;
+    const alert = f.time - this.noisy < 0.5 ? 1 : 0;
     const shy = o.mood === 'afraid' ? 0.25 : 0;
     const wide = free ? ease(free / 1.6) : this.parted();
     let want =
@@ -206,7 +206,7 @@ export class Listener extends Body {
       this.wind * 0.004 +
       alert * -0.003 +
       asleep * 0.006;
-    if (o.stun > 0 && !free) want -= 0.004 * Math.sin(t * 9);
+    if (o.stunLeft > 0 && !free) want -= 0.004 * Math.sin(t * 9);
     if (free) want = -0.009 + 0.004 * Math.sin(t * 0.9);
     const c = this.curl.to(want * 40, dt) / 40;
     const twitch = this.calm ? 0 : Math.sin(this.flick * 19) * this.flick * 0.004;
@@ -218,7 +218,7 @@ export class Listener extends Body {
       free
         ? Math.PI + Math.sin(t * 0.45) * 0.5
         : this.awake > 0.4
-          ? o.face
+          ? o.facing
           : Math.PI + drift(t * 0.25, 2) * 0.4,
       9,
       dt,

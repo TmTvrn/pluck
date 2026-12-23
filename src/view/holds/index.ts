@@ -29,7 +29,7 @@ export class HoldsView {
     }
   }
   update(f: Frame, e: readonly GameEvent[]): void {
-    const d = f.cam.distance;
+    const d = f.camera.distance;
     Body.far = d > (Body.far ? 1780 : 1900);
     Body.speck = d > 3000;
     const tray = trayOf(this.scene);
