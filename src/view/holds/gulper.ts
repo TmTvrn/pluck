@@ -5,10 +5,10 @@ import type { GameEvent, Hold } from '../../model/index.ts';
 import type { Frame } from '../stage/index.ts';
 import type { Pool } from './creature-kit.ts';
 import { Many, Soft, drift, ease } from './creature-kit.ts';
-import { Body, Heading, T, pose } from './hold-body.ts';
+import { HoldBody, Heading, T, pose } from './hold-body.ts';
 import { CUSHION, Mouth, cushion, tooth } from './organs.ts';
 
-export class Gulper extends Body {
+export class Gulper extends HoldBody {
   private mouth: Mouth;
   private pads: Many;
   private teeth: Many;

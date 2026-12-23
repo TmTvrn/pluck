@@ -3,29 +3,29 @@ import * as THREE from 'three';
 import { TAU } from '../../math/index.ts';
 import type { GameEvent, LandId, Part, World } from '../../model/index.ts';
 import { POWERS } from '../../model/index.ts';
-import { DISH, FLIP, landOf } from '../../sim/layout/index.ts';
+import { WELL_DISH, FLIPPER_SHAPE, landSpec } from '../../sim/layout/index.ts';
 import { flipperInReach } from '../../sim/table/index.ts';
-import { LOOK, POWER, ROLE } from '../../theme/index.ts';
+import { LAND_LOOK, POWER_COLOR, ROLE_COLOR } from '../../theme/index.ts';
 import {
   cluster,
   facet,
   fuse,
-  gem,
+  gemShape,
   join,
   lathe as fullLathe,
   slab as fullSlab,
   spar,
   tube,
-  Pool,
-  bows,
+  InstancePool,
+  swayInWind,
 } from '../geometry/index.ts';
-import { LAND_IDS, cast, dishAt, ss, aliveAt } from '../land/index.ts';
+import { LAND_IDS, castLandAt, dishDepthAt, smoothBetween, aliveAt } from '../ground/index.ts';
 import { crystal, matte, steel } from '../materials/index.ts';
-import type { Foot, Frame } from '../stage/index.ts';
-import { footprint, within } from '../stage/index.ts';
-const FLIPPER = FLIP.length;
+import type { Footprint, Frame } from '../stage/index.ts';
+import { measureFootprint, isWithin } from '../stage/index.ts';
+const FLIPPER = FLIPPER_SHAPE.length;
 const V = THREE.Vector3;
-const IVORY = ROLE.ivory;
+const IVORY = ROLE_COLOR.ivory;
 const quarter = Math.PI / 2;
 /** A struck spring: 1 at the blow, then rings down. */
 const ring = (t: number, rate = 26, die = 6): number =>
@@ -67,12 +67,12 @@ function funnel(): THREE.BufferGeometry {
     const rib = Math.cos(a * 7 + 9 * (1 - t) ** 0.8) * 0.5 + 0.5;
     const lip = r > 1 ? (r - 1) * 0.0 + 0.012 : 0;
     const y =
-      (r <= 1 ? dishAt(r) : 0) +
+      (r <= 1 ? dishDepthAt(r) : 0) +
       lip +
-      rib * 0.055 * ss(1, 0.7, r) * ss(0, 0.3, r) +
+      rib * 0.055 * smoothBetween(1, 0.7, r) * smoothBetween(0, 0.3, r) +
       0.03 * Math.exp(-(((r - 1) / 0.05) ** 2));
     p.setXYZ(i, Math.sin(a) * r, y, -Math.cos(a) * r);
-    const dark = 0.02 + 0.98 * ss(0.05, 1, r) ** 1.5;
+    const dark = 0.02 + 0.98 * smoothBetween(0.05, 1, r) ** 1.5;
     rim.setRGB(1, 1, 1).multiplyScalar(dark * (0.55 + 0.45 * rib));
     rim.toArray(c, i * 3);
   }
@@ -117,14 +117,14 @@ interface Feeling {
   down: number;
 }
 export class PartsView {
-  private pools: Record<string, Pool> = {};
+  private pools: Record<string, InstancePool> = {};
   private feel = new Map<string, Feeling>();
   private now: Tones[] = [];
   private full: Tones[];
   private alive = new Float32Array(6);
   private flood = new Map<string, Tones>();
   private mix: Tones;
-  private foot: Foot = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  private foot: Footprint = { x0: 0, x1: 0, y0: 0, y1: 0 };
   private fixed = new THREE.Group();
   private built = false;
   private white = new THREE.Color(1, 1, 1);
@@ -133,15 +133,15 @@ export class PartsView {
     const mixed = matte({ color: '#fff', mixed: true, scale: 0.3 });
     const metal = steel(0.14);
     const glass = crystal({ color: '#ffffff', deep: '#7d6f9a', size: 15 });
-    const bowed = bows(matte({ color: '#fff', mixed: true, scale: 0.3 }));
+    const bowed = swayInWind(matte({ color: '#fff', mixed: true, scale: 0.3 }));
     const P = (
       k: string,
       geometry: THREE.BufferGeometry,
       m: THREE.Material,
       n: number,
-      o?: ConstructorParameters<typeof Pool>[4],
+      o?: ConstructorParameters<typeof InstancePool>[4],
     ): void => {
-      this.pools[k] = new Pool(scene, geometry, m, n, o);
+      this.pools[k] = new InstancePool(scene, geometry, m, n, o);
     };
     let rough = false;
     const slab = (w: number, h: number, d: number, b: number): THREE.BufferGeometry =>
@@ -445,7 +445,7 @@ export class PartsView {
     });
     P('wellrim', fuse([{ g: tyre(1.03, 0.055, 0.01), color: '#ffffff', tint: true }]), mixed, 10);
     for (const power of POWERS)
-      P(power, gem(power), crystal({ color: POWER[power], size: 16 }), 24, { plain: true });
+      P(power, gemShape(power), crystal({ color: POWER_COLOR[power], size: 16 }), 24, { plain: true });
     two(
       () =>
         lathe(
@@ -461,7 +461,7 @@ export class PartsView {
       (geometry, r) => P('stand', geometry, metal, 40, { plain: true, rough: r }),
     );
     const tones = (landId: LandId): Tones => {
-      const l = LOOK[landId];
+      const l = LAND_LOOK[landId];
       return {
         a: new THREE.Color(l.toyA),
         b: new THREE.Color(l.toyB),
@@ -549,17 +549,17 @@ export class PartsView {
   private toned(part: Part, i: number): Tones {
     const c = this.now[i]!;
     if (part.land !== 'plaster') return c;
-    const l = landOf('plaster');
+    const l = landSpec('plaster');
     const a = aliveAt(part.x, part.y, i);
     if (a <= 0) return c;
     let t = this.flood.get(part.id);
-    if (!t) this.flood.set(part.id, (t = this.full[cast(part.x - l.x, part.y - l.y)]!));
+    if (!t) this.flood.set(part.id, (t = this.full[castLandAt(part.x - l.x, part.y - l.y)]!));
     for (const k of TONES) this.mix[k].copy(c[k]).lerp(t[k], a);
     return this.mix;
   }
   update(frame: Frame, e: readonly GameEvent[]): void {
     const { world: world, dt } = frame;
-    footprint(frame, this.foot, 40);
+    measureFootprint(frame, this.foot, 40);
     const L = this.pools;
     const far = frame.camera.distance > (frame.quality > 0.8 ? 1850 : 1500);
     const high = frame.camera.distance > 2600;
@@ -592,13 +592,13 @@ export class PartsView {
     for (const part of world.parts) {
       n++;
       if (
-        !within(
+        !isWithin(
           this.foot,
           part.x,
           part.y,
           40 +
             Math.max(
-              part.kind === 'well' ? part.r * DISH : part.r,
+              part.kind === 'well' ? part.r * WELL_DISH : part.r,
               Math.abs(part.x2 - part.x),
               Math.abs(part.y2 - part.y),
             ),
@@ -694,7 +694,7 @@ export class PartsView {
         }
         case 'flipper': {
           m.swing += (part.state - m.swing) * Math.min(1, dt * 40);
-          const a = part.angle + (part.side ?? 1) * FLIP.swing * m.swing;
+          const a = part.angle + (part.side ?? 1) * FLIPPER_SHAPE.swing * m.swing;
           const k = long / FLIPPER;
           L.paddle!.put(
             part.x,
@@ -804,7 +804,7 @@ export class PartsView {
           break;
         }
         case 'well': {
-          const r = part.r * DISH;
+          const r = part.r * WELL_DISH;
           const pull = part.state > 3 ? Math.min(1, part.state / 460) : Math.min(1, part.state);
           m.spin = (m.spin + dt * (0.35 + 1.5 * pull)) % TAU;
           L.well!.put(part.x, 0.4, part.y, m.spin, r, r, r, c.deep, lit * 0.2);
@@ -833,7 +833,7 @@ export class PartsView {
       }
     }
     for (const lamp of world.lamps) {
-      if (!within(this.foot, lamp.x, lamp.y)) continue;
+      if (!isWithin(this.foot, lamp.x, lamp.y)) continue;
       const i = LAND_IDS.indexOf(lamp.land);
       const c = this.now[i]!;
       L.lens!.put(

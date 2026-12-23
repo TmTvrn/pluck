@@ -13,7 +13,7 @@ import type { Vec } from '../../math/index.ts';
 import { TAU, angleOf, pointAt, clamp, mod } from '../../math/index.ts';
 import type { Rail, HoldKind, LandId, Lamp, Part, PartKind, Power } from '../../model/index.ts';
 
-export const LANDS: readonly ({ id: LandId; r: number; after: LandId[] } & Vec)[] = [
+export const LAND_SPECS: readonly ({ id: LandId; r: number; after: LandId[] } & Vec)[] = [
   { id: 'suede', x: 0, y: 0, r: 1150, after: [] },
   { id: 'gill', x: -2300, y: -700, r: 1150, after: ['suede'] },
   { id: 'pith', x: 2250, y: -1000, r: 1150, after: ['suede'] },
@@ -33,7 +33,7 @@ export interface HoldSpec extends Vec {
     from: number;
   };
 }
-export const HOLDS: readonly HoldSpec[] = [
+export const HOLD_SPECS: readonly HoldSpec[] = [
   { id: 'looker', kind: 'looker', land: 'suede', x: 0, y: 0, rails: [250, 322] },
   {
     id: 'listener',
@@ -50,21 +50,22 @@ export const HOLDS: readonly HoldSpec[] = [
   { id: 'still', kind: 'still', land: 'plaster', x: 0, y: -2750, rails: [360, 440, 520] },
 ];
 /** Nothing solid stands closer to a Hold than its outer rail plus this. */
-export const CLEAR = 60;
-export const outerRail = (spec: HoldSpec): number => Math.max(...spec.rails, spec.spiral?.r ?? 0);
-export const landOf = (landId: LandId): (typeof LANDS)[number] => LANDS.find((l) => l.id === landId)!;
-export const FLIP = { swing: 1, length: 150 } as const;
+export const RAIL_CLEARANCE = 60;
+export const outerRailRadius = (spec: HoldSpec): number => Math.max(...spec.rails, spec.spiral?.r ?? 0);
+export const landSpec = (landId: LandId): (typeof LAND_SPECS)[number] =>
+  LAND_SPECS.find((l) => l.id === landId)!;
+export const FLIPPER_SHAPE = { swing: 1, length: 150 } as const;
 /** The sunk dish of a well, as a share of its reach. */
-export const DISH = 0.34;
+export const WELL_DISH = 0.34;
 /** r already is the reach. */ export const WELL_REACH = 1;
 /** Where a flipper sends you when it is hit well. */
-export const aimOf = (p: Pick<Part, 'angle' | 'side'>): number =>
-  mod(p.angle + (p.side ?? 1) * (Math.PI / 2 + FLIP.swing / 2), TAU);
+export const flipperAim = (p: Pick<Part, 'angle' | 'side'>): number =>
+  mod(p.angle + (p.side ?? 1) * (Math.PI / 2 + FLIPPER_SHAPE.swing / 2), TAU);
 
 // ---- The tables ------------------------------------------------------------------------------
 // Each land is laid out round its Hold in clock terms: degrees clockwise from up, and distance out.
 export type PartSpec = Omit<Part, 'lit' | 'hitAt' | 'state'>;
-export const PARTS: PartSpec[] = [];
+export const PART_SPECS: PartSpec[] = [];
 export const FREE_RAILS: Rail[] = [];
 const D = Math.PI / 180;
 class Table {
@@ -72,7 +73,7 @@ class Table {
   private land: LandId;
   constructor(land: LandId) {
     this.land = land;
-    this.o = landOf(land);
+    this.o = landSpec(land);
   }
   /** Clock position to ground. */
   p(deg: number, r: number): Vec {
@@ -80,7 +81,7 @@ class Table {
   }
   private add(kind: PartKind, a: Vec, b: Vec, r: number, angle: number, more: Partial<Part> = {}): PartSpec {
     const part: PartSpec = {
-      id: `${this.land}:${kind}${PARTS.filter((otherPart) => otherPart.land === this.land && otherPart.kind === kind).length + 1}`,
+      id: `${this.land}:${kind}${PART_SPECS.filter((otherPart) => otherPart.land === this.land && otherPart.kind === kind).length + 1}`,
       kind,
       land: this.land,
       x: a.x,
@@ -91,7 +92,7 @@ class Table {
       angle,
       ...more,
     };
-    PARTS.push(part);
+    PART_SPECS.push(part);
     return part;
   }
   private round(
@@ -115,7 +116,7 @@ class Table {
     this.round('post', deg, r, size);
   }
   well(deg: number, r: number, dish = 78): void {
-    this.round('well', deg, r, Math.round(dish / DISH));
+    this.round('well', deg, r, Math.round(dish / WELL_DISH));
   }
   crystal(deg: number, r: number, power: Power, set?: string): void {
     this.round('crystal', deg, r, 24, deg * D, { power, ...(set ? { bank: `${this.land}:${set}` } : {}) });
@@ -146,9 +147,9 @@ class Table {
     );
   }
   /** Pivot, and the way it should send you. The rest pose follows from that. */
-  flipper(deg: number, r: number, aim: number, side: 1 | -1, length: number = FLIP.length): void {
+  flipper(deg: number, r: number, aim: number, side: 1 | -1, length: number = FLIPPER_SHAPE.length): void {
     const a = this.p(deg, r);
-    const rest = aim * D - side * (Math.PI / 2 + FLIP.swing / 2);
+    const rest = aim * D - side * (Math.PI / 2 + FLIPPER_SHAPE.swing / 2);
     this.line('flipper', a, pointAt(a, rest, length), 16, { side });
   }
   /** A straight row of drop targets from one place to another, facing the Hold. */
@@ -509,13 +510,13 @@ const SKINS: readonly [LandId, number, number, number][] = [
   ['plaster', 115.6, 140.2, 1650],
 ];
 for (const [land, from, to, r] of SKINS) {
-  const o = landOf(land);
+  const o = landSpec(land);
   const n = Math.round(((to - from) * D * r) / 190);
   for (let i = 0; i < n; i++) {
     const a = pointAt(o, (from + ((to - from) * i) / n) * D, r);
     const b = pointAt(o, (from + ((to - from) * (i + 1)) / n) * D, r);
-    PARTS.push({
-      id: `${land}:gate${PARTS.filter((part) => part.kind === 'gate' && part.land === land).length + 1}`,
+    PART_SPECS.push({
+      id: `${land}:gate${PART_SPECS.filter((part) => part.kind === 'gate' && part.land === land).length + 1}`,
       kind: 'gate',
       land,
       x: a.x,
@@ -540,7 +541,7 @@ const road = (landId: LandId, b: LandId, ...via: Vec[]): Road => ({
   id: `${landId}-${b}`,
   a: landId,
   b,
-  points: [landOf(landId), ...via, landOf(b)].map(({ x, y }) => ({ x, y })),
+  points: [landSpec(landId), ...via, landSpec(b)].map(({ x, y }) => ({ x, y })),
   width: 300,
 });
 export const ROADS: readonly Road[] = [
@@ -564,10 +565,10 @@ function toLine(p: Vec, a: Vec, b: Vec): number {
   return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
 }
 /** How far outside the playable ground a point is: negative within, positive in the wilds. */
-export function outside(x: number, y: number): number {
+export function distanceOutside(x: number, y: number): number {
   const p = { x, y };
   let d = Infinity;
-  for (const l of LANDS) d = Math.min(d, Math.hypot(x - l.x, y - l.y) - l.r);
+  for (const l of LAND_SPECS) d = Math.min(d, Math.hypot(x - l.x, y - l.y) - l.r);
   for (const r of ROADS)
     for (let i = 1; i < r.points.length; i++)
       d = Math.min(d, toLine(p, r.points[i - 1]!, r.points[i]!) - r.width);
@@ -575,14 +576,14 @@ export function outside(x: number, y: number): number {
 }
 /** 1 where play happens, 0 deep in the wilds. The ground may rise as this falls. */
 export function flatness(x: number, y: number): number {
-  const t = clamp((outside(x, y) - 20) / 260, 0, 1);
+  const t = clamp((distanceOutside(x, y) - 20) / 260, 0, 1);
   return 1 - t * t * (3 - 2 * t);
 }
 /** The land a place belongs to. */
 export function landAt(x: number, y: number): LandId {
   let best: LandId = 'suede';
   let near = Infinity;
-  for (const l of LANDS) {
+  for (const l of LAND_SPECS) {
     const d = Math.hypot(x - l.x, y - l.y) - l.r;
     if (d < near) {
       near = d;
@@ -592,7 +593,7 @@ export function landAt(x: number, y: number): LandId {
   return best;
 }
 /** Lumps that walk the open ground start here. */
-export const BURRS: readonly ({ land: LandId } & Vec)[] = (
+export const BURR_POSTS: readonly ({ land: LandId } & Vec)[] = (
   [
     ['gill', 285, 720],
     ['gill', 148, 1050],
@@ -606,12 +607,12 @@ export const BURRS: readonly ({ land: LandId } & Vec)[] = (
     ['plaster', 114, 1000],
     ['plaster', 345, 1000],
   ] as [LandId, number, number][]
-).map(([land, d, r]) => ({ land, ...pointAt(landOf(land), d * D, r) }));
+).map(([land, d, r]) => ({ land, ...pointAt(landSpec(land), d * D, r) }));
 
 /** Every rail, Holds' and free ones. */
-export function allGrooves(): Rail[] {
+export function makeRails(): Rail[] {
   return [
-    ...HOLDS.flatMap((spec) => {
+    ...HOLD_SPECS.flatMap((spec) => {
       const first = spec.spiral ? 1 : 0;
       const base = { x: spec.x, y: spec.y, holdId: spec.id, land: spec.land };
       return [
@@ -633,7 +634,7 @@ export function allGrooves(): Rail[] {
   ];
 }
 /** Things a body cannot pass through, as capsules, for anything that needs clear ground. */
-export const SOLID: ReadonlySet<PartKind> = new Set<PartKind>([
+export const SOLID_KINDS: ReadonlySet<PartKind> = new Set<PartKind>([
   'bumper',
   'sling',
   'flipper',
@@ -644,7 +645,7 @@ export const SOLID: ReadonlySet<PartKind> = new Set<PartKind>([
 ]);
 const cross = (a: Vec, b: Vec, c: Vec): number => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 /** Gap between two parts' edges; negative when they overlap. */
-export function gapBetween(
+export function gapBetweenParts(
   a: Pick<Part, 'x' | 'y' | 'x2' | 'y2' | 'r'>,
   b: Pick<Part, 'x' | 'y' | 'x2' | 'y2' | 'r'>,
 ): number {
@@ -661,38 +662,38 @@ export type LampJob =
   | { ring: string; turn: number }
   | { shot: string; step: number }
   | { set: string; index: number; of: number };
-export const LAMPS: Omit<Lamp, 'on'>[] = [];
+export const LAMP_SPECS: Omit<Lamp, 'on'>[] = [];
 export const LAMP_JOBS: LampJob[] = [];
 {
-  const solid = PARTS.filter((part) => part.kind !== 'gate').map((part) =>
+  const solid = PART_SPECS.filter((part) => part.kind !== 'gate').map((part) =>
     part.kind === 'well'
-      ? { ...part, r: part.r * DISH }
+      ? { ...part, r: part.r * WELL_DISH }
       : part.kind === 'sling' || part.kind === 'wall' || part.kind === 'flipper'
         ? part
         : { ...part, x2: part.x, y2: part.y },
   );
-  const rails = allGrooves();
+  const rails = makeRails();
   const lamp = (p: Vec, job: LampJob, set?: string): void => {
     if (!('ring' in job)) {
       const q = { ...p, x2: p.x, y2: p.y, r: 10 };
       if (
-        LAMPS.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 40) ||
-        solid.some((part) => gapBetween(q, part) < 8) ||
+        LAMP_SPECS.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 40) ||
+        solid.some((part) => gapBetweenParts(q, part) < 8) ||
         rails.some((rail) => !rail.spiral && Math.abs(Math.hypot(p.x - rail.x, p.y - rail.y) - rail.r) < 26)
       )
         return;
     }
-    LAMPS.push({ x: p.x, y: p.y, land: landAt(p.x, p.y), ...(set ? { bank: set } : {}) });
+    LAMP_SPECS.push({ x: p.x, y: p.y, land: landAt(p.x, p.y), ...(set ? { bank: set } : {}) });
     LAMP_JOBS.push(job);
   };
-  for (const spec of HOLDS) {
+  for (const spec of HOLD_SPECS) {
     const n = spec.kind === 'still' ? 32 : 24;
     for (let i = 0; i < n; i++)
-      lamp(pointAt(spec, (i * TAU) / n, outerRail(spec) + 34), { ring: spec.id, turn: i / n });
+      lamp(pointAt(spec, (i * TAU) / n, outerRailRadius(spec) + 34), { ring: spec.id, turn: i / n });
   }
   ROADS.forEach((r, road) => {
-    const a = outerRail(HOLDS.find((spec) => spec.land === r.a)!) + 100;
-    const b = outerRail(HOLDS.find((spec) => spec.land === r.b)!) + 100;
+    const a = outerRailRadius(HOLD_SPECS.find((spec) => spec.land === r.a)!) + 100;
+    const b = outerRailRadius(HOLD_SPECS.find((spec) => spec.land === r.b)!) + 100;
     let walked = 0;
     let total = 0;
     for (let i = 1; i < r.points.length; i++)
@@ -709,19 +710,22 @@ export const LAMP_JOBS: LampJob[] = [];
       walked += len;
     }
   });
-  for (const part of PARTS)
+  for (const part of PART_SPECS)
     if (part.kind === 'flipper')
       for (let i = 0; i < 3; i++)
-        lamp(pointAt({ x: (part.x + part.x2) / 2, y: (part.y + part.y2) / 2 }, aimOf(part), 110 + i * 56), {
-          shot: part.id,
-          step: i,
-        });
+        lamp(
+          pointAt({ x: (part.x + part.x2) / 2, y: (part.y + part.y2) / 2 }, flipperAim(part), 110 + i * 56),
+          {
+            shot: part.id,
+            step: i,
+          },
+        );
   for (const set of new Set(
-    PARTS.filter((part) => part.kind === 'drop' || part.kind === 'lane').map((part) => part.bank!),
+    PART_SPECS.filter((part) => part.kind === 'drop' || part.kind === 'lane').map((part) => part.bank!),
   )) {
-    const all = PARTS.filter((part) => part.bank === set && part.kind !== 'crystal');
+    const all = PART_SPECS.filter((part) => part.bank === set && part.kind !== 'crystal');
     all.forEach((part, index) => {
-      const home = landOf(part.land);
+      const home = landSpec(part.land);
       const lane = part.kind === 'lane';
       const to = angleOf(home.x - part.x, home.y - part.y);
       lamp(pointAt(part, to, lane ? 62 : 66), { set, index, of: all.length }, set);

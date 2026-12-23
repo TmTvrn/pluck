@@ -5,7 +5,7 @@ import type { Power } from '../../model/index.ts';
 import { facet, slab } from '../geometry/index.ts';
 import { crystal, matte, steel } from '../materials/index.ts';
 import { show, tint } from './debris.ts';
-import { rippleAt, rippled } from './ground-waves.ts';
+import { rippleHeightAt, withRipples } from '../ground/index.ts';
 
 type P3 = readonly [number, number, number];
 const cut = (p: readonly P3[]): THREE.BufferGeometry =>
@@ -232,7 +232,7 @@ export class Stamp {
     if (this.n >= this.cap) return;
     const i = this.n++;
     m4.compose(
-      p3.set(x, h + rippleAt(x, y), y),
+      p3.set(x, h + rippleHeightAt(x, y), y),
       q4.setFromEuler(e3.set(lean, -angle, 0)),
       s3.set(sx, sy, sz),
     ).toArray(this.mesh.instanceMatrix.array, i * 16);
@@ -343,7 +343,7 @@ export class Beads {
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     geometry.setAttribute('aBead', this.a);
     const mat = patched(
-      rippled(matte({ color: '#ffffff', feel: 'rubber', scale: 0.5, glow: '#e8c0a8' })),
+      withRipples(matte({ color: '#ffffff', feel: 'rubber', scale: 0.5, glow: '#e8c0a8' })),
       'bead',
       (s) => {
         s.vertexShader = s.vertexShader

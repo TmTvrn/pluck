@@ -5,15 +5,15 @@ import { TAU, angleOf, shortestTurn } from '../src/math/index.ts';
 import type { GameEvent, Part, World } from '../src/model/index.ts';
 import {
   BUMPER,
-  FLIP,
-  RETURNS,
+  FLIPPER,
+  RETURN_AFTER,
   SAUCER,
   SLING,
-  award,
+  awardPoints,
   flipperInReach,
   flipperTip,
 } from '../src/sim/table/index.ts';
-import { BODY, FREE, grabTimeLeft } from '../src/sim/top/index.ts';
+import { TOP_RADIUS, FLIGHT, grabTimeLeft } from '../src/sim/top/index.ts';
 import { D, DT, L, NONE, R, U, bench, has, idle, open, part, run } from './support/bench.ts';
 
 const table = (...parts: Part[]): World => {
@@ -37,7 +37,7 @@ test('a bumper always kicks, even at a crawl, and rests a beat', () => {
     go(world, 215, 0, v, 0);
     const e = run(world, 0.6);
     assert.equal(parts(e, 'bumper').length, 1, `${v}`);
-    assert.ok(world.top.vx < -BUMPER.least * 0.7 && speed(world) <= FREE.hard, `${v}: ${world.top.vx}`);
+    assert.ok(world.top.vx < -BUMPER.least * 0.7 && speed(world) <= FLIGHT.hard, `${v}: ${world.top.vx}`);
     assert.ok(world.top.spin > 0.42);
     assert.ok(world.score > 0);
   }
@@ -114,7 +114,7 @@ test('a flipper is a lever: faster at the tip, only with Z, and only within reac
     thrown(110) > thrown(80) + 60 && thrown(80) > thrown(50) + 120,
     `${thrown(110)} ${thrown(80)} ${thrown(50)}`,
   );
-  assert.ok(thrown(110) > 850 && thrown(110) <= FLIP.most + 50);
+  assert.ok(thrown(110) > 850 && thrown(110) <= FLIPPER.most + 50);
   assert.ok(Math.abs(thrown(110, false)) < 90);
   const p = part('flipper', 0, 0, 10, { x2: 120, y2: 0, side: -1 });
   const w = table(p);
@@ -164,7 +164,7 @@ test('targets fall, a finished set pays once, opens its gate, brings its crystal
   run(world, 0.4);
   assert.ok(world.top.x > 700, 'the gate is open');
   go(world, 0, 0, 0, 0);
-  run(world, RETURNS.drop);
+  run(world, RETURN_AFTER.drop);
   assert.equal(a.state, 0);
   assert.equal(b.state, 0);
   go(world, 0, 260, 0, 100);
@@ -258,7 +258,7 @@ test('combos count hits off the rails, multiply what they pay, wind the surge, a
   go(world, 0, 900, 300, 0);
   assert.ok(has(run(world, 0.5), 'latch'));
   assert.equal(world.combo, 0);
-  assert.ok(award(world, 100, 0, 0) >= 100);
+  assert.ok(awardPoints(world, 100, 0, 0) >= 100);
 });
 test('shots bank off bumpers with one more point of strength, and knock targets down', () => {
   const world = table(part('bumper', 300, 0, 50), part('drop', -200, 0, 18));
@@ -352,7 +352,7 @@ test('long soaks among dozens of parts at every speed: nothing tunnels, sticks, 
       }
       assert.ok(Number.isFinite(top.x + top.y + top.vx + top.vy));
       assert.ok(Math.abs(top.x) < S && Math.abs(top.y) < S, `${seed}: out at ${top.x}, ${top.y}`);
-      assert.ok(speed(world) <= FREE.hard + 1);
+      assert.ok(speed(world) <= FLIGHT.hard + 1);
       assert.ok(
         Math.hypot(top.x - px, top.y - py) < 40,
         `${seed}/${n}: jumped ${Math.hypot(top.x - px, top.y - py)}`,
@@ -360,8 +360,8 @@ test('long soaks among dozens of parts at every speed: nothing tunnels, sticks, 
       for (const part of world.parts)
         if (part.kind === 'bumper' || part.kind === 'post' || (part.kind === 'drop' && part.state < 1))
           assert.ok(
-            Math.hypot(top.x - part.x, top.y - part.y) > part.r + BODY - 3,
-            `${seed}: inside a ${part.kind} by ${part.r + BODY - Math.hypot(top.x - part.x, top.y - part.y)}`,
+            Math.hypot(top.x - part.x, top.y - part.y) > part.r + TOP_RADIUS - 3,
+            `${seed}: inside a ${part.kind} by ${part.r + TOP_RADIUS - Math.hypot(top.x - part.x, top.y - part.y)}`,
           );
       fast = Math.max(fast, speed(world));
       if (top.mode === 'free' && !i.x && !i.y && Math.hypot(top.x - ax, top.y - ay) < 3) {

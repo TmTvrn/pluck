@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { TAU } from '../../math/index.ts';
 import type { Rail, World } from '../../model/index.ts';
-import { LOOK } from '../../theme/index.ts';
-import type { Piece } from '../geometry/index.ts';
+import { LAND_LOOK } from '../../theme/index.ts';
+import type { ToyPiece } from '../geometry/index.ts';
 import { fuse, join, lathe } from '../geometry/index.ts';
 import { matte, steel } from '../materials/index.ts';
-import { LAND_IDS } from './terrain.ts';
+import { LAND_IDS } from '../ground/index.ts';
 export const GAUGE = 10;
 export const RAIL_TOP = 12;
 const open = (rail: Rail): boolean => Boolean(rail.spiral);
@@ -90,7 +90,7 @@ export function buildRails(world: World): THREE.Group {
         }
       for (const all of groups.values()) {
         const wires: THREE.BufferGeometry[] = [];
-        const ties: Piece[] = [];
+        const ties: ToyPiece[] = [];
         for (const rail of all) {
           for (const s of [-GAUGE, GAUGE]) wires.push(wire(rail, s, RAIL_TOP - 4.2, 4.2, fine));
           const turns = Math.abs(rail.spiral?.turns ?? 1);
@@ -98,7 +98,11 @@ export function buildRails(world: World): THREE.Group {
           const n = Math.max(3, Math.round((turns * TAU * mean) / 128));
           for (let i = open(rail) ? 1 : 0; i < n; i++) {
             const p = at(rail, i / n, 0);
-            ties.push({ g: pad.clone().translate(p.x, 0, p.z), color: LOOK[landId].hold, foot: [0.5, 5] });
+            ties.push({
+              g: pad.clone().translate(p.x, 0, p.z),
+              color: LAND_LOOK[landId].hold,
+              foot: [0.5, 5],
+            });
           }
           if (open(rail))
             for (const t of [0, 1]) {
@@ -115,7 +119,7 @@ export function buildRails(world: World): THREE.Group {
                   3,
                   24,
                 ).translate(p.x, 0, p.z),
-                color: LOOK[landId].hold,
+                color: LAND_LOOK[landId].hold,
                 foot: [0.5, 8],
               });
             }

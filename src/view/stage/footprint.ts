@@ -1,7 +1,7 @@
 // What the lens really covers on the ground: much less than a circle, so much less to draw.
 import * as THREE from 'three';
 import type { Frame } from './stage.ts';
-export interface Foot {
+export interface Footprint {
   x0: number;
   x1: number;
   y0: number;
@@ -9,7 +9,7 @@ export interface Foot {
 }
 const v = new THREE.Vector3();
 /** Fills `o` with the ground box under the four corners of the screen, plus a margin for tall things and shadows. */
-export function footprint(frame: Frame, o: Foot, margin = 150): Foot {
+export function measureFootprint(frame: Frame, o: Footprint, margin = 150): Footprint {
   const c = frame.lens.position;
   const most = frame.camera.distance * 2.1;
   frame.lens.updateMatrixWorld();
@@ -34,5 +34,5 @@ export function footprint(frame: Frame, o: Foot, margin = 150): Foot {
   o.y1 += margin;
   return o;
 }
-export const within = (o: Foot, x: number, y: number, r = 0): boolean =>
+export const isWithin = (o: Footprint, x: number, y: number, r = 0): boolean =>
   x > o.x0 - r && x < o.x1 + r && y > o.y0 - r && y < o.y1 + r;

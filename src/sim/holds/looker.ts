@@ -1,7 +1,7 @@
 // The eye. The gentle first lesson: it looks, what it looks at fires, you throw it back.
 import { TAU, mod } from '../../math/index.ts';
 import type { Hold, Power } from '../../model/index.ts';
-import type { Kind } from './common.ts';
+import type { HoldBehaviour } from './common.ts';
 import { aiming, makeArcCell, bearing, feed, near, swell, swelling, takeAim, turnBy } from './common.ts';
 const RINGS: readonly { r: number; n: number; speed: number; powers: readonly (Power | undefined)[] }[] = [
   { r: 118, n: 10, speed: 0.2, powers: ['push', undefined, 'mend', undefined, 'bore'] },
@@ -35,7 +35,7 @@ const w0 = (hold: Hold): number => {
   hold.memory.idleA = (hold.memory.idleA ?? 0) + 0.004;
   return hold.memory.idleA;
 };
-export const looker: Kind = {
+export const looker: HoldBehaviour = {
   hp: 5,
   organ: 62,
   reach: 640,

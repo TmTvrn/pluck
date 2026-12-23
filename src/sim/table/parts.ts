@@ -13,11 +13,11 @@
 import type { Vec } from '../../math/index.ts';
 import { angleOf, clamp, shortestTurn } from '../../math/index.ts';
 import type { GameEvent, Part, PartKind, Shot, World } from '../../model/index.ts';
-import { BODY, grabTimeLeft, grabTop, makeNoise, releaseTop, windUp } from '../top/index.ts';
+import { TOP_RADIUS, grabTimeLeft, grabTop, makeNoise, releaseTop, addSpin } from '../top/index.ts';
 
 export const THIN = 7;
 /** `tip` is how fast the end of any flipper travels: a longer one swings slower. */
-export const FLIP = {
+export const FLIPPER = {
   swing: 1,
   tip: 900,
   stay: 0.1,
@@ -35,7 +35,7 @@ export const WELL = {
   /** Turn round one this far and it throws you on. */ sweep: 1.1,
   throws: 190,
 } as const;
-export const RETURNS = { drop: 9, lane: 2.5, crystal: 14 } as const;
+export const RETURN_AFTER = { drop: 9, lane: 2.5, crystal: 14 } as const;
 /** Points before combo and spin multiply them. */
 export const POINTS: Partial<Record<PartKind | 'turn' | 'set' | 'hot', number>> = {
   bumper: 100,
@@ -104,7 +104,7 @@ const comboAt = new WeakMap<World, number>();
 /** What spin is worth: 1 to 5. */
 export const spinMultiplier = (world: World): number => 1 + Math.floor(clamp(world.top.spin, 0, 1) * 4.2);
 /** Pays points, multiplied by spin and by the running combo. Anyone may call it. */
-export function award(world: World, points: number, x: number, y: number): number {
+export function awardPoints(world: World, points: number, x: number, y: number): number {
   const n = Math.round((points * spinMultiplier(world) * (1 + Math.min(world.combo, 20) * 0.25)) / 10) * 10;
   world.score += n;
   world.events.push({ type: 'score', points: n, x, y });
@@ -133,10 +133,10 @@ function ring(
   world.events.push({ type: 'part', kind: part.kind, id: part.id, x, y, nx, ny, speed });
   if (!solo) link(world, x, y);
   const pay = POINTS[part.kind] ?? 0;
-  if (pay) award(world, pay, x, y);
+  if (pay) awardPoints(world, pay, x, y);
   if (loud > 0) makeNoise(world, x, y, loud);
   const wind = (WINDS[part.kind] ?? 0) * (solo ? 0.6 : 1 + Math.min(world.combo, 10) * 0.08);
-  if (wind) windUp(world, wind);
+  if (wind) addSpin(world, wind);
 }
 
 // ---- Shapes ---------------------------------------------------------------------------------
@@ -144,10 +144,11 @@ const isSegment = (part: Part): boolean =>
   part.kind === 'sling' || part.kind === 'wall' || part.kind === 'gate' || part.kind === 'flipper';
 const thickOf = (part: Part): number => (part.r > 0 ? part.r : THIN);
 /** Seconds a flipper takes to come up. */
-const upOf = (part: Part): number => (FLIP.swing * Math.hypot(part.x2 - part.x, part.y2 - part.y)) / FLIP.tip;
+const upOf = (part: Part): number =>
+  (FLIPPER.swing * Math.hypot(part.x2 - part.x, part.y2 - part.y)) / FLIPPER.tip;
 /** Where the far end of a flipper is now. */
 export function flipperTip(part: Part): Vec {
-  const a = (part.side ?? 1) * FLIP.swing * part.state;
+  const a = (part.side ?? 1) * FLIPPER.swing * part.state;
   const dx = part.x2 - part.x;
   const dy = part.y2 - part.y;
   const c = Math.cos(a);
@@ -281,7 +282,7 @@ export function traceParts(
       (only && part.kind !== only) ||
       (part.kind === 'flipper' &&
         part.state &&
-        radius >= BODY / 2 &&
+        radius >= TOP_RADIUS / 2 &&
         memos.get(part)?.spent &&
         swinging(part))
     )
@@ -330,7 +331,7 @@ export function traceParts(
   return found;
 }
 /** Moves a circle out of any part that has come to overlap it (a flipper swung, a target stood up). True if it moved. */
-export function pushOut(
+export function pushOutOfParts(
   world: World,
   v: Vec,
   radius: number,
@@ -414,9 +415,9 @@ function deflect(
       const closing = into + lift;
       if (closing <= 0 || (kick && memoOf(part).spent && lift > 0)) return into;
       if (lift > 60) {
-        set(clamp(lift + closing * FLIP.live, FLIP.least, FLIP.most));
+        set(clamp(lift + closing * FLIPPER.live, FLIPPER.least, FLIPPER.most));
         if (kick) memoOf(part).spent = true;
-      } else set(into * FLIP.rest);
+      } else set(into * FLIPPER.rest);
       break;
     }
     case 'wall': {
@@ -530,7 +531,7 @@ export function rollOver(world: World, x0: number, y0: number, x1: number, y1: n
   for (const part of world.parts) {
     if (part.kind !== 'lane' && part.kind !== 'spinner' && part.kind !== 'crystal' && part.kind !== 'saucer')
       continue;
-    const reach = part.r + BODY;
+    const reach = part.r + TOP_RADIUS;
     if (Math.abs(part.x - x1) > reach + 30 || Math.abs(part.y - y1) > reach + 30) continue;
     const d = near(part, x0, y0, x1, y1);
     const v = Math.hypot(top.vx, top.vy);
@@ -540,13 +541,13 @@ export function rollOver(world: World, x0: number, y0: number, x1: number, y1: n
     if (part.kind === 'lane') {
       if (d > Math.max(10, part.r) + 6 || part.state === 1) continue;
       part.state = 1;
-      m.back = part.bank ? Infinity : world.time + RETURNS.lane;
+      m.back = part.bank ? Infinity : world.time + RETURN_AFTER.lane;
       ring(world, part, part.x, part.y, nx, ny, v, 0.1);
       settle(world, part);
     } else if (part.kind === 'crystal') {
       if (d > reach || part.state === 1 || !part.power || top.held.length >= 3) continue;
       part.state = 1;
-      m.back = part.bank ? Infinity : world.time + RETURNS.crystal;
+      m.back = part.bank ? Infinity : world.time + RETURN_AFTER.crystal;
       top.held.push({ power: part.power, hot: false });
       ring(world, part, part.x, part.y, nx, ny, v, 0.1);
       world.events.push({
@@ -593,7 +594,7 @@ export function rollOver(world: World, x0: number, y0: number, x1: number, y1: n
 }
 function fell(world: World, part: Part): void {
   part.state = 1;
-  memoOf(part).back = part.bank ? Infinity : world.time + RETURNS.drop;
+  memoOf(part).back = part.bank ? Infinity : world.time + RETURN_AFTER.drop;
 }
 /** Has that finished its set? Then it pays, opens its gates, brings back its crystals, and begins again later. */
 function settle(world: World, part: Part): void {
@@ -608,7 +609,7 @@ function settle(world: World, part: Part): void {
     x += otherPart.x / all.length;
     y += otherPart.y / all.length;
     otherPart.lit = 1;
-    memoOf(otherPart).back = world.time + RETURNS[otherPart.kind as 'drop' | 'lane'];
+    memoOf(otherPart).back = world.time + RETURN_AFTER[otherPart.kind as 'drop' | 'lane'];
   }
   for (const otherPart of world.parts)
     if (otherPart.bank === part.bank) {
@@ -622,8 +623,8 @@ function settle(world: World, part: Part): void {
       }
     }
   world.events.push({ type: 'bank-cleared', bank: part.bank, x, y });
-  award(world, POINTS.set!, x, y);
-  windUp(world, 0.14);
+  awardPoints(world, POINTS.set!, x, y);
+  addSpin(world, 0.14);
   makeNoise(world, x, y, 0.9);
 }
 
@@ -632,12 +633,12 @@ function settle(world: World, part: Part): void {
 function reached(part: Part, x: number, y: number): boolean {
   const len = Math.hypot(part.x2 - part.x, part.y2 - part.y);
   const d = Math.hypot(x - part.x, y - part.y);
-  if (d > len + BODY + 8 || d < 14) return false;
+  if (d > len + TOP_RADIUS + 8 || d < 14) return false;
   const ahead =
     shortestTurn(angleOf(part.x2 - part.x, part.y2 - part.y), angleOf(x - part.x, y - part.y)) *
     (part.side ?? 1);
-  const wide = Math.asin(Math.min(1, (BODY + thickOf(part)) / d));
-  return ahead > -0.12 && ahead < FLIP.swing + wide * 0.85;
+  const wide = Math.asin(Math.min(1, (TOP_RADIUS + thickOf(part)) / d));
+  return ahead > -0.12 && ahead < FLIPPER.swing + wide * 0.85;
 }
 /** Down, or nearly, and not already on its way up. */
 const ready = (part: Part): boolean => part.state < 0.3 && !swinging(part);
@@ -655,7 +656,7 @@ export function flipperInReach(world: World): Part | undefined {
   );
 }
 /** Swings whatever flippers have the top in reach. False if none do. */
-export function flip(world: World): boolean {
+export function swingFlipper(world: World): boolean {
   const first = flipperInReach(world);
   if (!first) return false;
   const top = world.top;
@@ -667,7 +668,7 @@ export function flip(world: World): boolean {
         Math.hypot(part.x - top.x, part.y - top.y) < 320 &&
         reached(part, top.x, top.y))
     ) {
-      memoOf(part).omega = ((part.side ?? 1) * FLIP.swing) / upOf(part);
+      memoOf(part).omega = ((part.side ?? 1) * FLIPPER.swing) / upOf(part);
       memoOf(part).spent = false;
       part.lit = 1;
       const e = flipperTip(part);
@@ -692,7 +693,7 @@ export const falloff = (d: number, reach: number): number => {
   return u >= 1 ? 0 : Math.min(1.25, 2 * (1 - u)) * Math.min(1, u / 0.12);
 };
 /** Acceleration at a point from every well. Adds into `out`. */
-export function wellsAt(world: World, x: number, y: number, out: Vec): void {
+export function addWellPull(world: World, x: number, y: number, out: Vec): void {
   for (const part of world.parts)
     if (part.kind === 'well') {
       const dx = part.x - x;
@@ -752,12 +753,12 @@ export function updateParts(world: World, dt: number): void {
           part.state = Math.min(1, part.state + dt / upOf(part));
           if (part.state >= 1) {
             m.omega = 0;
-            m.stay = FLIP.stay;
+            m.stay = FLIPPER.stay;
           }
         } else if (m.stay > 0) m.stay -= dt;
         else if (part.state > 0) {
-          part.state = Math.max(0, part.state - dt / FLIP.down);
-          m.omega = part.state > 0 ? (-(part.side ?? 1) * FLIP.swing) / FLIP.down : 0;
+          part.state = Math.max(0, part.state - dt / FLIPPER.down);
+          m.omega = part.state > 0 ? (-(part.side ?? 1) * FLIPPER.swing) / FLIPPER.down : 0;
         } else m.omega = 0;
         break;
       }
@@ -767,7 +768,7 @@ export function updateParts(world: World, dt: number): void {
         m.turns += Math.abs(part.state) * dt;
         if (m.turns > Math.PI * 2) {
           m.turns -= Math.PI * 2;
-          award(world, POINTS.turn!, part.x, part.y);
+          awardPoints(world, POINTS.turn!, part.x, part.y);
         }
         part.state *= Math.exp(-dt * 0.9);
         if (Math.abs(part.state) < 0.5) part.state = 0;
@@ -778,7 +779,7 @@ export function updateParts(world: World, dt: number): void {
         if (
           part.state === 1 &&
           world.time >= memoOf(part).back &&
-          Math.hypot(top.x - part.x, top.y - part.y) > part.r + BODY + 6
+          Math.hypot(top.x - part.x, top.y - part.y) > part.r + TOP_RADIUS + 6
         ) {
           part.state = 0;
           part.lit = 0.5;

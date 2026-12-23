@@ -3,9 +3,9 @@
 // a handful of takes of each, and never played twice at quite the same size.
 import { clamp } from '../math/index.ts';
 import type { GameEvent, HoldKind, LandId, Power, World } from '../model/index.ts';
-import { Near } from '../sim/top/index.ts';
-import type { Thing } from './struck-objects.ts';
-import { OBJECTS, noise, word } from './struck-objects.ts';
+import { NearMissWatch, rammed } from '../sim/top/index.ts';
+import type { StruckObject } from './struck-objects.ts';
+import { STRUCK_OBJECTS, noise, word } from './struck-objects.ts';
 
 /** Where a sound goes. big is never ducked and never muffled by slow motion. */
 type Bus = 'sfx' | 'big';
@@ -54,7 +54,7 @@ const PLACE: Record<
     air: number;
     q: number;
     chime: readonly [number, number];
-    stirs: readonly Thing[];
+    stirs: readonly StruckObject[];
     size: readonly [number, number];
   }
 > = {
@@ -65,11 +65,6 @@ const PLACE: Record<
   tendon: { air: 260, q: 1.4, chime: [0.6, 1.2], stirs: ['creak', 'creak', 'tock'], size: [0.8, 1.4] },
   plaster: { air: 520, q: 0.7, chime: [0.45, 1.4], stirs: ['tock', 'glass'], size: [1.2, 1.8] },
 };
-/** Did the top itself strike here, at speed? Nothing else says so: a throw lands far from you. */
-export const rammed = (world: World, x: number, y: number): boolean => {
-  const top = world.top;
-  return top.mode === 'free' && Math.hypot(top.x - x, top.y - y) < 95 && Math.hypot(top.vx, top.vy) > 200;
-};
 const VOICES = 22;
 const KEEP = 6; // voices, and how many of them small sounds may never take
 const vary = (v: number, by = 0.06): number => v * (1 + (Math.random() * 2 - 1) * by);
@@ -77,7 +72,7 @@ const span = (a: number, b: number): number => a + (b - a) * Math.random();
 
 export class Sound {
   muted = false;
-  private near = new Near();
+  private near = new NearMissWatch();
   private ctx: BaseAudioContext | undefined;
   private live: AudioContext | undefined;
   private held = false;
@@ -91,7 +86,7 @@ export class Sound {
   private lastTake = new Map<string, number>();
   private voices = new Set<Voice>();
   private last = new Map<string, number>();
-  private todo: Thing[] = [];
+  private todo: StruckObject[] = [];
   private hum!: {
     gain: GainNode;
     cut: BiquadFilterNode;
@@ -270,7 +265,7 @@ export class Sound {
     src.connect(high);
     high.connect(gain(0.45, rg));
     this.roll = { gain: rg, low, high };
-    this.todo = (Object.keys(OBJECTS) as Thing[]).flatMap((k) => [k, k, k]);
+    this.todo = (Object.keys(STRUCK_OBJECTS) as StruckObject[]).flatMap((k) => [k, k, k]);
   }
   private buffer(data: Float32Array): AudioBuffer {
     const c = this.ctx!;
@@ -279,11 +274,11 @@ export class Sound {
     return b;
   }
   /** One of a few takes of an object, made the first time it is needed. */
-  private take(k: Thing): AudioBuffer {
+  private take(k: StruckObject): AudioBuffer {
     let l = this.takes.get(k);
     if (!l) this.takes.set(k, (l = []));
     if (l.length < 4 && (l.length === 0 || Math.random() < 0.3)) {
-      l.push(this.buffer(OBJECTS[k](this.ctx!.sampleRate, Math.random)));
+      l.push(this.buffer(STRUCK_OBJECTS[k](this.ctx!.sampleRate, Math.random)));
       this.lastTake.set(k, l.length - 1);
       return l[l.length - 1]!;
     }
@@ -356,7 +351,7 @@ export class Sound {
     source.stop(t + dur * 1.1 + 0.02);
   }
   /** Strikes an object. */
-  private hit(k: Thing | AudioBuffer, o: Hit): void {
+  private hit(k: StruckObject | AudioBuffer, o: Hit): void {
     const c = this.ctx!;
     const t = Math.max(c.currentTime, o.t ?? 0);
     if (o.gain < 0.004 || !this.seat(o.rank ?? 1, t)) return;
@@ -444,7 +439,7 @@ export class Sound {
       if (k) {
         let l = this.takes.get(k);
         if (!l) this.takes.set(k, (l = []));
-        if (l.length < 4) l.push(this.buffer(OBJECTS[k](c.sampleRate, Math.random)));
+        if (l.length < 4) l.push(this.buffer(STRUCK_OBJECTS[k](c.sampleRate, Math.random)));
       }
     } // a take a frame, so the first strike of anything never stutters
     if (dt > 0) {

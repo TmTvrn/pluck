@@ -1,8 +1,8 @@
 // How things feel, baked once into one stack of tiling textures.
 // Red and green hold the slope, blue the height, alpha how open the surface is to the light.
 import * as THREE from 'three';
-import type { Feel } from '../../theme/index.ts';
-export const FEEL_ID: Record<Feel, number> = {
+import type { Surface } from '../../theme/index.ts';
+export const SURFACE_ID: Record<Surface, number> = {
   rubber: 0,
   flock: 1,
   ribbed: 2,
@@ -13,7 +13,7 @@ export const FEEL_ID: Record<Feel, number> = {
   hide: 7,
 };
 /** One tile covers this many texture units; world size is TILE / scale. */
-export const TILE = 24;
+export const TEXTURE_TILE = 24;
 const SIZE = 256;
 const hash = (x: number, y: number, s: number): number => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177);
@@ -68,7 +68,7 @@ const ss = (a: number, b: number, x: number): number => {
 };
 const S2 = Math.PI * 2;
 const SURFACE: Record<
-  Feel,
+  Surface,
   { h: (u: number, v: number) => number; /** Relief, in tile widths. */ deep: number }
 > = {
   rubber: {
@@ -148,12 +148,12 @@ const SURFACE: Record<
 };
 let stack: THREE.DataArrayTexture | undefined;
 /** The stack, one layer per feel. Baked on first use. */
-export function feels(): THREE.DataArrayTexture {
+export function bakeSurfaces(): THREE.DataArrayTexture {
   if (stack) return stack;
   const N = SIZE;
   const d = new Uint8Array(N * N * 4 * 8);
   const h = new Float32Array(N * N);
-  for (const [name, id] of Object.entries(FEEL_ID) as [Feel, number][]) {
+  for (const [name, id] of Object.entries(SURFACE_ID) as [Surface, number][]) {
     const { h: f, deep } = SURFACE[name];
     let sum = 0;
     for (let j = 0; j < N; j++)

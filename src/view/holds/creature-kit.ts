@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Power } from '../../model/index.ts';
-import { POWER, ROLE } from '../../theme/index.ts';
-import { gem } from '../geometry/index.ts';
+import { POWER_COLOR, ROLE_COLOR } from '../../theme/index.ts';
+import { gemShape } from '../geometry/index.ts';
 import type { MatteOptions } from '../materials/index.ts';
 import { crystal, matte } from '../materials/index.ts';
 
@@ -353,7 +353,7 @@ export class Slabs extends Pool {
     geometry.setAttribute('aSoft', feel);
     const shape = {
       ...SLAB,
-      uniforms: { uWarn: { value: new THREE.Color(ROLE.warn) }, uRaw: { value: new THREE.Color(raw) } },
+      uniforms: { uWarn: { value: new THREE.Color(ROLE_COLOR.warn) }, uRaw: { value: new THREE.Color(raw) } },
     };
     super(geometry, flesh({ ...o, color: '#ffffff' }, m, shape).mat, max, parent);
     this.box = box;
@@ -414,7 +414,10 @@ export class Many extends Pool {
       geometry,
       flesh(o, m, {
         ...MANY,
-        uniforms: { uWarn: { value: new THREE.Color(ROLE.warn) }, uRaw: { value: new THREE.Color(raw) } },
+        uniforms: {
+          uWarn: { value: new THREE.Color(ROLE_COLOR.warn) },
+          uRaw: { value: new THREE.Color(raw) },
+        },
       }).mat,
       max,
       parent,
@@ -473,11 +476,11 @@ export class Hoops extends Pool {
 class Gems extends Pool {
   private lit: THREE.InstancedBufferAttribute;
   constructor(power: Power, parent: THREE.Object3D, max: number) {
-    const g = gem(power).clone();
+    const g = gemShape(power).clone();
     const l = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
     l.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aLit', l);
-    super(g, crystal({ color: POWER[power] }), max, parent);
+    super(g, crystal({ color: POWER_COLOR[power] }), max, parent);
     this.lit = l;
   }
   put(m: THREE.Matrix4, lit: number): void {
@@ -489,7 +492,7 @@ class Gems extends Pool {
   }
 }
 /** Every crystal with a power in it, wherever it is: in a cell, in the air, or on you. Holds open the tray, actors close it. A matrix of scale 1 is a stone of radius 1. */
-export class Tray {
+export class GemTray {
   private all: Record<Power, Gems>;
   constructor(parent: THREE.Object3D) {
     const g = (power: Power): Gems => new Gems(power, parent, 72);
@@ -508,10 +511,10 @@ export class Tray {
     for (const g of Object.values(this.all)) g.back(on);
   }
 }
-const trays = new WeakMap<THREE.Scene, Tray>();
-export function trayOf(scene: THREE.Scene): Tray {
+const trays = new WeakMap<THREE.Scene, GemTray>();
+export function sharedGemTray(scene: THREE.Scene): GemTray {
   let t = trays.get(scene);
-  if (!t) trays.set(scene, (t = new Tray(scene)));
+  if (!t) trays.set(scene, (t = new GemTray(scene)));
   return t;
 }
 

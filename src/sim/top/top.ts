@@ -3,13 +3,20 @@ import type { Vec } from '../../math/index.ts';
 import { TAU, angleOf, pointAt, clamp, mod, shortestTurn } from '../../math/index.ts';
 import type { Rail, Hold, Intent, HoldImpact, Top, World } from '../../model/index.ts';
 import { damageCell, damageOrgan, pullAt, traceHolds } from '../holds/index.ts';
-import { flip, pushOut, rollOver, strikeByTop, traceParts, wellsAt } from '../table/index.ts';
+import {
+  swingFlipper,
+  pushOutOfParts,
+  rollOver,
+  strikeByTop,
+  traceParts,
+  addWellPull,
+} from '../table/index.ts';
 
 /** The top's radius on the ground. On a rail it is held up on its point and slips past what it would otherwise brush. */
-export const BODY = 24;
+export const TOP_RADIUS = 24;
 const RIDING = 14;
 /** Every number the hands can feel. Speeds are units a second, rates are per second. */
-export const RIDE = {
+export const RIDING_TUNING = {
   /** Speed along any rail; tight rails are limited by `turn` (rad/s) so they do not blur. */ cruise: 440,
   turn: 3.6,
   gather: 9,
@@ -29,7 +36,7 @@ export const RIDE = {
   kick: 290,
   /** How much of a pull along the rail is felt. */ pull: 0.22,
 } as const;
-export const FREE = {
+export const FLIGHT = {
   thrust: 860,
   brake: 1.35,
   /** Bends the path a little toward the arrow, rad/s. More would be a car. */ grip: 0.9,
@@ -126,7 +133,7 @@ function handsOf(top: Top): Hands {
       underDirY: 0,
       off: 0,
       offV: 0,
-      spring: RIDE.hopSpring,
+      spring: RIDING_TUNING.hopSpring,
       hop: 0,
       leftFor: 0,
       glide: 0,
@@ -225,7 +232,7 @@ export function strikeTop(world: World, amount: number, from: string, kx = 0, ky
   return true;
 }
 /** Adds spin. Easy to win back when low, hard to hold when high. */
-export function windUp(world: World, amount: number): void {
+export function addSpin(world: World, amount: number): void {
   const top = world.top;
   if (top.mode === 'down') return;
   top.spin = amount < 0 ? Math.max(0, top.spin + amount) : Math.min(1, top.spin + amount * (1.55 - top.spin));
@@ -336,15 +343,15 @@ export function launchTop(world: World, vx: number, vy: number): boolean {
   return true;
 }
 /** Which way the arrows lean now, or nothing. */
-export const leaning = (top: Top): Vec | undefined => {
+export const leanDirection = (top: Top): Vec | undefined => {
   const h = handsOf(top);
   return h.kx || h.ky ? { x: h.kx, y: h.ky } : undefined;
 };
 const limit = (top: Top): void => {
   const v = Math.hypot(top.vx, top.vy);
-  if (v > FREE.hard) {
-    top.vx *= FREE.hard / v;
-    top.vy *= FREE.hard / v;
+  if (v > FLIGHT.hard) {
+    top.vx *= FLIGHT.hard / v;
+    top.vy *= FLIGHT.hard / v;
   }
 };
 
@@ -420,15 +427,15 @@ export function updateTop(world: World, dt: number, intent: Intent): void {
     top.vy *= k;
     top.orbit = 0;
     if (
-      !traceParts(world, top.x, top.y, top.x + top.vx * dt, top.y + top.vy * dt, BODY) &&
-      !traceHolds(world, top.x, top.y, top.x + top.vx * dt, top.y + top.vy * dt, BODY)
+      !traceParts(world, top.x, top.y, top.x + top.vx * dt, top.y + top.vy * dt, TOP_RADIUS) &&
+      !traceHolds(world, top.x, top.y, top.x + top.vx * dt, top.y + top.vy * dt, TOP_RADIUS)
     ) {
       top.x += top.vx * dt;
       top.y += top.vy * dt;
     }
   } else if (top.mode === 'held') struggle(world, top, h, dt, pressed.length + Number(intent.surge));
   else {
-    if (h.press > 0 && flip(world)) h.press = 0;
+    if (h.press > 0 && swingFlipper(world)) h.press = 0;
     else if (intent.surge && top.surgeCooldown > SURGE.buffer) world.events.push({ type: 'no-surge' });
     if (rail) {
       for (const p of pressed) if (top.mode === 'rail') decide(world, top, h, rail, p);
@@ -557,7 +564,7 @@ function decide(world: World, top: Top, h: Hands, rail: Rail, p: Press): void {
   // On the diagonals only two arrows together point straight in or out, so a pair is read first.
   if (both && !p.whole) {
     const c = (h.kx * ox + h.ky * oy) * Math.SQRT1_2;
-    if (Math.abs(c) > Math.cos(RIDE.pair)) {
+    if (Math.abs(c) > Math.cos(RIDING_TUNING.pair)) {
       if (young) h.dir = h.was = 0;
       changeLane(world, top, h, rail, c > 0, { x: h.kx * Math.SQRT1_2, y: h.ky * Math.SQRT1_2 });
       return;
@@ -570,7 +577,11 @@ function decide(world: World, top: Top, h: Hands, rail: Rail, p: Press): void {
   const away =
     rail.spiral !== undefined || (out && !beside(world, top, rail, 1) && !touching(world, top, rail, p, 40));
   // Rolling a finger on to the next arrow a little early is still "keep going", not "dive in".
-  const cone = away ? RIDE.letGo : h.dir && both && along * h.dir > 0 ? RIDE.pair : RIDE.lane;
+  const cone = away
+    ? RIDING_TUNING.letGo
+    : h.dir && both && along * h.dir > 0
+      ? RIDING_TUNING.pair
+      : RIDING_TUNING.lane;
   if (Math.abs(rad) > Math.cos(cone)) {
     if (p.whole && young) h.dir = h.was = 0;
     if (out || rail.spiral || beside(world, top, rail, -1)) {
@@ -621,7 +632,7 @@ function touching(
 }
 function changeLane(world: World, top: Top, h: Hands, rail: Rail, out: boolean, p: Vec): void {
   if (h.hop > 0) {
-    h.want = { out, x: p.x, y: p.y, left: RIDE.buffer };
+    h.want = { out, x: p.x, y: p.y, left: RIDING_TUNING.buffer };
     return;
   }
   const near = out ? touching(world, top, rail, p, 40) : undefined;
@@ -638,8 +649,8 @@ function changeLane(world: World, top: Top, h: Hands, rail: Rail, out: boolean, 
     if (Math.abs(r1 - r) < 170) {
       h.off += r - r1;
       h.offV = 0;
-      h.spring = RIDE.hopSpring;
-      h.hop = RIDE.hop;
+      h.spring = RIDING_TUNING.hopSpring;
+      h.hop = RIDING_TUNING.hop;
       top.railId = otherRail.id;
       top.angle = otherRail.spiral ? a : mod(a, TAU);
       top.orbit = v / r1;
@@ -651,10 +662,10 @@ function changeLane(world: World, top: Top, h: Hands, rail: Rail, out: boolean, 
 }
 /** The slingshot: all of the swing, a little more, and a shove outward (or, off a spiral, inward). side 0 runs off an end. */
 function castOff(world: World, top: Top, h: Hands, rail: Rail, side: number): void {
-  const v = top.orbit * railRadiusAt(rail, top.angle) * (side ? RIDE.sling : 1);
+  const v = top.orbit * railRadiusAt(rail, top.angle) * (side ? RIDING_TUNING.sling : 1);
   const ox = Math.sin(top.angle);
   const oy = -Math.cos(top.angle);
-  const k = RIDE.kick * side;
+  const k = RIDING_TUNING.kick * side;
   top.vx = -oy * v + ox * k;
   top.vy = ox * v + oy * k;
   leave(top, h, rail);
@@ -667,7 +678,7 @@ function leave(top: Top, h: Hands, rail: Rail): void {
   top.orbit = 0;
   top.angle = mod(top.angle, TAU);
   h.left = rail.id;
-  h.leftFor = FREE.ignore;
+  h.leftFor = FLIGHT.ignore;
   h.air = 0;
   h.dir = h.was = 0;
   h.want = undefined;
@@ -712,7 +723,7 @@ const drawn: Vec = { x: 0, y: 0 };
 /** Every pull there is, at a point. */
 function pullsAt(world: World, x: number, y: number): Vec {
   drawn.x = drawn.y = 0;
-  wellsAt(world, x, y, drawn);
+  addWellPull(world, x, y, drawn);
   const p = pullAt(world, { x, y });
   drawn.x += p.x;
   drawn.y += p.y;
@@ -723,7 +734,7 @@ function ride(world: World, top: Top, h: Hands, rail: Rail, dt: number, intent: 
   const x0 = top.x;
   const y0 = top.y;
   const drag = top.fieldUp ? FIELD_DRAG : 1;
-  const cruise = Math.min(RIDE.cruise, RIDE.turn * r0) * drag;
+  const cruise = Math.min(RIDING_TUNING.cruise, RIDING_TUNING.turn * r0) * drag;
   let v = top.orbit * r0;
   if (h.press > 0 && top.surgeCooldown <= 0) {
     const dir = h.dir || (Math.abs(v) > 40 ? Math.sign(v) : h.last);
@@ -735,18 +746,27 @@ function ride(world: World, top: Top, h: Hands, rail: Rail, dt: number, intent: 
   if (h.dir) {
     const along = v * h.dir;
     const rate =
-      along < 0 ? RIDE.reverse : along < cruise ? RIDE.gather : top.surgeLeft > 0 ? 0.4 : RIDE.bleed;
+      along < 0
+        ? RIDING_TUNING.reverse
+        : along < cruise
+          ? RIDING_TUNING.gather
+          : top.surgeLeft > 0
+            ? 0.4
+            : RIDING_TUNING.bleed;
     v += (h.dir * cruise - v) * (1 - Math.exp(-rate * dt));
     if (along < 0 && v * h.dir > 0) v = 0;
   }
   // An open arc is a ramp: it carries you through whether you push or not.
-  else v *= Math.exp(-dt / (rail.spiral && rail.holdId === undefined ? 4 : h.glide > 0 ? 0.6 : RIDE.coast));
+  else
+    v *= Math.exp(
+      -dt / (rail.spiral && rail.holdId === undefined ? 4 : h.glide > 0 ? 0.6 : RIDING_TUNING.coast),
+    );
   if (Math.abs(v) > 30) {
     const p = pullsAt(world, top.x, top.y);
-    v += (p.x * Math.cos(top.angle) + p.y * Math.sin(top.angle)) * RIDE.pull * dt;
+    v += (p.x * Math.cos(top.angle) + p.y * Math.sin(top.angle)) * RIDING_TUNING.pull * dt;
   }
   if (isPiercing(top)) v = Math.sign(v || h.last) * Math.max(Math.abs(v), 900);
-  else v = clamp(v, -RIDE.max - 40, RIDE.max + 40);
+  else v = clamp(v, -RIDING_TUNING.max - 40, RIDING_TUNING.max + 40);
   // Exact critically damped spring: the same hop at any tick length.
   const k = h.spring;
   const c = h.offV + k * h.off;
@@ -786,7 +806,7 @@ function ride(world: World, top: Top, h: Hands, rail: Rail, dt: number, intent: 
   // Riding on through where two rails touch: an arrow that points at the other one carries you over.
   if (!h.crossed && h.hop <= 0 && (intent.x || intent.y) && Math.abs(v) > 60) {
     const len = Math.hypot(intent.x, intent.y);
-    const n = touching(world, top, rail, { x: intent.x / len, y: intent.y / len }, RIDE.touch, 0.62);
+    const n = touching(world, top, rail, { x: intent.x / len, y: intent.y / len }, RIDING_TUNING.touch, 0.62);
     if (n && (n.gap < 3 || n.gap > h.gap)) {
       cross(world, top, h, rail, n.g);
       return;
@@ -837,7 +857,7 @@ function blocked(world: World, top: Top, h: Hands, rail: Rail, x0: number, y0: n
 }
 function rebound(top: Top, h: Hands, rail: Rail, along: number, into: number): void {
   const v = Math.sign(along) * Math.max(190, into * 0.6);
-  board(top, h, rail, v, 0, RIDE.hopSpring);
+  board(top, h, rail, v, 0, RIDING_TUNING.hopSpring);
   h.glide = 0.5;
   h.dir = h.was = 0;
   h.last = Math.sign(v);
@@ -845,7 +865,7 @@ function rebound(top: Top, h: Hands, rail: Rail, along: number, into: number): v
 /** A flipper coming round under a rail lifts you off it. */
 function lifted(world: World, top: Top): boolean {
   let hit = false;
-  pushOut(
+  pushOutOfParts(
     world,
     top,
     RIDING,
@@ -898,12 +918,12 @@ function fly(world: World, top: Top, h: Hands, dt: number, intent: Intent): void
   let v = Math.hypot(top.vx, top.vy);
   const before = v;
   if (on && !pierce) {
-    const soft = h.bounced < FREE.loose ? FREE.looseness : 1;
+    const soft = h.bounced < FLIGHT.loose ? FLIGHT.looseness : 1;
     const along = v > 1 ? (top.vx * ux + top.vy * uy) / v : 1;
-    const push = FREE.thrust * soft * drag * Math.min(1, len) * (along < 0 ? FREE.brake : 1) * dt;
+    const push = FLIGHT.thrust * soft * drag * Math.min(1, len) * (along < 0 ? FLIGHT.brake : 1) * dt;
     if (v > 60 && along > -0.2 && soft === 1) {
       const a = angleOf(top.vx, top.vy);
-      const b = a + clamp(shortestTurn(a, angleOf(ux, uy)), -FREE.grip * dt, FREE.grip * dt);
+      const b = a + clamp(shortestTurn(a, angleOf(ux, uy)), -FLIGHT.grip * dt, FLIGHT.grip * dt);
       top.vx = Math.sin(b) * v;
       top.vy = -Math.cos(b) * v;
     }
@@ -911,10 +931,10 @@ function fly(world: World, top: Top, h: Hands, dt: number, intent: Intent): void
     top.vy += uy * push;
   }
   v = Math.hypot(top.vx, top.vy);
-  const cap = pierce ? 940 : (FREE.cap + ((SURGE.cap - FREE.cap) * top.surgeLeft) / SURGE.time) * drag;
+  const cap = pierce ? 940 : (FLIGHT.cap + ((SURGE.cap - FLIGHT.cap) * top.surgeLeft) / SURGE.time) * drag;
   // Thrust never lifts the top past its cap, but speed won some other way is only lost gently.
-  let to = Math.min(v, Math.max(cap, before)) * (h.steel > 0 ? 1 : Math.exp(-FREE.drag * dt));
-  if (to > cap && h.steel <= 0) to = cap + (to - cap) * Math.exp(-FREE.bleed * dt);
+  let to = Math.min(v, Math.max(cap, before)) * (h.steel > 0 ? 1 : Math.exp(-FLIGHT.drag * dt));
+  if (to > cap && h.steel <= 0) to = cap + (to - cap) * Math.exp(-FLIGHT.bleed * dt);
   if (v > 0) {
     top.vx *= to / v;
     top.vy *= to / v;
@@ -931,7 +951,7 @@ function fly(world: World, top: Top, h: Hands, dt: number, intent: Intent): void
   top.orbit = 0;
   if (pierce) {
     // A dash goes through everything but the skin of a closed land.
-    const g = traceParts(world, x0, y0, x0 + top.vx * dt, y0 + top.vy * dt, BODY, 'gate');
+    const g = traceParts(world, x0, y0, x0 + top.vx * dt, y0 + top.vy * dt, TOP_RADIUS, 'gate');
     const t = g ? g.t : 1;
     top.x += top.vx * dt * t;
     top.y += top.vy * dt * t;
@@ -962,8 +982,8 @@ function travel(world: World, top: Top, h: Hands, dt: number): void {
     const ya = top.y;
     const xb = xa + top.vx * left;
     const yb = ya + top.vy * left;
-    const part = traceParts(world, xa, ya, xb, yb, BODY);
-    const cell = h.ghost > 0 ? undefined : traceHolds(world, xa, ya, xb, yb, BODY);
+    const part = traceParts(world, xa, ya, xb, yb, TOP_RADIUS);
+    const cell = h.ghost > 0 ? undefined : traceHolds(world, xa, ya, xb, yb, TOP_RADIUS);
     const t = Math.min(part ? part.t : 2, cell ? cell.t : 2);
     if (t > 1) {
       top.x = xb;
@@ -997,9 +1017,9 @@ function travel(world: World, top: Top, h: Hands, dt: number): void {
     limit(top);
   }
   if (
-    pushOut(world, top, BODY, (part, nx, ny) => {
+    pushOutOfParts(world, top, TOP_RADIUS, (part, nx, ny) => {
       if (top.vx * nx + top.vy * ny < 0 || part.kind === 'flipper') {
-        strikeByTop(world, part, nx, ny, top.x - nx * BODY, top.y - ny * BODY);
+        strikeByTop(world, part, nx, ny, top.x - nx * TOP_RADIUS, top.y - ny * TOP_RADIUS);
         if (part.kind !== 'wall') h.bounced = 0;
       }
     })
@@ -1037,7 +1057,7 @@ function unbury(world: World, top: Top, h: Hands): boolean {
         top.y,
         top.x + (q === 0 ? 0.01 : q === 1 ? -0.01 : 0),
         top.y + (q === 2 ? 0.01 : q === 3 ? -0.01 : 0),
-        BODY - 0.3,
+        TOP_RADIUS - 0.3,
       );
       if (impact && impact.t <= 0) {
         ix += impact.nx;
@@ -1063,7 +1083,7 @@ function unbury(world: World, top: Top, h: Hands): boolean {
 /** The top is turning, so it always walks a little to the same side off whatever it touches (up from a floor, to the right): more when it spins fast. */
 function sidestep(top: Top, nx: number, ny: number): void {
   const v = Math.hypot(top.vx, top.vy);
-  const k = Math.min(110, v * FREE.kick) * (0.25 + 0.75 * top.spin);
+  const k = Math.min(110, v * FLIGHT.kick) * (0.25 + 0.75 * top.spin);
   top.vx += -ny * k;
   top.vy += nx * k;
 }
@@ -1073,27 +1093,27 @@ function meet(world: World, top: Top, h: Hands, impact: HoldImpact): void {
   const into = -(top.vx * nx + top.vy * ny);
   if (into < -1) return;
   const total = Math.hypot(top.vx, top.vy);
-  let back = Math.max(FREE.bounce, into * FREE.restitution);
+  let back = Math.max(FLIGHT.bounce, into * FLIGHT.restitution);
   const quiet = h.bump > 0;
   h.bump = 0.09;
   if (impact.kind === 'cell') {
-    if (into > FREE.ram && h.ram <= 0) {
+    if (into > FLIGHT.ram && h.ram <= 0) {
       h.ram = 0.3;
       back = Math.max(back, 520);
       damageCell(world, impact.hold, impact.cell, 1);
-      windUp(world, 0.02);
+      addSpin(world, 0.02);
       makeNoise(world, impact.x, impact.y, 0.8);
     }
   } else if (
     (impact.hold.organ.open > 0.35 || impact.hold.organ.stunLeft > 0) &&
-    into > FREE.ramOrgan &&
+    into > FLIGHT.ramOrgan &&
     h.ram <= 0
   ) {
     h.ram = 0.9;
     back = 760;
     const hp = impact.hold.organ.hp;
     damageOrgan(world, impact.hold, 1, impact.x, impact.y);
-    if (impact.hold.organ.hp < hp) windUp(world, 0.08);
+    if (impact.hold.organ.hp < hp) addSpin(world, 0.08);
     makeNoise(world, impact.x, impact.y, 1);
   } else back = Math.max(back, 320);
   top.vx += nx * (back + into);
@@ -1114,22 +1134,22 @@ const clear = (h: Hands, rail: Rail, gap: number): boolean =>
 /** Would this rail be welcome now? Always when you lean along it. Never in the middle of a good bounce, or when you are going through at speed. */
 function welcome(h: Hands, vt: number, vr: number, along: number): boolean {
   const v = Math.hypot(vt, vr);
-  if (Math.abs(along) > 0.6 && (Math.abs(vt) < 120 || along * vt > 0 || v < FREE.settles)) return true;
-  if (h.bounced < FREE.line && v > FREE.proud) return false;
-  return v < FREE.settles || (Math.abs(vt) > 0.88 * v && v < 900);
+  if (Math.abs(along) > 0.6 && (Math.abs(vt) < 120 || along * vt > 0 || v < FLIGHT.settles)) return true;
+  if (h.bounced < FLIGHT.line && v > FLIGHT.proud) return false;
+  return v < FLIGHT.settles || (Math.abs(vt) > 0.88 * v && v < 900);
 }
 /** A rail leans a top in, if the top is already headed for it and would be welcome. */
 function lean(world: World, top: Top, h: Hands, dt: number, ux: number, uy: number): void {
   for (const rail of world.rails) {
     const dx = top.x - rail.x;
     const dy = top.y - rail.y;
-    const far = rail.r + FREE.leanReach;
+    const far = rail.r + FLIGHT.leanReach;
     if (dx > far || dx < -far || dy > far || dy < -far) continue;
     const a = rail.spiral ? angleOf(dx, dy) : 0;
     if (rail.spiral && !passes(rail, a)) continue;
     const d = Math.hypot(dx, dy) || 1;
     const gap = d - (rail.spiral ? railRadiusAt(rail, windingAt(rail, a, d)) : rail.r);
-    if (Math.abs(gap) > FREE.leanReach || !clear(h, rail, Math.abs(gap))) continue;
+    if (Math.abs(gap) > FLIGHT.leanReach || !clear(h, rail, Math.abs(gap))) continue;
     const k = -Math.sign(gap);
     const nx = (dx / d) * k;
     const ny = (dy / d) * k;
@@ -1137,7 +1157,7 @@ function lean(world: World, top: Top, h: Hands, dt: number, ux: number, uy: numb
     const tx = -dy / d;
     const ty = dx / d;
     if (!welcome(h, top.vx * tx + top.vy * ty, top.vx * nx + top.vy * ny, ux * tx + uy * ty)) continue;
-    const f = FREE.lean * (1 - Math.abs(gap) / FREE.leanReach) * dt;
+    const f = FLIGHT.lean * (1 - Math.abs(gap) / FLIGHT.leanReach) * dt;
     top.vx += nx * f;
     top.vy += ny * f;
     return;
@@ -1174,7 +1194,7 @@ function catchRail(world: World, top: Top, h: Hands, x0: number, y0: number): vo
     const away = vr * Math.sign(gap);
     if (
       (gap * before > 0 || (rail.spiral && Math.abs(before) > 40)) &&
-      (Math.abs(gap) > FREE.latch || away > 40)
+      (Math.abs(gap) > FLIGHT.latch || away > 40)
     )
       continue;
     const tx = -dy / d;
@@ -1198,9 +1218,9 @@ function catchRail(world: World, top: Top, h: Hands, x0: number, y0: number): vo
   const along = h.kx * tx + h.ky * ty;
   // Mostly head on: the arrows choose the way round. Otherwise the top's own path has already chosen.
   const dir = Math.abs(vt) < 90 && Math.abs(along) > 0.25 ? Math.sign(along) : Math.sign(vt) || h.last;
-  const v = Math.min(RIDE.max, Math.hypot(vt, vr * FREE.keep));
+  const v = Math.min(RIDING_TUNING.max, Math.hypot(vt, vr * FLIGHT.keep));
   const speed = Math.hypot(top.vx, top.vy);
-  board(top, h, best, v * dir, clamp(vr, -460, 460), FREE.latchSpring);
+  board(top, h, best, v * dir, clamp(vr, -460, 460), FLIGHT.latchSpring);
   h.glide = 0.6;
   h.last = dir;
   h.was = 0;
@@ -1215,3 +1235,8 @@ function catchRail(world: World, top: Top, h: Hands, x0: number, y0: number): vo
   world.combo = 0;
   world.events.push({ type: 'latch', x: top.x, y: top.y, railId: best.id, speed });
 }
+/** Did the top itself strike here, at speed? Nothing else says so: a throw lands far from you. */
+export const rammed = (world: World, x: number, y: number): boolean => {
+  const top = world.top;
+  return top.mode === 'free' && Math.hypot(top.x - x, top.y - y) < 95 && Math.hypot(top.vx, top.vy) > 200;
+};

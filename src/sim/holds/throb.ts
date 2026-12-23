@@ -1,7 +1,7 @@
 // The heart. Everything it does, it does on the beat, and you can see the beat coming down the tubes.
 import { TAU, mod } from '../../math/index.ts';
 import type { Hold, Power, World } from '../../model/index.ts';
-import type { Kind } from './common.ts';
+import type { HoldBehaviour } from './common.ts';
 import {
   makeArcCell,
   bearing,
@@ -49,7 +49,7 @@ function pulse(world: World, hold: Hold, speed: number, turned: boolean): void {
       });
   sendRing(world, hold, hold, speed, 520, gaps, 130);
 }
-export const throb: Kind = {
+export const throb: HoldBehaviour = {
   hp: 8,
   organ: 58,
   reach: 700,

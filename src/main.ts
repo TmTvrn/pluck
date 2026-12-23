@@ -3,10 +3,10 @@ import { Sound } from './audio/index.ts';
 import { makeCamera, updateCamera } from './camera/index.ts';
 import { Input } from './input/index.ts';
 import type { Intent } from './model/index.ts';
-import { Game, STILL, TICK } from './sim/game.ts';
+import { Game, NO_INTENT, TICK } from './sim/game.ts';
 import type { Progress } from './sim/world/index.ts';
 import { progressOf } from './sim/world/index.ts';
-import { Ui } from './ui/index.ts';
+import { GameUi } from './ui/index.ts';
 import { View } from './view/view.ts';
 const $ = <T extends HTMLElement>(q: string): T => {
   const e = document.querySelector<T>(q);
@@ -40,7 +40,7 @@ let last = performance.now();
 const input = new Input(stage);
 const sound = new Sound();
 const view = new View(stage);
-const ui = new Ui($('#ui'), input);
+const ui = new GameUi($('#ui'), input);
 function fresh(p?: Progress): void {
   game = new Game(p);
   cam = makeCamera(game.world);
@@ -78,7 +78,7 @@ document.addEventListener('visibilitychange', () => {
 });
 function advance(dt: number, intent: Intent, show = true): void {
   view.calm = calm.matches;
-  bank += dt * view.fx.pace(dt, view.calm);
+  bank += dt * view.effects.pace(dt, view.calm);
   let ran = false; // a hit stop runs no ticks and must not swallow a press
   while (bank >= TICK) {
     game.tick(intent);
@@ -87,7 +87,7 @@ function advance(dt: number, intent: Intent, show = true): void {
     if (intent.surge || intent.wear) intent = { ...intent, surge: false, wear: false };
   }
   if (ran && !qa) input.spent();
-  const e = game.drain();
+  const e = game.takeEvents();
   if (e.some((event) => event.type === 'freed' || event.type === 'latch' || event.type === 'bank-cleared'))
     store();
   updateCamera(cam, game.world, e, dt, view.stage.aspect, view.calm);
@@ -106,7 +106,7 @@ function frame(now: number): void {
     input.spent();
     return;
   }
-  view.stage.pacing(real);
+  view.stage.adaptQuality(real);
   advance(dt, intent);
 }
 addEventListener('resize', () => {
@@ -139,7 +139,7 @@ if (qa)
         show = true,
       ): void {
         for (let t = 0; t < seconds; t += 1 / 60)
-          advance(1 / 60, { ...STILL, ...(typeof i === 'function' ? i(game.world) : i) }, show);
+          advance(1 / 60, { ...NO_INTENT, ...(typeof i === 'function' ? i(game.world) : i) }, show);
       },
       draw(): void {
         view.draw(game.world, cam, [], 0);

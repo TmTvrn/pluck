@@ -5,10 +5,10 @@ import type { GameEvent, Hold } from '../../model/index.ts';
 import type { Frame } from '../stage/index.ts';
 import type { Pool } from './creature-kit.ts';
 import { NORMAL_OF, Many, Soft, drift, ease, follow, lathe, lump, tube } from './creature-kit.ts';
-import { Body, Heading, T, pose } from './hold-body.ts';
+import { HoldBody, Heading, T, pose } from './hold-body.ts';
 import { Hood, leaf } from './organs.ts';
 
-export class Listener extends Body {
+export class Listener extends HoldBody {
   private hood: Hood;
   private inner: Hood;
   private hub = new THREE.Group();

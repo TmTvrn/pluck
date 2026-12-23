@@ -1,8 +1,8 @@
-export { Near } from './near-miss.ts';
+export { NearMissWatch } from './near-miss.ts';
 export {
-  BODY,
-  FREE,
-  RIDE,
+  TOP_RADIUS,
+  FLIGHT,
+  RIDING_TUNING,
   SPIN,
   SURGE,
   grabTimeLeft,
@@ -12,12 +12,13 @@ export {
   isSinging,
   kickBack,
   launchTop,
-  leaning,
+  leanDirection,
   makeNoise,
   makeTop,
   railRadiusAt,
+  rammed,
   releaseTop,
   strikeTop,
   updateTop,
-  windUp,
+  addSpin,
 } from './top.ts';

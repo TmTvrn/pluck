@@ -28,7 +28,7 @@ interface Going {
 const going: Going[] = [];
 
 /** Makes a ground material carry the waves (or anything instanced that lies flat on it). Call it on the result of matte(); it keeps everything the material already does. */
-export function rippled<T extends Material>(m: T): T {
+export function withRipples<T extends Material>(m: T): T {
   const was = m.onBeforeCompile;
   const key = m.customProgramCacheKey;
   const head = /* glsl */ `\nvarying vec2 vRip;uniform vec4 uWave[${RIPPLES}];uniform vec4 uWide[${RIPPLES}];uniform int uWaves;\n`;
@@ -56,7 +56,7 @@ vRip=(modelMatrix*rw).xz;float lift=0.;for(int i=0;i<${RIPPLES};i++){if(i>=uWave
   return m;
 }
 /** Height the waves add at a point, for anything that wants to ride them. */
-export function rippleAt(x: number, y: number): number {
+export function rippleHeightAt(x: number, y: number): number {
   if (!uniforms.uWaves.value) return 0;
   let h = 0;
   for (let i = 0; i < uniforms.uWaves.value; i++) {
@@ -68,7 +68,7 @@ export function rippleAt(x: number, y: number): number {
 }
 
 /** Starts a wave. When all are busy, the flattest gives way. */
-export function ripple(
+export function startRipple(
   x: number,
   y: number,
   from: number,
@@ -89,11 +89,11 @@ export function ripple(
   if (level(going[low]!) < Math.abs(height)) going[low] = g;
 }
 const level = (g: Going): number => Math.abs(g.height) * (1 - clamp(g.age / g.life, 0, 1));
-export function stillRipples(): void {
+export function clearRipples(): void {
   going.length = 0;
   uniforms.uWaves.value = 0;
 }
-export function runRipples(dt: number): void {
+export function updateRipples(dt: number): void {
   let n = 0;
   for (let i = going.length - 1; i >= 0; i--) {
     const g = going[i]!;

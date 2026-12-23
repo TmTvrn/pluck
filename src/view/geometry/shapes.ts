@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Power } from '../../model/index.ts';
-import type { Feel } from '../../theme/index.ts';
-import { FEEL_ID } from '../materials/index.ts';
+import type { Surface } from '../../theme/index.ts';
+import { SURFACE_ID } from '../materials/index.ts';
 type G = THREE.BufferGeometry;
 const V = THREE.Vector3;
 
@@ -157,15 +157,15 @@ export function join(list: readonly G[]): G {
 }
 
 /** One piece of a toy: a shape with its own colour and feel. `tint` lets instanceColor dye it. `foot` [how dark, up to what height] shades it where it meets the ground. */
-export interface Piece {
+export interface ToyPiece {
   g: G;
   color: THREE.ColorRepresentation;
-  feel?: Feel;
+  feel?: Surface;
   tint?: boolean;
   foot?: [number, number];
 }
 /** Fuses pieces into one geometry for matte({ color: '#fff', mixed: true }): a many-material toy in a single draw. */
-export function fuse(pieces: readonly Piece[]): G {
+export function fuse(pieces: readonly ToyPiece[]): G {
   const all = pieces.map((p) => {
     const g = join([p.g]);
     const y = g.attributes.position!;
@@ -181,7 +181,7 @@ export function fuse(pieces: readonly Piece[]): G {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute(
       'aFeel',
-      new THREE.BufferAttribute(new Float32Array(n).fill(FEEL_ID[p.feel ?? 'rubber']), 1),
+      new THREE.BufferAttribute(new Float32Array(n).fill(SURFACE_ID[p.feel ?? 'rubber']), 1),
     );
     g.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(n).fill(p.tint ? 1 : 0), 1));
     return g;
@@ -297,7 +297,7 @@ const ring = (n: number, y: number, r: number | ((a: number) => number), off = 0
   });
 const gems = new Map<Power, G>();
 /** The five cuts, about 30 units across, centred on the origin, shared (do not dispose). From above: a stepped square, a plump triangle, a long blade pointing to angle 0, a many-sided round with a star, and a four-lobed clover. */
-export function gem(power: Power): G {
+export function gemShape(power: Power): G {
   const had = gems.get(power);
   if (had) return had;
   let g: G;

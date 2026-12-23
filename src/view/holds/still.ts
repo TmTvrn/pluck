@@ -6,7 +6,7 @@ import type { Frame } from '../stage/index.ts';
 import { Finger } from './clutch.ts';
 import type { Pool } from './creature-kit.ts';
 import { Many, Soft, drift, ease, follow, lathe, lump } from './creature-kit.ts';
-import { Body, Heading, T, pose } from './hold-body.ts';
+import { HoldBody, Heading, T, pose } from './hold-body.ts';
 import { Eye } from './looker.ts';
 import { CUSHION, Mouth, Tubes, bulb, cushion, sleeve, tooth } from './organs.ts';
 
@@ -17,7 +17,7 @@ const GREY = new THREE.Color('#77737d');
 const GREYER = new THREE.Color('#bdb9c0');
 const FIRE = new THREE.Color('#ff7a2f');
 const GOLD = new THREE.Color('#ffe06a');
-export class Still extends Body {
+export class Still extends HoldBody {
   private mouth: Mouth;
   private eye: Eye;
   readonly pads: Many;

@@ -3,18 +3,18 @@ import type { Vec } from '../../math/index.ts';
 import { angleOf, clamp, shortestTurn } from '../../math/index.ts';
 import type { Held, Hold, Intent, Minion, Power, Shot, HoldImpact, Top, World } from '../../model/index.ts';
 import { damageCell, damageOrgan, mid, stunOrgan, traceHold, traceHolds } from '../holds/index.ts';
-import { MINION_R, damageMinion, traceMinions } from '../hostiles/index.ts';
-import { POINTS, award, strikeByShot, traceParts } from '../table/index.ts';
+import { MINION_RADIUS, damageMinion, traceMinions } from '../hostiles/index.ts';
+import { POINTS, awardPoints, strikeByShot, traceParts } from '../table/index.ts';
 import {
-  BODY,
+  TOP_RADIUS,
   holdInReach,
   kickBack,
   launchTop,
-  leaning,
+  leanDirection,
   makeNoise,
   isPiercing,
   isSinging,
-  windUp,
+  addSpin,
 } from '../top/index.ts';
 
 export const FIELD = {
@@ -149,8 +149,8 @@ function gather(world: World, top: Top, p: Pocket): void {
     p.caught = true;
     top.breath = Math.min(1, top.breath + (hot ? 0.45 : 0.2));
     if (hot) {
-      windUp(world, 0.075);
-      award(world, POINTS.hot!, shot.x, shot.y);
+      addSpin(world, 0.075);
+      awardPoints(world, POINTS.hot!, shot.x, shot.y);
     }
     world.events.push({
       type: 'catch',
@@ -177,8 +177,8 @@ function hurl(world: World, top: Top, h: Held): void {
   const a = aimThrow(world, top);
   const loud = isSinging(world);
   const v = (h.hot ? THROW.hot : THROW.speed) * (loud ? 1.12 : 1);
-  const x = top.x + Math.sin(a) * BODY;
-  const y = top.y - Math.cos(a) * BODY;
+  const x = top.x + Math.sin(a) * TOP_RADIUS;
+  const y = top.y - Math.cos(a) * TOP_RADIUS;
   // A singing top puts one more point into whatever counts them, and a bigger blast into a burst.
   world.shots.push({
     id: world.nextId++,
@@ -202,7 +202,7 @@ function hurl(world: World, top: Top, h: Held): void {
 /** Riding, or hands off the arrows: at the Hold. Otherwise the arrows aim, and a target nearly in line finishes the job. */
 export function aimThrow(world: World, top: Top = world.top): number {
   const hold = holdInReach(world);
-  const arrows = leaning(top);
+  const arrows = leanDirection(top);
   if (hold && (top.mode === 'rail' || !arrows)) return angleOf(hold.x - top.x, hold.y - top.y);
   const want = top.mode !== 'rail' && arrows ? angleOf(arrows.x, arrows.y) : top.facing;
   let best = want;
@@ -368,7 +368,7 @@ function organOnly(world: World, shot: Shot, x1: number, y1: number): HoldImpact
 function wound(world: World, hold: Hold, amount: number, x: number, y: number): void {
   const hp = hold.organ.hp;
   damageOrgan(world, hold, amount, x, y);
-  if (hold.organ.hp < hp) windUp(world, 0.07 + 0.03 * Math.min(3, hp - hold.organ.hp));
+  if (hold.organ.hp < hp) addSpin(world, 0.07 + 0.03 * Math.min(3, hp - hold.organ.hp));
 }
 function strike(world: World, shot: Shot, hit: HoldImpact, add: Add): boolean {
   const hold = hit.hold;
@@ -483,7 +483,7 @@ function sweep(world: World, p: Vec, R: number, amount: number, force: number): 
     const dx = minion.x - p.x;
     const dy = minion.y - p.y;
     const far = Math.hypot(dx, dy) || 1;
-    if (minion.hp <= 0 || minion.mode === 'docked' || far > R + MINION_R[minion.kind]) continue;
+    if (minion.hp <= 0 || minion.mode === 'docked' || far > R + MINION_RADIUS[minion.kind]) continue;
     const k = force * (1 - (0.5 * far) / R);
     damageMinion(world, minion, amount, (dx / far) * k, (dy / far) * k);
   }
@@ -504,7 +504,7 @@ function strikeMinion(world: World, shot: Shot, minion: Minion, hit: Vec, add: A
     (shot.vx / v) * 90,
     (shot.vy / v) * 90,
   );
-  windUp(world, 0.02);
+  addSpin(world, 0.02);
   if (shot.power === 'split' && !shot.splinter)
     shatter(world, shot, { x: hit.x, y: hit.y, nx: nx / l, ny: ny / l }, undefined, add);
   // Only what is left standing stops a bore; it goes on through the rest.
@@ -519,7 +519,7 @@ function wear(world: World, top: Top, h: Held): void {
   if (left > 0) top.worn = { power: h.power, left };
   world.events.push({ type: 'wear', power: h.power, x: top.x, y: top.y });
   if (h.power === 'mend') {
-    windUp(world, MENDS.spin * (h.hot ? 1.3 : 1));
+    addSpin(world, MENDS.spin * (h.hot ? 1.3 : 1));
     top.breath = 1;
     top.surgeCooldown = 0;
   } else if (h.power === 'burst') {
@@ -535,7 +535,7 @@ function wear(world: World, top: Top, h: Held): void {
     makeNoise(world, top.x, top.y, 1);
     world.events.push({ type: 'clear-glass', x: top.x, y: top.y, r: R });
   } else if (h.power === 'bore' && top.mode === 'free') {
-    const a = leaning(top);
+    const a = leanDirection(top);
     const f = a ? angleOf(a.x, a.y) : top.facing;
     top.vx = Math.sin(f) * 940;
     top.vy = -Math.cos(f) * 940;
@@ -555,7 +555,7 @@ function slice(world: World, p: Vec, reach: number, amount: number, push: number
     if (
       minion.hp <= 0 ||
       minion.mode === 'docked' ||
-      Math.hypot(minion.x - p.x, minion.y - p.y) > reach + MINION_R[minion.kind] ||
+      Math.hypot(minion.x - p.x, minion.y - p.y) > reach + MINION_RADIUS[minion.kind] ||
       world.time - (cut.get(minion) ?? -9) < 0.3
     )
       continue;
@@ -586,7 +586,7 @@ function lance(world: World, top: Top): void {
     if (
       hold.freedAt !== undefined ||
       (organ.open <= 0.35 && organ.stunLeft <= 0) ||
-      Math.hypot(hold.x - top.x, hold.y - top.y) > organ.r + BODY ||
+      Math.hypot(hold.x - top.x, hold.y - top.y) > organ.r + TOP_RADIUS ||
       world.time - (carved.get(organ) ?? -9) < 1
     )
       continue;
@@ -605,7 +605,7 @@ function wearing(world: World, top: Top, dt: number): void {
   }
   if (isPiercing(top)) {
     slice(world, top, 34, 3, 200);
-    carve(world, top, BODY, 2, 0.5);
+    carve(world, top, TOP_RADIUS, 2, 0.5);
     lance(world, top);
   } else if (q.power === 'split')
     for (const b of bladesOf(world)) {

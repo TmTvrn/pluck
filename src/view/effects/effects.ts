@@ -1,21 +1,20 @@
 // Impact, and every warning. Effects here are things: crystal that tumbles and catches the light, rubber that bounces,
 // dust that is dragged by whatever drags you, steel that sparks, and waves that run through the ground itself.
 import type * as THREE from 'three';
-import { rammed } from '../../audio/index.ts';
 import type { Vec } from '../../math/index.ts';
 import { TAU, angleOf, pointAt, clamp } from '../../math/index.ts';
 import type { GameEvent, Hold, Power, World } from '../../model/index.ts';
 import { POWERS } from '../../model/index.ts';
-import { Near } from '../../sim/top/index.ts';
+import { NearMissWatch, rammed } from '../../sim/top/index.ts';
 import type { LandLook } from '../../theme/index.ts';
-import { LOOK, POWER, ROLE } from '../../theme/index.ts';
-import { gem } from '../geometry/index.ts';
+import { LAND_LOOK, POWER_COLOR, ROLE_COLOR } from '../../theme/index.ts';
+import { gemShape } from '../geometry/index.ts';
 import type { Frame } from '../stage/index.ts';
 import { Flow, current } from './currents.ts';
 import type { Way } from './debris.ts';
-import { R, Solids, pick, span } from './debris.ts';
-import { FREED, freedWaveRadius, ripple, runRipples, stillRipples } from './ground-waves.ts';
-import { Feel } from './impact-feel.ts';
+import { R, DebrisPool, pick, span } from './debris.ts';
+import { FREED, freedWaveRadius, startRipple, updateRipples, clearRipples } from '../ground/index.ts';
+import { ImpactFeel } from './impact-feel.ts';
 import {
   Beads,
   CUT,
@@ -34,10 +33,10 @@ import {
 } from './marks.ts';
 import { Warnings } from './warnings.ts';
 
-const IVORY = ROLE.ivory;
-const MINT = ROLE.mint;
+const IVORY = ROLE_COLOR.ivory;
+const MINT = ROLE_COLOR.mint;
 const STEEL = '#f2f4f8';
-const HEAT = ROLE.heat;
+const HEAT = ROLE_COLOR.heat;
 const GLASS = '#2a1f33';
 /** How a handful is thrown. dir 0 is up the screen; without it, all round. */
 interface Toss {
@@ -75,19 +74,19 @@ interface Loosen {
 }
 const STUDS = 190;
 
-export class Fx {
-  private feel = new Feel();
-  private near = new Near();
+export class Effects {
+  private feel = new ImpactFeel();
+  private near = new NearMissWatch();
   /** Read by the stage every frame, in ground units; punch is a share of the distance. */ shake =
     this.feel.shake;
-  private crumb: Solids;
-  private lump: Solids;
-  private spark: Solids;
-  private dust: Solids;
-  private glint: Solids;
-  private frag: Record<Power, Solids>;
-  private gem: Record<Power, Solids>;
-  private solids: Solids[];
+  private crumb: DebrisPool;
+  private lump: DebrisPool;
+  private spark: DebrisPool;
+  private dust: DebrisPool;
+  private glint: DebrisPool;
+  private frag: Record<Power, DebrisPool>;
+  private gem: Record<Power, DebrisPool>;
+  private solids: DebrisPool[];
   private beads: Beads;
   private studs: Stamp;
   private lamps: Stud[] = [];
@@ -99,9 +98,9 @@ export class Fx {
   private landed = 0;
   private run = 0;
   private opened = -9;
-  private L: LandLook = LOOK.suede;
+  private L: LandLook = LAND_LOOK.suede;
   constructor(scene: THREE.Scene) {
-    this.crumb = new Solids(scene, crumb(), crumbs(), {
+    this.crumb = new DebrisPool(scene, crumb(), crumbs(), {
       cap: 240,
       bounce: 0.6,
       slide: 0.8,
@@ -111,7 +110,7 @@ export class Fx {
       gravity: 760,
       big: 1.45,
     });
-    this.lump = new Solids(scene, lump(), crumbs(), {
+    this.lump = new DebrisPool(scene, lump(), crumbs(), {
       cap: 64,
       bounce: 0.42,
       slide: 0.6,
@@ -120,7 +119,7 @@ export class Fx {
       gravity: 760,
       unit: LUMP,
     });
-    this.spark = new Solids(scene, filing(), sparks(), {
+    this.spark = new DebrisPool(scene, filing(), sparks(), {
       cap: 130,
       bounce: 0.35,
       slide: 0.7,
@@ -129,7 +128,7 @@ export class Fx {
       shadow: false,
       big: 1.2,
     });
-    this.dust = new Solids(scene, tuft(), fluff(), {
+    this.dust = new DebrisPool(scene, tuft(), fluff(), {
       cap: 150,
       bounce: 0,
       slide: 0.9,
@@ -139,7 +138,7 @@ export class Fx {
       light: true,
       big: 1.35,
     });
-    this.glint = new Solids(scene, FRAGMENT.push(), shards('#ffffff', 0.1), {
+    this.glint = new DebrisPool(scene, FRAGMENT.push(), shards('#ffffff', 0.1), {
       cap: 120,
       bounce: 0.42,
       slide: 0.7,
@@ -152,7 +151,7 @@ export class Fx {
       Object.fromEntries(POWERS.map((power) => [power, f(power)])) as Record<Power, T>;
     this.frag = each(
       (power) =>
-        new Solids(scene, FRAGMENT[power](), shards(POWER[power], 0.2), {
+        new DebrisPool(scene, FRAGMENT[power](), shards(POWER_COLOR[power], 0.2), {
           cap: 44,
           bounce: 0.42,
           slide: 0.7,
@@ -164,7 +163,7 @@ export class Fx {
     );
     this.gem = each(
       (power) =>
-        new Solids(scene, gem(power), shards(POWER[power], 0.15, 15), {
+        new DebrisPool(scene, gemShape(power), shards(POWER_COLOR[power], 0.15, 15), {
           cap: 26,
           bounce: 0.5,
           slide: 1,
@@ -195,7 +194,7 @@ export class Fx {
     this.beads.clear();
     this.lamps.length = 0;
     this.flow.reset();
-    stillRipples();
+    clearRipples();
     this.loose = undefined;
     this.volley = this.landed = this.run = 0;
   }
@@ -207,7 +206,7 @@ export class Fx {
   update(frame: Frame, events: readonly GameEvent[]): void {
     const { world: world } = frame;
     this.calm = frame.calm;
-    this.L = LOOK[world.currentLand];
+    this.L = LAND_LOOK[world.currentLand];
     let thrown = 0;
     for (const event of events) {
       if (event.type === 'throw') thrown++;
@@ -218,7 +217,7 @@ export class Fx {
     // Pieces keep creeping through a held frame, so a stop reads as weight and not as a dropped frame.
     const dt = Math.min(0.05, frame.dt) * Math.max(0.08, this.feel.rate);
     this.volley = Math.max(0, this.volley - dt);
-    runRipples(dt);
+    updateRipples(dt);
     if (this.loose) this.letGo(this.loose, frame, dt);
     this.flow.update(frame, dt);
     const drawn =
@@ -266,7 +265,7 @@ export class Fx {
   }
 
   // ---- the vocabulary ------------------------------------------------------------
-  private toss(s: Solids, x: number, y: number, o: Toss): void {
+  private toss(s: DebrisPool, x: number, y: number, o: Toss): void {
     const n = Math.round(o.n * (this.calm ? 0.45 : 1));
     const up = o.up ?? [60, 220];
     const h = o.h ?? 14;
@@ -368,7 +367,7 @@ export class Fx {
     }
   }
   private look(hold: Hold): LandLook {
-    return LOOK[hold.land];
+    return LAND_LOOK[hold.land];
   }
 
   private on(event: GameEvent, world: World): void {
@@ -396,7 +395,7 @@ export class Fx {
         });
         if (k > 0.4) this.puff(event.x, event.y, 4 * k, 110, 4, a);
         F.kick(a, 0.9 * k);
-        if (k > 0.7) ripple(event.x, event.y, 6, 110, 18, 2.4 * k, 0.4);
+        if (k > 0.7) startRipple(event.x, event.y, 6, 110, 18, 2.4 * k, 0.4);
         break;
       }
       case 'combo': {
@@ -417,14 +416,14 @@ export class Fx {
           vy: top.vy * 0.5,
         });
         if (event.count % 5 === 0) {
-          ripple(event.x, event.y, 20, 300, 40, 7, 0.8);
+          startRipple(event.x, event.y, 20, 300, 40, 7, 0.8);
           F.punch(0.008 + 0.006 * k);
         }
         break;
       }
       case 'bank-cleared':
         this.beads.add(event.x, event.y, 0, 30, 200, 15, 0.7, L.toyA);
-        ripple(event.x, event.y, 20, 520, 60, 11, 1.2);
+        startRipple(event.x, event.y, 20, 520, 60, 11, 1.2);
         this.chase(event.x, event.y, 60, 5, IVORY, { gap: 30, life: 0.7, size: 6.5 });
         this.toss(this.glint, event.x, event.y, {
           n: 18,
@@ -440,7 +439,7 @@ export class Fx {
       case 'surge':
         this.puff(event.x, event.y, 9, 240, 12, event.angle + Math.PI);
         this.steel(event.x, event.y, 5, event.angle + Math.PI, 420, 0.35);
-        ripple(event.x, event.y, 8, 130, 20, 4, 0.45);
+        startRipple(event.x, event.y, 8, 130, 20, 4, 0.45);
         F.kick(event.angle, -2.2);
         F.punch(-0.009);
         break;
@@ -449,7 +448,7 @@ export class Fx {
         this.steel(event.x, event.y, 12 * k, away + Math.PI, 420, 0.45);
         this.beads.add(event.x, event.y, 0, 12, 54 * k, 7, 0.32, MINT);
         this.puff(event.x, event.y, 6, 170, 14);
-        ripple(event.x, event.y, 10, 170 * k, 24, 5 * k, 0.55);
+        startRipple(event.x, event.y, 10, 170 * k, 24, 5 * k, 0.55);
         F.kick(away, -2.4 * k);
         F.punch(-0.013 * k);
         break;
@@ -476,7 +475,7 @@ export class Fx {
         break;
       // ---- catch, throw, wear: a catch gathers, everything else scatters ----
       case 'catch': {
-        const hue = POWER[event.power];
+        const hue = POWER_COLOR[event.power];
         this.run = event.hot ? Math.min(4, this.run + 1) : 0;
         const r = event.hot ? 74 + this.run * 6 : 44;
         const n = event.hot ? 11 + this.run * 2 : 5;
@@ -515,8 +514,8 @@ export class Fx {
           break;
         }
         this.chase(top.x, top.y, 34, 2, hue, { back: true, every: 24, life: 0.34 });
-        ripple(top.x, top.y, 150, 20, 26, -7, 0.3);
-        ripple(top.x, top.y, 14, 190, 26, 6, 0.55, 0.12);
+        startRipple(top.x, top.y, 150, 20, 26, -7, 0.3);
+        startRipple(top.x, top.y, 14, 190, 26, 6, 0.55, 0.12);
         this.toss(this.frag[event.power], top.x, top.y, {
           n: 6,
           v: [80, 230],
@@ -535,7 +534,7 @@ export class Fx {
         break;
       }
       case 'throw': {
-        const hue = POWER[event.power];
+        const hue = POWER_COLOR[event.power];
         const k = (event.power === 'burst' ? 1.3 : event.power === 'mend' ? 0.7 : 1) * (event.hot ? 1.35 : 1);
         this.toss(this.frag[event.power], event.x, event.y, {
           n: 4 * k,
@@ -555,7 +554,7 @@ export class Fx {
         break;
       }
       case 'wear': {
-        const hue = POWER[event.power];
+        const hue = POWER_COLOR[event.power];
         this.beads.add(event.x, event.y, 14, 62, 26, 9, 0.3, hue);
         this.beads.add(event.x, event.y, 0, 22, 74, 6, 0.36, IVORY, 0.2);
         this.chase(top.x, top.y, 40, 2, hue, { back: true });
@@ -578,7 +577,7 @@ export class Fx {
           v: [30, 110],
           size: [2, 4.4],
           life: [0.7, 1.3],
-          colors: [POWER[event.power]],
+          colors: [POWER_COLOR[event.power]],
           h: 24,
         });
         break;
@@ -589,11 +588,11 @@ export class Fx {
           up: [120, 330],
           size: [3, 6],
           life: [0.7, 1.4],
-          colors: [POWER.push],
+          colors: [POWER_COLOR.push],
           from: 24,
         });
-        this.beads.add(event.x, event.y, 4, 26, 84, 10, 0.34, POWER.push);
-        ripple(event.x, event.y, 20, 240, 32, 8, 0.6);
+        this.beads.add(event.x, event.y, 4, 26, 84, 10, 0.34, POWER_COLOR.push);
+        startRipple(event.x, event.y, 20, 240, 32, 8, 0.6);
         F.hold(0.05);
         F.rock(3.4, 0.24);
         break;
@@ -617,7 +616,7 @@ export class Fx {
           colors: [GLASS, GLASS, HEAT],
         });
         this.beads.add(event.x, event.y, 2, 20, 104, 8, 0.34, HEAT);
-        ripple(event.x, event.y, 14, 330, 38, 10, 0.7);
+        startRipple(event.x, event.y, 14, 330, 38, 10, 0.7);
         F.hold(0.07);
         F.linger(0.3, 0.5);
         F.rock(6, 0.4, away);
@@ -636,8 +635,8 @@ export class Fx {
         this.steel(event.x, event.y, 20, undefined, 520);
         this.puff(event.x, event.y, 18, 260, 20);
         this.beads.add(event.x, event.y, 0, 20, 170, 13, 0.7, IVORY);
-        ripple(event.x, event.y, 14, 460, 50, 15, 1.1);
-        ripple(event.x, event.y, 10, 300, 34, 9, 1.1, 0.24);
+        startRipple(event.x, event.y, 14, 460, 50, 15, 1.1);
+        startRipple(event.x, event.y, 10, 300, 34, 9, 1.1, 0.24);
         F.hold(0.1);
         F.linger(1, 0.32);
         F.rock(8, 0.6);
@@ -652,8 +651,8 @@ export class Fx {
       case 'wake': {
         const h = hold(event.holdId);
         if (!h) break;
-        ripple(h.x, h.y, h.organ.r, h.reach * 0.8, 70, 16, 1.3);
-        ripple(h.x, h.y, h.organ.r, h.reach * 0.6, 40, 8, 1.2, 0.18);
+        startRipple(h.x, h.y, h.organ.r, h.reach * 0.8, 70, 16, 1.3);
+        startRipple(h.x, h.y, h.organ.r, h.reach * 0.6, 40, 8, 1.2, 0.18);
         this.shed(h, 16);
         this.puff(h.x, h.y, 22, 300, h.organ.r + 40, undefined, this.look(h));
         F.rock(3, 0.55);
@@ -669,7 +668,7 @@ export class Fx {
             v: [70, 190],
             size: [1.8, 3.2],
             life: [0.3, 0.6],
-            colors: [POWER[event.power]],
+            colors: [POWER_COLOR[event.power]],
           });
           this.puff(event.x, event.y, 3, 130, 6, event.angle);
           break;
@@ -686,7 +685,7 @@ export class Fx {
         });
         this.steel(event.x, event.y, 8, event.angle, 620, 0.3);
         this.beads.add(event.x, event.y, 8, 12, 58, 9, 0.28, HEAT);
-        ripple(event.x, event.y, 10, 200, 28, 7, 0.5);
+        startRipple(event.x, event.y, 10, 200, 28, 7, 0.5);
         if (h) this.puff(event.x, event.y, 7, 260, 10, event.angle, this.look(h));
         F.kick(event.angle, 3.2);
         F.rock(2.2, 0.2, event.angle);
@@ -695,7 +694,7 @@ export class Fx {
       case 'lock': {
         const h = hold(event.holdId);
         if (!h?.aim) break;
-        this.beads.add(h.aim.from.x, h.aim.from.y, 14, 40, 14, 7, 0.16, ROLE.warn);
+        this.beads.add(h.aim.from.x, h.aim.from.y, 14, 40, 14, 7, 0.16, ROLE_COLOR.warn);
         F.kick(h.aim.angle + Math.PI, 0.8);
         break;
       }
@@ -703,7 +702,7 @@ export class Fx {
         if (event.act === 'offer') {
           const h = hold(event.holdId);
           if (h) {
-            ripple(h.x, h.y, h.organ.r, 440, 90, 4, 2.6);
+            startRipple(h.x, h.y, h.organ.r, 440, 90, 4, 2.6);
             for (let i = 0; i < 6; i++) {
               const p = pointAt(h, (i * TAU) / 6 + R(), h.organ.r + 26);
               this.glint.add(
@@ -717,7 +716,7 @@ export class Fx {
                 3,
                 3,
                 span(2.4, 3.6),
-                POWER.mend,
+                POWER_COLOR.mend,
                 'rise',
                 i * 0.12,
                 1.5,
@@ -737,7 +736,7 @@ export class Fx {
           life: [0.6, 1.2],
           colors: [c, IVORY],
         });
-        ripple(event.x, event.y, 170, 20, 34, -9, 0.4);
+        startRipple(event.x, event.y, 170, 20, 34, -9, 0.4);
         F.hold(0.07);
         F.linger(0.22, 0.55);
         F.rock(3.4, 0.28);
@@ -748,7 +747,7 @@ export class Fx {
         this.puff(event.x, event.y, 12, 280, 14, away + Math.PI);
         this.steel(event.x, event.y, 9, away + Math.PI, 480, 0.4);
         this.beads.add(event.x, event.y, 0, 16, 90, 10, 0.38, IVORY);
-        ripple(event.x, event.y, 12, 300, 36, 9, 0.7);
+        startRipple(event.x, event.y, 12, 300, 36, 9, 0.7);
         F.kick(away, 5);
         F.punch(-0.024);
         F.rock(2.8, 0.26, away);
@@ -788,7 +787,7 @@ export class Fx {
           h: 34,
         });
         this.beads.add(event.x, event.y, 16, 14, 74 * k, 7 * k, 0.3, K.hold);
-        ripple(h.x, h.y, h.organ.r * 0.8, h.organ.r + 330 * k, 46, 11 * k, 0.8);
+        startRipple(h.x, h.y, h.organ.r * 0.8, h.organ.r + 330 * k, 46, 11 * k, 0.8);
         this.chase(h.x, h.y, h.organ.r + 40, event.counter ? 4 : 2, event.counter ? HEAT : K.holdGlow, {
           gap: 26,
           every: 38,
@@ -802,7 +801,7 @@ export class Fx {
         if (event.counter) {
           F.linger(0.36, 0.4);
           this.shed(h, 26);
-          ripple(h.x, h.y, h.organ.r, h.reach, 60, 14, 1, 0.1);
+          startRipple(h.x, h.y, h.organ.r, h.reach, 60, 14, 1, 0.1);
         }
         break;
       }
@@ -828,13 +827,13 @@ export class Fx {
         if (!h) break;
         const K = this.look(h);
         if (h.kind === 'still' && event.phase >= 3) {
-          ripple(h.x, h.y, h.organ.r, h.reach, 140, 9, 3.4);
+          startRipple(h.x, h.y, h.organ.r, h.reach, 140, 9, 3.4);
           this.puff(h.x, h.y, 16, 120, h.organ.r + 40, undefined, K);
           F.linger(1.2, 0.55);
           break;
         }
-        /* it has nothing left to hold you with */ ripple(h.x, h.y, h.organ.r, h.reach, 90, 22, 1.3);
-        ripple(h.x, h.y, h.organ.r, h.reach * 0.7, 44, 12, 1.1, 0.2);
+        /* it has nothing left to hold you with */ startRipple(h.x, h.y, h.organ.r, h.reach, 90, 22, 1.3);
+        startRipple(h.x, h.y, h.organ.r, h.reach * 0.7, 44, 12, 1.1, 0.2);
         this.chase(h.x, h.y, h.organ.r + 60, 5, K.holdGlow, { gap: 40, every: 52, life: 0.6, size: 7 });
         this.shed(h, 34);
         this.puff(h.x, h.y, 26, 380, h.organ.r + 40, undefined, K);
@@ -856,13 +855,13 @@ export class Fx {
           up: [120, 400],
           size: [3, 6.5],
           life: [0.7, 1.5],
-          colors: [POWER.burst],
+          colors: [POWER_COLOR.burst],
           from: event.r * 0.25,
         });
         this.puff(event.x, event.y, 22, 420, event.r * 0.4);
-        this.beads.add(event.x, event.y, 0, event.r * 0.3, event.r * 1.2, 18, 0.42, POWER.burst);
-        ripple(event.x, event.y, 10, event.r * 3.4, 48, 17, 0.9);
-        this.chase(event.x, event.y, event.r * 0.5, 3, POWER.burst, { gap: 34 });
+        this.beads.add(event.x, event.y, 0, event.r * 0.3, event.r * 1.2, 18, 0.42, POWER_COLOR.burst);
+        startRipple(event.x, event.y, 10, event.r * 3.4, 48, 17, 0.9);
+        this.chase(event.x, event.y, event.r * 0.5, 3, POWER_COLOR.burst, { gap: 34 });
         F.hold(0.045);
         F.rock(4.4, 0.36);
         F.punch(0.018);
@@ -871,8 +870,8 @@ export class Fx {
         this.steel(event.x, event.y, 3, undefined, 260);
         break;
       case 'clear-glass':
-        this.beads.add(event.x, event.y, 4, 20, event.r, 14, 0.36, POWER.burst);
-        ripple(event.x, event.y, 14, event.r * 1.4, 40, 11, 0.6);
+        this.beads.add(event.x, event.y, 4, 20, event.r, 14, 0.36, POWER_COLOR.burst);
+        startRipple(event.x, event.y, 14, event.r * 1.4, 40, 11, 0.6);
         this.toss(this.glint, event.x, event.y, {
           n: 12,
           v: [120, 330],
@@ -926,7 +925,7 @@ export class Fx {
           colors: [GLASS, HEAT],
         });
         this.beads.add(event.x, event.y, 2, 14, 56 * k, 8 * k, 0.32, L.hold);
-        ripple(event.x, event.y, 10, 170 * k, 26, 6 * k, 0.5);
+        startRipple(event.x, event.y, 10, 170 * k, 26, 6 * k, 0.5);
         F.hold(0.03);
         F.rock(2 * k, 0.2);
         break;
@@ -934,14 +933,14 @@ export class Fx {
       case 'open-land':
         if (this.loose || world.time - this.opened < 1) break;
         this.opened = world.time;
-        ripple(top.x, top.y, 30, 1500, 80, 14, 2.2);
+        startRipple(top.x, top.y, 30, 1500, 80, 14, 2.2);
         F.rock(1.6, 0.8);
         break;
       case 'enter':
-        this.puff(top.x, top.y, 10, 160, 30, undefined, LOOK[event.land]);
+        this.puff(top.x, top.y, 10, 160, 30, undefined, LAND_LOOK[event.land]);
         break;
       case 'ending':
-        for (let i = 0; i < 3; i++) ripple(top.x, top.y, 20, 1900, 130, 18 - i * 4, 5, i * 1.1, 1.4);
+        for (let i = 0; i < 3; i++) startRipple(top.x, top.y, 20, 1900, 130, 18 - i * 4, 5, i * 1.1, 1.4);
         break;
       default:
         break;
@@ -950,7 +949,7 @@ export class Fx {
 
   private table(e: Extract<GameEvent, { type: 'part' }>, world: World): void {
     const part = world.parts.find((part) => part.id === e.id);
-    const K = LOOK[part?.land ?? world.currentLand];
+    const K = LAND_LOOK[part?.land ?? world.currentLand];
     const F = this.feel;
     const k = clamp(e.speed / 620, 0.35, 1.25);
     const n = angleOf(e.nx, e.ny);
@@ -985,7 +984,7 @@ export class Fx {
             colors: [K.accent, IVORY],
             h: 50,
           });
-        ripple(x, y, r * 0.8, r + 130 * k, 22, 5 * k, 0.5);
+        startRipple(x, y, r * 0.8, r + 130 * k, 22, 5 * k, 0.5);
         F.kick(n, 1.5 * k);
         F.punch(0.0035 * k);
         F.hold(0.02);
@@ -1013,7 +1012,7 @@ export class Fx {
         this.steel(e.x, e.y, 8 * k, n, 440, 0.5);
         this.puff(e.x, e.y, 6, 220, 8, n + Math.PI);
         this.line(e.x, e.y, n, 6, IVORY);
-        ripple(e.x, e.y, 10, 190, 26, 6 * k, 0.5);
+        startRipple(e.x, e.y, 10, 190, 26, 6 * k, 0.5);
         F.kick(n, 3 * k);
         F.punch(-0.008 * k);
         F.hold(0.03);
@@ -1033,7 +1032,7 @@ export class Fx {
           colors: [K.accent, IVORY],
         });
         this.puff(x, y, 5, 120, r * 0.8);
-        ripple(x, y, 8, 110, 18, 4, 0.4);
+        startRipple(x, y, 8, 110, 18, 4, 0.4);
         this.chase(x, y, r + 10, 1, K.toyA);
         F.kick(n, 0.9);
         break;
@@ -1041,13 +1040,13 @@ export class Fx {
         if (e.speed < 800) {
           this.beads.add(x, y, 0, r * 1.5, r * 0.8, 7, 0.26, IVORY);
           this.chase(x, y, r + 14, 3, K.toyA, { back: true, every: 28 });
-          ripple(x, y, r * 2.4, r, 24, -5, 0.36);
+          startRipple(x, y, r * 2.4, r, 24, -5, 0.36);
         } else {
           this.beads.add(x, y, 2, r * 0.7, r * 1.7, 11, 0.32, K.toyA);
           this.line(x, y, n, 7, IVORY);
           this.puff(x, y, 10, 240, 10, n + Math.PI);
           this.steel(x, y, 7, n, 460, 0.4);
-          ripple(x, y, r, r + 190, 28, 8, 0.6);
+          startRipple(x, y, r, r + 190, 28, 8, 0.6);
           F.kick(n, 3.4);
           F.punch(-0.01);
         }
@@ -1084,10 +1083,10 @@ export class Fx {
           up: [140, 340],
           size: [2.4, 4.6],
           life: [0.6, 1.3],
-          colors: [POWER[power]],
+          colors: [POWER_COLOR[power]],
           h: 26,
         });
-        this.chase(x, y, 30, 2, POWER[power]);
+        this.chase(x, y, 30, 2, POWER_COLOR[power]);
         break;
       } // the catch itself does the rest
       case 'gate':
@@ -1156,7 +1155,7 @@ export class Fx {
           v: [80, 240],
           size: [2, 3.8],
           life: [0.4, 0.9],
-          colors: [POWER[power]],
+          colors: [POWER_COLOR[power]],
           h: 34,
         });
       F.kick(a + Math.PI, 0.7);
@@ -1204,13 +1203,13 @@ export class Fx {
         up: [160, 400],
         size: [3, 7],
         life: [0.8, 1.7],
-        colors: [POWER[power]],
+        colors: [POWER_COLOR[power]],
         h: 36,
       });
-      this.beads.add(e.x, e.y, 6, 12, 60, 8, 0.32, POWER[power]);
+      this.beads.add(e.x, e.y, 6, 12, 60, 8, 0.32, POWER_COLOR[power]);
     }
     this.puff(e.x, e.y, 6, 170, 14, undefined, K);
-    ripple(e.x, e.y, 10, 190, 28, 6, 0.55);
+    startRipple(e.x, e.y, 10, 190, 28, 6, 0.55);
     F.hold(0.03);
     F.kick(a + Math.PI, 1.6);
     F.rock(1.8, 0.18, a);
@@ -1229,7 +1228,7 @@ export class Fx {
     const top = world.top;
     this.volley = 1.4;
     this.landed = 0;
-    ripple(top.x, top.y, 14, 260, 36, 9, 0.6);
+    startRipple(top.x, top.y, 14, 260, 36, 9, 0.6);
     this.puff(top.x, top.y, 14, 300, 16, top.facing + Math.PI);
     this.chase(top.x, top.y, 36, 3, IVORY, { every: 26 });
     this.feel.kick(top.facing + Math.PI, 3);
@@ -1245,7 +1244,7 @@ export class Fx {
     F.linger(0.34, 0.42);
     F.rock(5.5, 0.42);
     F.punch(0.03);
-    ripple(x, y, 10, 620, 60, 17, 1.1);
+    startRipple(x, y, 10, 620, 60, 17, 1.1);
     this.chase(x, y, 50, 4, IVORY, { gap: 32, life: 0.6 });
     for (const p of ['push', 'split', 'bore'] as const)
       this.toss(this.frag[p], x, y, {
@@ -1254,7 +1253,7 @@ export class Fx {
         up: [240, 480],
         size: [3, 6],
         life: [1, 1.9],
-        colors: [POWER[p]],
+        colors: [POWER_COLOR[p]],
         h: 30,
       });
   }
@@ -1274,7 +1273,7 @@ export class Fx {
       colors: [K.accent, IVORY, K.holdGlow],
       h: 26,
     });
-    ripple(x, y, 12, 460, 50, 16, 0.9);
+    startRipple(x, y, 12, 460, 50, 16, 0.9);
     F.hold(0.08);
     F.linger(0.24, 0.5);
     F.rock(5, 0.36);
@@ -1291,7 +1290,7 @@ export class Fx {
     const o = hold.organ.r;
     const f = hold.organ.facing;
     const fall = (x: number, y: number, k: number): void => {
-      ripple(x, y, 14, 330 * k, 40, 13 * k, 0.8);
+      startRipple(x, y, 14, 330 * k, 40, 13 * k, 0.8);
       this.puff(x, y, 14 * k, 340, 24, undefined, K);
       this.beads.add(x, y, 0, 24, 96 * k, 12 * k, 0.4, K.hold);
       this.toss(this.crumb, x, y, {
@@ -1308,7 +1307,7 @@ export class Fx {
     switch (e.act) {
       case 'inhale!':
       case 'draw!':
-        ripple(
+        startRipple(
           hold.x,
           hold.y,
           hold.reach * 0.85,
@@ -1322,27 +1321,27 @@ export class Fx {
         break; // the ground leans in
       case 'blow!':
         this.puff(hold.x, hold.y, 34, 620, o + 30, f, K);
-        ripple(hold.x, hold.y, o, hold.reach * 0.9, 80, 16, 1);
+        startRipple(hold.x, hold.y, o, hold.reach * 0.9, 80, 16, 1);
         F.rock(2.6 * near, 0.5, f);
         F.kick(f, 2.4 * near);
         break;
       case 'pulse!':
       case 'race!':
-        ripple(hold.x, hold.y, o, hold.reach, 64, 15, 1);
+        startRipple(hold.x, hold.y, o, hold.reach, 64, 15, 1);
         this.shed(hold, 10);
         F.rock(2.2 * near, 0.22);
         F.punch(0.006 * near);
         break;
       case 'shriek!':
       case 'fist!':
-        ripple(hold.x, hold.y, o, hold.reach, 60, 18, 0.9);
-        ripple(hold.x, hold.y, o, hold.reach * 0.7, 40, 10, 0.9, 0.12);
+        startRipple(hold.x, hold.y, o, hold.reach, 60, 18, 0.9);
+        startRipple(hold.x, hold.y, o, hold.reach * 0.7, 40, 10, 0.9, 0.12);
         this.shed(hold, 18);
         this.puff(hold.x, hold.y, 24, 380, o + 40, undefined, K);
         F.rock(4.4 * near, 0.45);
         break;
       case 'yank!':
-        ripple(e.x, e.y, 360, 24, 60, -18, 0.45, 0, 1.3);
+        startRipple(e.x, e.y, 360, 24, 60, -18, 0.45, 0, 1.3);
         this.puff(e.x, e.y, 16, 90, 120, undefined, K);
         F.rock(3 * near, 0.3);
         break;
@@ -1358,11 +1357,11 @@ export class Fx {
       case 'fence!':
       case 'fling!':
       case 'spit!':
-        ripple(e.x, e.y, 20, 320, 40, 9, 0.7);
+        startRipple(e.x, e.y, 20, 320, 40, 9, 0.7);
         F.rock(2.4 * near, 0.26);
         break;
       case 'skip!':
-        ripple(hold.x, hold.y, o * 2.4, o, 40, -8, 0.6);
+        startRipple(hold.x, hold.y, o * 2.4, o, 40, -8, 0.6);
         break;
       default:
         break; // aim, glare, prick, answer: what they let loose speaks for itself
@@ -1379,14 +1378,14 @@ export class Fx {
     // The held breath: the last blow, and then everything leans inward and waits.
     if (still) {
       F.linger(3.2, 0.5);
-      ripple(hold.x, hold.y, 900, 60, 160, -16, 1.7, 0, 1.2);
+      startRipple(hold.x, hold.y, 900, 60, 160, -16, 1.7, 0, 1.2);
       return;
     }
     F.hold(0.15);
     F.linger(1.5, 0.36);
     F.rock(6, 0.3);
     F.punch(0.05);
-    ripple(hold.x, hold.y, 620, 40, 110, -24, 0.62, 0, 1.4);
+    startRipple(hold.x, hold.y, 620, 40, 110, -24, 0.62, 0, 1.4);
   }
   private letGo(q: Loosen, frame: Frame, dt: number): void {
     const { h: hold, still } = q;
@@ -1427,7 +1426,7 @@ export class Fx {
             z,
             z,
             span(4.6, 6.2),
-            POWER[power],
+            POWER_COLOR[power],
             'rise',
             (j / n) * 0.25,
             2.2,
@@ -1445,21 +1444,21 @@ export class Fx {
             z,
             z,
             span(3.4, 4.8),
-            POWER[power],
+            POWER_COLOR[power],
             'away',
             0,
             7,
           );
         }
       }
-      this.chase(hold.x, hold.y, r + 60, still ? 2 : 1, still ? POWER[power] : K.holdGlow, {
+      this.chase(hold.x, hold.y, r + 60, still ? 2 : 1, still ? POWER_COLOR[power] : K.holdGlow, {
         gap: 38,
         every: 46,
         life: still ? 1.2 : 0.7,
         size: 7,
       });
       if (still) {
-        ripple(hold.x, hold.y, 60, 700, 90, 7, 2.2, 0, 1.5);
+        startRipple(hold.x, hold.y, 60, 700, 90, 7, 2.2, 0, 1.5);
         continue;
       }
       if (!i) {
@@ -1475,17 +1474,17 @@ export class Fx {
         up: [200, 520],
         size: [3, 6],
         life: [1.1, 2.2],
-        colors: [POWER[power]],
+        colors: [POWER_COLOR[power]],
         h: 30,
       });
-      ripple(o.x, o.y, 10, 300, 44, 11, 0.8);
+      startRipple(o.x, o.y, 10, 300, 44, 11, 0.8);
       F.rock(5, 0.3, turn * 4.4);
     }
     if (t >= T && !q.wave) {
       q.wave = 1;
       const life = still ? FREED.travel * 1.6 : FREED.travel;
-      ripple(hold.x, hold.y, 0, FREED.reach, still ? 170 : 120, still ? 26 : 38, life, 0, 1.6);
-      ripple(hold.x, hold.y, 0, FREED.reach * 0.86, still ? 120 : 70, still ? 12 : 16, life, 0.28, 1.6);
+      startRipple(hold.x, hold.y, 0, FREED.reach, still ? 170 : 120, still ? 26 : 38, life, 0, 1.6);
+      startRipple(hold.x, hold.y, 0, FREED.reach * 0.86, still ? 120 : 70, still ? 12 : 16, life, 0.28, 1.6);
       if (!still) F.rock(8, 1);
     }
     if (q.wave && F.rate > 0) {
@@ -1589,7 +1588,7 @@ export class Fx {
           up: [200, 480],
           size: [3, 6],
           life: [1.2, 2.3],
-          colors: [POWER[cell.power]],
+          colors: [POWER_COLOR[cell.power]],
           h: 30,
         });
     }

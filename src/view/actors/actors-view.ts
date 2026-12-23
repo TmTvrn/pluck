@@ -1,8 +1,8 @@
 // You, everything thrown, and the minions.
 import type * as THREE from 'three';
 import type { GameEvent, World } from '../../model/index.ts';
-import type { Tray } from '../holds/index.ts';
-import { trayOf } from '../holds/index.ts';
+import type { GemTray } from '../holds/index.ts';
+import { sharedGemTray } from '../holds/index.ts';
 import type { Frame } from '../stage/index.ts';
 import { MinionsView } from './minions-view.ts';
 import { ShotsView } from './shots-view.ts';
@@ -11,9 +11,9 @@ export class ActorsView {
   private top: TopView;
   private shots: ShotsView;
   private minions: MinionsView;
-  private tray: Tray;
+  private tray: GemTray;
   constructor(scene: THREE.Scene) {
-    this.tray = trayOf(scene);
+    this.tray = sharedGemTray(scene);
     this.top = new TopView(scene);
     this.shots = new ShotsView(scene);
     this.minions = new MinionsView(scene);

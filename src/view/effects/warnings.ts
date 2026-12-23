@@ -5,16 +5,16 @@ import * as THREE from 'three';
 import type { Vec } from '../../math/index.ts';
 import { TAU, angleOf, pointAt, clamp, shortestTurn } from '../../math/index.ts';
 import type { Hold, Minion, Shot } from '../../model/index.ts';
-import { GLASS, cellCentre, target } from '../../sim/holds/index.ts';
-import { ROLE } from '../../theme/index.ts';
+import { GLASS_SHOT, cellCentre, predictTop } from '../../sim/holds/index.ts';
+import { ROLE_COLOR } from '../../theme/index.ts';
 import type { Frame } from '../stage/index.ts';
 import { STAMP, Stamp } from './marks.ts';
 
-const WARN = ROLE.warn;
-const HEAT = ROLE.heat;
+const WARN = ROLE_COLOR.warn;
+const HEAT = ROLE_COLOR.heat;
 const DARK = '#3a2412';
 const PIT = '#30101c';
-const GO = ROLE.mint;
+const GO = ROLE_COLOR.mint;
 const c01 = (v: number): number => clamp(v, 0, 1);
 const quart = (t: number): number => 1 - (1 - c01(t)) ** 3;
 const SLOT = 27;
@@ -109,7 +109,7 @@ export class Warnings {
   /** Lamps come on outward from the cell; it fires as the last one lights. Soft and small: this is something you may want. */
   private lane(hold: Hold, p: Vec, k: number): void {
     const world = this.f.world;
-    const to = target(world, 0.7);
+    const to = predictTop(world, 0.7);
     const out = angleOf(p.x - hold.x, p.y - hold.y);
     const a = out + clamp(shortestTurn(out, angleOf(to.x - p.x, to.y - p.y)), -0.96, 0.96);
     const len = clamp(Math.hypot(world.top.x - p.x, world.top.y - p.y) - 40, 70, 330);
@@ -156,7 +156,9 @@ export class Warnings {
     const o = { x: hold.x, y: hold.y };
     const born = quart(m.elapsed / 0.18);
     const angles =
-      m.pattern === 'spread' ? [m.angle, m.angle - GLASS.spread, m.angle + GLASS.spread] : [m.angle];
+      m.pattern === 'spread'
+        ? [m.angle, m.angle - GLASS_SHOT.spread, m.angle + GLASS_SHOT.spread]
+        : [m.angle];
     angles.forEach((a, lane) => {
       const sn = Math.sin(a),
         cs = Math.cos(a);

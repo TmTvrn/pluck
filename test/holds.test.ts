@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TAU, angleOf, pointAt, seededRandom, shortestTurn } from '../src/math/index.ts';
 import type { Cell, GameEvent, Hold, World } from '../src/model/index.ts';
-import { STILL, TICK } from '../src/sim/game.ts';
+import { NO_INTENT, TICK } from '../src/sim/game.ts';
 import {
   damageCell,
   damageOrgan,
@@ -13,16 +13,16 @@ import {
   stunOrgan,
   traceHold,
   traceHolds,
-  HARM,
-  KINDS,
+  DAMAGE,
+  HOLD_BEHAVIOURS,
   sendRing,
 } from '../src/sim/holds/index.ts';
-import { MINION_R, damageMinion, traceMinions } from '../src/sim/hostiles/index.ts';
-import { HOLDS } from '../src/sim/layout/index.ts';
+import { MINION_RADIUS, damageMinion, traceMinions } from '../src/sim/hostiles/index.ts';
+import { HOLD_SPECS } from '../src/sim/layout/index.ts';
 import { makeNoise } from '../src/sim/top/index.ts';
 import { Bot, SKILLS, arrive, fight, sit } from './support/bot.ts';
 
-const IDS = HOLDS.map((spec) => spec.id);
+const IDS = HOLD_SPECS.map((spec) => spec.id);
 /** Distance from a point to a solid cell, by plain projection. */
 function gap(cell: Cell, x: number, y: number): number {
   const px = x - cell.x;
@@ -132,8 +132,8 @@ function scene(id: string, angle = Math.PI): Scene {
     run(seconds, each) {
       const all: GameEvent[] = [];
       for (let t = 0; t < seconds; t += TICK) {
-        s.game.tick(STILL);
-        const e = s.game.drain();
+        s.game.tick(NO_INTENT);
+        const e = s.game.takeEvents();
         each?.(e);
         all.push(...e);
       }
@@ -406,7 +406,7 @@ test('a topple gives back a little, never a phase, and puts it to sleep', () => 
   damageOrgan(world, hold, 2, hold.x, hold.y);
   const hp = hold.organ.hp;
   recoverHold(world, hold);
-  assert.ok(hold.organ.hp > hp && hold.organ.hp <= KINDS.gulper.phases[0]!);
+  assert.ok(hold.organ.hp > hp && hold.organ.hp <= HOLD_BEHAVIOURS.gulper.phases[0]!);
   assert.equal(hold.organ.phase, 1);
   assert.equal(hold.awake, false);
   assert.equal(hold.organ.act, undefined);
@@ -454,14 +454,14 @@ test('slip in along the spiral, quietly, and the drum lies open in front of you'
   assert.equal(traceHold(h, world.top.x, world.top.y, h.x, h.y, 9)?.kind, 'organ');
   world.top.held = [{ power: 'push', hot: true }];
   const hp = h.organ.hp;
-  const hold = { ...STILL, field: true };
+  const hold = { ...NO_INTENT, field: true };
   for (let n = 0; n < 30; n++) {
     immortal(world)();
     game(world, hold);
   }
   run(0.5, immortal(world));
   assert.ok(h.organ.hp < hp, 'the throw lands before it can flinch');
-  function game(_: World, intent: typeof STILL): void {
+  function game(_: World, intent: typeof NO_INTENT): void {
     s.tick(intent);
   }
 });
@@ -627,15 +627,17 @@ test('minions: motes die with their cell, lumps come only if you sit still', () 
   const lump = d.minions.at(-1)!;
   const t = traceMinions(d, 420, 500, 500, 500, 5);
   assert.equal(t?.minion, lump);
-  assert.ok(Math.abs(t.t * 80 - (80 - 5 - MINION_R.lump)) < 0.01);
+  assert.ok(Math.abs(t.t * 80 - (80 - 5 - MINION_RADIUS.lump)) < 0.01);
   damageMinion(d, lump, 5);
   assert.equal(lump.hp, 0);
   let still = 0;
   const q = scene('looker');
   for (let n = 0; n < 14; n += TICK) {
     immortal(q.w)();
-    q.game.tick(Math.floor(n * 2) % 4 ? { ...STILL, x: 1, y: 0 } : STILL);
-    still += q.game.drain().filter((event) => event.type === 'minion-out' && event.kind === 'lump').length;
+    q.game.tick(Math.floor(n * 2) % 4 ? { ...NO_INTENT, x: 1, y: 0 } : NO_INTENT);
+    still += q.game
+      .takeEvents()
+      .filter((event) => event.type === 'minion-out' && event.kind === 'lump').length;
     if (q.w.top.mode !== 'rail') sit(q.w, 'looker');
   }
   assert.equal(still, 0);
@@ -648,7 +650,7 @@ test('no fight can stick: a tireless player frees every Hold', () => {
     for (; t < 480 && hold.freedAt === undefined; t += TICK) {
       world.top.spin = Math.max(world.top.spin, 0.4);
       game.tick(bot.intent(world));
-      game.drain();
+      game.takeEvents();
       if (Math.hypot(world.top.x - hold.x, world.top.y - hold.y) > 1000) sit(world, id);
     }
     assert.ok(
@@ -661,7 +663,7 @@ test('long clumsy lives leave no NaN and nothing piling up', () => {
   for (const id of IDS) {
     const random = seededRandom(9 + id.length);
     const { game, w: world, h: hold } = arrive(id);
-    let i = { ...STILL };
+    let i = { ...NO_INTENT };
     for (let n = 0; n < 70 / TICK; n++) {
       if (n % 24 === 0)
         i = {
@@ -685,7 +687,7 @@ test('long clumsy lives leave no NaN and nothing piling up', () => {
         sit(world, id);
       game.tick(i);
       if (n % 60) continue;
-      game.drain();
+      game.takeEvents();
       assert.ok(
         world.shots.length < 90 && world.minions.length < 30,
         `${id}: ${world.shots.length} shots, ${world.minions.length} minions`,
@@ -717,7 +719,7 @@ test('long clumsy lives leave no NaN and nothing piling up', () => {
 });
 test('the same hands make the same fight, and no blow takes more than a fifth of a full spin', () => {
   assert.deepEqual(fight('looker', SKILLS[2]!, 3, 60), fight('looker', SKILLS[2]!, 3, 60));
-  for (const v of Object.values(HARM)) assert.ok(v <= 0.2);
+  for (const v of Object.values(DAMAGE)) assert.ok(v <= 0.2);
 });
 test('tracing every Hold finds the nearest', () => {
   const { w: world, h: hold } = arrive('gulper');

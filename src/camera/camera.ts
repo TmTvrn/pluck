@@ -2,10 +2,10 @@
 import type { Vec } from '../math/index.ts';
 import { clamp } from '../math/index.ts';
 import type { Camera, GameEvent, Hold, World } from '../model/index.ts';
-import { landById, opening, outerOf, FREEING, RISE } from '../sim/world/index.ts';
+import { landById, openingLands, outerRailOf, FREEING_TIME, RISE_TIME } from '../sim/world/index.ts';
 
 /** Half the lens's height, as stage.ts builds it (30 degrees). */
-export const LENS = Math.tan((15 * Math.PI) / 180);
+export const LENS_TANGENT = Math.tan((15 * Math.PI) / 180);
 const soft = (t: number): number => {
   t = clamp(t, 0, 1);
   return t * t * (3 - 2 * t);
@@ -27,8 +27,8 @@ export function onScreen(
   const y = p.y - c.y;
   const depth = c.distance - x * s * st - h * ct - y * k * st;
   return {
-    x: (x * k - y * s) / (depth * LENS * aspect),
-    y: (-x * s * ct + h * st - y * k * ct) / (depth * LENS),
+    x: (x * k - y * s) / (depth * LENS_TANGENT * aspect),
+    y: (-x * s * ct + h * st - y * k * ct) / (depth * LENS_TANGENT),
     depth,
   };
 }
@@ -62,7 +62,7 @@ function fit(
     const near = (x * sn + y * k) * st;
     const wide = Math.abs(x * k - y * sn) + r;
     const tall = (Math.abs(x * sn + y * k) + r) * ct;
-    d = Math.max(d, wide / (LENS * aspect * mx) + near, tall / (LENS * my) + near);
+    d = Math.max(d, wide / (LENS_TANGENT * aspect * mx) + near, tall / (LENS_TANGENT * my) + near);
   }
   return d;
 }
@@ -105,7 +105,7 @@ function titleShot(world: World, aspect: number, calm: boolean): Shot {
   };
   if (tall) shot.y -= 330;
   else {
-    shot.x -= shot.distance * LENS * aspect * 0.46;
+    shot.x -= shot.distance * LENS_TANGENT * aspect * 0.46;
     shot.y -= 40;
   }
   return shot;
@@ -140,7 +140,7 @@ function playShot(world: World, r: Rig, aspect: number, calm: boolean): Shot {
   let most = 0;
   let hold: Hold | undefined;
   for (const otherHold of world.holds) {
-    const reach = outerOf(otherHold) + (otherHold.awake ? 760 : 470);
+    const reach = outerRailOf(otherHold) + (otherHold.awake ? 760 : 470);
     const k =
       soft((reach - Math.hypot(otherHold.x - top.x, otherHold.y - top.y)) / 380) *
       (otherHold.freedAt === undefined ? 1 : 0.55);
@@ -150,7 +150,7 @@ function playShot(world: World, r: Rig, aspect: number, calm: boolean): Shot {
     }
   }
   if (hold && most > 0) {
-    const rail = outerOf(hold);
+    const rail = outerRailOf(hold);
     const dx = top.x - hold.x;
     const dy = top.y - hold.y;
     const lean = calm ? 0 : 0.08;
@@ -182,7 +182,7 @@ function playShot(world: World, r: Rig, aspect: number, calm: boolean): Shot {
       tall ? 1500 : 1180,
       tall ? 3400 : 2300,
     );
-    shot.y += shot.distance * LENS * (tall ? -0.16 : 0.13); // what you hold and how you spin is read along one edge, so the table sits a little toward the other
+    shot.y += shot.distance * LENS_TANGENT * (tall ? -0.16 : 0.13); // what you hold and how you spin is read along one edge, so the table sits a little toward the other
     for (const key of ['x', 'y', 'distance', 'tilt', 'turn'] as const)
       out[key] = mix(out[key], shot[key], most);
     out.k = mix(out.k, 3.6, most);
@@ -203,9 +203,9 @@ function freeingShot(world: World, r: Rig, aspect: number, calm: boolean): Shot 
     kz: 2,
   };
   if (calm) return { ...base, distance: 1900 * tall, tilt: 0.7, k: 1.4, kz: 1.2 };
-  if (t < RISE - 0.35) return base; // first, simply watch it let go
-  if (t > FREEING - 0.7) return { ...playShot(world, r, aspect, calm), k: 3, kz: 2.4 };
-  const next = opening(world);
+  if (t < RISE_TIME - 0.35) return base; // first, simply watch it let go
+  if (t > FREEING_TIME - 0.7) return { ...playShot(world, r, aspect, calm), k: 3, kz: 2.4 };
+  const next = openingLands(world);
   if (!next.length)
     return {
       ...base,
@@ -353,8 +353,8 @@ export function updateCamera(
       const ox = p.x - clamp(p.x, -LEASH, LEASH);
       const oy = p.y - clamp(p.y, -LEASH, LEASH);
       if (!ox && !oy) break;
-      const dx = ox * p.depth * LENS * aspect;
-      const dy = (-oy * p.depth * LENS) / Math.cos(camera.tilt);
+      const dx = ox * p.depth * LENS_TANGENT * aspect;
+      const dy = (-oy * p.depth * LENS_TANGENT) / Math.cos(camera.tilt);
       const s = Math.sin(camera.turn);
       const k = Math.cos(camera.turn);
       camera.x += dx * k + dy * s;

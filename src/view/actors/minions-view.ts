@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { TAU, angleOf } from '../../math/index.ts';
 import type { Minion, MinionKind, World } from '../../model/index.ts';
-import { ROLE } from '../../theme/index.ts';
+import { ROLE_COLOR } from '../../theme/index.ts';
 import type { Shape } from '../holds/index.ts';
 import { Soft, plain, sculpt, shadowOf, shaped, spring } from '../holds/index.ts';
 import { matte } from '../materials/index.ts';
@@ -13,7 +13,7 @@ const MAX = 40;
 /** aMood: how hot, how swollen with warning, how flashed by a blow, how far the mouth is open. */
 const TOY: Shape = {
   key: 'toy',
-  uniforms: { uWarn: { value: new THREE.Color(ROLE.warn) } },
+  uniforms: { uWarn: { value: new THREE.Color(ROLE_COLOR.warn) } },
   vert: 'attribute vec4 aMood;attribute vec3 color;attribute float hot;varying vec4 vMood;varying vec3 vTone;varying float vHot;void shape(inout vec3 p,inout vec3 n){vMood=aMood;vTone=color;vHot=hot;}',
   frag: 'varying vec4 vMood;varying vec3 vTone;varying float vHot;uniform vec3 uWarn;',
   paint:

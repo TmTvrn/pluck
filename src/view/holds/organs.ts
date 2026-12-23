@@ -1,6 +1,6 @@
 // Pieces more than one Hold is made of: cushions, teeth, curling hoods, mouths, tongues, tubes and fingers.
 import * as THREE from 'three';
-import { ROLE } from '../../theme/index.ts';
+import { ROLE_COLOR } from '../../theme/index.ts';
 import { fuse } from '../geometry/index.ts';
 import type { MatteOptions } from '../materials/index.ts';
 import type { Mood, Shape } from './creature-kit.ts';
@@ -253,7 +253,12 @@ void shape(inout vec3 p,inout vec3 n){vec3 q=p;vRun=q.z;vAng=q.x;p=form(q);vec3 
     const deep = new THREE.Mesh(
       new THREE.CircleGeometry(1, 56).rotateX(-Math.PI / 2),
       new THREE.ShaderMaterial({
-        uniforms: { ...u, ...m, uWall: { value: skin.raw }, uWarn: { value: new THREE.Color(ROLE.warn) } },
+        uniforms: {
+          ...u,
+          ...m,
+          uWall: { value: skin.raw },
+          uWarn: { value: new THREE.Color(ROLE_COLOR.warn) },
+        },
         vertexShader:
           'uniform float uGape;uniform float uSize;varying vec3 vMouth;varying vec3 vLook;varying float vHole;void main(){vHole=uSize*mix(.1,.66,uGape)+5.;vMouth=vec3(position.x*vHole,uSize*.34,position.z*vHole);vLook=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz-vMouth;gl_Position=projectionMatrix*modelViewMatrix*vec4(vMouth,1.);}',
         fragmentShader: `uniform vec3 uWall;uniform vec3 uWarn;varying vec3 vMouth;varying vec3 vLook;varying float vHole;uniform float uT;uniform float uAir;uniform float uGulp;uniform float uWind;uniform float uDust;

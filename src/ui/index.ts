@@ -1,1 +1,1 @@
-export { Ui } from './ui.ts';
+export { GameUi } from './ui.ts';

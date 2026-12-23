@@ -1,7 +1,7 @@
 // Promises about sound that ears cannot check: never too many at once, never a click, never a gap where a sound should be.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Sound, OBJECTS, word } from '../src/audio/index.ts';
+import { Sound, STRUCK_OBJECTS, word } from '../src/audio/index.ts';
 import { seededRandom } from '../src/math/index.ts';
 import type { GameEvent, HoldKind } from '../src/model/index.ts';
 import { makeWorld } from '../src/sim/world/index.ts';
@@ -115,7 +115,7 @@ test('sound: a flood of events never stacks past the voice cap', () => {
   assert.ok(most <= 48, `22 voices plus their short fades, got ${most}`);
 });
 test('sound: every object starts and ends on nothing, fills its range, and is never the same twice', () => {
-  for (const [name, make] of Object.entries(OBJECTS)) {
+  for (const [name, make] of Object.entries(STRUCK_OBJECTS)) {
     const a = make(44100, seededRandom(3));
     const b = make(44100, seededRandom(4));
     let peak = 0;

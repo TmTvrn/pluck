@@ -14,7 +14,7 @@ test('the whole game can be played, from the first Hold to the ending, by travel
   for (; t < 60 * 60 && game.world.phase !== 'ending'; t += TICK) {
     game.tick(v.intent(game.world));
     busiest = Math.max(busiest, game.world.shots.length + game.world.minions.length);
-    for (const event of game.drain()) {
+    for (const event of game.takeEvents()) {
       if (event.type === 'freed') freed.push(`${event.holdId}@${Math.round(t)}`);
       if (event.type === 'topple') topples++;
       if (event.type === 'part') parts++;

@@ -1,4 +1,4 @@
-export { GLASS, HARM, KINDS, cellCentre, sendRing, target } from './common.ts';
+export { GLASS_SHOT, DAMAGE, HOLD_BEHAVIOURS, cellCentre, sendRing, predictTop } from './common.ts';
 export {
   damageCell,
   damageOrgan,

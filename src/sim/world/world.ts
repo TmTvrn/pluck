@@ -4,19 +4,19 @@ import { TAU, angleOf, pointAt, clamp, seededRandom } from '../../math/index.ts'
 import type { GameEvent, Rail, Hold, Land, LandId, Part, Top, World } from '../../model/index.ts';
 import { makeHolds, markFree, recoverHold } from '../holds/index.ts';
 import {
-  HOLDS,
-  LAMPS,
+  HOLD_SPECS,
+  LAMP_SPECS,
   LAMP_JOBS,
-  LANDS,
-  PARTS,
+  LAND_SPECS,
+  PART_SPECS,
   ROADS,
-  allGrooves,
+  makeRails,
   landAt,
-  outerRail,
-  outside,
+  outerRailRadius,
+  distanceOutside,
 } from '../layout/index.ts';
-import { award, flipperInReach } from '../table/index.ts';
-import { makeTop, updateTop, windUp } from '../top/index.ts';
+import { awardPoints, flipperInReach } from '../table/index.ts';
+import { makeTop, updateTop, addSpin } from '../top/index.ts';
 
 /** `at` and `time` are optional so an older save still loads. */
 export interface Progress {
@@ -26,13 +26,13 @@ export interface Progress {
   time?: number;
 }
 
-export const START = 'looker:1';
+export const START_RAIL = 'looker:1';
 /** Seconds from toppling to spinning again. */
-export const DOWN = 1.15;
+export const TOPPLE_TIME = 1.15;
 /** Seconds the world takes to wake when a Hold lets go. */
-export const FREEING = 4.6;
+export const FREEING_TIME = 4.6;
 /** When, within that, the camera has risen and the next lands begin to open. */
-export const RISE = 1.5;
+export const RISE_TIME = 1.5;
 /** What a reset gives back. */
 export const RESET_SPIN = 0.6;
 /** Closed land turns you back this far outside its own edge, even where no membrane is drawn. */
@@ -80,7 +80,7 @@ export const landById = (world: World, landId: LandId): Land =>
 export const railById = (world: World, id: string | undefined): Rail | undefined =>
   id === undefined ? undefined : world.rails.find((rail) => rail.id === id);
 /** Lands swinging open in this freeing. */
-export const opening = (world: World): Land[] => {
+export const openingLands = (world: World): Land[] => {
   const o = extra(world).opening;
   return world.lands.filter((land) => o.some((q) => q.id === land.id));
 };
@@ -143,22 +143,22 @@ export function makeWorld(p: Progress = { freed: [], score: 0 }): World {
   for (const hold of holds) if (p.freed.includes(hold.id)) markFree(hold);
   const done = (landId: LandId): boolean =>
     holds.every((hold) => hold.land !== landId || hold.freedAt !== undefined);
-  const lands: Land[] = LANDS.map((l) => ({
+  const lands: Land[] = LAND_SPECS.map((l) => ({
     id: l.id,
     x: l.x,
     y: l.y,
     r: l.r,
-    holds: HOLDS.filter((spec) => spec.land === l.id).map((spec) => spec.id),
+    holds: HOLD_SPECS.filter((spec) => spec.land === l.id).map((spec) => spec.id),
     open: l.after.every(done) ? 1 : 0,
     moving: done(l.id) ? 1 : 0,
     done: done(l.id),
   }));
-  const grooves = allGrooves();
+  const grooves = makeRails();
   const start =
     grooves.find(
       (rail) => rail.id === p.at && !rail.spiral && lands.find((land) => land.id === rail.land)!.open === 1,
-    ) ?? grooves.find((rail) => rail.id === START)!;
-  const parts: Part[] = PARTS.map((part) => ({
+    ) ?? grooves.find((rail) => rail.id === START_RAIL)!;
+  const parts: Part[] = PART_SPECS.map((part) => ({
     ...part,
     lit: 0,
     hitAt: -9,
@@ -175,7 +175,7 @@ export function makeWorld(p: Progress = { freed: [], score: 0 }): World {
     shots: [],
     minions: [],
     parts,
-    lamps: LAMPS.map((l) => ({ ...l, on: 0 })),
+    lamps: LAMP_SPECS.map((l) => ({ ...l, on: 0 })),
     lands,
     currentLand: start.land,
     checkpoint: start.id,
@@ -321,10 +321,10 @@ function edges(world: World, dt: number): void {
       }
       press = 1; // rubber gives it all back
     }
-    const far = outside(top.x, top.y);
+    const far = distanceOutside(top.x, top.y);
     if (far > EDGE) {
-      const gx = outside(top.x + 4, top.y) - outside(top.x - 4, top.y);
-      const gy = outside(top.x, top.y + 4) - outside(top.x, top.y - 4);
+      const gx = distanceOutside(top.x + 4, top.y) - distanceOutside(top.x - 4, top.y);
+      const gy = distanceOutside(top.x, top.y + 4) - distanceOutside(top.x, top.y - 4);
       const g = Math.hypot(gx, gy);
       const home = world.lands[0]!;
       const nx = g > 1 ? -gx / g : (home.x - top.x) / Math.hypot(top.x, top.y);
@@ -373,7 +373,7 @@ function reset(world: World): void {
   for (const hold of world.holds)
     if (hold.freedAt === undefined && (hold.awake || hold.organ.hp < hold.organ.maxHp))
       recoverHold(world, hold);
-  const rail = railById(world, world.checkpoint) ?? railById(world, START)!;
+  const rail = railById(world, world.checkpoint) ?? railById(world, START_RAIL)!;
   const goal = nextHold(world);
   const want = goal
     ? goal.id === rail.holdId
@@ -410,12 +410,12 @@ function letGo(world: World, hold: Hold): void {
   );
   if (world.top.mode === 'held') world.top.mode = 'free';
   world.top.fieldUp = false;
-  windUp(world, 0.4);
+  addSpin(world, 0.4);
   land.done = land.holds.every((id) => freed(world, id));
   e.last = world.holds.every((otherHold) => otherHold.freedAt !== undefined);
-  e.opening = LANDS.filter(
+  e.opening = LAND_SPECS.filter(
     (l) => landById(world, l.id).open === 0 && l.after.every((landId) => landById(world, landId).done),
-  ).map((l, i) => ({ id: l.id, from: RISE + 0.15 + i * 0.32 }));
+  ).map((l, i) => ({ id: l.id, from: RISE_TIME + 0.15 + i * 0.32 }));
   const rail = railById(
     world,
     `${hold.id}:${world.rails.filter((otherRail) => otherRail.holdId === hold.id).length - 1}`,
@@ -428,14 +428,14 @@ function freeing(world: World): void {
   world.top.safeFor = Math.max(world.top.safeFor, 1);
   for (const land of world.lands)
     if (land.done && land.moving < 1)
-      land.moving = Math.max(land.moving, smooth((world.phaseTime - 0.5) / (FREEING - 0.7)));
+      land.moving = Math.max(land.moving, smooth((world.phaseTime - 0.5) / (FREEING_TIME - 0.7)));
   for (const o of e.opening) {
     const land = landById(world, o.id);
     const t = (world.phaseTime - o.from) / 1.5;
     if (land.open === 0 && t > 0) world.events.push({ type: 'open-land', land: land.id });
     land.open = t <= 0 ? 0 : Math.max(0.001, smooth(t));
   }
-  if (world.phaseTime < FREEING) return;
+  if (world.phaseTime < FREEING_TIME) return;
   for (const o of e.opening) landById(world, o.id).open = 1;
   for (const land of world.lands) if (land.done) land.moving = 1;
   e.opening = [];
@@ -470,18 +470,18 @@ export function updateWorld(world: World, dt: number): void {
     } else if (event.type === 'wake') {
       const hold = world.holds.find((otherHold) => otherHold.id === event.holdId);
       if (hold) anchor(world, hold);
-    } else if (event.type === 'crack') award(world, PAY.crack, event.x, event.y);
-    else if (event.type === 'break') award(world, PAY.break, event.x, event.y);
+    } else if (event.type === 'crack') awardPoints(world, PAY.crack, event.x, event.y);
+    else if (event.type === 'break') awardPoints(world, PAY.break, event.x, event.y);
     else if (event.type === 'organ-hit')
-      award(world, (event.counter ? PAY.counter : PAY.organ) * event.damage, event.x, event.y);
+      awardPoints(world, (event.counter ? PAY.counter : PAY.organ) * event.damage, event.x, event.y);
     else if (event.type === 'phase') {
       const hold = world.holds.find((otherHold) => otherHold.id === event.holdId)!;
-      award(world, PAY.phase, hold.x, hold.y);
-    } else if (event.type === 'minion-die') award(world, PAY.minion, event.x, event.y);
+      awardPoints(world, PAY.phase, hold.x, hold.y);
+    } else if (event.type === 'minion-die') awardPoints(world, PAY.minion, event.x, event.y);
     else if (event.type === 'topple') toppled = true;
     else if (event.type === 'freed') {
       const hold = world.holds.find((otherHold) => otherHold.id === event.holdId)!;
-      award(world, PAY.freed, hold.x, hold.y);
+      awardPoints(world, PAY.freed, hold.x, hold.y);
       letGo(world, hold);
     }
   }
@@ -519,7 +519,7 @@ export function updateWorld(world: World, dt: number): void {
     const k = Math.exp(-4 * dt);
     top.vx *= k;
     top.vy *= k;
-    if (world.phaseTime >= DOWN) reset(world);
+    if (world.phaseTime >= TOPPLE_TIME) reset(world);
   } else if (world.phase === 'freeing') {
     freeing(world);
     updateTop(world, dt, HUM);
@@ -540,7 +540,7 @@ function drive(world: World): void {
     if (Math.abs(top.orbit) < want) top.orbit = want * (Math.sign(top.orbit) || 1);
   }
 }
-export const outerOf = (hold: Hold): number => {
-  const spec = HOLDS.find((spec) => spec.id === hold.id);
-  return spec ? outerRail(spec) : 320;
+export const outerRailOf = (hold: Hold): number => {
+  const spec = HOLD_SPECS.find((spec) => spec.id === hold.id);
+  return spec ? outerRailRadius(spec) : 320;
 };

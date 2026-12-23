@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import type { GameEvent, Hold } from '../../model/index.ts';
-import type { Piece } from '../geometry/index.ts';
+import type { ToyPiece } from '../geometry/index.ts';
 import { fuse } from '../geometry/index.ts';
 import type { Frame } from '../stage/index.ts';
 import type { Pool } from './creature-kit.ts';
 import { Many, NORMAL_OF, Soft, ease, lathe, lump } from './creature-kit.ts';
-import { Body, T, pose } from './hold-body.ts';
+import { HoldBody, T, pose } from './hold-body.ts';
 import { CUSHION, Tubes, bulb } from './organs.ts';
 
 /** Squeezes round its waist and wrings a little as it does. */
@@ -78,7 +78,7 @@ void shape(inout vec3 p,inout vec3 n){vSeam=abs(p.x-seamAt(p.z))+(1.-smoothstep(
 });
 const CLASPS = [0.3, 0.44, 0.58, 0.72] as const;
 
-export class Throb extends Body {
+export class Throb extends HoldBody {
   private heart = new THREE.Group();
   private tubes: Tubes;
   private bulbs: Many;
@@ -103,7 +103,7 @@ export class Throb extends Body {
       HEART({ uSq: this.sq, uPart: this.gap, uCore: { value: new THREE.Color('#ffb648') } }),
     );
     // One great stub between the lobes, and a lesser one: rubber, collared in bone.
-    const pipe = (r: number, x: number, z: number, tip: number, yaw: number, long: number): Piece[] => {
+    const pipe = (r: number, x: number, z: number, tip: number, yaw: number, long: number): ToyPiece[] => {
       const put = (geometry: THREE.BufferGeometry): THREE.BufferGeometry =>
         geometry.rotateX(tip).rotateY(yaw).translate(x, 34, z);
       return [

@@ -5,8 +5,8 @@ import type { Vec } from '../../math/index.ts';
 import { clamp } from '../../math/index.ts';
 import type { LandId, World } from '../../model/index.ts';
 import { pullAt } from '../../sim/holds/index.ts';
-import { wellsAt } from '../../sim/table/index.ts';
-import { LOOK } from '../../theme/index.ts';
+import { addWellPull } from '../../sim/table/index.ts';
+import { LAND_LOOK } from '../../theme/index.ts';
 import type { Frame } from '../stage/index.ts';
 import { R, pick, show, span } from './debris.ts';
 import { fluff, shards, tuft } from './marks.ts';
@@ -29,7 +29,7 @@ interface Speck {
 /** Every awake Hold, and every well: the same forces the top feels. */
 export function current(world: World, p: Vec): Vec {
   const a = pullAt(world, p);
-  wellsAt(world, p.x, p.y, a);
+  addWellPull(world, p.x, p.y, a);
   return a;
 }
 interface Well extends Vec {
@@ -74,7 +74,7 @@ export class Flow {
   private hues(landId: LandId): THREE.Color[] {
     let c = this.shades.get(landId);
     if (!c) {
-      const k = LOOK[landId];
+      const k = LAND_LOOK[landId];
       const mix = (a: string, b: string, t: number): THREE.Color =>
         new THREE.Color(a).lerp(new THREE.Color(b), t);
       this.shades.set(

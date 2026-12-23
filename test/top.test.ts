@@ -5,8 +5,8 @@ import { TAU, angleOf, pointAt, mod, shortestTurn } from '../src/math/index.ts';
 import type { GameEvent, Intent, Power, World } from '../src/model/index.ts';
 import { BLAST, FIELD } from '../src/sim/powers/index.ts';
 import {
-  FREE,
-  RIDE,
+  FLIGHT,
+  RIDING_TUNING,
   SPIN,
   SURGE,
   holdInReach,
@@ -17,7 +17,7 @@ import {
   railRadiusAt,
   releaseTop,
   strikeTop,
-  windUp,
+  addSpin,
 } from '../src/sim/top/index.ts';
 import {
   D,
@@ -174,7 +174,7 @@ test('a hop is quick, buffered, and keeps its speed', () => {
   world.top = makeTop(ring(world, 'looker:0'), 0);
   run(world, 0.02, U);
   assert.equal(world.top.railId, 'looker:1');
-  run(world, RIDE.hop - 0.02, U);
+  run(world, RIDING_TUNING.hop - 0.02, U);
   assert.ok(Math.abs(d() - 322) < 7, `${d()}`);
   run(world, 0.5, NONE);
   run(world, 0.5, R);
@@ -349,7 +349,7 @@ test('free: quick to answer, slow to forget, and a soft ceiling', () => {
   assert.ok(world.top.vx > 180);
   run(world, 0.9, R);
   const v = world.top.vx;
-  assert.ok(v > 480 && v <= FREE.cap + 5, `${v}`);
+  assert.ok(v > 480 && v <= FLIGHT.cap + 5, `${v}`);
   run(world, 0.5, NONE);
   assert.ok(world.top.vx > v * 0.85);
   run(world, 0.8, U);
@@ -375,14 +375,14 @@ test('spin: won easily when low, held hardly when high, and safe at the bottom',
   assert.ok(top.wobble > 0.3);
   const gain = (from: number): number => {
     top.spin = from;
-    windUp(world, 0.05);
+    addSpin(world, 0.05);
     return top.spin - from;
   };
   assert.ok(gain(0.1) > gain(0.8) * 1.8);
   top.spin = 0.7;
   run(world, DT);
   world.events = [];
-  windUp(world, 0.5);
+  addSpin(world, 0.5);
   let e = run(world, 0.1);
   assert.ok(has(e, 'singing'));
   top.spin = 1;
@@ -412,7 +412,7 @@ test('struck: spin goes, a grace, what you carried spills; at nothing it topples
   assert.equal(top.spin, 0);
   top.safeFor = 0;
   assert.ok(!strikeTop(world, 1, 't'));
-  windUp(world, 1);
+  addSpin(world, 1);
   assert.equal(top.spin, 0);
   const { x, y } = top;
   run(world, 1, { ...R, surge: true, field: true, wear: true });
@@ -540,7 +540,7 @@ test('a pull bends you round, and is only a breath on a rail', () => {
   hold.pull = 900;
   run(v, 2, R);
   assert.equal(v.top.railId, 'looker:0');
-  assert.ok(Math.abs(Math.hypot(v.top.vx, v.top.vy) - RIDE.cruise) < 60);
+  assert.ok(Math.abs(Math.hypot(v.top.vx, v.top.vy) - RIDING_TUNING.cruise) < 60);
 });
 test('the field catches crystals, is hot when it is late, and never touches glass', () => {
   const world = bench('looker:1', 180);

@@ -2,15 +2,16 @@
 import * as THREE from 'three';
 import type { Camera, GameEvent, World } from '../model/index.ts';
 import { ActorsView } from './actors/index.ts';
-import { Fx } from './effects/index.ts';
+import { Effects } from './effects/index.ts';
 import { HoldsView } from './holds/index.ts';
-import { LandView, groundAt } from './land/index.ts';
+import { LandView } from './land/index.ts';
+import { groundAt } from './ground/index.ts';
 import type { Frame } from './stage/index.ts';
 import { Stage } from './stage/index.ts';
 import { PartsView } from './table/index.ts';
 export class View {
   readonly stage: Stage;
-  readonly fx: Fx;
+  readonly effects: Effects;
   readonly land: LandView;
   readonly parts: PartsView;
   readonly holds: HoldsView;
@@ -25,11 +26,11 @@ export class View {
     this.parts = new PartsView(scene);
     this.holds = new HoldsView(scene);
     this.actors = new ActorsView(scene);
-    this.fx = new Fx(scene);
+    this.effects = new Effects(scene);
   }
   /** A new world: throw away what belonged to the last one. */
   reset(world: World): void {
-    for (const v of [this.land, this.parts, this.holds, this.actors, this.fx]) v.reset(world);
+    for (const v of [this.land, this.parts, this.holds, this.actors, this.effects]) v.reset(world);
   }
   resize(): void {
     this.stage.resize();
@@ -40,7 +41,7 @@ export class View {
   };
   draw(world: World, camera: Camera, e: readonly GameEvent[], dt: number): void {
     this.t += dt;
-    this.stage.frame(world, camera, e, dt, this.fx.shake);
+    this.stage.prepare(world, camera, e, dt, this.effects.shake);
     const frame: Frame = {
       world: world,
       camera: camera,
@@ -53,7 +54,7 @@ export class View {
       visible: { x: camera.x, y: camera.y, r: camera.distance * 0.75 * Math.max(1, this.stage.aspect) },
       quality: this.stage.quality,
     };
-    for (const v of [this.land, this.parts, this.holds, this.actors, this.fx]) v.update(frame, e);
+    for (const v of [this.land, this.parts, this.holds, this.actors, this.effects]) v.update(frame, e);
     this.stage.render();
   }
 }

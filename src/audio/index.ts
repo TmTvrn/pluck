@@ -1,2 +1,2 @@
-export { Sound, rammed } from './sound.ts';
-export { OBJECTS, word } from './struck-objects.ts';
+export { Sound } from './sound.ts';
+export { STRUCK_OBJECTS, word } from './struck-objects.ts';

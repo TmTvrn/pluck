@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { TAU, clamp, mod, shortestTurn } from '../../math/index.ts';
 import type { GameEvent, Power, Top, World } from '../../model/index.ts';
 import { FIELD, bladesOf } from '../../sim/powers/index.ts';
-import { ROLE } from '../../theme/index.ts';
-import type { Shape, Tray } from '../holds/index.ts';
+import { ROLE_COLOR } from '../../theme/index.ts';
+import type { Shape, GemTray } from '../holds/index.ts';
 import {
   Hoops,
   NORMAL_OF,
@@ -17,7 +17,7 @@ import {
   shaped,
   solid,
   spring,
-  trayOf,
+  sharedGemTray,
 } from '../holds/index.ts';
 import { matte, steel } from '../materials/index.ts';
 import type { Frame } from '../stage/index.ts';
@@ -27,8 +27,8 @@ export const LOOKS = { scale: 0.94, field: FIELD.reach + 7 } as const;
 const K = LOOKS.scale;
 const PETALS = 12;
 const INK = '#241226';
-const IVORY = new THREE.Color(ROLE.ivory);
-const MINT = new THREE.Color(ROLE.mint);
+const IVORY = new THREE.Color(ROLE_COLOR.ivory);
+const MINT = new THREE.Color(ROLE_COLOR.mint);
 const DULL = new THREE.Color('#7f8a86');
 const WHITE = new THREE.Color('#ffffff');
 const uFacet = { value: 1 };
@@ -84,7 +84,7 @@ export class TopView {
   private ghost: THREE.Mesh;
   private petals: THREE.InstancedMesh;
   private rings: Hoops;
-  private tray: Tray;
+  private tray: GemTray;
   private lx = new Soft(150, 13);
   private ly = new Soft(150, 13);
   private squash = new Soft(420, 15);
@@ -116,7 +116,7 @@ export class TopView {
   private t = new THREE.Matrix4();
   private c = new THREE.Color();
   constructor(scene: THREE.Scene) {
-    this.tray = trayOf(scene);
+    this.tray = sharedGemTray(scene);
     this.rings = new Hoops(scene, 24, { feel: 'rubber' }, false, 40);
     solid(
       lathe(
@@ -155,10 +155,10 @@ export class TopView {
     const cuff = new THREE.TorusGeometry(6.4, 1.7, 10, 32).rotateX(Math.PI / 2).translate(0, 41.4, 0);
     solid(
       merge([
-        plain(tyre, ROLE.ivory, 1),
+        plain(tyre, ROLE_COLOR.ivory, 1),
         plain(gasket, INK, 0),
-        plain(collar, ROLE.mint, 2),
-        plain(cuff, ROLE.ivory, 0),
+        plain(collar, ROLE_COLOR.mint, 2),
+        plain(cuff, ROLE_COLOR.ivory, 0),
       ]),
       shaped(matte({ color: '#ffffff', feel: 'rubber', scale: 0.7, glow: '#ffd7b8' }), TYRE),
       this.spin,
@@ -167,7 +167,7 @@ export class TopView {
       new THREE.IcosahedronGeometry(5.2, 0).scale(1, 0.9, 1).translate(0, 50, 0),
       new THREE.MeshPhysicalMaterial({
         color: '#0a7a5e',
-        emissive: ROLE.mint,
+        emissive: ROLE_COLOR.mint,
         emissiveIntensity: 0.5,
         roughness: 0.08,
         clearcoat: 1,

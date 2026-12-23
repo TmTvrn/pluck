@@ -1,17 +1,41 @@
 // The ground itself: one surface, built once in tiles, with every land's colour, relief and feel in it.
 import * as THREE from 'three';
 import type { LandId } from '../../model/index.ts';
-import { DISH, HOLDS, LANDS, PARTS, outerRail, outside } from '../../sim/layout/index.ts';
-import { FLOOD, LOOK } from '../../theme/index.ts';
-import { rippled } from '../effects/index.ts';
-import type { Feel } from '../../theme/index.ts';
-import { FEELS, LIGHT, STUDIO, feelUniforms, FEEL_ID } from '../materials/index.ts';
-import { WAKE, WAKE_UNIFORMS } from './awakening.ts';
-import { CAST_GLSL, LAND_IDS, cast, groundAt, lie, near2, nearest, newLie, ss, vn } from './terrain.ts';
+import {
+  WELL_DISH,
+  HOLD_SPECS,
+  LAND_SPECS,
+  PART_SPECS,
+  outerRailRadius,
+  distanceOutside,
+} from '../../sim/layout/index.ts';
+import { FLOOD_LOOK, LAND_LOOK } from '../../theme/index.ts';
+import { withRipples } from '../ground/index.ts';
+import type { Surface } from '../../theme/index.ts';
+import {
+  SURFACE_GLSL,
+  LIGHT_UNIFORMS,
+  STUDIO_GLSL,
+  surfaceUniforms,
+  SURFACE_ID,
+} from '../materials/index.ts';
+import { AWAKENING_GLSL, AWAKENING_UNIFORMS } from '../ground/index.ts';
+import {
+  CAST_GLSL,
+  LAND_IDS,
+  castLandAt,
+  groundAt,
+  reliefAt,
+  near2,
+  nearest,
+  makeRelief,
+  smoothBetween,
+  valueNoise,
+} from '../ground/index.ts';
 const TILE = 1000;
 const col = (c: string): THREE.Color => new THREE.Color(c);
 const INK = LAND_IDS.map((landId) => {
-  const l = LOOK[landId];
+  const l = LAND_LOOK[landId];
   return {
     deep: col(l.deep),
     mid: col(l.mid),
@@ -21,8 +45,8 @@ const INK = LAND_IDS.map((landId) => {
   };
 });
 const flood = LAND_IDS.map((landId) => {
-  const l = LOOK[landId];
-  const f = landId === 'plaster' ? l : FLOOD[landId];
+  const l = LAND_LOOK[landId];
+  const f = landId === 'plaster' ? l : FLOOD_LOOK[landId];
   const m = (k: 'deep' | 'mid' | 'ridge' | 'vein' | 'accent', t: number): THREE.Color =>
     col(l[k]).lerp(col(f[k]), t);
   return {
@@ -36,26 +60,30 @@ const flood = LAND_IDS.map((landId) => {
 const c = new THREE.Color();
 const c2 = new THREE.Color();
 const rid = new THREE.Color();
-const o = newLie();
+const o = makeRelief();
 /** Colour of the ground once it moves. */
 function paint(x: number, y: number, n: number, g: number): void {
-  const l = LANDS[n]!;
+  const l = LAND_SPECS[n]!;
   let k = INK[n]!;
-  if (l.id === 'plaster') k = flood[cast(x - l.x, y - l.y)]!;
-  c.copy(k.deep).lerp(k.mid, ss(-0.75, 0.35, o.h));
-  c.lerp(k.vein, Math.min(1, o.vein * 0.75 + ss(0.45, 0.8, vn(x / 1100, y / 1100, 71)) * 0.35));
-  c.lerp(k.ridge, ss(60, 320, g) * 0.42);
+  if (l.id === 'plaster') k = flood[castLandAt(x - l.x, y - l.y)]!;
+  c.copy(k.deep).lerp(k.mid, smoothBetween(-0.75, 0.35, o.h));
+  c.lerp(
+    k.vein,
+    Math.min(1, o.vein * 0.75 + smoothBetween(0.45, 0.8, valueNoise(x / 1100, y / 1100, 71)) * 0.35),
+  );
+  c.lerp(k.ridge, smoothBetween(60, 320, g) * 0.42);
   rid.copy(k.ridge);
-  for (const spec of HOLDS)
+  for (const spec of HOLD_SPECS)
     if (spec.land === l.id) {
-      const r = outerRail(spec);
+      const r = outerRailRadius(spec);
       c.lerp(
         c2.copy(k.deep).lerp(k.mid, 0.12),
-        (l.id === 'plaster' ? 0.7 : 0.8) * (1 - ss(r * 0.7, r + 300, Math.hypot(x - spec.x, y - spec.y))),
+        (l.id === 'plaster' ? 0.7 : 0.8) *
+          (1 - smoothBetween(r * 0.7, r + 300, Math.hypot(x - spec.x, y - spec.y))),
       );
     }
 }
-const WELLS = PARTS.filter((part) => part.kind === 'well');
+const WELLS = PART_SPECS.filter((part) => part.kind === 'well');
 function tile(x0: number, y0: number, size: number, cells: number, sink: number): THREE.BufferGeometry {
   const W = cells + 5;
   const step = size / cells;
@@ -74,8 +102,8 @@ function tile(x0: number, y0: number, size: number, cells: number, sink: number)
       const m = nearest(x, y);
       const e = near2.edge;
       const g = groundAt(x, y);
-      const r = lie(x, y, m, e, o);
-      const wildly = ss(20, 280, outside(x, y));
+      const r = reliefAt(x, y, m, e, o);
+      const wildly = smoothBetween(20, 280, distanceOutside(x, y));
       H[j * W + i] = g + r * (1 - 0.8 * wildly);
       if (i > 1 && j > 1 && i < W - 2 && j < W - 2) {
         const q = (j - 2) * n + i - 2;
@@ -87,7 +115,7 @@ function tile(x0: number, y0: number, size: number, cells: number, sink: number)
         field.set([o.pick, o.crisp, o.ax, o.ay], q * 4);
         loose[q] = wildly;
         let down = sink;
-        for (const part of WELLS) if (Math.hypot(x - part.x, y - part.y) < part.r * DISH) down += 34;
+        for (const part of WELLS) if (Math.hypot(x - part.x, y - part.y) < part.r * WELL_DISH) down += 34;
         pos.set([x - x0, g - down, y - y0], q * 3);
       }
     }
@@ -123,7 +151,7 @@ function tile(x0: number, y0: number, size: number, cells: number, sink: number)
   return geo;
 }
 /** What the ground is made of, and what its ridges are made of. */
-const BASE: Record<LandId, Feel> = {
+const BASE: Record<LandId, Surface> = {
   suede: 'flock',
   gill: 'ribbed',
   pith: 'pores',
@@ -131,7 +159,7 @@ const BASE: Record<LandId, Feel> = {
   tendon: 'hide',
   plaster: 'plaster',
 };
-const RIDGE: Record<LandId, Feel> = {
+const RIDGE: Record<LandId, Surface> = {
   suede: 'flock',
   gill: 'rubber',
   pith: 'pores',
@@ -156,22 +184,24 @@ function groundMaterial(): THREE.Material {
     envMapIntensity: 0.55,
     vertexColors: true,
   });
-  const glow = LAND_IDS.map((landId) => col(LOOK[landId].glow));
+  const glow = LAND_IDS.map((landId) => col(LAND_LOOK[landId].glow));
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, LIGHT, feelUniforms(), WAKE_UNIFORMS, {
+    Object.assign(s.uniforms, LIGHT_UNIFORMS, surfaceUniforms(), AWAKENING_UNIFORMS, {
       uGlows: { value: glow },
       uFine: { value: LAND_IDS.map((landId) => FINE[landId]) },
-      uEdge: { value: LAND_IDS.map((landId) => col(LOOK[landId].mid).multiplyScalar(0.8)) },
+      uEdge: { value: LAND_IDS.map((landId) => col(LAND_LOOK[landId].mid).multiplyScalar(0.8)) },
       uPour: { value: flood.map((f) => f.mid.clone().multiplyScalar(0.8)) },
       uCoat: { value: LAND_IDS.map((landId) => COAT[landId]) },
       uFeelOf: {
-        value: LAND_IDS.map((landId) => new THREE.Vector2(FEEL_ID[BASE[landId]], FEEL_ID[RIDGE[landId]])),
+        value: LAND_IDS.map(
+          (landId) => new THREE.Vector2(SURFACE_ID[BASE[landId]], SURFACE_ID[RIDGE[landId]]),
+        ),
       },
     });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nattribute float aLoose;attribute vec3 aRidge;attribute vec4 aField;varying vec3 vAt;varying vec3 vRidge;varying vec4 vField;${WAKE}`,
+        `#include <common>\nattribute float aLoose;attribute vec3 aRidge;attribute vec4 aField;varying vec3 vAt;varying vec3 vRidge;varying vec4 vField;${AWAKENING_GLSL}`,
       )
       .replace(
         '#include <project_vertex>',
@@ -182,7 +212,7 @@ transformed.y+=(aLoose*15.*w.x*(sin(vAt.x*.0105+uTime*.8)+sin(vAt.z*.0127-uTime*
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vAt;varying vec3 vRidge;varying vec4 vField;uniform vec3 uGlows[6];uniform float uFine[6];uniform float uCoat[6];uniform vec3 uEdge[6];uniform vec3 uPour[6];uniform vec2 uFeelOf[6];vec3 soft;vec2 wk;int ln;vec2 fb;vec4 fa;float fid;float pick;${WAKE}${CAST_GLSL}${STUDIO}${FEELS}
+        `#include <common>\nvarying vec3 vAt;varying vec3 vRidge;varying vec4 vField;uniform vec3 uGlows[6];uniform float uFine[6];uniform float uCoat[6];uniform vec3 uEdge[6];uniform vec3 uPour[6];uniform vec2 uFeelOf[6];vec3 soft;vec2 wk;int ln;vec2 fb;vec4 fa;float fid;float pick;${AWAKENING_GLSL}${CAST_GLSL}${STUDIO_GLSL}${SURFACE_GLSL}
 void lay(vec2 p,float s,inout vec3 sl,inout vec2 bo,float k){vec2 dx=dFdx(p)*s,dy=dFdy(p)*s;vec4 t=feelAt(p*s,dx,dy,fid);sl.xz+=t.xy*k;bo+=(t.zw-vec2(.5,.7))*k;}`,
       )
       .replace(
@@ -217,7 +247,7 @@ outgoingLight+=diffuseColor.rgb*wk.y*.5+uGlows[ln]*wk.y*wk.y*.16;}
       );
   };
   m.customProgramCacheKey = () => 'ground';
-  return rippled(m);
+  return withRipples(m);
 }
 /** Every tile. Far out it goes on in big soft steps until the air takes it. */
 export function buildGround(): THREE.Group {
@@ -249,14 +279,14 @@ export function buildGround(): THREE.Group {
     return t;
   };
   const fine = (x: number, y: number): boolean =>
-    outside((Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(y / TILE) + 0.5) * TILE) < 1000;
+    distanceOutside((Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(y / TILE) + 0.5) * TILE) < 1000;
   for (let j = -7; j <= 6; j++)
     for (let i = -7; i <= 7; i++) {
       const x = i * TILE;
       const y = j * TILE;
       if (fine(x + 1, y + 1)) {
         const landId = LAND_IDS[nearest(x + 500, y + 500)]!;
-        const far = outside(x + 500, y + 500);
+        const far = distanceOutside(x + 500, y + 500);
         const n = far > 650 ? 40 : landId === 'marrow' || landId === 'gill' || landId === 'tendon' ? 68 : 42;
         const geometry = tile(x, y, TILE, n, 0);
         add(geometry, x, y, 1, n > 60);
@@ -268,7 +298,7 @@ export function buildGround(): THREE.Group {
   return root;
 }
 /** Fine pieces in play, thin ones when the lens is far back or the machine is slow. Very far back, rails stop throwing shadows. */
-export function level(root: THREE.Group, distance: number, quality: number): void {
+export function setDetail(root: THREE.Group, distance: number, quality: number): void {
   const k = quality > 0.8 ? 1 : 0.8;
   for (const m of root.children) {
     const l = m.userData.level as number;

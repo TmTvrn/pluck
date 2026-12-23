@@ -2,7 +2,7 @@
 // This notices both from the state alone, so the picture and the sound can say it. Each keeps its own watch.
 import type { World } from '../../model/index.ts';
 const GRASP = new Set(['tap', 'sweep', 'reach', 'pinch']);
-export class Near {
+export class NearMissWatch {
   private rings = new Map<number, number>();
   private acts = new Map<string, string>();
   reset(): void {

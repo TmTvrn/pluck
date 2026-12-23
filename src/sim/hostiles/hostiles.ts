@@ -1,14 +1,14 @@
 // Shots that are not yours, rings along the ground, minions, and what they do to the top.
 import { TAU, angleOf, clamp, mod, shortestTurn } from '../../math/index.ts';
 import type { Hold, HoldKind, Minion, Shot, Top, World } from '../../model/index.ts';
-import { damageCell, mid, pullAt, sweepCircle, traceHold, HARM } from '../holds/index.ts';
-import { BURRS } from '../layout/index.ts';
-import { makeNoise, strikeTop, windUp } from '../top/index.ts';
+import { damageCell, mid, pullAt, sweepCircle, traceHold, DAMAGE } from '../holds/index.ts';
+import { BURR_POSTS } from '../layout/index.ts';
+import { makeNoise, strikeTop, addSpin } from '../top/index.ts';
 
 /** The part of the top that can be hurt: a good deal smaller than it looks. */
-export const TOP_R = 19;
+export const TOP_HIT_RADIUS = 19;
 /** How big each minion is to touch. */
-export const MINION_R = { mote: 15, burr: 22, lump: 24 } as const;
+export const MINION_RADIUS = { mote: 15, burr: 22, lump: 24 } as const;
 const MOTE = {
   warn: 0.5,
   accel: 230,
@@ -81,7 +81,7 @@ const watchOf = (world: World): Watch => {
   if (!q) {
     q = {
       moteIn: world.holds.map(() => 5),
-      burrIn: BURRS.map(() => 0),
+      burrIn: BURR_POSTS.map(() => 0),
       ax: world.top.x,
       ay: world.top.y,
       camped: 0,
@@ -148,7 +148,7 @@ export function traceMinions(
   let t = 2;
   for (const minion of world.minions) {
     if (minion.hp <= 0) continue;
-    const q = sweepCircle(x0, y0, x1, y1, minion.x, minion.y, radius + MINION_R[minion.kind]);
+    const q = sweepCircle(x0, y0, x1, y1, minion.x, minion.y, radius + MINION_RADIUS[minion.kind]);
     if (q !== undefined && q < t) {
       t = q;
       best = minion;
@@ -226,13 +226,13 @@ function moveShot(world: World, shot: Shot, dt: number): void {
   }
   const top = world.top;
   if (!touchable(world)) return;
-  if (sweepCircle(x0, y0, shot.x, shot.y, top.x, top.y, shot.r + TOP_R) !== undefined) {
+  if (sweepCircle(x0, y0, shot.x, shot.y, top.x, top.y, shot.r + TOP_HIT_RADIUS) !== undefined) {
     shot.age = shot.life;
     const v = Math.hypot(shot.vx, shot.vy) || 1;
     const k = shot.power ? 90 : 170;
     strikeTop(
       world,
-      shot.power ? HARM.crystal : HARM.glass,
+      shot.power ? DAMAGE.crystal : DAMAGE.glass,
       shot.power ?? 'glass',
       (shot.vx / v) * k,
       (shot.vy / v) * k,
@@ -269,10 +269,10 @@ function moveRing(world: World, shot: Shot, dt: number): void {
   if (d < before - RING_BITE || d > shot.r + RING_BITE) return;
   const a = angleOf(dx, dy);
   if (q.gaps.some((g) => Math.abs(shortestTurn(g.angle, a)) < g.halfAngle + 4 / (d || 1))) {
-    if (d <= shot.r && d > before) windUp(world, 0.035);
+    if (d <= shot.r && d > before) addSpin(world, 0.035);
     return;
   }
-  strikeTop(world, HARM.ring, 'ring', (dx / (d || 1)) * 240, (dy / (d || 1)) * 240);
+  strikeTop(world, DAMAGE.ring, 'ring', (dx / (d || 1)) * 240, (dy / (d || 1)) * 240);
 }
 
 // ---- Minions --------------------------------------------------------------------------------
@@ -328,8 +328,8 @@ function spawnMotes(world: World, watch: Watch, dt: number): void {
   });
 }
 function spawnBurrs(world: World, watch: Watch, dt: number): void {
-  for (let i = 0; i < BURRS.length; i++) {
-    const k = BURRS[i]!;
+  for (let i = 0; i < BURR_POSTS.length; i++) {
+    const k = BURR_POSTS[i]!;
     if (world.minions.some((minion) => wits.get(minion)?.post === i)) {
       watch.burrIn[i] = BURR.again;
       continue;
@@ -405,16 +405,16 @@ function moveMinion(world: World, minion: Minion, dt: number, playing: boolean):
   const dx = top.x - minion.x;
   const dy = top.y - minion.y;
   const l = Math.hypot(dx, dy) || 1;
-  if (l >= MINION_R[minion.kind] + TOP_R + 4) return;
+  if (l >= MINION_RADIUS[minion.kind] + TOP_HIT_RADIUS + 4) return;
   // Hit one hard enough and it is only another thing to bounce off.
   if (top.surgeLeft > 0 || boring(top) || (top.mode === 'free' && Math.hypot(top.vx, top.vy) > 640)) {
     damageMinion(world, minion, 3, -dx, -dy);
-    windUp(world, 0.04);
+    addSpin(world, 0.04);
     makeNoise(world, minion.x, minion.y, 0.4);
     return;
   }
-  if (l < MINION_R[minion.kind] + TOP_R && top.safeFor <= 0) {
-    strikeTop(world, HARM.crystal, minion.kind, (dx / l) * 180, (dy / l) * 180);
+  if (l < MINION_RADIUS[minion.kind] + TOP_HIT_RADIUS && top.safeFor <= 0) {
+    strikeTop(world, DAMAGE.crystal, minion.kind, (dx / l) * 180, (dy / l) * 180);
     crumple(world, minion);
   }
 }

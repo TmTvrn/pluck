@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Hold } from '../../model/index.ts';
-import { ROLE } from '../../theme/index.ts';
+import { ROLE_COLOR } from '../../theme/index.ts';
 import { fuse } from '../geometry/index.ts';
-import type { Feel } from '../../theme/index.ts';
+import type { Surface } from '../../theme/index.ts';
 import type { Frame } from '../stage/index.ts';
 import type { Mood, Shape } from './creature-kit.ts';
 import {
@@ -19,7 +19,7 @@ import {
   shadowOf,
   flesh,
 } from './creature-kit.ts';
-import { Body, Heading } from './hold-body.ts';
+import { HoldBody, Heading } from './hold-body.ts';
 
 export interface EyeLook {
   r: number;
@@ -29,14 +29,14 @@ export interface EyeLook {
   lid: THREE.Color;
   fold: THREE.Color;
   rim: THREE.Color;
-  feel: Feel;
+  feel: Surface;
   scale: number;
   glow: string;
 }
 /** The iris is a bowl under glass: every pixel looks through the front of the eye to find it. */
 const eyeShape = (r: number, u: Record<string, THREE.IUniform>): Shape => ({
   key: 'eye',
-  uniforms: { ...u, uR: { value: r }, uWarn: { value: new THREE.Color(ROLE.warn) } },
+  uniforms: { ...u, uR: { value: r }, uWarn: { value: new THREE.Color(ROLE_COLOR.warn) } },
   vert: 'varying vec3 vEye;varying vec3 vEyeV;uniform float uR;void shape(inout vec3 p,inout vec3 n){vEye=p;float th=acos(clamp(normalize(p).y,-1.,1.));p*=1.+.055*smoothstep(.62,.15,th);vEyeV=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz-p;}',
   frag: `varying vec3 vEye;varying vec3 vEyeV;uniform float uR;uniform float uPupil;uniform float uFlush;uniform float uWind;uniform vec3 uIris;uniform vec3 uHeart;uniform vec3 uWarn;float eh(float x){return fract(sin(x*127.1)*43758.5);}float en(float x,float m){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(eh(mod(i,m)),eh(mod(i+1.,m)),f);}`,
   paint: `{vec3 P=normalize(vEye);float th=acos(clamp(P.y,-1.,1.));float lim=.60;float a=atan(P.z,P.x);
@@ -129,7 +129,7 @@ export const moundShape = (key = 'mound'): Shape => ({
   paint: 'diffuseColor.rgb*=.62+.38*smoothstep(0.,20.,vUp);',
 });
 
-export class Looker extends Body {
+export class Looker extends HoldBody {
   private eye: Eye;
   private yaw = new Heading();
   private lid = new Soft(260, 20);

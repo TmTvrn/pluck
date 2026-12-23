@@ -1,3 +1,3 @@
-export { Pool, bows } from './instance-pool.ts';
-export { arcSlab, cluster, facet, fuse, gem, join, lathe, slab, spar, tube } from './shapes.ts';
-export type { Piece } from './shapes.ts';
+export { InstancePool, swayInWind } from './instance-pool.ts';
+export { arcSlab, cluster, facet, fuse, gemShape, join, lathe, slab, spar, tube } from './shapes.ts';
+export type { ToyPiece } from './shapes.ts';

@@ -40,15 +40,15 @@
 //   phase 3 is the last breath: everything has let go, it is open and harmless, and waits for you to touch it. Cells let go have cell.at === Infinity and stay gone.
 //   acts: any of the above, and 'offer' (phase 3: it holds out a green crystal).
 import type { Hold, World } from '../../model/index.ts';
-import { HOLDS } from '../layout/index.ts';
+import { HOLD_SPECS } from '../layout/index.ts';
 import { clutch } from './clutch.ts';
-import { KINDS, makeHold, update } from './common.ts';
+import { HOLD_BEHAVIOURS, makeHold, updateHold } from './common.ts';
 import { gulper } from './gulper.ts';
 import { listener } from './listener.ts';
 import { looker } from './looker.ts';
 import { still } from './still.ts';
 import { throb } from './throb.ts';
-Object.assign(KINDS, { looker, listener, gulper, throb, clutch, still });
+Object.assign(HOLD_BEHAVIOURS, { looker, listener, gulper, throb, clutch, still });
 export {
   makeHold,
   damageCell,
@@ -61,7 +61,7 @@ export {
 } from './common.ts';
 export { traceHolds, traceHold, sweepCircle } from './geometry.ts';
 export { SPIRAL } from './listener.ts';
-export const makeHolds = (): Hold[] => HOLDS.map((spec, i) => makeHold(spec, i + 1));
+export const makeHolds = (): Hold[] => HOLD_SPECS.map((spec, i) => makeHold(spec, i + 1));
 export function updateHolds(world: World, dt: number): void {
-  for (const hold of world.holds) update(world, hold, dt);
+  for (const hold of world.holds) updateHold(world, hold, dt);
 }

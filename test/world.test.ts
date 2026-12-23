@@ -4,33 +4,33 @@ import { makeCamera, onScreen, updateCamera } from '../src/camera/index.ts';
 import type { Vec } from '../src/math/index.ts';
 import { TAU, pointAt } from '../src/math/index.ts';
 import type { GameEvent, Intent, LandId, World } from '../src/model/index.ts';
-import { Game, STILL, TICK } from '../src/sim/game.ts';
+import { Game, NO_INTENT, TICK } from '../src/sim/game.ts';
 import { markFree } from '../src/sim/holds/index.ts';
 import type { PartSpec } from '../src/sim/layout/index.ts';
 import {
-  BURRS,
-  CLEAR,
-  DISH,
+  BURR_POSTS,
+  RAIL_CLEARANCE,
+  WELL_DISH,
   FREE_RAILS,
-  HOLDS,
-  LAMPS,
+  HOLD_SPECS,
+  LAMP_SPECS,
   LAMP_JOBS,
-  LANDS,
-  PARTS,
+  LAND_SPECS,
+  PART_SPECS,
   ROADS,
-  SOLID,
-  allGrooves,
+  SOLID_KINDS,
+  makeRails,
   flatness,
-  gapBetween,
+  gapBetweenParts,
   landAt,
-  landOf,
-  outerRail,
-  outside,
+  landSpec,
+  outerRailRadius,
+  distanceOutside,
 } from '../src/sim/layout/index.ts';
-import { BODY, makeTop, railRadiusAt } from '../src/sim/top/index.ts';
+import { TOP_RADIUS, makeTop, railRadiusAt } from '../src/sim/top/index.ts';
 import {
-  DOWN,
-  FREEING,
+  TOPPLE_TIME,
+  FREEING_TIME,
   RESET_SPIN,
   makeWorld,
   nextHold,
@@ -38,7 +38,7 @@ import {
   routeTo,
 } from '../src/sim/world/index.ts';
 
-const ALL = HOLDS.map((spec) => spec.id);
+const ALL = HOLD_SPECS.map((spec) => spec.id);
 const OUTER = ['looker', 'listener', 'gulper', 'throb', 'clutch'];
 const start = (freed: string[] = []): Game => {
   const game = new Game({ freed, score: 0 });
@@ -49,7 +49,7 @@ const start = (freed: string[] = []): Game => {
 const keys = (x: number, y: number): Intent => {
   const a = (Math.round(Math.atan2(y, x) / (Math.PI / 4)) * Math.PI) / 4;
   const q = (v: number): number => (Math.abs(v) < 0.01 ? 0 : v);
-  return { ...STILL, x: q(Math.cos(a)), y: q(Math.sin(a)) };
+  return { ...NO_INTENT, x: q(Math.cos(a)), y: q(Math.sin(a)) };
 };
 const run = (
   game: Game,
@@ -59,7 +59,7 @@ const run = (
 ): boolean => {
   for (let t = 0; t < seconds; t += TICK) {
     game.tick(i(game.world));
-    if (each?.(game.world, game.drain())) return true;
+    if (each?.(game.world, game.takeEvents())) return true;
   }
   return false;
 };
@@ -79,8 +79,8 @@ const free = (game: Game, x: number, y: number, vx = 0, vy = 0): void => {
 const shape = (part: PartSpec): PartSpec =>
   part.kind === 'sling' || part.kind === 'wall' || part.kind === 'gate' || part.kind === 'flipper'
     ? part
-    : { ...part, x2: part.x, y2: part.y, r: part.kind === 'well' ? part.r * DISH : part.r };
-const shapes = PARTS.map(shape);
+    : { ...part, x2: part.x, y2: part.y, r: part.kind === 'well' ? part.r * WELL_DISH : part.r };
+const shapes = PART_SPECS.map(shape);
 const linked = (part: PartSpec, otherPart: PartSpec): boolean =>
   [
     [part.x, part.y],
@@ -98,24 +98,24 @@ test('nothing on the tables overlaps, and the top fits between any two solid thi
       const part = shapes[i]!;
       const otherPart = shapes[j]!;
       if (linked(part, otherPart) || (part.bank && part.bank === otherPart.bank)) continue;
-      const gap = gapBetween(part, otherPart);
-      const solid = SOLID.has(part.kind) && SOLID.has(otherPart.kind);
-      assert.ok(gap >= (solid ? BODY * 2 - 3 : 4), `${part.id} and ${otherPart.id}: ${gap.toFixed(0)}`);
+      const gap = gapBetweenParts(part, otherPart);
+      const solid = SOLID_KINDS.has(part.kind) && SOLID_KINDS.has(otherPart.kind);
+      assert.ok(gap >= (solid ? TOP_RADIUS * 2 - 3 : 4), `${part.id} and ${otherPart.id}: ${gap.toFixed(0)}`);
     }
-  assert.equal(new Set(PARTS.map((part) => part.id)).size, PARTS.length);
+  assert.equal(new Set(PART_SPECS.map((part) => part.id)).size, PART_SPECS.length);
 });
 test('no part stands on a rail', () => {
-  for (const rail of allGrooves())
+  for (const rail of makeRails())
     for (let k = 0; k < 120; k++) {
       const a = rail.spiral ? rail.spiral.from + (rail.spiral.turns * TAU * k) / 119 : (k * TAU) / 120;
       const p = pointAt(rail, a, railRadiusAt(rail, a));
       for (const part of shapes)
         assert.ok(
-          gapBetween({ ...p, x2: p.x, y2: p.y, r: 0 }, part) >= (part.kind === 'well' ? 10 : BODY),
+          gapBetweenParts({ ...p, x2: p.x, y2: p.y, r: 0 }, part) >= (part.kind === 'well' ? 10 : TOP_RADIUS),
           `${part.id} on ${rail.id}`,
         );
     }
-  const rails = allGrooves().filter((rail) => !rail.holdId && !rail.spiral);
+  const rails = makeRails().filter((rail) => !rail.holdId && !rail.spiral);
   for (const rail of rails)
     for (const otherRail of rails)
       if (rail !== otherRail)
@@ -125,13 +125,13 @@ test('no part stands on a rail', () => {
         );
 });
 test('every arena is clear, and its table begins just beyond', () => {
-  for (const spec of HOLDS) {
-    const c = { x: spec.x, y: spec.y, x2: spec.x, y2: spec.y, r: outerRail(spec) + CLEAR };
+  for (const spec of HOLD_SPECS) {
+    const c = { x: spec.x, y: spec.y, x2: spec.x, y2: spec.y, r: outerRailRadius(spec) + RAIL_CLEARANCE };
     let near = 0;
     let flips = 0;
     for (const part of shapes) {
-      const gap = gapBetween(c, part);
-      if (SOLID.has(part.kind)) assert.ok(gap >= 0, `${part.id} crowds ${spec.id}: ${gap}`);
+      const gap = gapBetweenParts(c, part);
+      if (SOLID_KINDS.has(part.kind)) assert.ok(gap >= 0, `${part.id} crowds ${spec.id}: ${gap}`);
       if (gap < 330) {
         near += Number(part.kind === 'bumper');
         flips += Number(part.kind === 'flipper');
@@ -144,34 +144,37 @@ test('every arena is clear, and its table begins just beyond', () => {
   }
 });
 test('saucers and flippers have somewhere to send you', () => {
-  for (const part of PARTS)
+  for (const part of PART_SPECS)
     if (part.kind === 'saucer') {
       for (const otherPart of shapes)
-        if (SOLID.has(otherPart.kind) && otherPart.kind !== 'gate')
+        if (SOLID_KINDS.has(otherPart.kind) && otherPart.kind !== 'gate')
           assert.ok(
-            gapBetween({ x: part.x, y: part.y, x2: part.x2, y2: part.y2, r: 0 }, otherPart) > 4,
+            gapBetweenParts({ x: part.x, y: part.y, x2: part.x2, y2: part.y2, r: 0 }, otherPart) > 4,
             `${part.id} fires into ${otherPart.id}`,
           );
     }
-  for (const s of new Set(PARTS.filter((part) => part.bank && part.kind !== 'gate').map((part) => part.bank)))
+  for (const s of new Set(
+    PART_SPECS.filter((part) => part.bank && part.kind !== 'gate').map((part) => part.bank),
+  ))
     assert.ok(
-      PARTS.filter((part) => part.bank === s && (part.kind === 'drop' || part.kind === 'lane')).length >= 3,
+      PART_SPECS.filter((part) => part.bank === s && (part.kind === 'drop' || part.kind === 'lane')).length >=
+        3,
       s,
     );
 });
 test('play is on flat ground and lamps lie on it', () => {
-  for (const part of PARTS) {
+  for (const part of PART_SPECS) {
     const least = part.kind === 'gate' ? 0.55 : 0.97;
     assert.ok(flatness(part.x, part.y) > least && flatness(part.x2, part.y2) > least, part.id);
   }
-  for (const rail of FREE_RAILS) assert.ok(outside(rail.x, rail.y) < 60, rail.id);
-  assert.equal(LAMPS.length, LAMP_JOBS.length);
-  assert.ok(LAMPS.length > 200 && LAMPS.length < 520);
-  for (const b of BURRS) {
+  for (const rail of FREE_RAILS) assert.ok(distanceOutside(rail.x, rail.y) < 60, rail.id);
+  assert.equal(LAMP_SPECS.length, LAMP_JOBS.length);
+  assert.ok(LAMP_SPECS.length > 200 && LAMP_SPECS.length < 520);
+  for (const b of BURR_POSTS) {
     assert.equal(landAt(b.x, b.y), b.land);
     for (const part of shapes)
-      if (SOLID.has(part.kind))
-        assert.ok(gapBetween({ ...b, x2: b.x, y2: b.y, r: 20 }, part) > 0, `burr in ${part.id}`);
+      if (SOLID_KINDS.has(part.kind))
+        assert.ok(gapBetweenParts({ ...b, x2: b.x, y2: b.y, r: 20 }, part) > 0, `burr in ${part.id}`);
   }
 });
 
@@ -182,8 +185,8 @@ function travel(game: Game, landId: LandId, seconds: number): { ok: boolean; tim
   let side = 0;
   let time = 0;
   let hits = 0;
-  const goal = landOf(landId);
-  const hold = HOLDS.find((spec) => spec.land === landId)!;
+  const goal = landSpec(landId);
+  const hold = HOLD_SPECS.find((spec) => spec.land === landId)!;
   let loose = 0;
   const ok = run(
     game,
@@ -209,7 +212,7 @@ function travel(game: Game, landId: LandId, seconds: number): { ok: boolean; tim
           y: aim.x * Math.sin(side) + aim.y * Math.cos(side),
         };
       loose = (loose + 1) % 60;
-      if (top.mode === 'rail' && loose < 8) return STILL;
+      if (top.mode === 'rail' && loose < 8) return NO_INTENT;
       return keys(aim.x, aim.y);
     },
     (world, es) => {
@@ -241,18 +244,18 @@ test('every road can be flown both ways, in good time, with things to hit on the
       assert.ok(good >= loops.length * 0.7, `${landId} to ${b}: ${good} of ${loops.length}`);
       assert.ok(hits > loops.length, `${landId} to ${b} is empty`);
     }
-  for (const l of LANDS) assert.ok(ROADS.filter((r) => r.a === l.id || r.b === l.id).length >= 2, l.id);
+  for (const l of LAND_SPECS) assert.ok(ROADS.filter((r) => r.a === l.id || r.b === l.id).length >= 2, l.id);
 });
 test('closed lands turn you back, gently, from everywhere', () => {
   for (const [freed, shut] of [
-    [[], LANDS.slice(1)],
-    [['looker', 'listener'], LANDS.slice(5)],
+    [[], LAND_SPECS.slice(1)],
+    [['looker', 'listener'], LAND_SPECS.slice(5)],
   ] as const)
     for (const l of shut)
       for (let n = 0; n < 8; n++) {
         const game = start([...freed]);
         const world = game.world;
-        const from = freed.length ? landOf('gill') : landOf('suede');
+        const from = freed.length ? landSpec('gill') : landSpec('suede');
         const a = Math.atan2(l.y - from.y, l.x - from.x) + (n - 3.5) * 0.12;
         free(
           game,
@@ -293,7 +296,7 @@ test('the wilds bend you home', () => {
       (world) => {
         world.top.safeFor = 9;
         world.top.spin = 0.7;
-        far = Math.max(far, outside(world.top.x, world.top.y));
+        far = Math.max(far, distanceOutside(world.top.x, world.top.y));
         assert.ok(Number.isFinite(world.top.x));
       },
     );
@@ -309,8 +312,8 @@ const letGo = (game: Game, id: string): GameEvent[] => {
   const es: GameEvent[] = [];
   run(
     game,
-    FREEING + 0.1,
-    () => STILL,
+    FREEING_TIME + 0.1,
+    () => NO_INTENT,
     (_world, e) => {
       es.push(...e);
     },
@@ -341,11 +344,11 @@ test('freeing wakes a land, opens the next, and the last one ends it', () => {
     assert.equal(world.lands[5]!.open, 0);
   }
   assert.ok(letGo(game, 'gulper').some((event) => event.type === 'open-land'));
-  assert.equal(open(), LANDS.map((l) => l.id).join());
+  assert.equal(open(), LAND_SPECS.map((l) => l.id).join());
   assert.equal(nextHold(world)!.id, 'still');
   assert.ok(letGo(game, 'still').some((event) => event.type === 'ending'));
   assert.equal(world.phase, 'ending');
-  run(game, 5, () => STILL);
+  run(game, 5, () => NO_INTENT);
   assert.equal(world.phase, 'ending');
 });
 test('the way there goes only through open country', () => {
@@ -365,7 +368,7 @@ test('a topple costs a moment: safe rail, spin back, the Hold half recovered', (
       const lane = world.rails.filter((rail) => rail.holdId === id).at(-1)!;
       world.top = makeTop(lane, n);
       world.top.safeFor = 9;
-      run(game, 0.2, () => STILL);
+      run(game, 0.2, () => NO_INTENT);
       hold.organ.hp = 2;
       const home = world.rails.find((rail) => rail.id === world.checkpoint)!;
       assert.equal(home.land, hold.land, 'a topple never costs a journey');
@@ -383,7 +386,7 @@ test('a topple costs a moment: safe rail, spin back, the Hold half recovered', (
           life: 99,
         });
       world.top.spin = 0;
-      run(game, DOWN + 0.1, () => STILL);
+      run(game, TOPPLE_TIME + 0.1, () => NO_INTENT);
       const top = world.top;
       assert.equal(world.phase, 'play');
       assert.ok(Math.abs(top.spin - RESET_SPIN) < 0.05);
@@ -392,7 +395,8 @@ test('a topple costs a moment: safe rail, spin back, the Hold half recovered', (
       assert.ok(hold.organ.hp > 2 && hold.organ.hp < hold.organ.maxHp);
       if (id !== 'looker')
         assert.ok(
-          Math.hypot(top.x - hold.x, top.y - hold.y) > outerRail(HOLDS.find((spec) => spec.id === id)!),
+          Math.hypot(top.x - hold.x, top.y - hold.y) >
+            outerRailRadius(HOLD_SPECS.find((spec) => spec.id === id)!),
         );
       for (const shot of world.shots)
         assert.ok(shot.fromPlayer || Math.hypot(shot.x - top.x, shot.y - top.y) > 40, 'inside a shot');
@@ -420,7 +424,7 @@ test('lamps stay lamps, and chase', () => {
   run(
     game,
     3,
-    () => STILL,
+    () => NO_INTENT,
     (world) => {
       world.lamps.forEach((lamp, i) => {
         assert.ok(lamp.on >= 0 && lamp.on <= 1);
@@ -485,7 +489,7 @@ test('the camera never loses the top and never lurches', () => {
 });
 test('a fight keeps the Hold and the top in frame', () => {
   for (const aspect of [1.6, 390 / 844])
-    for (const spec of HOLDS) {
+    for (const spec of HOLD_SPECS) {
       const game = start(ALL.filter((q) => q !== spec.id));
       const world = game.world;
       const rail = world.rails.filter((rail) => rail.holdId === spec.id).at(-1)!;

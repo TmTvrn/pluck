@@ -3,9 +3,9 @@ import type { Vec } from '../../math/index.ts';
 import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../math/index.ts';
 import type { Hold, Power, World } from '../../model/index.ts';
 import { grabTimeLeft, strikeTop } from '../top/index.ts';
-import type { Kind } from './common.ts';
+import type { HoldBehaviour } from './common.ts';
 import {
-  HARM,
+  DAMAGE,
   bearing,
   begin,
   carry,
@@ -126,7 +126,7 @@ export function gale(world: World, hold: Hold, n: number): void {
     });
   }
 }
-export const gulper: Kind = {
+export const gulper: HoldBehaviour = {
   hp: 12,
   organ: 66,
   reach: 760,
@@ -248,7 +248,7 @@ export const gulper: Kind = {
       if (!carry(world, hold, p.x, p.y) || grabTimeLeft(world) <= 0) {
         finish(hold, 0);
         if (m.grip) {
-          strikeTop(world, HARM.swallow, 'gulper');
+          strikeTop(world, DAMAGE.swallow, 'gulper');
           fling(world, hold, aside(world, hold), 780);
         }
         begin(world, hold, 'spit', 0.02);

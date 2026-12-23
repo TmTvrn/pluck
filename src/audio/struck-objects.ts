@@ -151,7 +151,7 @@ const RUBBER = (f: number, long: number): Mode[] => [
   [f * 2.5, 0.18, long * 0.6, 0.3],
 ];
 
-export const OBJECTS = {
+export const STRUCK_OBJECTS = {
   /** Rubber on rubber. */ thunk: (n: number, r: Rand) =>
     new Tape(n, 0.38, r).ring(0, 1, RUBBER(88, 0.2), 0.0015).touch(0, 0.8, { ms: 26, a: 1, hz: 620 }).done(),
   /** A bumper: solenoid, skirt, ring, all at once. */ pop: (n: number, r: Rand) =>
@@ -508,7 +508,7 @@ export const OBJECTS = {
     return t.done();
   },
 } satisfies Record<string, (rate: number, r: Rand) => Float32Array>;
-export type Thing = keyof typeof OBJECTS;
+export type StruckObject = keyof typeof STRUCK_OBJECTS;
 export const noise = (rate: number, seconds: number): Float32Array => {
   const d = new Float32Array(Math.round(rate * seconds));
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;

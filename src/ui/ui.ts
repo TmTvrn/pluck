@@ -6,8 +6,8 @@ import type { Input } from '../input/index.ts';
 import type { GameEvent, Hold, LandId, Power, World } from '../model/index.ts';
 import { flipperInReach, spinMultiplier } from '../sim/table/index.ts';
 import { SPIN } from '../sim/top/index.ts';
-import { DOWN, FREEING, nextHold } from '../sim/world/index.ts';
-import { LOOK, POWER } from '../theme/index.ts';
+import { TOPPLE_TIME, FREEING_TIME, nextHold } from '../sim/world/index.ts';
+import { LAND_LOOK, POWER_COLOR } from '../theme/index.ts';
 
 type Project = (x: number, y: number, h: number) => { x: number; y: number };
 const el = (cls: string, html = '', tag = 'div'): HTMLElement => {
@@ -105,7 +105,7 @@ const CUT: Record<Power, { out: [number, number][]; in: [number, number][] }> = 
   mend: { out: [], in: [] },
 };
 export function gem(power: Power): string {
-  const c = POWER[power];
+  const c = POWER_COLOR[power];
   const facets = (out: [number, number][], inn: [number, number][], ox = 0, oy = 0): string => {
     const p = (q: [number, number]): string => `${(q[0] + ox).toFixed(1)},${(q[1] + oy).toFixed(1)}`;
     return (
@@ -138,7 +138,7 @@ export function gem(power: Power): string {
 // ---- Teaching: one line at a time, only while it is useful, gone for good once the hands have done it --------------
 interface Hint {
   id: string;
-  when: (w: World, u: Ui) => boolean;
+  when: (w: World, u: GameUi) => boolean;
   text: (k: Record<Verb, string>) => string;
 }
 const awake = (world: World): Hold | undefined =>
@@ -228,7 +228,7 @@ const FILTERS = `<svg class="defs" aria-hidden="true"><defs>${(
 
 const ARC = 2 * Math.PI * 46 * 0.75;
 const DIGITS = 7;
-export class Ui {
+export class GameUi {
   private hud = el('hud');
   private dash = el('dash');
   private tray = el('tray');
@@ -465,13 +465,13 @@ export class Ui {
     this.hints(world, dt);
     this.thumb();
     if (this.landFor > 0 && (this.landFor -= dt) <= 0) this.put(this.land, 'on', '0');
-    this.put(this.veil, 'on', world.phase === 'down' && world.phaseTime > DOWN - 0.45 ? '1' : '0');
+    this.put(this.veil, 'on', world.phase === 'down' && world.phaseTime > TOPPLE_TIME - 0.45 ? '1' : '0');
     this.put(
       this.line,
       'on',
       world.phase === 'freeing' &&
         world.phaseTime > 1.3 &&
-        world.phaseTime < FREEING - 0.35 &&
+        world.phaseTime < FREEING_TIME - 0.35 &&
         this.line.innerHTML
         ? '1'
         : world.phase === 'ending' && world.phaseTime > 5.5
@@ -509,7 +509,7 @@ export class Ui {
   }
   private name(landId: LandId): void {
     this.land.textContent = NAME[landId];
-    this.land.style.setProperty('--c', LOOK[landId].ridge);
+    this.land.style.setProperty('--c', LAND_LOOK[landId].ridge);
     this.put(this.land, 'on', '1');
     this.landFor = 2.8;
   }
@@ -538,7 +538,7 @@ export class Ui {
     const worn =
       top.worn && top.worn.power !== 'bore' && top.worn.power !== 'burst' ? top.worn.power : undefined;
     this.put(this.wear, 'state', last ? 'ready' : worn ? 'worn' : '');
-    this.put(this.wear, '--c', last || worn ? POWER[last?.power ?? worn!] : 'transparent');
+    this.put(this.wear, '--c', last || worn ? POWER_COLOR[last?.power ?? worn!] : 'transparent');
     this.put(
       this.wear,
       'html',
@@ -618,7 +618,7 @@ export class Ui {
     if (this.studs !== key) {
       this.studs = key;
       this.gauge.innerHTML = '<i></i>'.repeat(hold.organ.maxHp);
-      this.gauge.style.setProperty('--c', LOOK[hold.land].hold);
+      this.gauge.style.setProperty('--c', LAND_LOOK[hold.land].hold);
       this.gauge.style.setProperty('--n', String(hold.organ.maxHp));
       this.put(this.gauge, 'hp', '');
       this.gauge.setAttribute('role', 'meter');
@@ -662,7 +662,7 @@ export class Ui {
     const k = Math.min((cx - 52) / Math.abs(dx || 1e-3), (cy - 58) / Math.abs(dy || 1e-3));
     const low = dy > 0 && Math.abs(dx * k) < 260 && W > 760 ? 118 : 0;
     this.put(this.way, 'on', '1');
-    this.put(this.way, '--c', LOOK[hold.land].hold);
+    this.put(this.way, '--c', LAND_LOOK[hold.land].hold);
     this.way.style.transform = `translate(${(cx + dx * k).toFixed(0)}px, ${(cy + dy * k - low).toFixed(0)}px) rotate(${(Math.atan2(dx / d, -dy / d) * 57.3).toFixed(0)}deg)`;
   }
   /** One word at a time, standing over whoever said it. */
@@ -675,7 +675,7 @@ export class Ui {
     const hold = world.holds.find((otherHold) => otherHold.id === id);
     if (!hold) return;
     const element = el('word', `<b>${word}</b>`);
-    element.style.setProperty('--c', LOOK[hold.land].holdGlow);
+    element.style.setProperty('--c', LAND_LOOK[hold.land].holdGlow);
     element.dataset.on = '1';
     this.words.append(element);
     this.spoken.push({ e: element, hold: id, left: 1.9 });

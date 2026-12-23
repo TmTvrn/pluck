@@ -8,11 +8,11 @@
 //   aFeel, aTint (vertex floats)       only with matte({ mixed: true }); see kit/kit.ts
 //   aEdge (vertex vec4)                bright cut edges for crystal; see facet() in kit/kit.ts
 import * as THREE from 'three';
-import type { Feel } from '../../theme/index.ts';
-import { FEEL_ID, TILE, feels } from './surface-textures.ts';
+import type { Surface } from '../../theme/index.ts';
+import { SURFACE_ID, TEXTURE_TILE, bakeSurfaces } from './surface-textures.ts';
 
 /** The light of the land we are in. The stage writes these; every material reads them. */
-export const LIGHT = {
+export const LIGHT_UNIFORMS = {
   uKeyDir: { value: new THREE.Vector3(-0.41, 0.88, -0.25).normalize() },
   uKey: { value: new THREE.Color('#fff0dc') },
   uFill: { value: new THREE.Color('#c9b8ff') },
@@ -22,7 +22,7 @@ export const LIGHT = {
   uTime: { value: 0 },
 };
 /** A photographer's studio as arithmetic: coloured cyclorama, one big soft box at the key, one cool strip opposite. Crisp where a blurred map would smear. */
-export const STUDIO = /* glsl */ `
+export const STUDIO_GLSL = /* glsl */ `
 uniform vec3 uKeyDir;uniform vec3 uKey;uniform vec3 uFill;uniform vec3 uSky;uniform vec3 uHorizon;uniform vec3 uBounce;
 vec3 studioAt(vec3 d,float soft){
  vec3 c=mix(uBounce*.55,uHorizon*.9,smoothstep(-.45-soft,.02+soft*.5,d.y));c=mix(c,uSky,smoothstep(.0,.3+soft,d.y));
@@ -33,7 +33,7 @@ vec3 studioAt(vec3 d,float soft){
  return c;}`;
 
 /** rough, light caught at the rim, how tight that rim is, light soaking past the terminator, wet coat, relief. */
-const FEEL: Record<Feel, readonly [number, number, number, number, number, number]> = {
+const FEEL: Record<Surface, readonly [number, number, number, number, number, number]> = {
   rubber: [0.5, 0.34, 2.4, 0.3, 0, 0.2],
   flock: [1, 0.62, 1.5, 0.16, 0, 0.5],
   ribbed: [0.46, 0.4, 2.2, 0.38, 0, 0.7],
@@ -43,13 +43,13 @@ const FEEL: Record<Feel, readonly [number, number, number, number, number, numbe
   glaze: [0.3, 0.2, 2.8, 0.3, 0.8, 0.5],
   hide: [0.6, 0.34, 2.1, 0.26, 0, 0.55],
 };
-const NAMES = Object.keys(FEEL_ID) as Feel[];
+const NAMES = Object.keys(SURFACE_ID) as Surface[];
 const FEEL_A = NAMES.map(
   (n) => new THREE.Vector4(...(FEEL[n].slice(0, 4) as [number, number, number, number])),
 );
 const FEEL_B = NAMES.map((n) => new THREE.Vector2(FEEL[n][4], FEEL[n][5]));
 /** Shared by the matte shader and the ground: lays layer `id` over three planes, returns slope (xyz, object space), height and openness. */
-export const FEELS = /* glsl */ `
+export const SURFACE_GLSL = /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2DArray uFeels;uniform vec4 uFeelA[8];uniform vec2 uFeelB[8];
 vec4 feelAt(vec2 uv,vec2 dx,vec2 dy,float id){vec4 t=textureGrad(uFeels,vec3(uv,id),dx,dy);t.xy=(t.xy-.498)*4.;return t;}
@@ -61,15 +61,15 @@ void feel(vec3 p,vec3 n,float id,out vec3 slope,out vec2 body){
  if(w.y>.02){vec4 t=feelAt(p.xz,dx.xz,dy.xz,id);slope.xz+=t.xy*w.y;body+=t.zw*w.y;}
  if(w.x>.02){vec4 t=feelAt(p.zy,dx.zy,dy.zy,id);slope.zy+=t.xy*w.x;body+=t.zw*w.x;}
  if(w.z>.02){vec4 t=feelAt(p.xy,dx.xy,dy.xy,id);slope.xy+=t.xy*w.z;body+=t.zw*w.z;}}`;
-export const feelUniforms = (): Record<string, THREE.IUniform> => ({
-  uFeels: { value: feels() },
+export const surfaceUniforms = (): Record<string, THREE.IUniform> => ({
+  uFeels: { value: bakeSurfaces() },
   uFeelA: { value: FEEL_A },
   uFeelB: { value: FEEL_B },
 });
 
 export interface MatteOptions {
   color: THREE.ColorRepresentation;
-  feel?: Feel;
+  feel?: Surface;
   /** Texture frequency per world unit: one tile covers 24 / scale. */ scale?: number;
   /** Colour light takes at glancing angles, as if it soaked in. */ glow?: THREE.ColorRepresentation;
   emissive?: THREE.ColorRepresentation;
@@ -79,7 +79,7 @@ export interface MatteOptions {
 /** Soft-touch matte: diffuse, grained, with light that soaks round the edges like cast silicone. */
 export function matte(o: MatteOptions): THREE.MeshPhysicalMaterial {
   const c = new THREE.Color(o.color);
-  const id = FEEL_ID[o.feel ?? 'rubber'];
+  const id = SURFACE_ID[o.feel ?? 'rubber'];
   const glow = new THREE.Color(o.glow ?? c.clone().offsetHSL(0.02, 0.1, 0.18));
   const m = new THREE.MeshPhysicalMaterial({
     color: c,
@@ -92,9 +92,9 @@ export function matte(o: MatteOptions): THREE.MeshPhysicalMaterial {
   if (o.mixed) m.defines = { ...m.defines, MIXED: '' };
   m.userData.glow = { value: glow };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, LIGHT, feelUniforms(), {
+    Object.assign(s.uniforms, LIGHT_UNIFORMS, surfaceUniforms(), {
       uGlow: m.userData.glow,
-      uScale: { value: (o.scale ?? 0.5) / TILE },
+      uScale: { value: (o.scale ?? 0.5) / TEXTURE_TILE },
       uFeel: { value: id },
     });
     s.vertexShader = s.vertexShader
@@ -133,7 +133,7 @@ varying vec3 vObj;varying vec3 vObjN;varying vec3 vObjX;varying vec3 vObjY;varyi
 #ifdef MIXED
 varying float vFeel;
 #endif
-${STUDIO}${FEELS}`,
+${STUDIO_GLSL}${SURFACE_GLSL}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -197,7 +197,7 @@ export function crystal(o: CrystalOptions): THREE.MeshPhysicalMaterial {
   m.userData.tint = { value: c };
   m.userData.deep = { value: deep };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, LIGHT, {
+    Object.assign(s.uniforms, LIGHT_UNIFORMS, {
       uTint: m.userData.tint,
       uDeep: m.userData.deep,
       uLit: m.userData.lit,
@@ -223,7 +223,7 @@ vCam=(inverse(mm)*vec4(cameraPosition,1.)).xyz;vOut=mat3(normalize(mm[0].xyz),no
         '#include <common>',
         `#include <common>
 varying vec3 vObj;varying vec3 vCam;varying mat3 vOut;varying float vLit;varying vec4 vEdge;uniform vec3 uTint;uniform vec3 uDeep;uniform float uLit;uniform float uSize;
-${STUDIO}
+${STUDIO_GLSL}
 vec3 inner(vec3 q){const vec3 a=vec3(.82,.28,.5),b=vec3(-.42,.62,.66),c=vec3(-.36,.5,-.79),d=vec3(.5,.66,-.56);return normalize(a*sign(sin(dot(q,a)*3.1-.4))+b*sign(sin(dot(q,b)*2.6+.7))+c*sign(sin(dot(q,c)*3.4-.2))+d*sign(sin(dot(q,d)*2.3+.5))*.8+.001);}
 float tone(vec3 r){vec3 w=normalize(vOut*r);return .5+.5*dot(w,normalize(uKeyDir+vec3(.15,-.3,.5)));}
 `,
@@ -263,12 +263,15 @@ export function steel(
     envMapIntensity: 0,
   });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, LIGHT, { uSoft: { value: rough * 0.5 } });
+    Object.assign(s.uniforms, LIGHT_UNIFORMS, { uSoft: { value: rough * 0.5 } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLit;varying float vLit;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit=aLit;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uSoft;varying float vLit;${STUDIO}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nuniform float uSoft;varying float vLit;${STUDIO_GLSL}`,
+      )
       .replace(
         '#include <opaque_fragment>',
         `{vec3 V=normalize(vViewPosition);vec3 r=(vec4(reflect(-V,normal),0.)*viewMatrix).xyz;vec3 c=studioAt(r,uSoft);float f=pow(1.-saturate(dot(normal,V)),4.);c=c*.92+.05;outgoingLight+=c*mix(diffuseColor.rgb,vec3(1.),f)+vLit*(uKey*.6);}
@@ -280,7 +283,7 @@ export function steel(
 }
 
 /** Soft ambient light for matte things: the same studio, blurred by three's own filter. */
-export function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
+export function bakeStudio(renderer: THREE.WebGLRenderer): THREE.Texture {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#2a2830');
   const box = (w: number, h: number, x: number, y: number, z: number, c: string, k: number): void => {

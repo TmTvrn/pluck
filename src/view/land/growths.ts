@@ -3,15 +3,31 @@
 import * as THREE from 'three';
 import { seededRandom } from '../../math/index.ts';
 import type { LandId } from '../../model/index.ts';
-import { DISH, LANDS, PARTS, allGrooves, landAt, outside } from '../../sim/layout/index.ts';
-import { LOOK } from '../../theme/index.ts';
-import type { Piece } from '../geometry/index.ts';
+import {
+  WELL_DISH,
+  LAND_SPECS,
+  PART_SPECS,
+  makeRails,
+  landAt,
+  distanceOutside,
+} from '../../sim/layout/index.ts';
+import { LAND_LOOK } from '../../theme/index.ts';
+import type { ToyPiece } from '../geometry/index.ts';
 import { cluster, facet, fuse, spar, lathe as fullLathe, tube as fullTube } from '../geometry/index.ts';
 import { crystal, matte } from '../materials/index.ts';
-import type { Frame, Foot } from '../stage/index.ts';
-import { footprint, within } from '../stage/index.ts';
-import { WAKE, WAKE_UNIFORMS } from './awakening.ts';
-import { LAND_IDS, cast, groundAt, lie, near2, nearest, newLie, vn } from './terrain.ts';
+import type { Frame, Footprint } from '../stage/index.ts';
+import { measureFootprint, isWithin } from '../stage/index.ts';
+import { AWAKENING_GLSL, AWAKENING_UNIFORMS } from '../ground/index.ts';
+import {
+  LAND_IDS,
+  castLandAt,
+  groundAt,
+  reliefAt,
+  near2,
+  nearest,
+  makeRelief,
+  valueNoise,
+} from '../ground/index.ts';
 type G = THREE.BufferGeometry;
 const V = THREE.Vector3;
 const TAU = Math.PI * 2;
@@ -34,9 +50,9 @@ COLOUR}
 #include <project_vertex>`;
   m.onBeforeCompile = (s, renderer) => {
     was.call(m, s, renderer);
-    Object.assign(s.uniforms, WAKE_UNIFORMS);
+    Object.assign(s.uniforms, AWAKENING_UNIFORMS);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${WAKE}`)
+      .replace('#include <common>', `#include <common>\n${AWAKENING_GLSL}`)
       .replace(
         '#include <project_vertex>',
         move.replace(
@@ -117,11 +133,11 @@ function blades(n: number, len: number, wide: number, seed: number): G {
     }),
   );
 }
-const S = LOOK.suede;
-const GI = LOOK.gill;
-const PI = LOOK.pith;
-const MA = LOOK.marrow;
-const TE = LOOK.tendon;
+const S = LAND_LOOK.suede;
+const GI = LAND_LOOK.gill;
+const PI = LAND_LOOK.pith;
+const MA = LAND_LOOK.marrow;
+const TE = LAND_LOOK.tendon;
 const shapes = {
   // Suede. Fat pile-covered loops that dive in and out of the ground, buttoned in sea glass.
   loop: (): G =>
@@ -206,7 +222,7 @@ const shapes = {
     ),
   // Gill. Ribbed bellows, leaning to listen, and long pleated lips.
   bellows: (): G => {
-    const b: Piece[] = [];
+    const b: ToyPiece[] = [];
     for (let i = 0; i < 8; i++) {
       const t = i / 7;
       const r = (17 + 13 * Math.abs(Math.sin(i * 1.15 + 0.7))) * (1 - t * 0.2);
@@ -274,7 +290,7 @@ const shapes = {
     ),
   // Pith. Washers of foam threaded on a leaning rubber rod, and cups that each keep one thing safe.
   crust: (): G => {
-    const p: Piece[] = [
+    const p: ToyPiece[] = [
       { g: tube([v(0, -12, 0), v(6, 40, 2), v(16, 88, 6)], 5.5, false, 6, 7), color: PI.hold },
     ];
     const w: [number, number, number][] = [
@@ -317,7 +333,7 @@ const shapes = {
           [17, 37, 13, -0.35],
           [12, 6, 36, 0.4],
         ] as const
-      ).flatMap(([r, x, z, lean], i): Piece[] => [
+      ).flatMap(([r, x, z, lean], i): ToyPiece[] => [
         {
           g: lathe(
             [
@@ -414,7 +430,7 @@ const shapes = {
     ),
   // Tendon. Cords pulled taut out of the slate, bound where they cross.
   cord: (): G => {
-    const b: Piece[] = [];
+    const b: ToyPiece[] = [];
     for (let k = 0; k < 3; k++)
       b.push({
         g: tube(
@@ -541,7 +557,7 @@ class Bed {
     return this.g.attributes.position!.count / 3;
   }
   /** Sends the plants near the view. Called when the view has moved a good step, not every frame. */
-  gather(o: Foot, most: number): void {
+  gather(o: Footprint, most: number): void {
     let n = 0;
     const across = o.x1 - o.x0;
     const small = across > this.far;
@@ -551,7 +567,7 @@ class Bed {
     const cap = Math.min(this.cap, most);
     for (const p of this.plants) {
       if (n >= cap || small) break;
-      if (!within(o, p.x, p.z, p.size * 40)) continue;
+      if (!isWithin(o, p.x, p.z, p.size * 40)) continue;
       this.m.compose(
         this.p.set(p.x, p.y, p.z),
         this.q.setFromEuler(this.e.set(p.pitch, p.turn, p.roll)),
@@ -568,8 +584,8 @@ class Bed {
 }
 export class Growths {
   private beds: Bed[] = [];
-  private foot: Foot = { x0: 0, x1: 0, y0: 0, y1: 0 };
-  private had: Foot = { x0: 1e9, x1: 1e9, y0: 0, y1: 0 };
+  private foot: Footprint = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  private had: Footprint = { x0: 1e9, x1: 1e9, y0: 0, y1: 0 };
   constructor(scene: THREE.Object3D) {
     const tallM = rooted(matte({ color: '#fff', mixed: true, scale: 0.3 }), { sway: 0.0011 });
     const lowM = rooted(matte({ color: '#fff', mixed: true, scale: 0.45 }), { sway: 0.006, parts: true });
@@ -630,16 +646,16 @@ export class Growths {
       false,
     );
     const q = seededRandom(77);
-    const lieAt = newLie();
+    const lieAt = makeRelief();
     const accent = Object.fromEntries(
-      LAND_IDS.map((landId) => [landId, new THREE.Color(LOOK[landId].accent)]),
+      LAND_IDS.map((landId) => [landId, new THREE.Color(LAND_LOOK[landId].accent)]),
     ) as Record<LandId, THREE.Color>;
     const plain = new THREE.Color(1, 1, 1);
     const kind = (x: number, y: number): keyof typeof FLORA => {
       const landId = LAND_IDS[nearest(x, y)]!;
       if (landId !== 'plaster') return landId;
-      const l = LANDS.find((o) => o.id === 'plaster')!;
-      return LAND_IDS[cast(x - l.x, y - l.y)] as keyof typeof FLORA;
+      const l = LAND_SPECS.find((o) => o.id === 'plaster')!;
+      return LAND_IDS[castLandAt(x - l.x, y - l.y)] as keyof typeof FLORA;
     };
     const put = (k: string, x: number, y: number, size: number, sink = 0, tint = plain, lean = 0): void => {
       bed[k]!.plants.push({
@@ -659,9 +675,9 @@ export class Growths {
     for (let i = 0; i < 9000; i++) {
       const x = -4600 + q() * 9200;
       const y = -5300 + q() * 9700;
-      const o = outside(x, y);
+      const o = distanceOutside(x, y);
       if (o < 46 || o > 1050) continue;
-      if (vn(x / 330, y / 330, 81) < 0.52 + o / 4200) continue;
+      if (valueNoise(x / 330, y / 330, 81) < 0.52 + o / 4200) continue;
       nearest(x, y);
       if (near2.edge < 60) continue;
       const id = kind(x, y);
@@ -674,15 +690,15 @@ export class Growths {
       else if (o < 500) put('chip', x, y, 0.8 + q() * 0.9, -26, shade(accent[id]), 0.6);
     }
     // Open ground: small soft things in drifts, and panes; never where anything rolls, rides or stands.
-    const rails = allGrooves();
+    const rails = makeRails();
     const clear = (x: number, y: number, m: number): boolean => {
       for (const rail of rails) {
         const d = Math.hypot(x - rail.x, y - rail.y);
         if (rail.spiral ? d < rail.r + m : Math.abs(d - rail.r) < m) return false;
         if (rail.holdId && d < rail.r + m) return false;
       }
-      for (const part of PARTS) {
-        const r = (part.kind === 'well' ? part.r * DISH : part.r) + m;
+      for (const part of PART_SPECS) {
+        const r = (part.kind === 'well' ? part.r * WELL_DISH : part.r) + m;
         const dx = part.x2 - part.x;
         const dy = part.y2 - part.y;
         const t = Math.min(
@@ -696,21 +712,21 @@ export class Growths {
     for (let i = 0; i < 15000; i++) {
       const x = -3600 + q() * 7100;
       const y = -4200 + q() * 7200;
-      if (outside(x, y) > 30) continue;
-      const d = vn(x / 210, y / 210, 91);
+      if (distanceOutside(x, y) > 30) continue;
+      const d = valueNoise(x / 210, y / 210, 91);
       if (d < 0.66 || !clear(x, y, 34)) continue;
       const n = nearest(x, y);
       if (near2.edge < 40) continue;
-      lie(x, y, n, near2.edge, lieAt);
+      reliefAt(x, y, n, near2.edge, lieAt);
       put(FLORA[kind(x, y)].low, x, y, 0.75 + q() * 0.7);
     }
-    for (const l of LANDS)
+    for (const l of LAND_SPECS)
       for (let i = 0, had = 0; i < 400 && had < 26; i++) {
         const a = q() * TAU;
         const r = Math.sqrt(q()) * l.r;
         const x = l.x + Math.sin(a) * r;
         const y = l.y + Math.cos(a) * r;
-        if (outside(x, y) > -30 || !clear(x, y, 70) || landAt(x, y) !== l.id) continue;
+        if (distanceOutside(x, y) > -30 || !clear(x, y, 70) || landAt(x, y) !== l.id) continue;
         had++;
         const n = 1 + Math.floor(q() * 3);
         for (let k = 0; k < n; k++) {
@@ -731,7 +747,7 @@ export class Growths {
     return this.beds.map((b) => b.plants.length);
   }
   update(frame: Frame): void {
-    const o = footprint(frame, this.foot, 210);
+    const o = measureFootprint(frame, this.foot, 210);
     const h = this.had;
     const step = 80;
     if (

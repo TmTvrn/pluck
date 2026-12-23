@@ -6,7 +6,7 @@ const E = new THREE.Euler(0, 0, 0, 'YXZ');
 const P = new THREE.Vector3();
 const S = new THREE.Vector3();
 const PLAIN = new THREE.Color(1, 1, 1);
-export class Pool {
+export class InstancePool {
   readonly mesh: THREE.InstancedMesh;
   /** Whether it casts at play distance. */ readonly casts: boolean;
   private n = 0;
@@ -107,7 +107,7 @@ export class Pool {
   }
 }
 /** Lets a material bow along its own x (-0.5..0.5) by the instanced aBend, in units along z. */
-export function bows<T extends THREE.Material>(m: T): T {
+export function swayInWind<T extends THREE.Material>(m: T): T {
   const was = m.onBeforeCompile;
   const key = m.customProgramCacheKey;
   m.onBeforeCompile = (s, renderer) => {

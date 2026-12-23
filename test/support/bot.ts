@@ -2,9 +2,9 @@
 // it sees the world late, by `react` seconds, and its hands are only as good as its skill.
 import { TAU, angleOf, pointAt, mod, seededRandom, shortestTurn } from '../../src/math/index.ts';
 import type { GameEvent, Rail, Hold, Intent, Shot, World } from '../../src/model/index.ts';
-import { Game, STILL, TICK } from '../../src/sim/game.ts';
+import { Game, NO_INTENT, TICK } from '../../src/sim/game.ts';
 import { traceHold } from '../../src/sim/holds/index.ts';
-import { HOLDS } from '../../src/sim/layout/index.ts';
+import { HOLD_SPECS } from '../../src/sim/layout/index.ts';
 import { railRadiusAt } from '../../src/sim/top/index.ts';
 export interface Skill {
   name: string;
@@ -118,12 +118,12 @@ export class Bot {
         rail = otherRail;
       }
     }
-    if (!rail) return STILL;
+    if (!rail) return NO_INTENT;
     const d = Math.hypot(rail.x - top.x, rail.y - top.y);
     let a = angleOf(rail.x - top.x, rail.y - top.y);
     if (d < rail.r) a += Math.PI;
     const wild = Math.floor(world.time * 2) % 2;
-    if (top.mode === 'held') return { ...STILL, x: wild ? 1 : -1, surge: this.random() < 0.05 };
+    if (top.mode === 'held') return { ...NO_INTENT, x: wild ? 1 : -1, surge: this.random() < 0.05 };
     const hold = world.holds.find((otherHold) => otherHold.id === rail!.holdId);
     const sucked = this.skill.surges && hold && hold.pull > 300 && d < rail.r;
     return {
@@ -336,7 +336,7 @@ export const before = (id: string): string[] =>
   id === 'looker'
     ? []
     : id === 'still'
-      ? HOLDS.filter((spec) => spec.id !== 'still').map((spec) => spec.id)
+      ? HOLD_SPECS.filter((spec) => spec.id !== 'still').map((spec) => spec.id)
       : ['looker'];
 /** The top set down on a Hold's outer rail. */
 export function sit(world: World, id: string, angle = Math.PI): void {
@@ -394,7 +394,7 @@ export function fight(id: string, skill: Skill, seed: number, limit = 420): Bout
   for (let n = 0; n < limit / TICK; n++) {
     game.tick(bot.intent(world));
     out.time += TICK;
-    for (const event of game.drain() as GameEvent[]) {
+    for (const event of game.takeEvents() as GameEvent[]) {
       if (event.type === 'hit') {
         out.hits++;
         out.by[event.from] = (out.by[event.from] ?? 0) + 1;

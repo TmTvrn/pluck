@@ -2,7 +2,7 @@ export {
   Hoops,
   NORMAL_OF,
   Soft,
-  Tray,
+  GemTray,
   ease,
   follow,
   lathe,
@@ -13,7 +13,7 @@ export {
   shaped,
   solid,
   spring,
-  trayOf,
+  sharedGemTray,
 } from './creature-kit.ts';
 export type { Shape } from './creature-kit.ts';
 export { HoldsView } from './holds-view.ts';

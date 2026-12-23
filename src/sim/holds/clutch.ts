@@ -2,10 +2,10 @@
 import type { Vec } from '../../math/index.ts';
 import { TAU, angleOf, pointAt, clamp, mod, shortestTurn } from '../../math/index.ts';
 import type { Hold, Power, World } from '../../model/index.ts';
-import { grabTimeLeft, strikeTop, windUp } from '../top/index.ts';
-import type { Kind } from './common.ts';
+import { grabTimeLeft, strikeTop, addSpin } from '../top/index.ts';
+import type { HoldBehaviour } from './common.ts';
 import {
-  HARM,
+  DAMAGE,
   bearing,
   begin,
   carry,
@@ -25,7 +25,7 @@ import {
   sendRing,
   swell,
   swelling,
-  target,
+  predictTop,
   toward,
   turnBy,
 } from './common.ts';
@@ -171,7 +171,7 @@ function on(world: World, hold: Hold, d: Hand, f: number): boolean {
   return false;
 }
 function blow(world: World, hold: Hold, d: Hand, f: number, kx: number, ky: number): void {
-  if (on(world, hold, d, f) && world.top.surgeLeft <= 0) strikeTop(world, HARM.blow, hold.kind, kx, ky);
+  if (on(world, hold, d, f) && world.top.surgeLeft <= 0) strikeTop(world, DAMAGE.blow, hold.kind, kx, ky);
 }
 /** Toward something to bounce off, if there is anything that way. */
 function toss(world: World, hold: Hold): number {
@@ -262,7 +262,7 @@ export function handle(world: World, hold: Hold, d: Hand, st: string, q: Grip): 
   if (organ.act === 'tap') {
     if (st === 'winding') {
       if (organ.windUp < 0.62) {
-        const p = target(world, 0.45);
+        const p = predictTop(world, 0.45);
         m.tx = p.x;
         m.ty = p.y;
       }
@@ -288,7 +288,10 @@ export function handle(world: World, hold: Hold, d: Hand, st: string, q: Grip): 
   }
   if (organ.act === 'sweep') {
     if (st === 'winding')
-      m.b = organ.windUp < 0.6 ? angleOf(target(world, 0.5).x - hold.x, target(world, 0.5).y - hold.y) : m.b!;
+      m.b =
+        organ.windUp < 0.6
+          ? angleOf(predictTop(world, 0.5).x - hold.x, predictTop(world, 0.5).y - hold.y)
+          : m.b!;
     const k = st === 'winding' ? 0 : clamp(m.t! / 1.5, 0, 1);
     const p = pointAt(hold, m.b! + m.dir! * (-0.8 + 1.6 * k * k * (3 - 2 * k)), rail);
     lay(hold, d, f, p, st === 'winding' ? 6 : 16, 0.12 * m.dir!, st === 'winding' ? 0.85 : 1);
@@ -343,7 +346,7 @@ export function handle(world: World, hold: Hold, d: Hand, st: string, q: Grip): 
   if (organ.act === 'reach') {
     if (st === 'winding') {
       if (organ.windUp < 0.64) {
-        const p = target(world, 0.5);
+        const p = predictTop(world, 0.5);
         m.tx = p.x;
         m.ty = p.y;
       }
@@ -354,7 +357,7 @@ export function handle(world: World, hold: Hold, d: Hand, st: string, q: Grip): 
     if (!m.grip) {
       lay(hold, d, f, { x: m.tx!, y: m.ty! }, 17, 0.06, 1.04);
       if (m.t! < 0.5 && top.surgeLeft <= 0 && on(world, hold, d, f) && seize(world, hold, 1.25)) {
-        strikeTop(world, HARM.fling, hold.kind);
+        strikeTop(world, DAMAGE.fling, hold.kind);
         m.t = 0.001;
         say(world, hold, 'keep');
         world.events.push({ type: 'act', holdId: hold.id, act: 'fling', x: top.x, y: top.y });
@@ -456,7 +459,7 @@ const MOODS: readonly Mood[] = [
     pinch: true,
   },
 ];
-export const clutch: Kind = {
+export const clutch: HoldBehaviour = {
   hp: 10,
   organ: 64,
   reach: 700,
@@ -533,7 +536,7 @@ export const clutch: Kind = {
         m.rest = q.rest * (act === 'fist' ? 1.4 : 1);
         if (world.top.safeFor <= 0 && act !== 'fist' && act !== 'fence') {
           m.wince = 1.3;
-          if (world.top.mode === 'rail') windUp(world, 0.035);
+          if (world.top.mode === 'rail') addSpin(world, 0.035);
         }
         swell(world, hold, 2, near(hold, bearing(world, hold), 1));
       }

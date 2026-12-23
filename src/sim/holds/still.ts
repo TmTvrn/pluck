@@ -5,9 +5,9 @@ import type { Hold, Power, World } from '../../model/index.ts';
 import { grabTimeLeft, strikeTop } from '../top/index.ts';
 import type { Grip, Hand } from './clutch.ts';
 import { chain, handle, limber, reachFor, relax, want } from './clutch.ts';
-import type { Kind } from './common.ts';
+import type { HoldBehaviour } from './common.ts';
 import {
-  HARM,
+  DAMAGE,
   aiming,
   makeArcCell,
   bearing,
@@ -17,7 +17,7 @@ import {
   feed,
   finish,
   fling,
-  free,
+  freeHold,
   makeGemCell,
   makeJoint,
   lob,
@@ -179,7 +179,7 @@ function breatheAndBeat(world: World, hold: Hold, dt: number, st: string): void 
     if (!carry(world, hold, p.x, p.y) || grabTimeLeft(world) <= 0) {
       finish(hold, 0.8);
       if (m.grip) {
-        strikeTop(world, HARM.swallow, 'still');
+        strikeTop(world, DAMAGE.swallow, 'still');
         fling(world, hold, organ.facing, 720);
       }
     }
@@ -234,9 +234,9 @@ function please(world: World, hold: Hold, dt: number): void {
     (m.last! > 1.2 && top.mode !== 'down' && Math.hypot(top.x - hold.x, top.y - hold.y) < organ.r + 34) ||
     m.last! > HOLDING_OUT
   )
-    free(world, hold);
+    freeHold(world, hold);
 }
-export const still: Kind = {
+export const still: HoldBehaviour = {
   hp: 22,
   organ: 84,
   reach: 900,

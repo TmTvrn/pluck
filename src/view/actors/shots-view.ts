@@ -3,15 +3,15 @@ import * as THREE from 'three';
 import { TAU, angleOf } from '../../math/index.ts';
 import type { Power, Shot, World } from '../../model/index.ts';
 import { FIELD } from '../../sim/powers/index.ts';
-import { ROLE } from '../../theme/index.ts';
-import type { Shape, Tray } from '../holds/index.ts';
-import { Hoops, plain, shaped, shadowOf, spring, trayOf } from '../holds/index.ts';
+import { ROLE_COLOR } from '../../theme/index.ts';
+import type { Shape, GemTray } from '../holds/index.ts';
+import { Hoops, plain, shaped, shadowOf, spring, sharedGemTray } from '../holds/index.ts';
 import type { Frame } from '../stage/index.ts';
 
 const HIGH = 27;
 const HOT = FIELD.hot; // the last moment, in seconds: a catch inside it is hot
-const IVORY = new THREE.Color(ROLE.ivory);
-const MINT = new THREE.Color(ROLE.mint);
+const IVORY = new THREE.Color(ROLE_COLOR.ivory);
+const MINT = new THREE.Color(ROLE_COLOR.mint);
 const WHITE = new THREE.Color('#ffffff');
 const uBeat = { value: 0 };
 export const GLASS: Shape = {
@@ -25,7 +25,7 @@ export const GLASS: Shape = {
 export const glassMaterial = (): THREE.MeshPhysicalMaterial =>
   shaped(
     new THREE.MeshPhysicalMaterial({
-      color: ROLE.glass,
+      color: ROLE_COLOR.glass,
       roughness: 0.09,
       clearcoat: 1,
       clearcoatRoughness: 0.04,
@@ -127,7 +127,7 @@ function waveGeometry(): THREE.BufferGeometry {
 }
 
 export class ShotsView {
-  private tray: Tray;
+  private tray: GemTray;
   private hoops: Hoops;
   private glass: THREE.InstancedMesh;
   private waves: THREE.InstancedMesh;
@@ -139,7 +139,7 @@ export class ShotsView {
   private v = new THREE.Vector3();
   private s = new THREE.Vector3();
   constructor(scene: THREE.Scene) {
-    this.tray = trayOf(scene);
+    this.tray = sharedGemTray(scene);
     this.hoops = new Hoops(scene, 90, { feel: 'rubber', scale: 0.9, glow: '#ffffff' }, true, 36);
     this.glass = new THREE.InstancedMesh(shardGeometry(), glassMaterial(), 160);
     const geometry = waveGeometry();

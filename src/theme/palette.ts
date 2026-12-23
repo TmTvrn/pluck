@@ -1,7 +1,7 @@
 // Colour as data: locked roles, and the six lands.
 import type { LandId, Power } from '../model/index.ts';
-import type { Feel } from './surfaces.ts';
-export const ROLE = {
+import type { Surface } from './surfaces.ts';
+export const ROLE_COLOR = {
   ivory: '#fff4e4',
   mint: '#25e0b0',
   steel: '#dfe3ea',
@@ -9,7 +9,7 @@ export const ROLE = {
   heat: '#ff2d2d',
   warn: '#ffc62e',
 } as const;
-export const POWER: Record<Power, string> = {
+export const POWER_COLOR: Record<Power, string> = {
   push: '#ff8a2e',
   split: '#ff5fae',
   bore: '#3d9bff',
@@ -28,7 +28,7 @@ export interface LandLook {
   accent: string;
   key: string;
   fill: string;
-  feel: Feel;
+  feel: Surface;
   /** Second colour of the ground, in veins and creases. */ vein: string;
   /** Two colours for the furniture of this land. */ toyA: string;
   toyB: string;
@@ -36,7 +36,7 @@ export interface LandLook {
   /** Light at the horizon, and thrown up from the ground. */ horizon: string;
   bounce: string;
 }
-export const LOOK: Record<LandId, LandLook> = {
+export const LAND_LOOK: Record<LandId, LandLook> = {
   // Plum flock and hot coral crests; a sea-glass Hold; honey crystal.
   suede: {
     deep: '#2a1450',
@@ -165,7 +165,7 @@ export const LOOK: Record<LandId, LandLook> = {
   },
 };
 /** The last land, once it lets go: the other five colours, washed and bright. */
-export const FLOOD: Record<
+export const FLOOD_LOOK: Record<
   Exclude<LandId, 'plaster'>,
   { deep: string; mid: string; ridge: string; vein: string; accent: string }
 > = {

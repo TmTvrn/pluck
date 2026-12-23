@@ -7,7 +7,7 @@ import { fuse } from '../geometry/index.ts';
 import type { Frame } from '../stage/index.ts';
 import type { Pool } from './creature-kit.ts';
 import { Many, NORMAL_OF, Soft, ease, lathe, lump, sheet } from './creature-kit.ts';
-import { Body, T, pose } from './hold-body.ts';
+import { HoldBody, T, pose } from './hold-body.ts';
 import { CUSHION, cushion, sleeve } from './organs.ts';
 import { muscle } from './throb.ts';
 
@@ -77,7 +77,7 @@ export class Finger {
     return hs;
   }
 }
-export class Clutch extends Body {
+export class Clutch extends HoldBody {
   readonly pads: Many;
   readonly bones: Many;
   private tips: Many;

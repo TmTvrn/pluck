@@ -12,7 +12,7 @@ interface Tremor {
 /** Sines that never line up, so a shake rolls instead of rattling. */
 const noise = (t: number): number =>
   Math.sin(t * 17.1) * 0.43 + Math.sin(t * 31.7) * 0.27 + Math.sin(t * 7.3) * 0.3;
-export class Feel {
+export class ImpactFeel {
   readonly shake = { x: 0, y: 0, punch: 0 };
   /** Speed of the game this frame. */ rate = 1;
   /** How far a tremor may go, in ground units. */ cap = 8;

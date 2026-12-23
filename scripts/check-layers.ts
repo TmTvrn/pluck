@@ -1,0 +1,80 @@
+// Keeps the tree honest. Each folder may import only from folders listed before it, and only through their index.ts.
+//   npm run layers
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
+
+/** Lowest first. A folder may use anything above it in this list, nothing below. */
+const ORDER = [
+  'math',
+  'model',
+  'theme',
+  'sim/layout',
+  'sim/top',
+  'sim/table',
+  'sim/holds',
+  'sim/hostiles',
+  'sim/movement',
+  'sim/powers',
+  'sim/world',
+  'sim',
+  'input',
+  'camera',
+  'audio',
+  'ui',
+  'view/materials',
+  'view/geometry',
+  'view/ground',
+  'view/stage',
+  'view/crystals',
+  'view/land',
+  'view/table',
+  'view/holds',
+  'view/actors',
+  'view/effects',
+  'view',
+  'app',
+  '.',
+];
+
+/** Neighbours that must not know each other, whatever the order says. */
+const STRANGERS: readonly (readonly [string, string])[] = [
+  ['sim', 'theme'],
+  ['input', 'sim'],
+  ['camera', 'input'],
+  ['audio', 'ui'],
+  ['audio', 'theme'],
+  ['view', 'audio'],
+  ['view', 'ui'],
+  ['view', 'input'],
+];
+
+const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts'));
+const isWithin = (folder: string, layer: string): boolean =>
+  folder === layer || folder.startsWith(`${layer}/`);
+const problems: string[] = [];
+
+for (const file of files) {
+  const from = dirname(file);
+  const own = ORDER.indexOf(from);
+  if (own < 0) problems.push(`${file}: folder "${from}" is not in ORDER`);
+  for (const [, path] of readFileSync(join(SRC, file), 'utf8').matchAll(/from '(\.[^']+\.ts)'/g)) {
+    const target = relative(SRC, resolve(SRC, from, path!));
+    const to = dirname(target);
+    if (to === from) continue;
+    if (ORDER.indexOf(to) >= own) problems.push(`${file} reaches up to ${target}`);
+    // Files directly in a parent folder (sim/game.ts, view/view.ts) are their own front door.
+    if (!target.endsWith('index.ts') && to !== 'sim' && to !== 'view')
+      problems.push(`${file} goes round the front door of ${to} (${target})`);
+    for (const [a, b] of STRANGERS)
+      if (isWithin(from, a) && isWithin(to, b)) problems.push(`${file}: ${a} must not know about ${b}`);
+  }
+}
+
+if (problems.length) {
+  console.error([...new Set(problems)].join('\n'));
+  process.exit(1);
+}
+console.log(`${files.length} files, all in their layers`);

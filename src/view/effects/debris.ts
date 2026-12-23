@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Vec } from '../../math/index.ts';
 import { clamp } from '../../math/index.ts';
 import type { Frame } from '../stage/index.ts';
-import { rippleAt } from './ground-waves.ts';
+import { rippleHeightAt } from '../ground/index.ts';
 
 export const R = Math.random; // cosmetic only: nothing here feeds the game
 export const span = (a: number, b: number): number => a + (b - a) * R();
@@ -39,7 +39,7 @@ const s = new THREE.Vector3();
 const dir = new THREE.Vector3();
 const Z = new THREE.Vector3(0, 0, 1);
 
-export class Solids {
+export class DebrisPool {
   readonly mesh: THREE.InstancedMesh;
   private d: Float32Array;
   private n = 0;
@@ -152,7 +152,7 @@ export class Solids {
       const way = WAYS[d[o + 20]!]!;
       if (Number.isNaN(d[o + 18]!) || (T + i) % 5 === 0) d[o + 18] = frame.ground(d[o]!, d[o + 2]!);
       const floor =
-        d[o + 18]! + d[o + 14]! * 0.55 + (d[o + 1]! < d[o + 18]! + 60 ? rippleAt(d[o]!, d[o + 2]!) : 0);
+        d[o + 18]! + d[o + 14]! * 0.55 + (d[o + 1]! < d[o + 18]! + 60 ? rippleHeightAt(d[o]!, d[o + 2]!) : 0);
       const k = Math.exp(-h.drag * dt);
       let vx = d[o + 3]! * k;
       let vy = d[o + 5]! * k;

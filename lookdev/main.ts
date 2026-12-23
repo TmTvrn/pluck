@@ -1,10 +1,10 @@
 // The workbench. /lookdev.html?see=kit lays out materials and shapes; the game itself is shot through ?qa=1.
 import * as THREE from 'three';
 import { POWERS } from '../src/model/index.ts';
-import { LOOK, POWER } from '../src/theme/index.ts';
-import { arcSlab, facet, gem, lathe, slab, spar, tube } from '../src/view/geometry/index.ts';
-import type { Feel } from '../src/theme/index.ts';
-import { crystal, matte, steel, studio } from '../src/view/materials/index.ts';
+import { LAND_LOOK, POWER_COLOR } from '../src/theme/index.ts';
+import { arcSlab, facet, gemShape, lathe, slab, spar, tube } from '../src/view/geometry/index.ts';
+import type { Surface } from '../src/theme/index.ts';
+import { crystal, matte, steel, bakeStudio } from '../src/view/materials/index.ts';
 const q = new URLSearchParams(location.search);
 const near = Number(q.get('d') ?? 1000);
 const cx = Number(q.get('x') ?? 0);
@@ -16,8 +16,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene();
-scene.environment = studio(renderer);
-scene.background = new THREE.Color(LOOK.suede.sky);
+scene.environment = bakeStudio(renderer);
+scene.background = new THREE.Color(LAND_LOOK.suede.sky);
 const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 10, 5000);
 cam.position.set(cx, near * 0.76, cz + near * 0.64);
 cam.lookAt(cx, 0, cz);
@@ -44,20 +44,28 @@ const add = (
 };
 add(
   new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2),
-  matte({ color: LOOK.suede.mid, feel: 'flock', scale: 0.12, glow: LOOK.suede.glow }),
+  matte({ color: LAND_LOOK.suede.mid, feel: 'flock', scale: 0.12, glow: LAND_LOOK.suede.glow }),
   0,
   0,
   0,
 );
-(['rubber', 'flock', 'ribbed', 'pores', 'weave', 'plaster', 'glaze', 'hide'] as Feel[]).forEach((feel, i) => {
-  const x = -315 + i * 90;
-  const c = ['#ff6f61', '#c84f86', '#54b8a4', '#b8c24a', '#d08a4a', '#efe9e0', '#a51d2f', '#5a7bd8'][i]!;
-  add(new THREE.SphereGeometry(36, 48, 32), matte({ color: c, feel, scale: 0.3 }), x, 30, -190);
-  add(slab(64, 26, 50, 7), matte({ color: c, feel, scale: 0.3 }), x, 0, -110);
-});
+(['rubber', 'flock', 'ribbed', 'pores', 'weave', 'plaster', 'glaze', 'hide'] as Surface[]).forEach(
+  (feel, i) => {
+    const x = -315 + i * 90;
+    const c = ['#ff6f61', '#c84f86', '#54b8a4', '#b8c24a', '#d08a4a', '#efe9e0', '#a51d2f', '#5a7bd8'][i]!;
+    add(new THREE.SphereGeometry(36, 48, 32), matte({ color: c, feel, scale: 0.3 }), x, 30, -190);
+    add(slab(64, 26, 50, 7), matte({ color: c, feel, scale: 0.3 }), x, 0, -110);
+  },
+);
 POWERS.forEach((power, i) => {
   for (const lit of [0, 1]) {
-    const mesh = add(gem(power), crystal({ color: POWER[power], lit }), -200 + i * 100, 16, -30 + lit * 50);
+    const mesh = add(
+      gemShape(power),
+      crystal({ color: POWER_COLOR[power], lit }),
+      -200 + i * 100,
+      16,
+      -30 + lit * 50,
+    );
     if (lit) mesh.scale.setScalar(1.35);
   }
 });
@@ -96,7 +104,7 @@ add(
 for (let i = 0; i < 5; i++)
   add(
     arcSlab(120, 32, 0.24, 24, 6),
-    matte({ color: LOOK.suede.hold, feel: 'hide', scale: 0.3, glow: LOOK.suede.holdGlow }),
+    matte({ color: LAND_LOOK.suede.hold, feel: 'hide', scale: 0.3, glow: LAND_LOOK.suede.holdGlow }),
     60,
     0,
     260,

@@ -1,8 +1,8 @@
 // The ear. It cannot see you. It can hear everything you do.
 import { TAU, angleOf, pointAt, mod, shortestTurn } from '../../math/index.ts';
 import type { Hold, Power, World } from '../../model/index.ts';
-import { HOLDS } from '../layout/index.ts';
-import type { Kind } from './common.ts';
+import { HOLD_SPECS } from '../layout/index.ts';
+import type { HoldBehaviour } from './common.ts';
 import {
   makeArcCell,
   bearing,
@@ -22,7 +22,7 @@ import {
   turnBy,
 } from './common.ts';
 /** The rail that winds in, as the Guide laid it: it starts at the bottom and ends beside the drum. */
-export const SPIRAL = HOLDS.find((spec) => spec.kind === 'listener')?.spiral ?? {
+export const SPIRAL = HOLD_SPECS.find((spec) => spec.kind === 'listener')?.spiral ?? {
   r: 330,
   inner: 118,
   turns: 1.5,
@@ -56,7 +56,7 @@ function hear(world: World, hold: Hold, x: number, y: number, st: string): void 
   m.earY = y;
   if (st === 'idle') begin(world, hold, 'prick', MOODS[Math.min(2, hold.organ.phase)]!.prick, { x, y });
 }
-export const listener: Kind = {
+export const listener: HoldBehaviour = {
   hp: 8,
   organ: 54,
   reach: 760,

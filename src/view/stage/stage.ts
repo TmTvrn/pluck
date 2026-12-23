@@ -1,9 +1,9 @@
 // Renderer, light, air, lens, quality. Everything else adds itself to `scene`.
 import * as THREE from 'three';
 import type { Camera, GameEvent, World } from '../../model/index.ts';
-import { LOOK } from '../../theme/index.ts';
-import { aliveAt } from '../land/index.ts';
-import { LIGHT, studio } from '../materials/index.ts';
+import { LAND_LOOK } from '../../theme/index.ts';
+import { aliveAt } from '../ground/index.ts';
+import { LIGHT_UNIFORMS, bakeStudio } from '../materials/index.ts';
 /** Handed to every view each frame. */
 export interface Frame {
   world: World;
@@ -66,7 +66,7 @@ export class Stage {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.info.autoReset = false;
     const scene = this.scene;
-    scene.environment = studio(renderer);
+    scene.environment = bakeStudio(renderer);
     scene.fog = this.fog;
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(2048, 2048);
@@ -80,7 +80,7 @@ export class Stage {
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
-        uniforms: { uFar: this.far, uHigh: this.high, uLow: this.low, uTime: LIGHT.uTime },
+        uniforms: { uFar: this.far, uHigh: this.high, uLow: this.low, uTime: LIGHT_UNIFORMS.uTime },
         vertexShader:
           'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position*100.,1.);gl_Position=p.xyww;}',
         fragmentShader: /* glsl */ `
@@ -105,7 +105,7 @@ c=mix(c,uFar,smoothstep(.03,-.03,y));gl_FragColor=vec4(c,1.);
         uPx: { value: new THREE.Vector2() },
         uSoft: { value: 1 },
         uEdge: this.far,
-        uTime: LIGHT.uTime,
+        uTime: LIGHT_UNIFORMS.uTime,
       },
       vertexShader: FULL,
       fragmentShader: /* glsl */ `
@@ -160,7 +160,7 @@ gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,7
   private breathe(world: World, camera: Camera): void {
     if (!this.looks.length)
       this.looks = world.lands.map((land) => ({
-        a: Object.fromEntries(HUES.map((h) => [h, new THREE.Color(LOOK[land.id][h])])) as Air,
+        a: Object.fromEntries(HUES.map((h) => [h, new THREE.Color(LAND_LOOK[land.id][h])])) as Air,
       }));
     let sum = 0;
     world.lands.forEach((land, i) => {
@@ -204,22 +204,22 @@ gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,7
     this.hemi.groundColor.copy(a.bounce);
     this.hemi.intensity = 0.7 + 0.12 * alive;
     this.scene.environmentIntensity = 0.8 + 0.12 * alive;
-    LIGHT.uKey.value.copy(a.key);
-    LIGHT.uFill.value.copy(a.fill);
-    LIGHT.uSky.value.copy(a.sky).lerp(a.fill, 0.18);
-    LIGHT.uHorizon.value.copy(a.horizon);
-    LIGHT.uBounce.value.copy(a.bounce);
-    LIGHT.uKeyDir.value.copy(KEY);
+    LIGHT_UNIFORMS.uKey.value.copy(a.key);
+    LIGHT_UNIFORMS.uFill.value.copy(a.fill);
+    LIGHT_UNIFORMS.uSky.value.copy(a.sky).lerp(a.fill, 0.18);
+    LIGHT_UNIFORMS.uHorizon.value.copy(a.horizon);
+    LIGHT_UNIFORMS.uBounce.value.copy(a.bounce);
+    LIGHT_UNIFORMS.uKeyDir.value.copy(KEY);
   }
   /** Places the lens and the light. `shake` is in ground units. */
-  frame(
+  prepare(
     world: World,
     camera: Camera,
     _events: readonly GameEvent[],
     dt: number,
     shake: { x: number; y: number; punch: number },
   ): void {
-    LIGHT.uTime.value = (LIGHT.uTime.value + dt) % 3600;
+    LIGHT_UNIFORMS.uTime.value = (LIGHT_UNIFORMS.uTime.value + dt) % 3600;
     this.breathe(world, camera);
     const d = camera.distance * (1 - shake.punch);
     const x = camera.x + shake.x;
@@ -272,7 +272,7 @@ gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,7
     renderer.render(this.sheet, this.flat);
   }
   /** Told how long real frames take. Lasting slowness steps the quality down, once at a time; a hitch or a hidden tab does nothing, and it never climbs back to try again. */
-  pacing(seconds: number): void {
+  adaptQuality(seconds: number): void {
     // One long frame is a hitch or a tab coming back; two running is a slow machine.
     const hitch = seconds > 0.09 && !this.late;
     this.late = seconds > 0.09;

@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import type { Vec } from '../../math/index.ts';
 import { angleOf, pointAt, clamp, shortestTurn } from '../../math/index.ts';
 import type { Cell, GameEvent, Hold, LandId } from '../../model/index.ts';
-import type { Feel } from '../../theme/index.ts';
+import type { Surface } from '../../theme/index.ts';
 import type { Frame } from '../stage/index.ts';
-import type { Many, Mood, Pool, Tray } from './creature-kit.ts';
-import { Hoops, Slabs, Soft, drift, ease, follow, mood, spring, trayOf } from './creature-kit.ts';
+import type { Many, Mood, Pool, GemTray } from './creature-kit.ts';
+import { Hoops, Slabs, Soft, drift, ease, follow, mood, spring, sharedGemTray } from './creature-kit.ts';
 
 /** Each Hold's rubber, from its best-lit side to its insides. */
 export interface Skin {
@@ -15,7 +15,7 @@ export interface Skin {
   dark: THREE.Color;
   pale: THREE.Color;
   /** Under the skin. */ raw: THREE.Color;
-  feel: Feel;
+  feel: Surface;
   scale: number;
   glow: string;
 }
@@ -25,7 +25,7 @@ const skin = (
   dark: string,
   pale: string,
   raw: string,
-  feel: Feel,
+  feel: Surface,
   scale: number,
   glow: string,
 ): Skin => ({
@@ -38,7 +38,7 @@ const skin = (
   scale,
   glow,
 });
-export const SKIN: Record<LandId, Skin> = {
+export const LAND_SKIN: Record<LandId, Skin> = {
   suede: skin('#3fa79c', '#2e8389', '#174a5a', '#93dcb6', '#ff6d5e', 'hide', 0.42, '#c8ffb0'),
   gill: skin('#eda257', '#d5794a', '#8a3b48', '#ffd694', '#e2466f', 'rubber', 0.4, '#ffe9a0'),
   pith: skin('#f28d78', '#df6470', '#8e2c50', '#ffc7a8', '#a5184a', 'pores', 0.42, '#ffd6b8'),
@@ -78,11 +78,11 @@ export function pose(
   return m.compose(T.v.set(x, y, z), T.q.setFromEuler(T.e.set(pitch, yaw, roll, 'YXZ')), T.s.set(sx, sy, sz));
 }
 
-export abstract class Body {
+export abstract class HoldBody {
   readonly root = new THREE.Group();
   readonly mood: Mood = mood();
   readonly skin: Skin;
-  protected tray: Tray;
+  protected tray: GemTray;
   protected slabs: Slabs;
   protected hoops: Hoops;
   protected life: Life[];
@@ -106,8 +106,8 @@ export abstract class Body {
     protected scene: THREE.Scene,
     land: LandId = hold.land,
   ) {
-    this.skin = SKIN[land];
-    this.tray = trayOf(scene);
+    this.skin = LAND_SKIN[land];
+    this.tray = sharedGemTray(scene);
     this.root.position.set(hold.x, 0, hold.y);
     scene.add(this.root);
     const s = this.skin;
@@ -214,12 +214,12 @@ export abstract class Body {
   }
   private clear(): void {
     for (const p of this.pools()) {
-      p.back(Body.far);
+      p.back(HoldBody.far);
       p.begin();
     }
-    this.slabs.back(Body.far, !Body.speck);
-    if (this.lit === Body.speck) {
-      this.lit = !Body.speck;
+    this.slabs.back(HoldBody.far, !HoldBody.speck);
+    if (this.lit === HoldBody.speck) {
+      this.lit = !HoldBody.speck;
       this.root.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           o.userData.casts ??= o.castShadow;
@@ -229,7 +229,7 @@ export abstract class Body {
     }
   }
   private close(): void {
-    if (Body.far) this.hoops.begin();
+    if (HoldBody.far) this.hoops.begin();
     this.slabs.end();
     this.hoops.end();
     for (const p of this.pools()) p.end();

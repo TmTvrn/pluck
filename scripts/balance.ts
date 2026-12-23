@@ -1,5 +1,5 @@
 // node scripts/balance.ts [bouts] [hold] - how hard is each fight, really?
-import { HOLDS } from '../src/sim/layout/index.ts';
+import { HOLD_SPECS } from '../src/sim/layout/index.ts';
 import { SKILLS, fight } from '../test/support/bot.ts';
 const bouts = Number(process.argv[2] ?? 12);
 const only = process.argv[3];
@@ -7,7 +7,7 @@ const f = (n: number, d = 0): string => n.toFixed(d).padStart(7);
 console.log(
   `${'fight'.padEnd(10)}${'skill'.padEnd(6)}   win%   time topples hits | /min offered caught thrown  blows   shut broken | hurt by`,
 );
-for (const { id } of HOLDS)
+for (const { id } of HOLD_SPECS)
   for (const skill of SKILLS) {
     if (only && id !== only) continue;
     const runs = Array.from({ length: bouts }, (_, i) => fight(id, skill, i + 1));
