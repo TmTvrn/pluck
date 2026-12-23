@@ -42,6 +42,8 @@ export const flesh = (
   bend: FleshBend = AS_IT_IS,
 ): THREE.MeshPhysicalMaterial =>
   bendMaterial(matte(options), {
+    // Unless told otherwise its grain rides on the shape, and does not swim as that moves.
+    grain: 'position',
     ...bend,
     name: `${bend.name}~`,
     fragment: `${FLESH_HEAD}\n${bend.fragment ?? ''}`,

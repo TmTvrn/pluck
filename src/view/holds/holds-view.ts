@@ -2,7 +2,7 @@
 import type * as THREE from 'three';
 import type { GameEvent, Hold, HoldKind, World } from '../../model/index.ts';
 import { sharedCrystalTray } from '../crystals/index.ts';
-import type { Frame } from '../stage/index.ts';
+import type { Frame, ViewPart } from '../stage/index.ts';
 import type { Distance, HoldBody } from './body/index.ts';
 import { Clutch } from './clutch.ts';
 import { Gulper } from './gulper.ts';
@@ -25,7 +25,7 @@ const FAR = 1900;
 const NEAR_AGAIN = 1780;
 const SPECK = 3000;
 
-export class HoldsView {
+export class HoldsView implements ViewPart {
   private creatures: HoldBody[] = [];
   private readonly distance: Distance = { isFar: false, isSpeck: false };
 

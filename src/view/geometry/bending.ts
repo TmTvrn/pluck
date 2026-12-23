@@ -1,5 +1,6 @@
 // Materials that move their own vertices, so that one still shape can swell, curl and breathe on the card.
 import * as THREE from 'three';
+import { patchShader } from '../materials/index.ts';
 
 /** A way to bend a shape, and the paint that goes with it. */
 export interface Bend {
@@ -12,7 +13,10 @@ export interface Bend {
   /** Fragment code run before texture and light. May change diffuseColor, totalEmissiveRadiance and roughnessFactor. */
   paint?: string;
   uniforms?: Record<string, THREE.IUniform>;
-  /** For matte: the point its grain is read at, in GLSL. Its place on the unbent shape unless given. */
+  /**
+   * For matte, and only for matte: the point its grain is read at, in GLSL. Say `position` and the grain rides on
+   * the shape however it bends and moves; `bentPoint` is where the bend took it.
+   */
   grain?: string;
 }
 
@@ -26,50 +30,40 @@ vec3 normalOf(vec3 point, vec3 normal) {
 }
 `;
 
-// The two lines of matte() that say where its grain is read: on the shape itself, then moved about with each copy.
-const GRAIN_AT_REST = 'vObj=position;';
-const GRAIN_BY_PLACE = /vObj=vObj\*pow[^;]*;/;
+// three works out normals before points, so both are bent there, and the point is kept until it is wanted.
+const BEND_FIRST = /* glsl */ `
+vec3 bentPoint = position;
+vec3 bentNormal = normal;
+bend(bentPoint, bentNormal);
+vec3 objectNormal = bentNormal;`;
+
+const BEND_SHADOW = /* glsl */ `
+vec3 transformed = position;
+{
+  vec3 bentNormal = normal;
+  bend(transformed, bentNormal);
+}`;
 
 /** Makes a material bend what it covers. Adds to whatever the material already does. */
-export function bendMaterial<M extends THREE.Material>(material: M, bend: Bend): M {
-  const compileBefore = material.onBeforeCompile;
-  const keyBefore = material.customProgramCacheKey();
-  material.onBeforeCompile = (shader, renderer) => {
-    compileBefore.call(material, shader, renderer);
-    Object.assign(shader.uniforms, bend.uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${bend.vertex}`)
-      .replace(
-        '#include <beginnormal_vertex>',
-        'vec3 bentPoint = position; vec3 bentNormal = normal; bend(bentPoint, bentNormal); vec3 objectNormal = bentNormal;',
-      )
-      .replace('#include <project_vertex>', 'transformed = bentPoint;\n#include <project_vertex>')
-      // These things move about: their grain must ride on them, not swim.
-      .replace(GRAIN_BY_PLACE, '');
-    if (bend.grain) shader.vertexShader = shader.vertexShader.replace(GRAIN_AT_REST, `vObj = ${bend.grain};`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${bend.fragment ?? ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${bend.paint ?? ''}`);
-  };
-  material.customProgramCacheKey = () => `${keyBefore}|${bend.name}`;
-  return material;
-}
+export const bendMaterial = <M extends THREE.Material>(material: M, bend: Bend): M =>
+  patchShader(material, {
+    name: bend.name,
+    uniforms: bend.uniforms ?? {},
+    vertex: {
+      after: { common: bend.vertex },
+      instead: { beginnormal_vertex: BEND_FIRST },
+      before: { project_vertex: `transformed = bentPoint;\n${bend.grain ? `vObj = ${bend.grain};` : ''}` },
+    },
+    fragment: { after: { common: bend.fragment ?? '', normal_fragment_maps: bend.paint ?? '' } },
+  });
 
 /** So that a bent thing casts a bent shadow. */
-export function bentShadow(bend: Bend): THREE.MeshDepthMaterial {
-  const material = new THREE.MeshDepthMaterial();
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, bend.uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${bend.vertex}`)
-      .replace(
-        '#include <begin_vertex>',
-        'vec3 transformed = position; { vec3 bentNormal = normal; bend(transformed, bentNormal); }',
-      );
-  };
-  material.customProgramCacheKey = () => `depth|${bend.name}`;
-  return material;
-}
+export const bentShadow = (bend: Bend): THREE.MeshDepthMaterial =>
+  patchShader(new THREE.MeshDepthMaterial(), {
+    name: bend.name,
+    uniforms: bend.uniforms ?? {},
+    vertex: { after: { common: bend.vertex }, instead: { begin_vertex: BEND_SHADOW } },
+  });
 
 /** Hangs a shape on `parent`, casting and receiving shadows. Give the bend if its shadow should bend too. */
 export function addSolid(

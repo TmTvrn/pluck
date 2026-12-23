@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import type { GameEvent, World } from '../../model/index.ts';
 import type { CrystalTray } from '../crystals/index.ts';
 import { glassPulse, sharedCrystalTray } from '../crystals/index.ts';
-import type { Frame } from '../stage/index.ts';
+import type { Frame, ViewPart } from '../stage/index.ts';
 import { MinionsView } from './minions/index.ts';
 import { ShotsView } from './shots/index.ts';
 import { TopView } from './top/index.ts';
@@ -11,7 +11,7 @@ import { TopView } from './top/index.ts';
 /** How fast everything hot beats, in radians a second. */
 const PULSE = 17;
 
-export class ActorsView {
+export class ActorsView implements ViewPart {
   private readonly tray: CrystalTray;
   private readonly top: TopView;
   private readonly shots: ShotsView;

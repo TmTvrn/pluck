@@ -13,7 +13,8 @@ import {
   flipperInReach,
   flipperTip,
 } from '../src/sim/table/index.ts';
-import { TOP_RADIUS, FLIGHT, grabTimeLeft } from '../src/sim/top/index.ts';
+import { FLIGHT } from '../src/sim/movement/index.ts';
+import { TOP_RADIUS, grabTimeLeft } from '../src/sim/top/index.ts';
 import { D, DT, L, NONE, R, U, bench, has, idle, open, part, run } from './support/bench.ts';
 
 const table = (...parts: Part[]): World => {

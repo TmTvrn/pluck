@@ -38,6 +38,7 @@ roughnessFactor = mix(roughnessFactor, .3, uBlur * .6);`,
 /** Paint for each part, and lozenges let into the tyre. Slow, you can count them; fast, they are one pale mint band. */
 export const TYRE: BendCode = {
   name: 'tyre',
+  grain: 'position',
   // hot: 1 on the tyre, 2 on the mint collar, 0 elsewhere.
   vertex: /* glsl */ `
 attribute vec3 color;

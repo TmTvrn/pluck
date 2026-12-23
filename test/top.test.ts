@@ -4,11 +4,9 @@ import assert from 'node:assert/strict';
 import { TAU, angleOf, pointAt, mod, shortestTurn } from '../src/math/index.ts';
 import type { GameEvent, Intent, Power, World } from '../src/model/index.ts';
 import { BLAST, FIELD } from '../src/sim/powers/index.ts';
+import { FLIGHT, RIDING_TUNING, SURGE } from '../src/sim/movement/index.ts';
 import {
-  FLIGHT,
-  RIDING_TUNING,
   SPIN,
-  SURGE,
   holdInReach,
   grabTimeLeft,
   grabTop,

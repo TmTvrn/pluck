@@ -38,11 +38,6 @@ export class InstancePool extends InstancedDraw {
     if (options.bend) this.bend = this.addInput('aBend', 1);
   }
 
-  /** Far back: fewer sides, and no shadow unless `keepsShadow`. */
-  back(isDistant: boolean, keepsShadow: boolean): void {
-    this.setDistant(isDistant, keepsShadow);
-  }
-
   /** x, z on the ground, y its height, `turn` the simulation angle it faces, pitch and roll after that. */
   put(
     x: number,

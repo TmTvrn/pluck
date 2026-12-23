@@ -10,6 +10,7 @@ const CAPACITY = 40;
 /** aMood: how hot, how swollen with warning, how flashed by a blow. */
 const TOY: Bend = {
   name: 'toy',
+  grain: 'position',
   uniforms: { uWarn: { value: new THREE.Color(ROLE_COLOR.warn) } },
   vertex: /* glsl */ `
 attribute vec3 aMood;
