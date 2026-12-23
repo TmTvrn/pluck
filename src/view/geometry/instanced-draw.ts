@@ -12,7 +12,9 @@ export interface InstancedDrawOptions {
   distantGeometry?: THREE.BufferGeometry;
 }
 
-/** Owns its geometry and material: hand it clones of anything shared. Subclasses say what one copy is made of. */
+/**
+ * Owns its geometry and material: hand it clones of anything shared. Subclasses say what one copy is made of.
+ */
 export abstract class InstancedDraw {
   readonly mesh: THREE.InstancedMesh;
   private readonly castsShadow: boolean;

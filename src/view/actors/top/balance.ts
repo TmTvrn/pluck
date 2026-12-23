@@ -121,7 +121,10 @@ export class Balance {
     this.gait += dt * (isDown ? 11 - 6 * this.fall : 6.5 + this.spin * 5);
   }
 
-  /** Lean with the push and the pull; sway on top of that, wider the slower it spins; and lie rolling about once down. */
+  /**
+   * Lean with the push and the pull; sway on top of that, wider the slower it spins; and lie rolling about
+   * once down.
+   */
   private tilt({ frame, top, dt, isDown }: Moment): void {
     const { spin, fall, gait } = this;
     const wobble = isDown ? 1 : Math.max(top.wobble, clamp((0.3 - spin) / 0.3, 0, 1) * 0.55);

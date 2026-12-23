@@ -30,7 +30,9 @@ export function grid(
   return geometry;
 }
 
-/** A flat strip for a shader to bend into a ring: x is the angle, 0..TAU, z runs from `start` to 1 across it. */
+/**
+ * A flat strip for a shader to bend into a ring: x is the angle, 0..TAU, z runs from `start` to 1 across it.
+ */
 export function ringStrip(columns: number, rows: number, start: number): THREE.BufferGeometry {
   const geometry = grid(columns, rows, (column, row, point) =>
     point.set((column / columns) * TAU, 0, start + (row / rows) * (1 - start)),

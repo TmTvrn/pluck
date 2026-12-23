@@ -20,7 +20,10 @@ const CREATURES: Record<HoldKind, new (hold: Hold, scene: THREE.Scene) => HoldBo
   still: Still,
 };
 
-/** Camera distances. Going far takes a little more than coming back, so that the picture does not flicker between. */
+/**
+ * Camera distances. Going far takes a little more than coming back, so that the picture does not flicker
+ * between.
+ */
 const FAR = 1900;
 const NEAR_AGAIN = 1780;
 const SPECK = 3000;

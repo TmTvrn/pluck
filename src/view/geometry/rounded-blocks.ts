@@ -18,7 +18,10 @@ interface Block {
 export const slab = (width: number, height: number, depth: number, bevel = 5): THREE.BufferGeometry =>
   roundedBlock({ size: [width, height, depth], bevel }).translate(0, height / 2, 0);
 
-/** A soft-edged slab of a circle: centre line at `radius`, `halfAngle` radians each way from angle 0 (-z). Its origin is the circle's centre, so one cell shape serves a whole ring. */
+/**
+ * A soft-edged slab of a circle: centre line at `radius`, `halfAngle` radians each way from angle 0 (-z). Its
+ * origin is the circle's centre, so one cell shape serves a whole ring.
+ */
 export function arcSlab(
   radius: number,
   thickness: number,

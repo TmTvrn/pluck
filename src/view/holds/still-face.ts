@@ -194,7 +194,10 @@ export class StillFace {
     return organ.mood === 'afraid' ? 0.5 : 0.34 + 0.14 * this.feelings.fright;
   }
 
-  /** It holds your look; its eye shuts in a smile; and then the thing that wanted everything to stop begins, slowly, to turn. */
+  /**
+   * It holds your look; its eye shuts in a smile; and then the thing that wanted everything to stop begins,
+   * slowly, to turn.
+   */
   private lettingGo(face: Expression): void {
     const { time, dt, freeFor } = this.feelings;
     const smiling = smoothstep((freeFor - 0.9) / 1.3);

@@ -7,7 +7,10 @@ import { NORMAL_OF_FORM, grid } from '../../geometry/index.ts';
 /** Where the seam wanders to, at a place between notch (-z) and tip (+z). */
 export const seamAt = (z: number): number => 5 * Math.sin(z * 0.055 + 0.6);
 
-/** Where the skin of the heart is, for a turn about its long axis (0 is the top) and a place from notch (0) to tip (1). Notch to -z, tip to +z. */
+/**
+ * Where the skin of the heart is, for a turn about its long axis (0 is the top) and a place from notch (0) to
+ * tip (1). Notch to -z, tip to +z.
+ */
 export function heartAt(turn: number, along: number, point: THREE.Vector3): THREE.Vector3 {
   const angle = along * Math.PI;
   const x = Math.sin(turn) * Math.sin(angle);
@@ -39,7 +42,10 @@ export function heartShape(): THREE.BufferGeometry {
   return geometry;
 }
 
-/** The seam runs from the notch to the tip. Shut, it is a crease held by clasps. Open, it parts, and there is a light inside. */
+/**
+ * The seam runs from the notch to the tip. Shut, it is a crease held by clasps. Open, it parts, and there is
+ * a light inside.
+ */
 export const HEART: Omit<Bend, 'uniforms'> = {
   name: 'heart',
   vertex: /* glsl */ `

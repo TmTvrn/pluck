@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 
-/** Spins a profile of [radius, height] corners about y (list it bottom to top along the outside), rounding each corner by up to `rounding`, or by a third value given with that corner. */
+/**
+ * Spins a profile of [radius, height] corners about y (list it bottom to top along the outside), rounding
+ * each corner by up to `rounding`, or by a third value given with that corner.
+ */
 export function lathe(
   profile: readonly (readonly number[])[],
   rounding = 3,

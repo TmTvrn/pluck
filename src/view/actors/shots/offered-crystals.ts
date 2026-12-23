@@ -21,7 +21,10 @@ const WHITE = new THREE.Color('#ffffff');
 
 const matrix = new THREE.Matrix4();
 
-/** The mark that says catch me: an ivory collar. A mint one closes on it, and when they meet, that is the moment. */
+/**
+ * The mark that says catch me: an ivory collar. A mint one closes on it, and when they meet, that is the
+ * moment.
+ */
 export class OfferedCrystals {
   constructor(
     private readonly tray: CrystalTray,

@@ -10,7 +10,10 @@ export interface Bend {
   vertex: string;
   /** Fragment declarations. */
   fragment?: string;
-  /** Fragment code run before texture and light. May change diffuseColor, totalEmissiveRadiance and roughnessFactor. */
+  /**
+   * Fragment code run before texture and light. May change diffuseColor, totalEmissiveRadiance and
+   * roughnessFactor.
+   */
   paint?: string;
   uniforms?: Record<string, THREE.IUniform>;
   /**
@@ -20,7 +23,9 @@ export interface Bend {
   grain?: string;
 }
 
-/** GLSL. For a surface bent by any `vec3 form(vec3 point)`: finds the new normal by looking at two neighbours. */
+/**
+ * GLSL. For a surface bent by any `vec3 form(vec3 point)`: finds the new normal by looking at two neighbours.
+ */
 export const NORMAL_OF_FORM = /* glsl */ `
 vec3 normalOf(vec3 point, vec3 normal) {
   vec3 side = normalize(abs(normal.y) < .9 ? cross(normal, vec3(0, 1, 0)) : cross(normal, vec3(1, 0, 0)));

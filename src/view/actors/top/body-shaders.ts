@@ -35,7 +35,10 @@ diffuseColor.rgb *= 1. - uBlur * .55 * (.5 + .5 * sin(topRadius * 1.9)) * smooth
 roughnessFactor = mix(roughnessFactor, .3, uBlur * .6);`,
 };
 
-/** Paint for each part, and lozenges let into the tyre. Slow, you can count them; fast, they are one pale mint band. */
+/**
+ * Paint for each part, and lozenges let into the tyre. Slow, you can count them; fast, they are one pale mint
+ * band.
+ */
 export const TYRE: BendCode = {
   name: 'tyre',
   grain: 'position',
@@ -77,7 +80,10 @@ diffuseColor.rgb = vTone;
 }`,
 };
 
-/** Behind something? Then this shows through it. Depth is judged some way in front, so you never cover yourself. */
+/**
+ * Behind something? Then this shows through it. Depth is judged some way in front, so you never cover
+ * yourself.
+ */
 export const GHOST_VERTEX = /* glsl */ `
 void main() {
   vec4 seen = modelViewMatrix * vec4(position, 1.);

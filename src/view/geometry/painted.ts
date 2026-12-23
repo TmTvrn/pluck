@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { stripped } from './merging.ts';
 
-/** A copy painted one colour, ready to be merged with others like it. The material can read `hot`, 0 or more, at every point. */
+/**
+ * A copy painted one colour, ready to be merged with others like it. The material can read `hot`, 0 or more,
+ * at every point.
+ */
 export function painted(
   geometry: THREE.BufferGeometry,
   color: THREE.ColorRepresentation,

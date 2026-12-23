@@ -72,7 +72,9 @@ export class Hood {
     addFlesh(parent, shape.leaves, skin, mood, { ...HOOD, uniforms });
   }
 
-  /** `curl` is how sharply it bends in, per unit of height; `flare` is how far its foot leans out, in radians. */
+  /**
+   * `curl` is how sharply it bends in, per unit of height; `flare` is how far its foot leans out, in radians.
+   */
   pose(curl: number, flare: number): void {
     this.curl.value = curl;
     this.flare.value = flare;

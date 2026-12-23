@@ -21,7 +21,10 @@ export interface Distance {
   isSpeck: boolean;
 }
 
-/** What every Hold has in common to look at. A creature builds its organ, poses it each frame, and may react to events. */
+/**
+ * What every Hold has in common to look at. A creature builds its organ, poses it each frame, and may react
+ * to events.
+ */
 export abstract class HoldBody {
   protected readonly root = new THREE.Group();
   protected readonly skin: Skin;

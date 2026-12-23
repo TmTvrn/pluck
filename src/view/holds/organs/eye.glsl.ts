@@ -1,6 +1,9 @@
 import type { Bend } from '../../geometry/index.ts';
 
-/** The iris is a bowl under glass: every pixel looks through the front of the eye to find it. It looks up, along y. */
+/**
+ * The iris is a bowl under glass: every pixel looks through the front of the eye to find it. It looks up,
+ * along y.
+ */
 export const EYEBALL: Omit<Bend, 'uniforms'> = {
   name: 'eye',
   vertex: /* glsl */ `

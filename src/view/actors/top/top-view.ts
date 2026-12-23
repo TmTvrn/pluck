@@ -11,7 +11,9 @@ import type { Moment } from './moment.ts';
 import { SurgeTrail } from './surge-trail.ts';
 import { WornCrystals } from './worn-crystals.ts';
 
-/** A jump in the world's clock longer than this is not play: a new world, or one that was wound back. Seconds. */
+/**
+ * A jump in the world's clock longer than this is not play: a new world, or one that was wound back. Seconds.
+ */
 const LONGEST_GAP = 0.25;
 const LONGEST_FRAME = 0.05;
 /** Long enough for everything soft to arrive. Seconds. */

@@ -101,7 +101,10 @@ export class Finger {
   }
 }
 
-/** How far a finger rears for a swipe: back as it winds up; then up again if it has caught you, or flat if not. */
+/**
+ * How far a finger rears for a swipe: back as it winds up; then up again if it has caught you, or flat if
+ * not.
+ */
 export const rearForSwipe = (windUp: number, hasGrip: boolean): number =>
   windUp > 0 ? 0.2 + 0.8 * windUp : hasGrip ? 0.75 : -0.3;
 

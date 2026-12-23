@@ -5,7 +5,10 @@ const rotation = new THREE.Quaternion();
 const angles = new THREE.Euler();
 const scale = new THREE.Vector3();
 
-/** Fills `matrix`: scaled, then rolled, pitched and turned by `yaw`, then moved. Yaw is minus the simulation's angle. */
+/**
+ * Fills `matrix`: scaled, then rolled, pitched and turned by `yaw`, then moved. Yaw is minus the simulation's
+ * angle.
+ */
 export function pose(
   matrix: THREE.Matrix4,
   x: number,

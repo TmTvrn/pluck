@@ -23,7 +23,10 @@ export const sheet = (
     bevel,
   });
 
-/** A rounded box without a bottom, for a shader to size: position holds which corner, or how far along; normal is the way out. */
+/**
+ * A rounded box without a bottom, for a shader to size: position holds which corner, or how far along; normal
+ * is the way out.
+ */
 export const boxTemplate = (isCoarse: boolean): THREE.BufferGeometry =>
   isCoarse
     ? box(cuts(3, 1), cuts(1, 1, false), cuts(1, 1), false)

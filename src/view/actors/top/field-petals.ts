@@ -28,7 +28,10 @@ const part = new THREE.Matrix4();
 const lean = new THREE.Quaternion();
 const color = new THREE.Color();
 
-/** A flower of rubber under the tyre. Open, it is as wide as what it can catch; each petal is a twelfth of your breath. */
+/**
+ * A flower of rubber under the tyre. Open, it is as wide as what it can catch; each petal is a twelfth of
+ * your breath.
+ */
 export class FieldPetals extends InstancedDraw {
   private readonly open = new Spring(300, 19);
   private breath = 1;

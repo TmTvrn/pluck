@@ -59,7 +59,10 @@ export class Looker extends HoldBody {
   private readonly lids = new Spring(260, 20);
   private readonly pupil = new Spring(130, 13, 0.3);
   private readonly blink = new Twitch(2, 9, 5);
-  /** Now and then it glances about: how long until the next, how far aside, and where its side look has got to. */
+  /**
+   * Now and then it glances about: how long until the next, how far aside, and where its side look has got
+   * to.
+   */
   private readonly glance = { secondsToNext: 0, aside: 0, side: 0 };
 
   constructor(hold: Hold, scene: THREE.Scene) {
@@ -186,7 +189,10 @@ export class Looker extends HoldBody {
     if (feelings.freeFor) eye.flush.value *= 0.9;
   }
 
-  /** It looks at you once, properly; its lids come down in a smile; it rolls out of its bed and stays there, rocking. */
+  /**
+   * It looks at you once, properly; its lids come down in a smile; it rolls out of its bed and stays there,
+   * rocking.
+   */
   private lookFree(look: Look): void {
     const { time, dt, freeFor } = this.feelings;
     const smiling = smoothstep((freeFor - 0.9) / 1.1);

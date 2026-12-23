@@ -31,7 +31,9 @@ export class Clutch extends HoldBody {
   private readonly cup: THREE.Mesh;
   private readonly heart = new THREE.Group();
   private readonly straps: readonly THREE.Mesh[];
-  /** How far the straps have slid off, how hard something pulls at them, and how the heart under them beats. */
+  /**
+   * How far the straps have slid off, how hard something pulls at them, and how the heart under them beats.
+   */
   private readonly slack = { value: 0 };
   private readonly tug = { value: 0 };
   private readonly squeezed = { value: 0 };

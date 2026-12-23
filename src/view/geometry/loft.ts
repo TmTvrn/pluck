@@ -4,7 +4,10 @@ import * as THREE from 'three';
 type Point = readonly [x: number, y: number, z: number];
 export type Ring = readonly Point[];
 
-/** A ring of `count` points at one height, anticlockwise from above. `radius` may depend on the angle; `offset` is in points. */
+/**
+ * A ring of `count` points at one height, anticlockwise from above. `radius` may depend on the angle;
+ * `offset` is in points.
+ */
 export const ring = (
   count: number,
   height: number,
@@ -17,7 +20,10 @@ export const ring = (
     return [Math.sin(angle) * out, height, -Math.cos(angle) * out] as const;
   });
 
-/** Skins rings of equal count from top to bottom, capping both ends. Rings run anticlockwise seen from the top. */
+/**
+ * Skins rings of equal count from top to bottom, capping both ends. Rings run anticlockwise seen from the
+ * top.
+ */
 export function loft(rings: readonly Ring[]): THREE.BufferGeometry {
   const positions: number[] = [];
   const addTriangle = (a: Point, b: Point, c: Point): void => {
