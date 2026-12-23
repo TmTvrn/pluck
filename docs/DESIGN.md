@@ -23,7 +23,7 @@ Everything is **matte** (cast rubber, flock, ribbed silicone, foam, weave, plast
 Spin is life, power and score multiplier in one meter (0..1). You start at 0.6. Bumpers, slings, spinners, flippers, hot catches and hits on an organ wind you up. Being struck knocks spin off. Above 0.8 you *sing*: throws are stronger and you shed sparks. It never drains by itself below 0.35, so waiting is safe but weak. At 0 you wobble, topple, and are set spinning again at the last safe rail with the Hold partly recovered.
 
 ## Moving
-- **Rails**: steel grooves circling each Hold and scattered between them. Arrows are screen-relative and sticky (port from the paper game's ship.ts). Hold one and swing all the way round. Push outward from the outer rail to let go.
+- **Rails**: steel grooves circling each Hold and scattered between them. Arrows are screen-relative and sticky. Hold one and swing all the way round. Push outward from the outer rail to let go.
 - **Free**: momentum, soft steering, real collisions with rubber and steel, and the pull of every awake Hold and well. Bouncing is the point: a good line through three bumpers should beat steering in a straight line.
 - **Z surge**: a kick of speed. Next to a flipper, Z swings the flipper instead, which is much stronger.
 

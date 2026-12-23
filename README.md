@@ -1,32 +1,33 @@
-# The Folded Sky
+# UNSTILL
 
-*The Eyes folded up the sky so nothing could leave. They missed a corner.*
+*Something is holding everything still. It missed you.*
 
-![A paper ship riding a groove around a castle with a living Eye at its centre](docs/play.png)
+![A spinning top riding steel rails around a rubber creature ringed with crystals](docs/play.png)
 
-A browser action game about swinging round paper fortresses, catching what they fire at you, and throwing it back into the Eye. TypeScript, Canvas 2D and Web Audio. Every shape and sound is made in code; only a typeface is imported.
+A browser action game about a spinning top in a soft, crystalline pinball world. TypeScript, three.js and Web Audio. Every model, texture and sound is made in code; only a typeface is imported.
 
 ## How it plays
 
-- **Ride.** Castles are ringed by grooves. Hold an arrow and you swing all the way round.
-- **Catch.** The Eye looks at you, and the cells in its line of sight swell and fire what they hold. Hold **X** to open your net. **Red can never be caught.** Catch something at the last moment and it is *hot*: stronger.
-- **Throw it or wear it.** Let go of X to throw everything at the castle, or press **C** while holding to use the last one on yourself.
-- **Break in.** Broken cells take their attack with them and open a way to the Eye. Hit it while it takes aim for double.
-- **Let go.** Push away from the castle and you sling off across the sky. **Z** surges. Latch on to any groove you pass.
+- **Ride.** Steel rails circle every Hold. Hold an arrow and you swing all the way round. Push outward to let go.
+- **Bounce.** Between them the world is a pinball table: bumpers, slings, flippers, wells, ramps. Everything you hit winds you up.
+- **Spin is everything.** It is your life, your strength and your score multiplier. Run out and you topple.
+- **Catch.** Hold **X** to catch the crystals a Hold throws. **Black glass can never be caught.** Catch one at the last moment and it is *hot*: stronger.
+- **Throw it or wear it.** Let go of X to throw, or press **C** while holding to use the last one on yourself.
+- **Free it.** Break through, hit the organ while it is open, and the land around it starts to move again.
 
-Close an Eye and a fold of the sky opens. Six Eyes, five countries, twelve lost scraps of the map.
-
-| Power | Thrown | Worn |
+| Crystal | Thrown | Worn |
 |---|---|---|
-| Slug, orange | Breaks a cell | A plate that takes one hit |
-| Split, pink | Splinters into the neighbours | Orbiting blades |
-| Drill, blue | Bores through walls | A dash through anything |
-| Bomb, violet | Blasts a gap | A ring that clears shots |
-| Mend, green | Stuns the Eye | Restores a light |
+| Push, orange cube | Breaks a cell | A shell that takes one hit |
+| Split, pink trillion | Shatters into three | Orbiting blades |
+| Bore, blue shard | Goes through cells | A dash through anything |
+| Burst, violet round | Blasts a gap | A shockwave that clears glass |
+| Mend, green clover | Stuns the organ | Winds you up |
+
+There are six Holds, each the organ of one enormous thing: an eye, an ear, a mouth, a heart, a hand, and then all of it.
 
 ## Controls
 
-Arrows ride and steer. **Z** surge, **X** net and throw, **C** wear. `Tab` map, `P` pause, `M` mute. Gamepads and touch work too.
+Arrows ride and steer. **Z** surge, or flip a flipper. **X** catch and throw. **C** wear. `P` pause, `M` mute. Gamepads and touch work too.
 
 ## Working on it
 
@@ -36,13 +37,13 @@ npm ci && npm run dev
 
 | Command | What it does |
 |---|---|
-| `npm test` | Rules, geometry, map, colour and sound checks, plus a pilot that flies the whole journey to the ending |
-| `npm run balance` | How three skill levels of bot fare against each Eye |
+| `npm test` | Physics, parts, fights, layout and sound checks, plus a bot that plays the whole game to the ending |
+| `npm run balance` | How three skill levels of bot fare against each Hold |
 | `npm run build` | Typecheck and bundle to `dist/` |
-| `npm run capture` | Flies the journey in a real browser and photographs it into `captures/` (needs Playwright) |
+| `npm run capture` | Plays every fight in a real browser and photographs it into `captures/` (needs Playwright) |
 
-[`docs/DESIGN.md`](docs/DESIGN.md) holds the story, the colour law and the rules. `src/types.ts` is the contract between modules: `src/sim` changes the world and never draws, `src/view` draws it and never changes it. Fights are data in `src/sim/wardens.ts`; the map is data in `src/sim/places.ts`.
+[`docs/DESIGN.md`](docs/DESIGN.md) holds the world, the material and colour laws and the rules. `src/types.ts` is the contract between modules: `src/sim` is a flat 2D game that never draws, `src/view` shows it in 3D and never changes it. Layout is data in `src/sim/places.ts`; each Hold has a file in `src/sim/holds`. `lookdev.html` shows the materials on their own while the dev server runs; it is not part of the build.
 
 ## Where it came from
 
-This repository has held two earlier games, both in its history: *Star Castle*, a vector shooter (`06be02e`, notes in [`docs/archive`](docs/archive)), and *TACET*, a cut-paper music game (`0694306`). This one takes the shooter's rings, cannon, drones and impact, the second game's paper and catching, and the colour law of its sibling [Box Battle](https://github.com/stevencasteel/boxbattle).
+This repository has held three earlier games, all in its history: *Star Castle*, a vector shooter (`06be02e`, notes in [`docs/archive`](docs/archive)); *TACET*, a cut-paper music game (`0694306`); and *The Folded Sky*, a papercraft journey (`7be7c4b`). UNSTILL keeps the shooter's rings and impact, the catch and throw, and the ride round the rail.
