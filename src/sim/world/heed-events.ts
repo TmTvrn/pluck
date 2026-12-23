@@ -1,5 +1,5 @@
 // What the journey makes of what has just happened: points, checkpoints, and a Hold letting go.
-import type { GameEvent, World } from '../../model/index.ts';
+import type { EventOf, GameEvent, World } from '../../model/index.ts';
 import { privateNotes } from '../../model/index.ts';
 import { holdById } from '../holds/index.ts';
 import { awardPoints } from '../table/index.ts';
@@ -17,12 +17,6 @@ const PAY = {
   minion: 200,
 } as const;
 
-/** The member of GameEvent that carries this type, even when it shares its shape with others. */
-type EventOf<Type, Event = GameEvent> = Event extends { type: infer Types }
-  ? Type extends Types
-    ? Event
-    : never
-  : never;
 type Handlers = { [Type in GameEvent['type']]?: (world: World, event: EventOf<Type>) => void };
 
 const handlers: Handlers = {
