@@ -1,10 +1,101 @@
 // OWNER: Maker. The table furniture, built like real toys and squashed when struck.
 import * as THREE from 'three';
-import type { GameEvent, World } from '../types.ts';
-import { matte } from './materials.ts';
+import { DISH, FLIP, landOf } from '../sim/places.ts';
+import type { GameEvent, LandId, Part, World } from '../types.ts';
+import { POWERS, TAU } from '../types.ts';
+import { cluster, facet, fuse, gem, join, lathe as fullLathe, slab as fullSlab, spar, tube } from './kit/kit.ts';
+import { Pool, bows } from './kit/pool.ts';
+import { footprint, within } from './land/foot.ts';
+import type { Foot } from './land/foot.ts';
+import { LAND_IDS, cast, dishAt, ss } from './land/shape.ts';
+import { aliveAt } from './land/wake.ts';
+import { crystal, matte, steel } from './materials.ts';
+import { LOOK, POWER, ROLE } from './palette.ts';
 import type { Frame } from './stage.ts';
+import { flipperInReach } from '../sim/parts.ts';
+const FLIPPER = FLIP.length; const V = THREE.Vector3; const IVORY = ROLE.ivory; const quarter = Math.PI / 2;
+/** A struck spring: 1 at the blow, then rings down. */
+const ring = (t: number, rate = 26, die = 6): number => (t < 0 || t > 1.4 ? 0 : Math.exp(-t * die) * Math.cos(t * rate));
+/** The outline round two circles, extruded with soft edges, lying along +x from its pivot. */
+function paddle(a: number, b: number, length: number, height: number, bevel: number, fine = true): THREE.BufferGeometry { const s = new THREE.Shape(); const t = Math.acos((a - b) / length); s.absarc(0, 0, a - bevel, t, TAU - t, false); s.absarc(length, 0, b - bevel, -t, t, false); return new THREE.ExtrudeGeometry(s, { depth: height - 2 * bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: fine ? 3 : 1, curveSegments: fine ? 9 : 5 }).rotateX(-quarter).translate(0, bevel, 0); }
+/** The dish of a well: ribs that wind down into the dark. */
+function funnel(): THREE.BufferGeometry { const g = new THREE.PlaneGeometry(1, 1, 56, 16); const p = g.attributes.position!; const c = new Float32Array(p.count * 3); const rim = new THREE.Color(1, 1, 1); for (let i = 0; i < p.count; i++) { const a = -(p.getX(i) + 0.5) * TAU; const t = p.getY(i) + 0.5; const r = t * 1.1; const rib = Math.cos(a * 7 + 9 * (1 - t) ** 0.8) * 0.5 + 0.5; const lip = r > 1 ? (r - 1) * 0.0 + 0.012 : 0; const y = (r <= 1 ? dishAt(r) : 0) + lip + rib * 0.055 * ss(1, 0.7, r) * ss(0, 0.3, r) + 0.03 * Math.exp(-(((r - 1) / 0.05) ** 2)); p.setXYZ(i, Math.sin(a) * r, y, -Math.cos(a) * r); const dark = 0.02 + 0.98 * ss(0.05, 1, r) ** 1.5; rim.setRGB(1, 1, 1).multiplyScalar(dark * (0.55 + 0.45 * rib)); rim.toArray(c, i * 3); } const ix = g.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } g.computeVertexNormals(); const N = g.attributes.normal!; for (let j = 0; j <= 16; j++) { const a = j * 57; const b = a + 56; const m = new V().fromBufferAttribute(N, a).add(new V().fromBufferAttribute(N, b)).normalize(); N.setXYZ(a, m.x, m.y, m.z); N.setXYZ(b, m.x, m.y, m.z); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g; }
+
+type Tones = { a: THREE.Color; b: THREE.Color; deep: THREE.Color; hold: THREE.Color; accent: THREE.Color; flip: THREE.Color };
+const TONES = ['a', 'b', 'deep', 'hold', 'accent', 'flip'] as const;
+/** Not worth drawing from as far back as the ending goes. */
+const SMALL = new Set(['stud', 'roll', 'bed', 'hub', 'band', 'slot', 'stand', 'axle', 'collar']);
+/** What still throws a shadow when the lens is pulled back in play. */
+const KEEP = new Set(['head', 'paddle', 'strap', 'skin', 'peg']);
+interface Feeling { t: number; side: number; spin: number; swing: number; down: number; }
 export class PartsView {
-  constructor(private scene: THREE.Scene) {}
-  reset(w: World): void { for (const p of w.parts) { const m = new THREE.Mesh(new THREE.SphereGeometry(p.r, 32, 16).scale(1, 0.6, 1), matte({ color: '#ffb12e', feel: 'pores', scale: 0.32 })); m.position.set(p.x, 10, p.y); m.castShadow = true; this.scene.add(m); } }
-  update(_f: Frame, _e: readonly GameEvent[]): void {}
+  private pools: Record<string, Pool> = {}; private feel = new Map<string, Feeling>(); private now: Tones[] = []; private full: Tones[]; private alive = new Float32Array(6); private flood = new Map<string, Tones>(); private mix: Tones; private foot: Foot = { x0: 0, x1: 0, y0: 0, y1: 0 }; private fixed = new THREE.Group(); private built = false; private white = new THREE.Color(1, 1, 1); private tone = new THREE.Color();
+  constructor(scene: THREE.Scene) {
+    const mixed = matte({ color: '#fff', mixed: true, scale: 0.3 }); const metal = steel(0.14); const glass = crystal({ color: '#ffffff', deep: '#7d6f9a', size: 15 }); const bowed = bows(matte({ color: '#fff', mixed: true, scale: 0.3 })); const P = (k: string, g: THREE.BufferGeometry, m: THREE.Material, n: number, o?: ConstructorParameters<typeof Pool>[4]): void => { this.pools[k] = new Pool(scene, g, m, n, o); };
+    let rough = false; const slab = (w: number, h: number, d: number, b: number): THREE.BufferGeometry => fullSlab(w, h, d, rough ? Math.min(b, 2.4) : b); const lathe = (p: readonly (readonly number[])[], round: number, n: number): THREE.BufferGeometry => fullLathe(p, rough ? 0 : round, rough ? Math.max(8, Math.round(n * 0.45)) : n); const tyre = (r: number, w: number, y: number, around = rough ? 18 : 40, across = rough ? 5 : 10): THREE.BufferGeometry => new THREE.TorusGeometry(r, w, across, around).rotateX(quarter).translate(0, y, 0);
+    const two = (make: () => THREE.BufferGeometry, use: (g: THREE.BufferGeometry, r: THREE.BufferGeometry) => void): void => { rough = true; const r = make(); rough = false; use(make(), r); };
+    // Pop bumper, for r = 54: a skirt that stays, a rubber head that squashes, a steel band and a crystal knob.
+    two(() => fuse([{ g: lathe([[50, 0], [47, 9], [35, 16], [33, 24]], 4, 40), color: IVORY, feel: 'rubber', foot: [0.45, 12] }]), (g, r) => P('skirt', g, mixed, 48, { plain: true, rough: r }));
+    two(() => fuse([{ g: tyre(44, 10.5, 0), color: '#ffffff', feel: 'rubber', tint: true }, { g: lathe([[38, 2], [30, 16], [15, 22], [0, 23]], 8, 40), color: '#d6d6d6', feel: 'pores', tint: true }]), (g, r) => P('head', g, mixed, 48, { rough: r }));
+    two(() => join([tyre(36.5, 2.6, 8, rough ? 20 : 40, rough ? 4 : 6), lathe([[17, 18], [17, 24], [13, 26], [12, 22]], 0, 28)]), (g, r) => P('band', g, metal, 48, { plain: true, rough: r }));
+    P('knob', facet(new THREE.IcosahedronGeometry(13, 0).scale(1, 1.15, 1)), glass, 48);
+    // Slings and membranes stretch between pegs; both bow when struck.
+    two(() => fuse([{ g: slab(1, 9, 30, 3), color: IVORY, foot: [0.4, 9] }]), (g, r) => P('bed', g, mixed, 64, { plain: true, rough: r }));
+    const strap = (h: number, w: number): THREE.BufferGeometry => { const g = new THREE.CylinderGeometry(1, 1, 1, rough ? 6 : 10, rough ? 6 : 12, false).rotateZ(quarter); return g.scale(1, h / 2, w / 2); };
+    two(() => fuse([{ g: strap(9, 9).translate(0, 14, 0), color: '#fff0e0' }, { g: strap(13, 14).translate(0, 27, 0), color: '#ffffff', tint: true }]), (g, r) => P('strap', g, bowed, 64, { bend: true, rough: r }));
+    two(() => fuse([{ g: lathe(rough ? [[17, 0], [9.5, 11], [9, 30], [14, 36], [0, 43]] : [[17, 0], [15.5, 6], [9.5, 11], [9, 30], [14, 33], [14, 39], [11, 42], [0, 43]], 0, 16), color: IVORY, foot: [0.5, 12] }, { g: tyre(10.5, 5, 20, rough ? 9 : 16, rough ? 4 : 6), color: '#ffffff', tint: true }]), (g, r) => P('peg', g, mixed, 220, { rough: r }));
+    P('stud', lathe([[0, 40], [8, 40], [8, 46], [5, 48.5], [0, 49]], 0, 12), metal, 220, { plain: true, shadow: false });
+    two(() => fuse([{ g: strap(60, 16).translate(0, 32, 0), color: '#ffffff', feel: 'rubber', tint: true, foot: [0.5, 20] }, { g: strap(9, 13).translate(0, 62, 0), color: '#ffffff', tint: true }]), (g, r) => P('skin', g, bowed, 48, { bend: true, rough: r }));
+    P('thorn', cluster([0, 1, 2, 3, 4].map((i) => spar(34 + (i * 29) % 37, 9 + (i * 5) % 7, 6, i + 3).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((i % 2 ? 0.35 : -0.4), 0, (i - 2) * -0.24)).setPosition((i - 2) * 24, 0, i % 2 ? 9 : -9)))), glass, 48);
+    // Flipper: a thick boot in a rubber nothing else here is made of, with an ivory sole on top. Yours to press.
+    two(() => fuse([{ g: paddle(27, 18, FLIPPER, 27, 6, !rough), color: '#ffffff', tint: true, foot: [0.35, 9] }, { g: paddle(17, 8.5, FLIPPER, 9, 3, !rough).translate(0, 23, 0), color: IVORY }]), (g, r) => P('paddle', g, mixed, 24, { rough: r }));
+    two(() => join([lathe([[0, 28], [13, 28], [13, 36], [9, 40], [0, 40]], 2.5, 20), lathe([[0, 30], [8, 30], [8, 34], [0, 35]], 0, 14).translate(FLIPPER, 0, 0)]), (g, r) => P('hub', g, metal, 24, { plain: true, shadow: false, rough: r }));
+    // Spinner: a plate on an axle, one face ivory, one dyed.
+    two(() => fuse([{ g: slab(1, 34, 6, 2.5).translate(0, -17, 0), color: IVORY }, { g: slab(0.86, 8, 9, 3).translate(0, 5, 0), color: '#ffffff', tint: true }, { g: slab(0.86, 8, 9, 3).translate(0, -13, 0), color: '#ffffff', tint: true }]), (g, r) => P('vane', g, mixed, 32, { rough: r })); P('axle', new THREE.CylinderGeometry(2.6, 2.6, 1, 10).rotateZ(quarter), metal, 32, { plain: true });
+    // Drop target: a tile that clunks down into a slot.
+    two(() => fuse([{ g: slab(50, 46, 13, 5), color: '#ffffff', tint: true, foot: [0.4, 10] }, { g: slab(34, 24, 17, 4).translate(0, 12, 0), color: IVORY }]), (g, r) => P('tile', g, mixed, 48, { rough: r })); P('slot', join([slab(64, 5, 24, 2)]), matte({ color: '#1b1420', scale: 0.4 }), 48, { plain: true, shadow: false });
+    // Saucer: a steel cup in a rubber collar, and three beads showing where it will send you.
+    two(() => lathe([[36, 2], [36, 12], [33, 14], [29, 9], [16, 3], [0, 2]], 3, 40), (g, r) => P('cup', g, steel(0.1), 12, { plain: true, shadow: false, rough: r })); two(() => fuse([{ g: tyre(41, 8, 6), color: '#ffffff', tint: true }]), (g, r) => P('collar', g, mixed, 12, { rough: r }));
+    // Everything set in the ground is a moulded lens: rollovers, beads, lamps.
+    two(() => fuse([{ g: lathe([[11, 0], [10, 2.2], [6.5, 4], [0, 5]], 0, 12), color: '#ffffff', tint: true }, ...(rough ? [] : [{ g: tyre(11.8, 1.9, 0.6, 14, 4), color: '#342a3c' }])]), (g, r) => P('lens', g, matte({ color: '#fff', mixed: true, scale: 0.05 }), 520, { shadow: false, rough: r }));
+    two(() => tube([new V(-22, -3, 0), new V(-17, 8, 0), new V(0, 11, 0), new V(17, 8, 0), new V(22, -3, 0)], 2.6, false, 20, 8), (g, r) => P('roll', g, metal, 40, { plain: true, rough: r }));
+    P('well', funnel(), matte({ color: '#ffffff', vertexColors: true, feel: 'glaze', scale: 0.2 }), 10, { shadow: false }); P('wellrim', fuse([{ g: tyre(1.03, 0.055, 0.01), color: '#ffffff', tint: true }]), mixed, 10);
+    for (const p of POWERS) P(p, gem(p), crystal({ color: POWER[p], size: 16 }), 24, { plain: true }); two(() => lathe([[17, 0], [21, 0], [21, 5], [17, 6]], 2, 32), (g, r) => P('stand', g, metal, 40, { plain: true, rough: r }));
+    const tones = (id: LandId): Tones => { const l = LOOK[id]; return { a: new THREE.Color(l.toyA), b: new THREE.Color(l.toyB), deep: new THREE.Color(l.mid), hold: new THREE.Color(l.hold), accent: new THREE.Color(l.accent), flip: new THREE.Color(l.flip) }; }; this.full = LAND_IDS.map(tones); this.now = LAND_IDS.map(tones); this.mix = tones('plaster'); scene.add(this.fixed);
+  }
+  reset(w: World): void { this.feel.clear(); if (!this.built) { this.built = true; this.guides(w); } }
+  /** Guide rails never move: one mesh per land. A steel tube at bumper height on rubber-footed pegs. */
+  private guides(w: World): void {
+    for (const id of LAND_IDS) { const all = w.parts.filter((p) => p.kind === 'rail' && p.land === id); if (!all.length) continue; const runs: THREE.Vector3[][] = []; for (const p of all) { const last = runs[runs.length - 1]; const a = new V(p.x, 22, p.y); const b = new V(p.x2, 22, p.y2); if (last && last[last.length - 1]!.distanceTo(a) < 2) last.push(b); else runs.push([a, b]); }
+      const g = join(runs.flatMap((r) => [tube(r, 7, false, r.length * 4, 9), tube(r.map((q) => q.clone().setY(9)), 3.4, false, r.length * 4, 5)])); const m = new THREE.Mesh(g, steel(0.15)); m.castShadow = m.receiveShadow = true; this.fixed.add(m);
+      const foot = fullLathe([[13, 0], [11, 8], [6, 12], [6, 27], [10, 29], [8, 33], [0, 34]], 2, 14); const f = new THREE.Mesh(fuse(runs.flatMap((r) => r.map((q) => ({ g: foot.clone().translate(q.x, 0, q.z), color: IVORY, foot: [0.5, 12] as [number, number] })))), matte({ color: '#fff', mixed: true, scale: 0.3 })); f.castShadow = f.receiveShadow = true; this.fixed.add(f); }
+  }
+  private of(p: Part): Feeling { let f = this.feel.get(p.id); if (!f) this.feel.set(p.id, f = { t: 9, side: 1, spin: 0, swing: p.state, down: p.state }); return f; }
+  /** In the last land each toy takes the colour of the land it was cast from, once the colour comes. */
+  private toned(p: Part, i: number): Tones { const c = this.now[i]!; if (p.land !== 'plaster') return c; const l = landOf('plaster'); const a = aliveAt(p.x, p.y, i); if (a <= 0) return c; let t = this.flood.get(p.id); if (!t) this.flood.set(p.id, t = this.full[cast(p.x - l.x, p.y - l.y)]!); for (const k of TONES) this.mix[k].copy(c[k]).lerp(t[k], a); return this.mix; }
+  update(f: Frame, e: readonly GameEvent[]): void {
+    const { w, dt } = f; footprint(f, this.foot, 40); const L = this.pools; const far = f.cam.distance > (f.quality > 0.8 ? 1850 : 1500); const high = f.cam.distance > 2600; const tiny = f.cam.distance > 3800; for (const k in L) { L[k]!.begin(); L[k]!.back(far, !high && KEEP.has(k)); }
+    for (const q of e) if (q.type === 'part') { const m = this.feel.get(q.id); if (m) { m.t = 0; const p = w.parts.find((o) => o.id === q.id); if (p) m.side = Math.sign(q.nx * -(p.y2 - p.y) + q.ny * (p.x2 - p.x)) || 1; } }
+    // Toys in a still land are a little faded, like everything there.
+    LAND_IDS.forEach((_, i) => { const l = w.lands[i]!; const a = this.alive[i] = aliveAt(l.x + 400, l.y, i); for (const k of TONES) { const c = this.now[i]![k].copy(this.full[i]![k]); const y = c.r * 0.3 + c.g * 0.55 + c.b * 0.15; c.lerp(this.tone.setRGB(y, y, y), 0.26 * (1 - a)).multiplyScalar(0.88 + 0.12 * a); } });
+    const mine = flipperInReach(w); let n = 0; for (const p of w.parts) {
+      n++; if (!within(this.foot, p.x, p.y, 40 + Math.max(p.kind === 'well' ? p.r * DISH : p.r, Math.abs(p.x2 - p.x), Math.abs(p.y2 - p.y)))) continue; const i = LAND_IDS.indexOf(p.land); const c = this.toned(p, i); const m = this.of(p); m.t += dt; const lit = p.lit; const hue = n % 3 === 0 ? c.b : c.a; const mx = (p.x + p.x2) / 2; const my = (p.y + p.y2) / 2; const long = Math.hypot(p.x2 - p.x, p.y2 - p.y);
+      switch (p.kind) {
+        case 'bumper': { const k = p.r / 54; const s = ring(m.t) * (f.calm ? 0.5 : 1); const idle = this.alive[i]! * Math.sin(f.t * 2.2 + n) * 0.045; L.skirt!.put(p.x, 0, p.y, 0, k); const sq = 1 - s * 0.4 + idle; L.head!.put(p.x, 24 * k, p.y, 0, k * (1 + s * 0.16 - idle * 0.3), k * sq, k * (1 + s * 0.16 - idle * 0.3), hue, lit * 0.6); L.band!.put(p.x, 24 * k, p.y, 0, k * (1 + s * 0.05), k * sq, k * (1 + s * 0.05)); L.knob!.put(p.x, (24 + 33 * sq - s * 4) * k, p.y, f.t * (0.25 + 0.6 * this.alive[i]!) + n, k * (1 + lit * 0.35), k * (1 + lit * 0.35), k * (1 + lit * 0.35), c.accent, 0.1 + lit); break; }
+        case 'sling': { const bend = -m.side * ring(m.t, 34, 5) * 22; L.bed!.put(mx, 0, my, p.angle - quarter, long, 1, 1); L.strap!.put(mx, 0, my, p.angle - quarter, long, 1 - Math.abs(bend) * 0.008, 1, hue, lit * 0.7, 0, 0, bend); L.peg!.put(p.x, 0, p.y, 0, 1, 1, 1, c.deep); L.peg!.put(p.x2, 0, p.y2, 0, 1, 1, 1, c.deep); L.stud!.put(p.x, 0, p.y, 0); L.stud!.put(p.x2, 0, p.y2, 0); break; }
+        case 'gate': { const open = Math.min(1, Math.max(0, p.state)); if (open >= 0.995) break; const y = -86 * open * open * (3 - 2 * open); const bend = -m.side * ring(m.t, 22, 4) * 26 + Math.sin(f.t * 1.1 + n * 1.7) * 2.5; L.skin!.put(mx, y, my, p.angle - quarter, long + 10, 1, 1, c.hold, lit * 0.5, 0, 0, bend); L.peg!.put(p.x, y, p.y, 0, 1.5, 1.75, 1.5, c.deep); L.stud!.put(p.x, y + 1, p.y, 0, 1.5, 1.75, 1.5); L.peg!.put(p.x2, y, p.y2, 0, 1.5, 1.75, 1.5, c.deep); L.stud!.put(p.x2, y + 1, p.y2, 0, 1.5, 1.75, 1.5); L.thorn!.put(mx, y * 1.2 - 4, my, p.angle - quarter + (n % 2 ? Math.PI : 0), 1.15, 1 + 0.25 * Math.sin(n * 2.3), 1.15, c.accent, 0.05 + lit); break; }
+        case 'flipper': { m.swing += (p.state - m.swing) * Math.min(1, dt * 40); const a = p.angle + (p.side ?? 1) * FLIP.swing * m.swing; const k = long / FLIPPER; L.paddle!.put(p.x, 0, p.y, a - quarter, k, 1, 1, c.flip, lit * 0.5 + (p === mine ? 0.16 + 0.12 * Math.sin(f.t * 9) : 0)); L.hub!.put(p.x, 0, p.y, a - quarter, k, 1, 1); break; }
+        case 'spinner': { m.spin = (m.spin + p.state * dt) % TAU; if (Math.abs(p.state) < 0.4) m.spin *= Math.exp(-dt * 4); const ox = Math.cos(p.angle) * p.r; const oy = Math.sin(p.angle) * p.r; for (const s of [-1, 1]) { L.peg!.put(p.x + ox * s, 0, p.y + oy * s, 0, 1, 1.15, 1, c.deep); L.stud!.put(p.x + ox * s, 0, p.y + oy * s, 0, 1, 1.15, 1); } L.axle!.put(p.x, 33, p.y, p.angle, p.r * 2, 1, 1); L.vane!.put(p.x, 33, p.y, p.angle, p.r * 1.62, 1, 1, hue, lit * 0.5, m.spin); break; }
+        case 'drop': { const was = m.down; m.down += (p.state - m.down) * Math.min(1, dt * (p.state > m.down ? 26 : 9)); if (was < 0.5 && m.down >= 0.5) m.t = 0; L.slot!.put(p.x, -2.4, p.y, p.angle); const y = -45 * m.down; if (m.down < 0.99) L.tile!.put(p.x, y, p.y, p.angle + Math.PI, 1, 1, 1, hue, lit * 0.8, p.state < 0.5 ? ring(m.t, 30, 6) * 0.2 : 0); else L.tile!.put(p.x, -43.5, p.y, p.angle, 0.94, 1, 0.94, c.deep, 0); break; }
+        case 'saucer': { const hold = Math.min(1, p.state * 3); const s = ring(m.t, 24, 5); L.cup!.put(p.x, 0, p.y, 0, p.r / 36); L.collar!.put(p.x, 0, p.y, 0, (p.r / 40) * (1 + s * 0.06), 1 - s * 0.25, (p.r / 40) * (1 + s * 0.06), c.a, Math.max(lit, hold) * 0.7); for (let k = 0; k < 3; k++) { const d = p.r + 28 + k * 24; const on = hold > 0 ? Math.max(0, Math.sin(f.t * 12 - k * 1.2)) : 0.12 + 0.2 * Math.max(0, Math.sin(f.t * 2.4 - k * 0.7)); L.lens!.put(p.x + Math.sin(p.angle) * d, -0.5, p.y - Math.cos(p.angle) * d, 0, 0.85 - k * 0.16, 1, 0.85 - k * 0.16, c.accent, on); } break; }
+        case 'post': { const s = ring(m.t, 40, 8); const k = p.r / 15; L.peg!.put(p.x, 0, p.y, 0, k * (1 + s * 0.12), k * (1 - s * 0.18), k * (1 + s * 0.12), hue, lit); L.stud!.put(p.x, -s * 6, p.y, 0, k); break; }
+        case 'lane': { const on = p.state >= 1 ? 1 : lit; L.lens!.put(p.x, -0.4, p.y, p.angle, 1.55, 1, 2.3, on ? this.white : c.accent, on * 0.9); L.roll!.put(p.x, -3 * on, p.y, p.angle + quarter, 0.9); break; }
+        case 'well': { const r = p.r * DISH; const pull = p.state > 3 ? Math.min(1, p.state / 460) : Math.min(1, p.state); m.spin = (m.spin + dt * (0.35 + 1.5 * pull)) % TAU; L.well!.put(p.x, 0.4, p.y, m.spin, r, r, r, c.deep, lit * 0.2); L.wellrim!.put(p.x, 0, p.y, 0, r, r, r, c.a, lit * 0.5 + 0.12 * pull); break; }
+        case 'crystal': { if (p.state >= 1 || !p.power) break; const y = 25 + Math.sin(f.t * 1.8 + n) * 3; L[p.power]!.put(p.x, y, p.y, f.t * 0.8 + n, 1.25, 1.25, 1.25, this.white, 0.25 + lit); L.stand!.put(p.x, 0, p.y, 0); break; }
+        case 'rail': break;
+      }
+    }
+    for (const l of w.lamps) { if (!within(this.foot, l.x, l.y)) continue; const i = LAND_IDS.indexOf(l.land); const c = this.now[i]!; L.lens!.put(l.x, -0.5, l.y, 0, 1, 1, 1, this.tone.copy(c.deep).multiplyScalar(1.15).lerp(c.accent, 0.12 + 0.88 * l.on), l.on * 1.1); }
+    for (const k in L) { L[k]!.end(); if (tiny && SMALL.has(k)) L[k]!.mesh.visible = false; }
+  }
 }

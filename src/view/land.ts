@@ -1,13 +1,18 @@
 // OWNER: Maker. The ground, its growths, the rails, the lamps, and how it all starts to move when a Hold lets go.
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import type { GameEvent, World } from '../types.ts';
-import { matte, steel } from './materials.ts';
-import { LOOK } from './palette.ts';
+import { buildGround, level } from './land/ground.ts';
+import { Growths } from './land/growths.ts';
+import { buildRails } from './land/rails.ts';
+import { updateWake } from './land/wake.ts';
 import type { Frame } from './stage.ts';
-/** The one true ground height. Play areas are flat (0). Pure, so anything may ask. */
-export function groundAt(_x: number, _y: number): number { return 0; }
+/** The one true ground height: 0 wherever play happens, except in the dish of a well. Pure, so anything may ask. */
+export { groundAt } from './land/shape.ts';
+export { aliveAt } from './land/wake.ts';
 export class LandView {
+  private growths?: Growths; private pieces: THREE.Group[] = [];
   constructor(private scene: THREE.Scene) {}
-  reset(w: World): void { for (const l of w.lands) { const m = new THREE.Mesh(new THREE.CircleGeometry(l.r, 64).rotateX(-Math.PI / 2), matte({ color: LOOK[l.id].mid, feel: LOOK[l.id].feel, scale: 0.42, glow: LOOK[l.id].glow })); m.position.set(l.x, -8, l.y); m.receiveShadow = true; this.scene.add(m); } for (const g of w.grooves) { const m = new THREE.Mesh(new THREE.TorusGeometry(g.r, 7, 12, 140).rotateX(Math.PI / 2), steel()); m.position.set(g.x, 6, g.y); m.castShadow = m.receiveShadow = true; this.scene.add(m); } }
-  update(_f: Frame, _e: readonly GameEvent[]): void {}
+  /** The land never changes shape, so it is built once and only its state is reset. */
+  reset(w: World): void { if (!this.growths) { this.growths = new Growths(this.scene); this.pieces = [buildGround(), buildRails(w)]; this.scene.add(...this.pieces); } updateWake(w); }
+  update(f: Frame, _e: readonly GameEvent[]): void { updateWake(f.w); for (const p of this.pieces) level(p, f.cam.distance, f.quality); this.growths?.update(f); }
 }
