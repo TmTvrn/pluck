@@ -43,7 +43,7 @@ export type GameEvent =
   | { type: 'wear'; power: Power; x: number; y: number } | { type: 'worn-out'; power: Power }
   | { type: 'boost'; x: number; y: number; angle: number }
   | { type: 'lane'; x: number; y: number; out: boolean } | { type: 'castoff'; x: number; y: number; speed: number } | { type: 'latch'; x: number; y: number; groove: string; speed: number }
-  | { type: 'hit'; x: number; y: number; lights: number } | { type: 'blocked'; x: number; y: number } | { type: 'fall'; x: number; y: number } | { type: 'respawn'; x: number; y: number }
+  | { type: 'hit'; x: number; y: number; lights: number } | { type: 'blocked'; x: number; y: number } | { type: 'bump'; x: number; y: number; speed: number } | { type: 'fall'; x: number; y: number } | { type: 'respawn'; x: number; y: number }
   | { type: 'wake'; castle: string } | { type: 'charge'; castle: string; ring: number; cell: number; power: Power } | { type: 'fire'; castle: string; power?: Power; x: number; y: number; angle: number }
   | { type: 'aim'; castle: string } | { type: 'lock'; castle: string } | { type: 'snipe'; castle: string; x: number; y: number; angle: number }
   | { type: 'crack' | 'break' | 'regrow'; castle: string; ring: number; cell: number; x: number; y: number; angle: number; power?: Power }

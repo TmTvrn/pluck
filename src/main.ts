@@ -20,7 +20,9 @@ input.onKey = (code) => { sound.unlock(); if (code === 'KeyM') sound.toggle(); e
 addEventListener('blur', () => pause(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
 function advance(dt: number, intent: Intent): void {
   view.calm = calm.matches; const moved = dt * view.fx.pace(dt, view.calm); bank += moved;
-  while (bank >= TICK) { game.tick(intent); bank -= TICK; if (intent.boost || intent.wear) { intent = { ...intent, boost: false, wear: false }; input.spent(); } }
+  let ran = false; // a hit stop runs no ticks, and must not swallow a press
+  while (bank >= TICK) { game.tick(intent); bank -= TICK; ran = true; if (intent.boost || intent.wear) intent = { ...intent, boost: false, wear: false }; }
+  if (ran && !qa) input.spent();
   const events = game.drain(); if (events.some((e) => e.type === 'shut' || e.type === 'scrap')) store();
   updateCamera(cam, game.w, events, dt); sound.update(game.w, events, dt); ui.update(game.w, events, dt); view.draw(game.w, cam, events, dt);
 }
