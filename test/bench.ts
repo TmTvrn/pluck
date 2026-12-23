@@ -43,11 +43,11 @@ export const RAILS: Rail[] = [
   { ...circle('arc', 9000, 3000, 400, 0), spiral: { inner: 400, turns: 0.25, from: -TAU / 8 } },
 ];
 export function bench(groove = 'looker:1', degrees = 0): World {
-  const grooves = RAILS.map((g) => ({ ...g }));
+  const grooves = RAILS.map((rail) => ({ ...rail }));
   const g = grooves.find((q) => q.id === groove);
   assert.ok(g, groove);
   const holds = makeHolds();
-  for (const h of holds) h.pull = 0;
+  for (const hold of holds) hold.pull = 0;
   return {
     phase: 'play',
     time: 1,
@@ -70,27 +70,28 @@ export function bench(groove = 'looker:1', degrees = 0): World {
     random: seededRandom(7),
   };
 }
-export function run(w: World, seconds: number, i: Partial<Intent> = {}, each?: () => void): GameEvent[] {
-  const from = w.events.length;
+export function run(world: World, seconds: number, i: Partial<Intent> = {}, each?: () => void): GameEvent[] {
+  const from = world.events.length;
   let once = i;
   for (let n = Math.round(seconds / DT); n > 0; n--) {
     const q = { ...idle, ...once };
-    w.time += DT;
-    updateParts(w, DT);
-    updateTop(w, DT, q);
-    updatePowers(w, DT, q);
-    updateThrown(w, DT);
+    world.time += DT;
+    updateParts(world, DT);
+    updateTop(world, DT, q);
+    updatePowers(world, DT, q);
+    updateThrown(world, DT);
     once = { ...once, surge: false, wear: false };
     each?.();
   }
-  return w.events.slice(from);
+  return world.events.slice(from);
 }
-export const has = (e: GameEvent[], type: GameEvent['type']): boolean => e.some((q) => q.type === type);
+export const has = (e: GameEvent[], type: GameEvent['type']): boolean =>
+  e.some((event) => event.type === type);
 /** Puts the top in the open, at a place and speed. */
-export function open(w: World, x: number, y: number, vx: number, vy: number): World {
-  w.top = makeTop({ id: 'x', x, y: y + 1, r: 1, lane: 0, land: 'suede' }, 0);
-  Object.assign(w.top, { mode: 'free', railId: undefined, x, y, vx, vy });
-  return w;
+export function open(world: World, x: number, y: number, vx: number, vy: number): World {
+  world.top = makeTop({ id: 'x', x, y: y + 1, r: 1, lane: 0, land: 'suede' }, 0);
+  Object.assign(world.top, { mode: 'free', railId: undefined, x, y, vx, vy });
+  return world;
 }
 let made = 0;
 export function part(kind: PartKind, x: number, y: number, r: number, more: Partial<Part> = {}): Part {
@@ -110,9 +111,9 @@ export function part(kind: PartKind, x: number, y: number, r: number, more: Part
     ...more,
   };
 }
-export function shot(w: World, x: number, y: number, vx: number, vy: number, power?: Power): Shot {
+export function shot(world: World, x: number, y: number, vx: number, vy: number, power?: Power): Shot {
   const q: Shot = {
-    id: w.nextId++,
+    id: world.nextId++,
     x,
     y,
     vx,
@@ -125,6 +126,6 @@ export function shot(w: World, x: number, y: number, vx: number, vy: number, pow
     age: 0,
     life: 9,
   };
-  w.shots.push(q);
+  world.shots.push(q);
   return q;
 }

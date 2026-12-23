@@ -21,21 +21,21 @@ export class Listener extends Body {
   private flick = 0;
   private flickIn = 3;
   private noisy = -9;
-  constructor(h: Hold, scene: THREE.Scene) {
-    super(h, scene);
+  constructor(hold: Hold, scene: THREE.Scene) {
+    super(hold, scene);
     this.reach = 400;
     const s = this.skin;
-    const c = this.h.cells;
+    const c = this.hold.cells;
     // The root the wall grows from: one long fold along the coil.
     const path = Array.from({ length: 60 }, (_, i) => {
       const k = (i / 59) * (c.length - 1 + 0.9) - 0.45;
       const n = clamp(Math.floor(k), 0, c.length - 2);
       const f = k - n;
-      const a = c[n]!;
-      const b = c[n + 1]!;
-      let d = b.angle - a.angle;
+      const cell = c[n]!;
+      const otherCell = c[n + 1]!;
+      let d = otherCell.angle - cell.angle;
       if (d < 0) d += TAU;
-      const p = pointAt({ x: 0, y: 0 }, a.angle + d * f, a.r + (b.r - a.r) * f);
+      const p = pointAt({ x: 0, y: 0 }, cell.angle + d * f, cell.r + (otherCell.r - cell.r) * f);
       return new THREE.Vector3(p.x, 0, p.y);
     });
     lump(
@@ -125,53 +125,58 @@ export class Listener extends Body {
   protected override gone(): number {
     return 0;
   }
-  protected live(f: Frame, events: readonly GameEvent[]): void {
-    const { h, dt, t } = this;
-    const o = h.organ;
-    const ear = h.joints[0];
+  protected live(frame: Frame, events: readonly GameEvent[]): void {
+    const { hold, dt, t } = this;
+    const organ = hold.organ;
+    const ear = hold.joints[0];
     const free = this.free;
     const asleep = 1 - ease(this.awake);
-    for (const e of events)
-      if (e.type === 'surge' || e.type === 'part' || e.type === 'break' || e.type === 'throw') {
-        this.noisy = f.time;
+    for (const event of events)
+      if (
+        event.type === 'surge' ||
+        event.type === 'part' ||
+        event.type === 'break' ||
+        event.type === 'throw'
+      ) {
+        this.noisy = frame.time;
         this.buzz = Math.max(this.buzz, 0.7);
       }
-    if (o.act === 'shriek') this.buzz = Math.max(this.buzz, 0.5 + o.windUp);
-    if (this.act.endsWith('!') && f.time - this.actAt < 0.05) this.buzz = 1.4;
+    if (organ.act === 'shriek') this.buzz = Math.max(this.buzz, 0.5 + organ.windUp);
+    if (this.act.endsWith('!') && frame.time - this.actAt < 0.05) this.buzz = 1.4;
     this.buzz *= Math.exp(-dt * 2.6);
     this.skinU.uAmp.value = this.calm ? Math.min(0.3, this.buzz) : this.buzz + 0.04 * this.awake;
     const lie = free ? ease((free - 0.4) / 1.8) : 0;
-    const pull = ear ? { x: ear.x - h.x, y: ear.y - h.y } : { x: 0, y: 1 };
-    h.cells.forEach((c, i) => {
-      const high = (42 - (12 * i) / h.cells.length) * (1 - 0.68 * lie);
-      this.arc(c, i, high, 0, 14.5);
-      if (c.hp <= 0) return;
+    const pull = ear ? { x: ear.x - hold.x, y: ear.y - hold.y } : { x: 0, y: 1 };
+    hold.cells.forEach((cell, i) => {
+      const high = (42 - (12 * i) / hold.cells.length) * (1 - 0.68 * lie);
+      this.arc(cell, i, high, 0, 14.5);
+      if (cell.hp <= 0) return;
       const s = this.skin;
-      const yaw = -c.angle;
-      const age = this.time - c.changedAt;
+      const yaw = -cell.angle;
+      const age = this.time - cell.changedAt;
       if (age >= 0 && age < 0.4) return;
-      const q = c.charge;
-      const p = pointAt(c, c.angle, c.r + 6);
-      if (!c.power || lie > 0)
+      const q = cell.charge;
+      const p = pointAt(cell, cell.angle, cell.r + 6);
+      if (!cell.power || lie > 0)
         this.slabs.add(
           pose(T.m, p.x, high - 9 + q * 9, p.y, yaw),
-          2 * c.halfAngle * c.r * 0.985,
+          2 * cell.halfAngle * cell.r * 0.985,
           15,
           15,
-          c.r + 6,
+          cell.r + 6,
           T.c.copy(s.pale).lerp(s.main, 0.2),
           q * 0.8,
           0,
           i + 40,
           7,
         ); // set below: rolled rim
-      if (c.power) return;
+      if (cell.power) return;
       const n = 4;
       for (let k = 0; k < n; k++) {
-        const a = c.angle + ((k + 0.5) / n - 0.5) * 2 * c.halfAngle * 0.86;
-        const b = pointAt(c, a, c.r - 8);
-        const wx = pull.x + h.x - b.x;
-        const wy = pull.y + h.y - b.y;
+        const a = cell.angle + ((k + 0.5) / n - 0.5) * 2 * cell.halfAngle * 0.86;
+        const b = pointAt(cell, a, cell.r - 8);
+        const wx = pull.x + hold.x - b.x;
+        const wy = pull.y + hold.y - b.y;
         const wl = Math.hypot(wx, wy) || 1;
         const v = (ear?.value ?? 0) * this.awake;
         const sway = free
@@ -196,8 +201,8 @@ export class Listener extends Body {
       this.flick = 1;
     }
     this.flick = Math.max(0, this.flick - dt * 4);
-    const alert = f.time - this.noisy < 0.5 ? 1 : 0;
-    const shy = o.mood === 'afraid' ? 0.25 : 0;
+    const alert = frame.time - this.noisy < 0.5 ? 1 : 0;
+    const shy = organ.mood === 'afraid' ? 0.25 : 0;
     const wide = free ? ease(free / 1.6) : this.parted();
     let want =
       0.0215 * (1 - wide) -
@@ -206,26 +211,26 @@ export class Listener extends Body {
       this.wind * 0.004 +
       alert * -0.003 +
       asleep * 0.006;
-    if (o.stunLeft > 0 && !free) want -= 0.004 * Math.sin(t * 9);
+    if (organ.stunLeft > 0 && !free) want -= 0.004 * Math.sin(t * 9);
     if (free) want = -0.009 + 0.004 * Math.sin(t * 0.9);
     const c = this.curl.to(want * 40, dt) / 40;
     const twitch = this.calm ? 0 : Math.sin(this.flick * 19) * this.flick * 0.004;
     this.hood.set(c + twitch, 0.12 + 0.42 * wide);
     this.inner.set(c * 1.25 + twitch * 0.5, 0.05 + 0.42 * wide);
     this.skinU.uPush.value +=
-      ((o.open > 0.35 ? 0.8 : 0) + 0.25 * Math.sin(t * 2.2) - this.skinU.uPush.value) * follow(8, dt);
+      ((organ.open > 0.35 ? 0.8 : 0) + 0.25 * Math.sin(t * 2.2) - this.skinU.uPush.value) * follow(8, dt);
     const to = this.yaw.to(
       free
         ? Math.PI + Math.sin(t * 0.45) * 0.5
         : this.awake > 0.4
-          ? o.facing
+          ? organ.facing
           : Math.PI + drift(t * 0.25, 2) * 0.4,
       9,
       dt,
     );
     this.turn.to(0, dt);
     const j = this.organJolt();
-    const shiver = this.trembling(4, this.wind * 1.6 + (o.mood === 'afraid' ? 0.8 : 0));
+    const shiver = this.trembling(4, this.wind * 1.6 + (organ.mood === 'afraid' ? 0.8 : 0));
     const d = this.hub;
     const b = this.calm ? 0 : Math.sin(t * 1.5) * 0.008;
     d.position.set(j.x + shiver, -5 * asleep, j.z);

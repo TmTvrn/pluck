@@ -136,12 +136,12 @@ export class PartsView {
     const bowed = bows(matte({ color: '#fff', mixed: true, scale: 0.3 }));
     const P = (
       k: string,
-      g: THREE.BufferGeometry,
+      geometry: THREE.BufferGeometry,
       m: THREE.Material,
       n: number,
       o?: ConstructorParameters<typeof Pool>[4],
     ): void => {
-      this.pools[k] = new Pool(scene, g, m, n, o);
+      this.pools[k] = new Pool(scene, geometry, m, n, o);
     };
     let rough = false;
     const slab = (w: number, h: number, d: number, b: number): THREE.BufferGeometry =>
@@ -161,9 +161,9 @@ export class PartsView {
       use: (g: THREE.BufferGeometry, r: THREE.BufferGeometry) => void,
     ): void => {
       rough = true;
-      const r = make();
+      const geometry = make();
       rough = false;
-      use(make(), r);
+      use(make(), geometry);
     };
     // Pop bumper, for r = 54: a skirt that stays, a rubber head that squashes, a steel band and a crystal knob.
     two(
@@ -185,7 +185,7 @@ export class PartsView {
             foot: [0.45, 12],
           },
         ]),
-      (g, r) => P('skirt', g, mixed, 48, { plain: true, rough: r }),
+      (geometry, r) => P('skirt', geometry, mixed, 48, { plain: true, rough: r }),
     );
     two(
       () =>
@@ -207,7 +207,7 @@ export class PartsView {
             tint: true,
           },
         ]),
-      (g, r) => P('head', g, mixed, 48, { rough: r }),
+      (geometry, r) => P('head', geometry, mixed, 48, { rough: r }),
     );
     two(
       () =>
@@ -224,13 +224,13 @@ export class PartsView {
             28,
           ),
         ]),
-      (g, r) => P('band', g, metal, 48, { plain: true, rough: r }),
+      (geometry, r) => P('band', geometry, metal, 48, { plain: true, rough: r }),
     );
     P('knob', facet(new THREE.IcosahedronGeometry(13, 0).scale(1, 1.15, 1)), glass, 48);
     // Slings and membranes stretch between pegs; both bow when struck.
     two(
       () => fuse([{ g: slab(1, 9, 30, 3), color: IVORY, foot: [0.4, 9] }]),
-      (g, r) => P('bed', g, mixed, 64, { plain: true, rough: r }),
+      (geometry, r) => P('bed', geometry, mixed, 64, { plain: true, rough: r }),
     );
     const strap = (h: number, w: number): THREE.BufferGeometry => {
       const g = new THREE.CylinderGeometry(1, 1, 1, rough ? 6 : 10, rough ? 6 : 12, false).rotateZ(quarter);
@@ -242,7 +242,7 @@ export class PartsView {
           { g: strap(9, 9).translate(0, 14, 0), color: '#fff0e0' },
           { g: strap(13, 14).translate(0, 27, 0), color: '#ffffff', tint: true },
         ]),
-      (g, r) => P('strap', g, bowed, 64, { bend: true, rough: r }),
+      (geometry, r) => P('strap', geometry, bowed, 64, { bend: true, rough: r }),
     );
     two(
       () =>
@@ -275,7 +275,7 @@ export class PartsView {
           },
           { g: tyre(10.5, 5, 20, rough ? 9 : 16, rough ? 4 : 6), color: '#ffffff', tint: true },
         ]),
-      (g, r) => P('peg', g, mixed, 220, { rough: r }),
+      (geometry, r) => P('peg', geometry, mixed, 220, { rough: r }),
     );
     P(
       'stud',
@@ -306,7 +306,7 @@ export class PartsView {
           },
           { g: strap(9, 13).translate(0, 62, 0), color: '#ffffff', tint: true },
         ]),
-      (g, r) => P('skin', g, bowed, 48, { bend: true, rough: r }),
+      (geometry, r) => P('skin', geometry, bowed, 48, { bend: true, rough: r }),
     );
     P(
       'thorn',
@@ -329,7 +329,7 @@ export class PartsView {
           { g: paddle(27, 18, FLIPPER, 27, 6, !rough), color: '#ffffff', tint: true, foot: [0.35, 9] },
           { g: paddle(17, 8.5, FLIPPER, 9, 3, !rough).translate(0, 23, 0), color: IVORY },
         ]),
-      (g, r) => P('paddle', g, mixed, 24, { rough: r }),
+      (geometry, r) => P('paddle', geometry, mixed, 24, { rough: r }),
     );
     two(
       () =>
@@ -356,7 +356,7 @@ export class PartsView {
             14,
           ).translate(FLIPPER, 0, 0),
         ]),
-      (g, r) => P('hub', g, metal, 24, { plain: true, shadow: false, rough: r }),
+      (geometry, r) => P('hub', geometry, metal, 24, { plain: true, shadow: false, rough: r }),
     );
     // Spinner: a plate on an axle, one face ivory, one dyed.
     two(
@@ -366,7 +366,7 @@ export class PartsView {
           { g: slab(0.86, 8, 9, 3).translate(0, 5, 0), color: '#ffffff', tint: true },
           { g: slab(0.86, 8, 9, 3).translate(0, -13, 0), color: '#ffffff', tint: true },
         ]),
-      (g, r) => P('vane', g, mixed, 32, { rough: r }),
+      (geometry, r) => P('vane', geometry, mixed, 32, { rough: r }),
     );
     P('axle', new THREE.CylinderGeometry(2.6, 2.6, 1, 10).rotateZ(quarter), metal, 32, { plain: true });
     // Drop target: a tile that clunks down into a slot.
@@ -376,7 +376,7 @@ export class PartsView {
           { g: slab(50, 46, 13, 5), color: '#ffffff', tint: true, foot: [0.4, 10] },
           { g: slab(34, 24, 17, 4).translate(0, 12, 0), color: IVORY },
         ]),
-      (g, r) => P('tile', g, mixed, 48, { rough: r }),
+      (geometry, r) => P('tile', geometry, mixed, 48, { rough: r }),
     );
     P('slot', join([slab(64, 5, 24, 2)]), matte({ color: '#1b1420', scale: 0.4 }), 48, {
       plain: true,
@@ -397,11 +397,11 @@ export class PartsView {
           3,
           40,
         ),
-      (g, r) => P('cup', g, steel(0.1), 12, { plain: true, shadow: false, rough: r }),
+      (geometry, r) => P('cup', geometry, steel(0.1), 12, { plain: true, shadow: false, rough: r }),
     );
     two(
       () => fuse([{ g: tyre(41, 8, 6), color: '#ffffff', tint: true }]),
-      (g, r) => P('collar', g, mixed, 12, { rough: r }),
+      (geometry, r) => P('collar', geometry, mixed, 12, { rough: r }),
     );
     // Everything set in the ground is a moulded lens: rollovers, beads, lamps.
     two(
@@ -423,8 +423,11 @@ export class PartsView {
           },
           ...(rough ? [] : [{ g: tyre(11.8, 1.9, 0.6, 14, 4), color: '#342a3c' }]),
         ]),
-      (g, r) =>
-        P('lens', g, matte({ color: '#fff', mixed: true, scale: 0.05 }), 520, { shadow: false, rough: r }),
+      (geometry, r) =>
+        P('lens', geometry, matte({ color: '#fff', mixed: true, scale: 0.05 }), 520, {
+          shadow: false,
+          rough: r,
+        }),
     );
     two(
       () =>
@@ -435,13 +438,14 @@ export class PartsView {
           20,
           8,
         ),
-      (g, r) => P('roll', g, metal, 40, { plain: true, rough: r }),
+      (geometry, r) => P('roll', geometry, metal, 40, { plain: true, rough: r }),
     );
     P('well', funnel(), matte({ color: '#ffffff', vertexColors: true, feel: 'glaze', scale: 0.2 }), 10, {
       shadow: false,
     });
     P('wellrim', fuse([{ g: tyre(1.03, 0.055, 0.01), color: '#ffffff', tint: true }]), mixed, 10);
-    for (const p of POWERS) P(p, gem(p), crystal({ color: POWER[p], size: 16 }), 24, { plain: true });
+    for (const power of POWERS)
+      P(power, gem(power), crystal({ color: POWER[power], size: 16 }), 24, { plain: true });
     two(
       () =>
         lathe(
@@ -454,10 +458,10 @@ export class PartsView {
           2,
           32,
         ),
-      (g, r) => P('stand', g, metal, 40, { plain: true, rough: r }),
+      (geometry, r) => P('stand', geometry, metal, 40, { plain: true, rough: r }),
     );
-    const tones = (id: LandId): Tones => {
-      const l = LOOK[id];
+    const tones = (landId: LandId): Tones => {
+      const l = LOOK[landId];
       return {
         a: new THREE.Color(l.toyA),
         b: new THREE.Color(l.toyB),
@@ -472,23 +476,23 @@ export class PartsView {
     this.mix = tones('plaster');
     scene.add(this.fixed);
   }
-  reset(w: World): void {
+  reset(world: World): void {
     this.feel.clear();
     if (!this.built) {
       this.built = true;
-      this.guides(w);
+      this.guides(world);
     }
   }
   /** Guide rails never move: one mesh per land. A steel tube at bumper height on rubber-footed pegs. */
-  private guides(w: World): void {
-    for (const id of LAND_IDS) {
-      const all = w.parts.filter((p) => p.kind === 'wall' && p.land === id);
+  private guides(world: World): void {
+    for (const landId of LAND_IDS) {
+      const all = world.parts.filter((part) => part.kind === 'wall' && part.land === landId);
       if (!all.length) continue;
       const runs: THREE.Vector3[][] = [];
-      for (const p of all) {
+      for (const part of all) {
         const last = runs[runs.length - 1];
-        const a = new V(p.x, 22, p.y);
-        const b = new V(p.x2, 22, p.y2);
+        const a = new V(part.x, 22, part.y);
+        const b = new V(part.x2, 22, part.y2);
         if (last && last[last.length - 1]!.distanceTo(a) < 2) last.push(b);
         else runs.push([a, b]);
       }
@@ -504,9 +508,9 @@ export class PartsView {
           ),
         ]),
       );
-      const m = new THREE.Mesh(g, steel(0.15));
-      m.castShadow = m.receiveShadow = true;
-      this.fixed.add(m);
+      const mesh = new THREE.Mesh(g, steel(0.15));
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.fixed.add(mesh);
       const foot = fullLathe(
         [
           [13, 0],
@@ -536,86 +540,91 @@ export class PartsView {
       this.fixed.add(f);
     }
   }
-  private of(p: Part): Feeling {
-    let f = this.feel.get(p.id);
-    if (!f) this.feel.set(p.id, (f = { t: 9, side: 1, spin: 0, swing: p.state, down: p.state }));
+  private of(part: Part): Feeling {
+    let f = this.feel.get(part.id);
+    if (!f) this.feel.set(part.id, (f = { t: 9, side: 1, spin: 0, swing: part.state, down: part.state }));
     return f;
   }
   /** In the last land each toy takes the colour of the land it was cast from, once the colour comes. */
-  private toned(p: Part, i: number): Tones {
+  private toned(part: Part, i: number): Tones {
     const c = this.now[i]!;
-    if (p.land !== 'plaster') return c;
+    if (part.land !== 'plaster') return c;
     const l = landOf('plaster');
-    const a = aliveAt(p.x, p.y, i);
+    const a = aliveAt(part.x, part.y, i);
     if (a <= 0) return c;
-    let t = this.flood.get(p.id);
-    if (!t) this.flood.set(p.id, (t = this.full[cast(p.x - l.x, p.y - l.y)]!));
+    let t = this.flood.get(part.id);
+    if (!t) this.flood.set(part.id, (t = this.full[cast(part.x - l.x, part.y - l.y)]!));
     for (const k of TONES) this.mix[k].copy(c[k]).lerp(t[k], a);
     return this.mix;
   }
-  update(f: Frame, e: readonly GameEvent[]): void {
-    const { world: w, dt } = f;
-    footprint(f, this.foot, 40);
+  update(frame: Frame, e: readonly GameEvent[]): void {
+    const { world: world, dt } = frame;
+    footprint(frame, this.foot, 40);
     const L = this.pools;
-    const far = f.camera.distance > (f.quality > 0.8 ? 1850 : 1500);
-    const high = f.camera.distance > 2600;
-    const tiny = f.camera.distance > 3800;
+    const far = frame.camera.distance > (frame.quality > 0.8 ? 1850 : 1500);
+    const high = frame.camera.distance > 2600;
+    const tiny = frame.camera.distance > 3800;
     for (const k in L) {
       L[k]!.begin();
       L[k]!.back(far, !high && KEEP.has(k));
     }
-    for (const q of e)
-      if (q.type === 'part') {
-        const m = this.feel.get(q.id);
+    for (const event of e)
+      if (event.type === 'part') {
+        const m = this.feel.get(event.id);
         if (m) {
           m.t = 0;
-          const p = w.parts.find((o) => o.id === q.id);
-          if (p) m.side = Math.sign(q.nx * -(p.y2 - p.y) + q.ny * (p.x2 - p.x)) || 1;
+          const part = world.parts.find((otherPart) => otherPart.id === event.id);
+          if (part) m.side = Math.sign(event.nx * -(part.y2 - part.y) + event.ny * (part.x2 - part.x)) || 1;
         }
       }
     // Toys in a still land are a little faded, like everything there.
-    LAND_IDS.forEach((_, i) => {
-      const l = w.lands[i]!;
-      const a = (this.alive[i] = aliveAt(l.x + 400, l.y, i));
+    LAND_IDS.forEach((_landId, i) => {
+      const land = world.lands[i]!;
+      const a = (this.alive[i] = aliveAt(land.x + 400, land.y, i));
       for (const k of TONES) {
         const c = this.now[i]![k].copy(this.full[i]![k]);
         const y = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
         c.lerp(this.tone.setRGB(y, y, y), 0.26 * (1 - a)).multiplyScalar(0.88 + 0.12 * a);
       }
     });
-    const mine = flipperInReach(w);
+    const mine = flipperInReach(world);
     let n = 0;
-    for (const p of w.parts) {
+    for (const part of world.parts) {
       n++;
       if (
         !within(
           this.foot,
-          p.x,
-          p.y,
-          40 + Math.max(p.kind === 'well' ? p.r * DISH : p.r, Math.abs(p.x2 - p.x), Math.abs(p.y2 - p.y)),
+          part.x,
+          part.y,
+          40 +
+            Math.max(
+              part.kind === 'well' ? part.r * DISH : part.r,
+              Math.abs(part.x2 - part.x),
+              Math.abs(part.y2 - part.y),
+            ),
         )
       )
         continue;
-      const i = LAND_IDS.indexOf(p.land);
-      const c = this.toned(p, i);
-      const m = this.of(p);
+      const i = LAND_IDS.indexOf(part.land);
+      const c = this.toned(part, i);
+      const m = this.of(part);
       m.t += dt;
-      const lit = p.lit;
+      const lit = part.lit;
       const hue = n % 3 === 0 ? c.b : c.a;
-      const mx = (p.x + p.x2) / 2;
-      const my = (p.y + p.y2) / 2;
-      const long = Math.hypot(p.x2 - p.x, p.y2 - p.y);
-      switch (p.kind) {
+      const mx = (part.x + part.x2) / 2;
+      const my = (part.y + part.y2) / 2;
+      const long = Math.hypot(part.x2 - part.x, part.y2 - part.y);
+      switch (part.kind) {
         case 'bumper': {
-          const k = p.r / 54;
-          const s = ring(m.t) * (f.calm ? 0.5 : 1);
-          const idle = this.alive[i]! * Math.sin(f.time * 2.2 + n) * 0.045;
-          L.skirt!.put(p.x, 0, p.y, 0, k);
+          const k = part.r / 54;
+          const s = ring(m.t) * (frame.calm ? 0.5 : 1);
+          const idle = this.alive[i]! * Math.sin(frame.time * 2.2 + n) * 0.045;
+          L.skirt!.put(part.x, 0, part.y, 0, k);
           const sq = 1 - s * 0.4 + idle;
           L.head!.put(
-            p.x,
+            part.x,
             24 * k,
-            p.y,
+            part.y,
             0,
             k * (1 + s * 0.16 - idle * 0.3),
             k * sq,
@@ -623,12 +632,12 @@ export class PartsView {
             hue,
             lit * 0.6,
           );
-          L.band!.put(p.x, 24 * k, p.y, 0, k * (1 + s * 0.05), k * sq, k * (1 + s * 0.05));
+          L.band!.put(part.x, 24 * k, part.y, 0, k * (1 + s * 0.05), k * sq, k * (1 + s * 0.05));
           L.knob!.put(
-            p.x,
+            part.x,
             (24 + 33 * sq - s * 4) * k,
-            p.y,
-            f.time * (0.25 + 0.6 * this.alive[i]!) + n,
+            part.y,
+            frame.time * (0.25 + 0.6 * this.alive[i]!) + n,
             k * (1 + lit * 0.35),
             k * (1 + lit * 0.35),
             k * (1 + lit * 0.35),
@@ -639,12 +648,12 @@ export class PartsView {
         }
         case 'sling': {
           const bend = -m.side * ring(m.t, 34, 5) * 22;
-          L.bed!.put(mx, 0, my, p.angle - quarter, long, 1, 1);
+          L.bed!.put(mx, 0, my, part.angle - quarter, long, 1, 1);
           L.strap!.put(
             mx,
             0,
             my,
-            p.angle - quarter,
+            part.angle - quarter,
             long,
             1 - Math.abs(bend) * 0.008,
             1,
@@ -654,27 +663,27 @@ export class PartsView {
             0,
             bend,
           );
-          L.peg!.put(p.x, 0, p.y, 0, 1, 1, 1, c.deep);
-          L.peg!.put(p.x2, 0, p.y2, 0, 1, 1, 1, c.deep);
-          L.stud!.put(p.x, 0, p.y, 0);
-          L.stud!.put(p.x2, 0, p.y2, 0);
+          L.peg!.put(part.x, 0, part.y, 0, 1, 1, 1, c.deep);
+          L.peg!.put(part.x2, 0, part.y2, 0, 1, 1, 1, c.deep);
+          L.stud!.put(part.x, 0, part.y, 0);
+          L.stud!.put(part.x2, 0, part.y2, 0);
           break;
         }
         case 'gate': {
-          const open = Math.min(1, Math.max(0, p.state));
+          const open = Math.min(1, Math.max(0, part.state));
           if (open >= 0.995) break;
           const y = -86 * open * open * (3 - 2 * open);
-          const bend = -m.side * ring(m.t, 22, 4) * 26 + Math.sin(f.time * 1.1 + n * 1.7) * 2.5;
-          L.skin!.put(mx, y, my, p.angle - quarter, long + 10, 1, 1, c.hold, lit * 0.5, 0, 0, bend);
-          L.peg!.put(p.x, y, p.y, 0, 1.5, 1.75, 1.5, c.deep);
-          L.stud!.put(p.x, y + 1, p.y, 0, 1.5, 1.75, 1.5);
-          L.peg!.put(p.x2, y, p.y2, 0, 1.5, 1.75, 1.5, c.deep);
-          L.stud!.put(p.x2, y + 1, p.y2, 0, 1.5, 1.75, 1.5);
+          const bend = -m.side * ring(m.t, 22, 4) * 26 + Math.sin(frame.time * 1.1 + n * 1.7) * 2.5;
+          L.skin!.put(mx, y, my, part.angle - quarter, long + 10, 1, 1, c.hold, lit * 0.5, 0, 0, bend);
+          L.peg!.put(part.x, y, part.y, 0, 1.5, 1.75, 1.5, c.deep);
+          L.stud!.put(part.x, y + 1, part.y, 0, 1.5, 1.75, 1.5);
+          L.peg!.put(part.x2, y, part.y2, 0, 1.5, 1.75, 1.5, c.deep);
+          L.stud!.put(part.x2, y + 1, part.y2, 0, 1.5, 1.75, 1.5);
           L.thorn!.put(
             mx,
             y * 1.2 - 4,
             my,
-            p.angle - quarter + (n % 2 ? Math.PI : 0),
+            part.angle - quarter + (n % 2 ? Math.PI : 0),
             1.15,
             1 + 0.25 * Math.sin(n * 2.3),
             1.15,
@@ -684,83 +693,83 @@ export class PartsView {
           break;
         }
         case 'flipper': {
-          m.swing += (p.state - m.swing) * Math.min(1, dt * 40);
-          const a = p.angle + (p.side ?? 1) * FLIP.swing * m.swing;
+          m.swing += (part.state - m.swing) * Math.min(1, dt * 40);
+          const a = part.angle + (part.side ?? 1) * FLIP.swing * m.swing;
           const k = long / FLIPPER;
           L.paddle!.put(
-            p.x,
+            part.x,
             0,
-            p.y,
+            part.y,
             a - quarter,
             k,
             1,
             1,
             c.flip,
-            lit * 0.5 + (p === mine ? 0.16 + 0.12 * Math.sin(f.time * 9) : 0),
+            lit * 0.5 + (part === mine ? 0.16 + 0.12 * Math.sin(frame.time * 9) : 0),
           );
-          L.hub!.put(p.x, 0, p.y, a - quarter, k, 1, 1);
+          L.hub!.put(part.x, 0, part.y, a - quarter, k, 1, 1);
           break;
         }
         case 'spinner': {
-          m.spin = (m.spin + p.state * dt) % TAU;
-          if (Math.abs(p.state) < 0.4) m.spin *= Math.exp(-dt * 4);
-          const ox = Math.cos(p.angle) * p.r;
-          const oy = Math.sin(p.angle) * p.r;
+          m.spin = (m.spin + part.state * dt) % TAU;
+          if (Math.abs(part.state) < 0.4) m.spin *= Math.exp(-dt * 4);
+          const ox = Math.cos(part.angle) * part.r;
+          const oy = Math.sin(part.angle) * part.r;
           for (const s of [-1, 1]) {
-            L.peg!.put(p.x + ox * s, 0, p.y + oy * s, 0, 1, 1.15, 1, c.deep);
-            L.stud!.put(p.x + ox * s, 0, p.y + oy * s, 0, 1, 1.15, 1);
+            L.peg!.put(part.x + ox * s, 0, part.y + oy * s, 0, 1, 1.15, 1, c.deep);
+            L.stud!.put(part.x + ox * s, 0, part.y + oy * s, 0, 1, 1.15, 1);
           }
-          L.axle!.put(p.x, 33, p.y, p.angle, p.r * 2, 1, 1);
-          L.vane!.put(p.x, 33, p.y, p.angle, p.r * 1.62, 1, 1, hue, lit * 0.5, m.spin);
+          L.axle!.put(part.x, 33, part.y, part.angle, part.r * 2, 1, 1);
+          L.vane!.put(part.x, 33, part.y, part.angle, part.r * 1.62, 1, 1, hue, lit * 0.5, m.spin);
           break;
         }
         case 'drop': {
           const was = m.down;
-          m.down += (p.state - m.down) * Math.min(1, dt * (p.state > m.down ? 26 : 9));
+          m.down += (part.state - m.down) * Math.min(1, dt * (part.state > m.down ? 26 : 9));
           if (was < 0.5 && m.down >= 0.5) m.t = 0;
-          L.slot!.put(p.x, -2.4, p.y, p.angle);
+          L.slot!.put(part.x, -2.4, part.y, part.angle);
           const y = -45 * m.down;
           if (m.down < 0.99)
             L.tile!.put(
-              p.x,
+              part.x,
               y,
-              p.y,
-              p.angle + Math.PI,
+              part.y,
+              part.angle + Math.PI,
               1,
               1,
               1,
               hue,
               lit * 0.8,
-              p.state < 0.5 ? ring(m.t, 30, 6) * 0.2 : 0,
+              part.state < 0.5 ? ring(m.t, 30, 6) * 0.2 : 0,
             );
-          else L.tile!.put(p.x, -43.5, p.y, p.angle, 0.94, 1, 0.94, c.deep, 0);
+          else L.tile!.put(part.x, -43.5, part.y, part.angle, 0.94, 1, 0.94, c.deep, 0);
           break;
         }
         case 'saucer': {
-          const hold = Math.min(1, p.state * 3);
+          const hold = Math.min(1, part.state * 3);
           const s = ring(m.t, 24, 5);
-          L.cup!.put(p.x, 0, p.y, 0, p.r / 36);
+          L.cup!.put(part.x, 0, part.y, 0, part.r / 36);
           L.collar!.put(
-            p.x,
+            part.x,
             0,
-            p.y,
+            part.y,
             0,
-            (p.r / 40) * (1 + s * 0.06),
+            (part.r / 40) * (1 + s * 0.06),
             1 - s * 0.25,
-            (p.r / 40) * (1 + s * 0.06),
+            (part.r / 40) * (1 + s * 0.06),
             c.a,
             Math.max(lit, hold) * 0.7,
           );
           for (let k = 0; k < 3; k++) {
-            const d = p.r + 28 + k * 24;
+            const d = part.r + 28 + k * 24;
             const on =
               hold > 0
-                ? Math.max(0, Math.sin(f.time * 12 - k * 1.2))
-                : 0.12 + 0.2 * Math.max(0, Math.sin(f.time * 2.4 - k * 0.7));
+                ? Math.max(0, Math.sin(frame.time * 12 - k * 1.2))
+                : 0.12 + 0.2 * Math.max(0, Math.sin(frame.time * 2.4 - k * 0.7));
             L.lens!.put(
-              p.x + Math.sin(p.angle) * d,
+              part.x + Math.sin(part.angle) * d,
               -0.5,
-              p.y - Math.cos(p.angle) * d,
+              part.y - Math.cos(part.angle) * d,
               0,
               0.85 - k * 0.16,
               1,
@@ -773,44 +782,64 @@ export class PartsView {
         }
         case 'post': {
           const s = ring(m.t, 40, 8);
-          const k = p.r / 15;
-          L.peg!.put(p.x, 0, p.y, 0, k * (1 + s * 0.12), k * (1 - s * 0.18), k * (1 + s * 0.12), hue, lit);
-          L.stud!.put(p.x, -s * 6, p.y, 0, k);
+          const k = part.r / 15;
+          L.peg!.put(
+            part.x,
+            0,
+            part.y,
+            0,
+            k * (1 + s * 0.12),
+            k * (1 - s * 0.18),
+            k * (1 + s * 0.12),
+            hue,
+            lit,
+          );
+          L.stud!.put(part.x, -s * 6, part.y, 0, k);
           break;
         }
         case 'lane': {
-          const on = p.state >= 1 ? 1 : lit;
-          L.lens!.put(p.x, -0.4, p.y, p.angle, 1.55, 1, 2.3, on ? this.white : c.accent, on * 0.9);
-          L.roll!.put(p.x, -3 * on, p.y, p.angle + quarter, 0.9);
+          const on = part.state >= 1 ? 1 : lit;
+          L.lens!.put(part.x, -0.4, part.y, part.angle, 1.55, 1, 2.3, on ? this.white : c.accent, on * 0.9);
+          L.roll!.put(part.x, -3 * on, part.y, part.angle + quarter, 0.9);
           break;
         }
         case 'well': {
-          const r = p.r * DISH;
-          const pull = p.state > 3 ? Math.min(1, p.state / 460) : Math.min(1, p.state);
+          const r = part.r * DISH;
+          const pull = part.state > 3 ? Math.min(1, part.state / 460) : Math.min(1, part.state);
           m.spin = (m.spin + dt * (0.35 + 1.5 * pull)) % TAU;
-          L.well!.put(p.x, 0.4, p.y, m.spin, r, r, r, c.deep, lit * 0.2);
-          L.wellrim!.put(p.x, 0, p.y, 0, r, r, r, c.a, lit * 0.5 + 0.12 * pull);
+          L.well!.put(part.x, 0.4, part.y, m.spin, r, r, r, c.deep, lit * 0.2);
+          L.wellrim!.put(part.x, 0, part.y, 0, r, r, r, c.a, lit * 0.5 + 0.12 * pull);
           break;
         }
         case 'crystal': {
-          if (p.state >= 1 || !p.power) break;
-          const y = 25 + Math.sin(f.time * 1.8 + n) * 3;
-          L[p.power]!.put(p.x, y, p.y, f.time * 0.8 + n, 1.25, 1.25, 1.25, this.white, 0.25 + lit);
-          L.stand!.put(p.x, 0, p.y, 0);
+          if (part.state >= 1 || !part.power) break;
+          const y = 25 + Math.sin(frame.time * 1.8 + n) * 3;
+          L[part.power]!.put(
+            part.x,
+            y,
+            part.y,
+            frame.time * 0.8 + n,
+            1.25,
+            1.25,
+            1.25,
+            this.white,
+            0.25 + lit,
+          );
+          L.stand!.put(part.x, 0, part.y, 0);
           break;
         }
         case 'wall':
           break;
       }
     }
-    for (const l of w.lamps) {
-      if (!within(this.foot, l.x, l.y)) continue;
-      const i = LAND_IDS.indexOf(l.land);
+    for (const lamp of world.lamps) {
+      if (!within(this.foot, lamp.x, lamp.y)) continue;
+      const i = LAND_IDS.indexOf(lamp.land);
       const c = this.now[i]!;
       L.lens!.put(
-        l.x,
+        lamp.x,
         -0.5,
-        l.y,
+        lamp.y,
         0,
         1,
         1,
@@ -818,8 +847,8 @@ export class PartsView {
         this.tone
           .copy(c.deep)
           .multiplyScalar(1.15)
-          .lerp(c.accent, 0.12 + 0.88 * l.on),
-        l.on * 1.1,
+          .lerp(c.accent, 0.12 + 0.88 * lamp.on),
+        lamp.on * 1.1,
       );
     }
     for (const k in L) {

@@ -53,32 +53,33 @@ export class Warnings {
     this.slab = new Stamp(scene, STAMP.slab(), 90);
     this.all = [this.chevron, this.bar, this.tooth, this.claw, this.wedge, this.slab];
   }
-  update(f: Frame): void {
-    this.f = f;
-    const { world: w } = f;
-    this.z = clamp(f.camera.distance / 1050, 1, 1.45);
+  update(frame: Frame): void {
+    this.f = frame;
+    const { world: world } = frame;
+    this.z = clamp(frame.camera.distance / 1050, 1, 1.45);
     for (const s of this.all) s.begin();
     this.items.length = 0;
     this.threats.length = 0;
     this.inside = 0;
     this.insideHot = false;
-    if (w.phase === 'play') {
-      for (const h of w.holds) {
+    if (world.phase === 'play') {
+      for (const hold of world.holds) {
         if (
-          h.freedAt !== undefined ||
-          !h.awake ||
-          Math.hypot(h.x - f.visible.x, h.y - f.visible.y) > f.visible.r + h.reach
+          hold.freedAt !== undefined ||
+          !hold.awake ||
+          Math.hypot(hold.x - frame.visible.x, hold.y - frame.visible.y) > frame.visible.r + hold.reach
         )
           continue;
-        this.lanes(h);
-        this.aim(h);
-        this.act(h);
+        this.lanes(hold);
+        this.aim(hold);
+        this.act(hold);
       }
-      for (const q of w.minions) if (q.mode === 'warning' && this.sees(q, 200)) this.rush(q);
-      for (const s of w.shots) if (!s.fromPlayer) this.incoming(s);
+      for (const minion of world.minions)
+        if (minion.mode === 'warning' && this.sees(minion, 200)) this.rush(minion);
+      for (const shot of world.shots) if (!shot.fromPlayer) this.incoming(shot);
       this.items.sort((a, b) => a.eta - b.eta);
       for (let i = 0; i < Math.min(FEW, this.items.length); i++) this.items[i]!.draw();
-      if (this.inside > 0) this.brackets(w.top, this.inside, this.insideHot);
+      if (this.inside > 0) this.brackets(world.top, this.inside, this.insideHot);
       this.edges();
     }
     for (const s of this.all) s.end();
@@ -91,26 +92,26 @@ export class Warnings {
   }
   /** How far the top is; things keep clear of it so you are never hidden by your own warning. */
   private clear(x: number, y: number, r: number): boolean {
-    const s = this.f.world.top;
-    return Math.hypot(x - s.x, y - s.y) > r;
+    const top = this.f.world.top;
+    return Math.hypot(x - top.x, y - top.y) > r;
   }
 
   // ---- crystals on their way ---------------------------------------------------
-  private lanes(h: Hold): void {
-    for (const c of h.cells) {
-      if (c.hp <= 0 || !c.power || c.charge <= 0.02) continue;
-      const p = cellCentre(c);
-      const k = c.charge;
-      this.items.push({ eta: (1 - k) * 0.55 + 0.35, draw: () => this.lane(h, p, k) });
+  private lanes(hold: Hold): void {
+    for (const cell of hold.cells) {
+      if (cell.hp <= 0 || !cell.power || cell.charge <= 0.02) continue;
+      const p = cellCentre(cell);
+      const k = cell.charge;
+      this.items.push({ eta: (1 - k) * 0.55 + 0.35, draw: () => this.lane(hold, p, k) });
     }
   }
   /** Lamps come on outward from the cell; it fires as the last one lights. Soft and small: this is something you may want. */
-  private lane(h: Hold, p: Vec, k: number): void {
-    const w = this.f.world;
-    const to = target(w, 0.7);
-    const out = angleOf(p.x - h.x, p.y - h.y);
+  private lane(hold: Hold, p: Vec, k: number): void {
+    const world = this.f.world;
+    const to = target(world, 0.7);
+    const out = angleOf(p.x - hold.x, p.y - hold.y);
     const a = out + clamp(shortestTurn(out, angleOf(to.x - p.x, to.y - p.y)), -0.96, 0.96);
-    const len = clamp(Math.hypot(w.top.x - p.x, w.top.y - p.y) - 40, 70, 330);
+    const len = clamp(Math.hypot(world.top.x - p.x, world.top.y - p.y) - 40, 70, 330);
     const z = this.z;
     const n = Math.floor((len - 24) / SLOT / z);
     const lit = k * (n + 0.4);
@@ -134,32 +135,32 @@ export class Warnings {
   }
 
   // ---- black glass ------------------------------------------------------------
-  private aim(h: Hold): void {
-    const a = h.aim;
+  private aim(hold: Hold): void {
+    const a = hold.aim;
     if (!a) return;
     const eta = a.total - a.elapsed;
-    this.items.push({ eta: eta * 0.6, draw: () => this.groove(h) });
+    this.items.push({ eta: eta * 0.6, draw: () => this.groove(hold) });
   }
   /** A groove pressed into the ground. Its lips close while it hunts; once it locks they run red-hot from the organ outward, and it fires when the heat arrives. */
-  private groove(h: Hold): void {
-    const m = h.aim!;
-    const w = this.f.world;
-    const s = w.top;
+  private groove(hold: Hold): void {
+    const m = hold.aim!;
+    const world = this.f.world;
+    const top = world.top;
     const locked = m.elapsed >= m.lock;
     const rack = locked ? 1 : c01(m.elapsed / m.lock);
     const heat = locked ? c01((m.elapsed - m.lock) / Math.max(0.05, m.total - m.lock)) : 0;
     const slam = locked ? c01(1 - (m.elapsed - m.lock) / 0.1) : 0;
     const half = 13 + (1 - rack) ** 1.4 * 34 + slam * 6;
-    const from = (h.memory.extent ?? h.organ.r) + 44;
-    const o = { x: h.x, y: h.y };
+    const from = (hold.memory.extent ?? hold.organ.r) + 44;
+    const o = { x: hold.x, y: hold.y };
     const born = quart(m.elapsed / 0.18);
     const angles =
       m.pattern === 'spread' ? [m.angle, m.angle - GLASS.spread, m.angle + GLASS.spread] : [m.angle];
     angles.forEach((a, lane) => {
       const sn = Math.sin(a),
         cs = Math.cos(a);
-      const dx = s.x - o.x,
-        dy = s.y - o.y;
+      const dx = top.x - o.x,
+        dy = top.y - o.y;
       const along = dx * sn - dy * cs;
       const off = dx * cs + dy * sn;
       const end = clamp(along + 190, from + 200, lane ? 620 : 900);
@@ -230,25 +231,25 @@ export class Warnings {
   }
 
   // ---- acts --------------------------------------------------------------------
-  private act(h: Hold): void {
-    const o = h.organ;
+  private act(hold: Hold): void {
+    const organ = hold.organ;
     if (
-      !o.act ||
-      ['aim', 'draw', 'skip', 'spit', 'chew', 'glare', 'fling', 'offer'].includes(o.act) ||
-      o.windUp <= 0
+      !organ.act ||
+      ['aim', 'draw', 'skip', 'spit', 'chew', 'glare', 'fling', 'offer'].includes(organ.act) ||
+      organ.windUp <= 0
     )
       return;
-    const left = (h.memory.windFor ?? 1) * (1 - o.windUp);
-    const k = o.windUp;
-    this.items.push({ eta: left, draw: () => this.doom(h, o.act!, k) });
+    const left = (hold.memory.windFor ?? 1) * (1 - organ.windUp);
+    const k = organ.windUp;
+    this.items.push({ eta: left, draw: () => this.doom(hold, organ.act!, k) });
   }
-  private doom(h: Hold, act: string, k: number): void {
-    const m = h.memory;
-    const s = this.f.world.top;
-    const b = angleOf(s.x - h.x, s.y - h.y);
-    const out = (m.extent ?? h.organ.r) + 34;
-    const still = h.kind === 'still';
-    const tip = { x: m.tx ?? h.x, y: m.ty ?? h.y };
+  private doom(hold: Hold, act: string, k: number): void {
+    const m = hold.memory;
+    const top = this.f.world.top;
+    const b = angleOf(top.x - hold.x, top.y - hold.y);
+    const out = (m.extent ?? hold.organ.r) + 34;
+    const still = hold.kind === 'still';
+    const tip = { x: m.tx ?? hold.x, y: m.ty ?? hold.y };
     switch (act) {
       case 'tap':
         this.zone(tip, 54, k);
@@ -258,13 +259,13 @@ export class Warnings {
         this.brackets(tip, k, k > 0.8);
         break; // where the hand will close
       case 'sweep': {
-        const r = Math.min(Math.hypot(s.x - h.x, s.y - h.y), 372);
+        const r = Math.min(Math.hypot(top.x - hold.x, top.y - hold.y), 372);
         const d = m.dir ?? 1;
         const n = Math.round((1.7 * r) / SLOT);
         const from = k < 0.6 ? b : (m.b ?? b);
         for (let i = 0; i < n; i++) {
           const a = from + d * (-0.85 + (1.7 * (i + 0.5)) / n);
-          const p = pointAt(h, a, r);
+          const p = pointAt(hold, a, r);
           if (!this.clear(p.x, p.y, 40)) continue;
           const on = i < k * n;
           this.chevron.put(
@@ -283,11 +284,11 @@ export class Warnings {
       }
       case 'pinch':
       case 'fence': {
-        const r = Math.min(Math.hypot(s.x - h.x, s.y - h.y), 372);
+        const r = Math.min(Math.hypot(top.x - hold.x, top.y - hold.y), 372);
         const wide = act === 'pinch' ? 0.5 : 0.65;
         for (const e of [-1, 1])
           for (let i = 0; i < 3; i++) {
-            const p = pointAt(h, (m.b ?? b) + e * (wide - i * 0.08), r);
+            const p = pointAt(hold, (m.b ?? b) + e * (wide - i * 0.08), r);
             if (!this.clear(p.x, p.y, 40)) continue;
             const on = i < k * 3.2;
             this.chevron.put(
@@ -308,7 +309,7 @@ export class Warnings {
         const n = still ? 3 : 5;
         const turn = (m.turn ?? 0) + (still ? Math.PI / 3 : 0);
         this.rim(
-          h,
+          hold,
           156,
           k,
           Array.from({ length: n }, (_, i) => ({ angle: turn + ((i + 0.5) * TAU) / n, half: 0.27 })),
@@ -318,7 +319,7 @@ export class Warnings {
       }
       case 'shriek':
         this.rim(
-          h,
+          hold,
           Math.max(90, out),
           k,
           [0, 1, 2, 3].map((i) => ({ angle: b + 0.5 + (i * TAU) / 4, half: 0.3 })),
@@ -329,7 +330,7 @@ export class Warnings {
       case 'race':
         if (still)
           this.rim(
-            h,
+            hold,
             180,
             k,
             [0, 1, 2].map((i) => ({ angle: (m.turn ?? 0) + ((i + 0.5) * TAU) / 3, half: 0.3 })),
@@ -339,22 +340,22 @@ export class Warnings {
           const race = act === 'race';
           const cut = [0, 1, 2, 3, 4].map((i) => ({
             angle: (m.turn ?? 0) + (i * TAU) / 5 + (race ? Math.PI / 5 : 0),
-            half: race ? 0.27 : h.cells[i * 3]!.hp > 0 ? 0.01 : 0.33,
+            half: race ? 0.27 : hold.cells[i * 3]!.hp > 0 ? 0.01 : 0.33,
           }));
-          this.rim(h, 142, k, cut, 268);
+          this.rim(hold, 142, k, cut, 268);
         }
         break; // a chamber shelters what is behind it
       case 'inhale':
         for (const e of [-0.36, 0, 0.36])
           for (let i = 0; i < 4; i++) {
-            const p = pointAt(h, h.organ.facing + e, 330 - i * 34);
+            const p = pointAt(hold, hold.organ.facing + e, 330 - i * 34);
             if (!this.clear(p.x, p.y, 40)) continue;
             const on = i < k * 4.4;
             this.chevron.put(
               p.x,
               this.h(p.x, p.y),
               p.y,
-              h.organ.facing + e + Math.PI,
+              hold.organ.facing + e + Math.PI,
               1.15 - i * 0.08,
               1.1,
               1.15 - i * 0.08,
@@ -365,9 +366,9 @@ export class Warnings {
         break;
       case 'blow':
         for (let j = 0; j < 6; j++) {
-          const a = h.organ.facing + ((j - 2.5) * 1.7) / 5;
+          const a = hold.organ.facing + ((j - 2.5) * 1.7) / 5;
           for (let i = 0; i < 4; i++) {
-            const p = pointAt(h, a, 214 + i * 30);
+            const p = pointAt(hold, a, 214 + i * 30);
             if (!this.clear(p.x, p.y, 40)) continue;
             const on = i < k * 4.4;
             this.chevron.put(
@@ -385,7 +386,7 @@ export class Warnings {
         }
         break;
       case 'yank': {
-        const p = h.joints[still ? 3 : 0] ?? h;
+        const p = hold.joints[still ? 3 : 0] ?? hold;
         for (let j = 0; j < 8; j++)
           for (let i = 0; i < 2; i++) {
             const a = (j * TAU) / 8;
@@ -407,17 +408,17 @@ export class Warnings {
         break;
       }
       case 'prick': {
-        const p = h.joints[still ? 3 : 0] ?? h;
+        const p = hold.joints[still ? 3 : 0] ?? hold;
         this.zone(p, 92 - 34 * k, k);
         break;
       }
       case 'answer':
-        if (h.organ.phase > 0)
-          for (const e of h.organ.phase > 1 ? [-0.24, 0, 0.24] : [-0.13, 0.13]) {
-            const j = h.joints[0] ?? h;
-            const a = angleOf(j.x - h.x, j.y - h.y) + e;
+        if (hold.organ.phase > 0)
+          for (const e of hold.organ.phase > 1 ? [-0.24, 0, 0.24] : [-0.13, 0.13]) {
+            const j = hold.joints[0] ?? hold;
+            const a = angleOf(j.x - hold.x, j.y - hold.y) + e;
             for (let i = 0; i < 6; i++) {
-              const p = pointAt(h, a, out + i * 34);
+              const p = pointAt(hold, a, out + i * 34);
               if (!this.clear(p.x, p.y, 38)) continue;
               const on = i < k * 6.3;
               this.chevron.put(
@@ -501,46 +502,57 @@ export class Warnings {
   }
 
   // ---- minions and the edge of sight --------------------------------------------
-  private rush(q: Minion): void {
-    const k = c01(q.flash);
+  private rush(minion: Minion): void {
+    const k = c01(minion.flash);
     this.items.push({
       eta: 0.5 * (1 - k) + 0.3,
       draw: () => {
-        const len = q.kind === 'lump' ? 6 : 5;
+        const len = minion.kind === 'lump' ? 6 : 5;
         for (let i = 0; i < len; i++) {
-          const p = pointAt(q, q.facing, 40 + i * SLOT * 0.95);
+          const p = pointAt(minion, minion.facing, 40 + i * SLOT * 0.95);
           if (!this.clear(p.x, p.y, 36)) continue;
           const on = i < k * len;
-          const s = (q.kind === 'lump' ? 1.35 : 0.9) * (1 - i * 0.07);
-          this.chevron.put(p.x, this.h(p.x, p.y), p.y, q.facing, s, 1.1, s, on ? WARN : DARK, on ? 0.95 : 0);
+          const s = (minion.kind === 'lump' ? 1.35 : 0.9) * (1 - i * 0.07);
+          this.chevron.put(
+            p.x,
+            this.h(p.x, p.y),
+            p.y,
+            minion.facing,
+            s,
+            1.1,
+            s,
+            on ? WARN : DARK,
+            on ? 0.95 : 0,
+          );
         }
       },
     });
-    this.threats.push({ x: q.x, y: q.y, eta: 1.2 - k });
+    this.threats.push({ x: minion.x, y: minion.y, eta: 1.2 - k });
   }
-  private incoming(s: Shot): void {
-    const t = this.f.world.top;
-    if (s.ring) {
-      const d = Math.hypot(t.x - s.x, t.y - s.y) - s.r;
-      if (d > 0) this.threats.push({ x: s.x, y: s.y, eta: d / s.ring.speed });
+  private incoming(shot: Shot): void {
+    const top = this.f.world.top;
+    if (shot.ring) {
+      const d = Math.hypot(top.x - shot.x, top.y - shot.y) - shot.r;
+      if (d > 0) this.threats.push({ x: shot.x, y: shot.y, eta: d / shot.ring.speed });
       return;
     }
-    if (s.power) return;
-    const rx = t.x - s.x,
-      ry = t.y - s.y;
-    const vx = s.vx - t.vx,
-      vy = s.vy - t.vy;
+    if (shot.power) return;
+    const rx = top.x - shot.x,
+      ry = top.y - shot.y;
+    const vx = shot.vx - top.vx,
+      vy = shot.vy - top.vy;
     const v2 = vx * vx + vy * vy;
     if (v2 < 1) return;
     const eta = (rx * vx + ry * vy) / v2;
     if (eta < 0 || eta > 1.6) return;
-    if (Math.hypot(rx - vx * eta, ry - vy * eta) < 90) this.threats.push({ x: s.x, y: s.y, eta });
+    if (Math.hypot(rx - vx * eta, ry - vy * eta) < 90) this.threats.push({ x: shot.x, y: shot.y, eta });
   }
   /** Out of sight: a red-hot splinter stands at the rim of the picture, on the side it comes from. */
   private edges(): void {
-    const { lens, world: w } = this.f;
-    for (const h of w.holds)
-      if (h.aim) this.threats.push({ x: h.aim.from.x, y: h.aim.from.y, eta: h.aim.total - h.aim.elapsed });
+    const { lens, world: world } = this.f;
+    for (const hold of world.holds)
+      if (hold.aim)
+        this.threats.push({ x: hold.aim.from.x, y: hold.aim.from.y, eta: hold.aim.total - hold.aim.elapsed });
     this.threats.sort((a, b) => a.eta - b.eta);
     let n = 0;
     const M = 0.9;
@@ -555,7 +567,7 @@ export class Warnings {
       x *= k;
       y *= k;
       const from = this.d.set(x, y, 0.5).unproject(lens).sub(lens.position);
-      const g = this.h(w.top.x, w.top.y) + 24;
+      const g = this.h(world.top.x, world.top.y) + 24;
       const s = (g - lens.position.y) / (from.y || -1);
       if (s <= 0) continue;
       const gx = lens.position.x + from.x * s;

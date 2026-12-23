@@ -85,10 +85,10 @@ test('sound: a flood of events never stacks past the voice cap', () => {
   const f = fake();
   const s = new Sound();
   s.attach(f.ctx);
-  const w = makeWorld();
-  w.phase = 'play';
-  const { x, y } = w.top;
-  const hold = w.holds[0]!.id;
+  const world = makeWorld();
+  world.phase = 'play';
+  const { x, y } = world.top;
+  const hold = world.holds[0]!.id;
   let most = 0;
   const flood: GameEvent[] = [
     { type: 'break', holdId: hold, cell: 0, x, y, angle: 0, power: 'push' },
@@ -102,9 +102,9 @@ test('sound: a flood of events never stacks past the voice cap', () => {
   ];
   for (let i = 0; i < 240; i++) {
     f.at(i / 60);
-    w.time = i / 60;
+    world.time = i / 60;
     s.update(
-      w,
+      world,
       i === 60
         ? [...flood, { type: 'freed', holdId: hold }, { type: 'word', holdId: hold, word: 'go', x, y }]
         : flood,

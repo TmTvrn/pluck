@@ -78,11 +78,11 @@ function rounded(
           else idx.push(q, r + 1, q + 1, q, r, r + 1);
         }
     }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setIndex(idx);
-  return g;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geometry.setIndex(idx);
+  return geometry;
 }
 /** A soft-edged block w (x) by h (y) by d (z), standing on y = 0. Small bevels get fewer steps. */
 export const slab = (w: number, h: number, d: number, bevel = 5): G =>
@@ -146,9 +146,10 @@ export function tube(
 /** Merges plain geometries, keeping only position and normal. */
 export function join(list: readonly G[]): G {
   const all = list.map((g) => {
-    const q = g.index ? g.toNonIndexed() : g.clone();
-    for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k);
-    return q;
+    const geometry = g.index ? g.toNonIndexed() : g.clone();
+    for (const k of Object.keys(geometry.attributes))
+      if (k !== 'position' && k !== 'normal') geometry.deleteAttribute(k);
+    return geometry;
   });
   const m = mergeGeometries(all);
   if (!m) throw new Error('join');
@@ -185,15 +186,15 @@ export function fuse(pieces: readonly Piece[]): G {
     g.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(n).fill(p.tint ? 1 : 0), 1));
     return g;
   });
-  const m = mergeGeometries(all);
-  if (!m) throw new Error('fuse');
-  return m;
+  const geometry = mergeGeometries(all);
+  if (!geometry) throw new Error('fuse');
+  return geometry;
 }
 
 /** Flat facets with bright cut edges: gives any low geometry the aEdge input that crystal() draws. */
 export function facet(src: G): G {
-  const g = src.index ? src.toNonIndexed() : src;
-  const p = g.attributes.position!;
+  const geometry = src.index ? src.toNonIndexed() : src;
+  const p = geometry.attributes.position!;
   const key = (i: number): string =>
     `${Math.round(p.getX(i) * 50)},${Math.round(p.getY(i) * 50)},${Math.round(p.getZ(i) * 50)}`;
   const sides = [
@@ -254,9 +255,9 @@ export function facet(src: G): G {
 }
 /** Merges facet() results. */
 export function cluster(list: readonly G[]): G {
-  const m = mergeGeometries(list as G[]);
-  if (!m) throw new Error('cluster');
-  return m;
+  const geometry = mergeGeometries(list as G[]);
+  if (!geometry) throw new Error('cluster');
+  return geometry;
 }
 type Ring = readonly (readonly [number, number, number])[];
 /** Skins rings of equal count from top to bottom, capping both ends. Rings run anticlockwise seen from the top. */
@@ -284,9 +285,9 @@ function loft(rings: readonly Ring[]): G {
     });
   }
   cap(rings[rings.length - 1]!, false);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return g;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return geometry;
 }
 const ring = (n: number, y: number, r: number | ((a: number) => number), off = 0): Ring =>
   Array.from({ length: n }, (_, i) => {

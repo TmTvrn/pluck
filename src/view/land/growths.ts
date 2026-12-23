@@ -34,8 +34,8 @@ ${o.sway ? `{float b=up*up*${f(o.sway)}*(.25+wk.x);transformed.x+=b*sin(uTime*1.
 ${o.parts ? `{vec2 d=at.xz-uTop.xy;float l=length(d)+.01;float k=1.-smoothstep(uTop.w*.45,uTop.w*1.25,l);vec2 g=(vec4(d.x/l,0.,d.y/l,0.)*instanceMatrix).xz/(size*size);transformed.xz+=g*k*up*(1.1+.3*sin(uTime*30.+ph*20.));transformed.y*=1.-.55*k;}` : ''}
 COLOUR}
 #include <project_vertex>`;
-  m.onBeforeCompile = (s, r) => {
-    was.call(m, s, r);
+  m.onBeforeCompile = (s, renderer) => {
+    was.call(m, s, renderer);
     Object.assign(s.uniforms, WAKE_UNIFORMS);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${WAKE}`)
@@ -633,14 +633,13 @@ export class Growths {
     );
     const q = seededRandom(77);
     const lieAt = newLie();
-    const accent = Object.fromEntries(LAND_IDS.map((id) => [id, new THREE.Color(LOOK[id].accent)])) as Record<
-      LandId,
-      THREE.Color
-    >;
+    const accent = Object.fromEntries(
+      LAND_IDS.map((landId) => [landId, new THREE.Color(LOOK[landId].accent)]),
+    ) as Record<LandId, THREE.Color>;
     const plain = new THREE.Color(1, 1, 1);
     const kind = (x: number, y: number): keyof typeof FLORA => {
-      const id = LAND_IDS[nearest(x, y)]!;
-      if (id !== 'plaster') return id;
+      const landId = LAND_IDS[nearest(x, y)]!;
+      if (landId !== 'plaster') return landId;
       const l = LANDS.find((o) => o.id === 'plaster')!;
       return LAND_IDS[cast(x - l.x, y - l.y)] as keyof typeof FLORA;
     };
@@ -679,17 +678,20 @@ export class Growths {
     // Open ground: small soft things in drifts, and panes; never where anything rolls, rides or stands.
     const rails = allGrooves();
     const clear = (x: number, y: number, m: number): boolean => {
-      for (const g of rails) {
-        const d = Math.hypot(x - g.x, y - g.y);
-        if (g.spiral ? d < g.r + m : Math.abs(d - g.r) < m) return false;
-        if (g.holdId && d < g.r + m) return false;
+      for (const rail of rails) {
+        const d = Math.hypot(x - rail.x, y - rail.y);
+        if (rail.spiral ? d < rail.r + m : Math.abs(d - rail.r) < m) return false;
+        if (rail.holdId && d < rail.r + m) return false;
       }
-      for (const p of PARTS) {
-        const r = (p.kind === 'well' ? p.r * DISH : p.r) + m;
-        const dx = p.x2 - p.x;
-        const dy = p.y2 - p.y;
-        const t = Math.min(1, Math.max(0, ((x - p.x) * dx + (y - p.y) * dy) / (dx * dx + dy * dy || 1)));
-        if (Math.hypot(x - p.x - dx * t, y - p.y - dy * t) < r) return false;
+      for (const part of PARTS) {
+        const r = (part.kind === 'well' ? part.r * DISH : part.r) + m;
+        const dx = part.x2 - part.x;
+        const dy = part.y2 - part.y;
+        const t = Math.min(
+          1,
+          Math.max(0, ((x - part.x) * dx + (y - part.y) * dy) / (dx * dx + dy * dy || 1)),
+        );
+        if (Math.hypot(x - part.x - dx * t, y - part.y - dy * t) < r) return false;
       }
       return true;
     };
@@ -730,8 +732,8 @@ export class Growths {
   get counts(): number[] {
     return this.beds.map((b) => b.plants.length);
   }
-  update(f: Frame): void {
-    const o = footprint(f, this.foot, 210);
+  update(frame: Frame): void {
+    const o = footprint(frame, this.foot, 210);
     const h = this.had;
     const step = 80;
     if (
@@ -742,7 +744,7 @@ export class Growths {
     )
       return;
     Object.assign(h, o);
-    const most = f.quality > 0.8 ? 1e9 : 60;
+    const most = frame.quality > 0.8 ? 1e9 : 60;
     for (const b of this.beds) b.gather(o, most);
   }
 }

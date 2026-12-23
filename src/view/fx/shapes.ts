@@ -102,16 +102,16 @@ export function tuft(): THREE.BufferGeometry {
   return smooth(g);
 }
 /** Normals of a sphere-like lump, so it reads as one soft body although its corners are not shared. */
-function smooth(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  const p = g.attributes.position!;
+function smooth(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = geometry.attributes.position!;
   const n = new Float32Array(p.count * 3);
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++)
     v.fromBufferAttribute(p, i)
       .normalize()
       .toArray(n, i * 3);
-  g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
-  return g;
+  geometry.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  return geometry;
 }
 /** A torn piece of a rubber wall, twenty units each way: soft corners, no two faces square. */
 export const LUMP = 20;
@@ -140,8 +140,8 @@ type Patch = (s: { vertexShader: string; fragmentShader: string }) => void;
 function patched<T extends THREE.Material>(m: T, key: string, fn: Patch): T {
   const was = m.onBeforeCompile;
   const k = m.customProgramCacheKey;
-  m.onBeforeCompile = (s, r) => {
-    was.call(m, s, r);
+  m.onBeforeCompile = (s, renderer) => {
+    was.call(m, s, renderer);
     fn(s);
   };
   m.customProgramCacheKey = () => `${k.call(m)}+${key}`;
@@ -201,17 +201,17 @@ export class Stamp {
     shadow = false,
   ) {
     Stamp.stuff ??= lampStuff();
-    const k = (this.mesh = new THREE.InstancedMesh(geo, Stamp.stuff, cap));
+    const mesh = (this.mesh = new THREE.InstancedMesh(geo, Stamp.stuff, cap));
     this.lit = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
     geo.setAttribute('aLit', this.lit);
-    k.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    for (const a of [k.instanceMatrix, k.instanceColor, this.lit]) a.setUsage(THREE.DynamicDrawUsage);
-    k.castShadow = shadow;
-    k.receiveShadow = true;
-    k.frustumCulled = false;
-    k.count = 0;
-    k.visible = false;
-    scene.add(k);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    for (const a of [mesh.instanceMatrix, mesh.instanceColor, this.lit]) a.setUsage(THREE.DynamicDrawUsage);
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.visible = false;
+    scene.add(mesh);
   }
   begin(): void {
     this.n = 0;
@@ -330,18 +330,18 @@ export class Beads {
         const b = i * (K + 1) + j;
         idx.push(b, b + K + 1, b + 1, b + 1, b + K + 1, b + K + 2);
       }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute(
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geometry.setAttribute(
       'normal',
       new THREE.Float32BufferAttribute(
         pos.map((_, i) => (i % 3 === 1 ? 1 : 0)),
         3,
       ),
     );
-    g.setIndex(idx);
+    geometry.setIndex(idx);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    g.setAttribute('aBead', this.a);
+    geometry.setAttribute('aBead', this.a);
     const mat = patched(
       rippled(matte({ color: '#ffffff', feel: 'rubber', scale: 0.5, glow: '#e8c0a8' })),
       'bead',
@@ -359,13 +359,13 @@ export class Beads {
           .replace('vObj=position', 'vObj=transformed');
       },
     );
-    const k = (this.mesh = new THREE.InstancedMesh(g, mat, cap));
-    k.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    k.receiveShadow = true;
-    k.frustumCulled = false;
-    k.count = 0;
-    k.visible = false;
-    scene.add(k);
+    const mesh = (this.mesh = new THREE.InstancedMesh(geometry, mat, cap));
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.visible = false;
+    scene.add(mesh);
   }
   clear(): void {
     this.list.length = 0;

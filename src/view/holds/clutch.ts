@@ -88,8 +88,8 @@ export class Clutch extends Body {
   private core = new THREE.Group();
   private sq = { value: 0 };
   private still: Vec[] | undefined;
-  constructor(h: Hold, scene: THREE.Scene) {
-    super(h, scene);
+  constructor(hold: Hold, scene: THREE.Scene) {
+    super(hold, scene);
     this.reach = 420;
     const s = this.skin;
     const o = { color: '#ffffff', mixed: true, scale: 0.55, glow: s.glow } as const;
@@ -170,11 +170,11 @@ export class Clutch extends Body {
       this.mood,
       this.root,
     );
-    const g = sheet(34, 7, 176, 3.3, 10, 30);
+    const geometry = sheet(34, 7, 176, 3.3, 10, 30);
     const u = { uSlack: this.slack, uTug: this.tug, uStitch: { value: s.pale } };
     for (let i = 0; i < 3; i++) {
-      const q = lump(
-        g,
+      const mesh = lump(
+        geometry,
         {
           color: i === 1 ? s.dark.clone().lerp(s.main, 0.25) : s.dark,
           feel: 'weave',
@@ -185,47 +185,47 @@ export class Clutch extends Body {
         this.root,
         STRAP(u),
       );
-      this.straps.push(q);
+      this.straps.push(mesh);
     }
   }
   private cup: THREE.Mesh;
   protected override pools(): Pool[] {
     return [this.pads, this.bones, this.tips];
   }
-  protected live(_f: Frame, _events: readonly GameEvent[]): void {
-    const { h, dt, t, free } = this;
-    const o = h.organ;
+  protected live(_frame: Frame, _events: readonly GameEvent[]): void {
+    const { hold, dt, t, free } = this;
+    const organ = hold.organ;
     const s = this.skin;
-    const m = h.memory;
+    const m = hold.memory;
     const asleep = 1 - ease(this.awake);
-    const base = Math.atan2((h.joints[0]?.x ?? h.x) - h.x, h.y - (h.joints[0]?.y ?? h.y));
-    if (free && !this.still) this.still = h.joints.map((j) => ({ x: j.x, y: j.y }));
+    const base = Math.atan2((hold.joints[0]?.x ?? hold.x) - hold.x, hold.y - (hold.joints[0]?.y ?? hold.y));
+    if (free && !this.still) this.still = hold.joints.map((joint) => ({ x: joint.x, y: joint.y }));
     if (!free) this.still = undefined;
     const let1 = ease((free - 0.2) / 1.6);
     const waving =
       ease((free - 1.9) / 0.6) * (free < 6.5 ? 1 : 0.35 + 0.65 * ease(Math.sin(t * 0.33) * 3 - 1.6));
-    const fist = o.act === 'fist';
-    const going = o.windUp === 0;
+    const fist = organ.act === 'fist';
+    const going = organ.windUp === 0;
     for (let f = 0; f < 5; f++) {
       const j0 = f * 5;
       let last = 0;
-      while (last < 4 && h.cells[f * 4 + last]!.hp > 0) last++;
+      while (last < 4 && hold.cells[f * 4 + last]!.hp > 0) last++;
       const alive = free ? 4 : last;
-      const active = o.act && !fist && (m.f === f || m.g === f);
+      const active = organ.act && !fist && (m.f === f || m.g === f);
       let up = active
-        ? o.act === 'fence' || o.act === 'pinch'
+        ? organ.act === 'fence' || organ.act === 'pinch'
           ? 0.25
           : going
             ? m.grip
               ? 0.75
               : -0.3
-            : 0.2 + 0.8 * o.windUp
+            : 0.2 + 0.8 * organ.windUp
         : fist
           ? going
             ? -0.25
-            : 0.7 * o.windUp
+            : 0.7 * organ.windUp
           : 0;
-      if (o.stunLeft > 0) up = 0.12 * Math.sin(t * 9 + f);
+      if (organ.stunLeft > 0) up = 0.12 * Math.sin(t * 9 + f);
       up = up * (1 - asleep) - 0.12 * asleep;
       const a = base + (f * TAU) / 5;
       const waver = f === 1 || f === 2 || f === 4 ? 0.35 : 1;
@@ -237,8 +237,8 @@ export class Clutch extends Body {
       let lean = a;
       const own: Vec[] = [];
       if (free) {
-        px = h.x + Math.sin(a) * 80;
-        py = h.y - Math.cos(a) * 80;
+        px = hold.x + Math.sin(a) * 80;
+        py = hold.y - Math.cos(a) * 80;
         own.push({ x: px, y: py });
         for (let k = 0; k < 4; k++) {
           lean = a + hello * 0.34 * Math.sin(t * 5.2 + f - k * 0.5) + flex * (k - 1) * 0.5;
@@ -249,8 +249,8 @@ export class Clutch extends Body {
         }
       }
       const place = (k: number): Vec => {
-        const j = h.joints[j0 + k]!;
-        if (!free) return j;
+        const joint = hold.joints[j0 + k]!;
+        if (!free) return joint;
         const q = this.still![j0 + k]!;
         const w = own[k]!;
         return { x: q.x + (w.x - q.x) * let1, y: q.y + (w.y - q.y) * let1 };
@@ -261,37 +261,37 @@ export class Clutch extends Body {
         up,
         alive,
         dt,
-        (k) => (k ? h.cells[f * 4 + k - 1]!.r : 32),
+        (k) => (k ? hold.cells[f * 4 + k - 1]!.r : 32),
         (k) => T.c.copy(k % 2 ? s.main : s.alt),
         heat,
         t + f,
       );
       for (let k = 0; k < 4; k++) {
         const i = f * 4 + k;
-        const c = h.cells[i]!;
+        const cell = hold.cells[i]!;
         const p = place(k + 1);
-        const ox = c.x;
-        const oy = c.y;
+        const ox = cell.x;
+        const oy = cell.y;
         if (free) {
-          c.x = p.x;
-          c.y = p.y;
+          cell.x = p.x;
+          cell.y = p.y;
         }
         const y = hs[k + 1]! + 5;
         const prev = place(k);
         const yaw = -Math.atan2(p.x - prev.x, prev.y - p.y);
-        if (c.hp > 0 || free || c.reload > 0)
-          this.knob(c, i, k === 3 && !c.power ? this.tips : this.pads, {
+        if (cell.hp > 0 || free || cell.reload > 0)
+          this.knob(cell, i, k === 3 && !cell.power ? this.tips : this.pads, {
             y,
             unit: CUSHION,
-            stone: c.r * 0.58,
+            stone: cell.r * 0.58,
             seat: 0.6,
             stay: true,
             yaw,
             color: k % 2 ? s.main : s.pale,
           });
         if (free) {
-          c.x = ox;
-          c.y = oy;
+          cell.x = ox;
+          cell.y = oy;
         }
       }
     }
@@ -299,9 +299,9 @@ export class Clutch extends Body {
     const wide = free ? ease((free - 0.5) / 1.3) : this.parted();
     this.slack.value = clamp(this.part.to(wide, dt), -0.05, 1.25);
     this.tug.value = this.trembling(2, this.wind) + (this.calm ? 0 : Math.sin(t * 2.2) * 0.15);
-    this.straps.forEach((q, i) => {
-      q.rotation.y = -base + (i * TAU) / 3 + 0.3;
-      q.position.y = i * 2.2 - this.slack.value * i * 0.6;
+    this.straps.forEach((mesh, i) => {
+      mesh.rotation.y = -base + (i * TAU) / 3 + 0.3;
+      mesh.position.y = i * 2.2 - this.slack.value * i * 0.6;
     });
     const beat = Math.max(0, Math.sin(t * (free ? 2.4 : 4 + 5 * this.wind + 3 * this.fright))) ** 4;
     this.sq.value = (beat * 1.2 - 0.3) * (1 - asleep * 0.8);

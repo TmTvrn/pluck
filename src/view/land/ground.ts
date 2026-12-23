@@ -11,8 +11,8 @@ import { CAST_GLSL, LAND_IDS, cast, groundAt, lie, near2, nearest, newLie, ss, v
 import { WAKE, WAKE_UNIFORMS } from './wake.ts';
 const TILE = 1000;
 const col = (c: string): THREE.Color => new THREE.Color(c);
-const INK = LAND_IDS.map((id) => {
-  const l = LOOK[id];
+const INK = LAND_IDS.map((landId) => {
+  const l = LOOK[landId];
   return {
     deep: col(l.deep),
     mid: col(l.mid),
@@ -21,9 +21,9 @@ const INK = LAND_IDS.map((id) => {
     accent: col(l.accent),
   };
 });
-const flood = LAND_IDS.map((id) => {
-  const l = LOOK[id];
-  const f = id === 'plaster' ? l : FLOOD[id];
+const flood = LAND_IDS.map((landId) => {
+  const l = LOOK[landId];
+  const f = landId === 'plaster' ? l : FLOOD[landId];
   const m = (k: 'deep' | 'mid' | 'ridge' | 'vein' | 'accent', t: number): THREE.Color =>
     col(l[k]).lerp(col(f[k]), t);
   return {
@@ -47,16 +47,16 @@ function paint(x: number, y: number, n: number, g: number): void {
   c.lerp(k.vein, Math.min(1, o.vein * 0.75 + ss(0.45, 0.8, vn(x / 1100, y / 1100, 71)) * 0.35));
   c.lerp(k.ridge, ss(60, 320, g) * 0.42);
   rid.copy(k.ridge);
-  for (const h of HOLDS)
-    if (h.land === l.id) {
-      const r = outerRail(h);
+  for (const spec of HOLDS)
+    if (spec.land === l.id) {
+      const r = outerRail(spec);
       c.lerp(
         c2.copy(k.deep).lerp(k.mid, 0.12),
-        (l.id === 'plaster' ? 0.7 : 0.8) * (1 - ss(r * 0.7, r + 300, Math.hypot(x - h.x, y - h.y))),
+        (l.id === 'plaster' ? 0.7 : 0.8) * (1 - ss(r * 0.7, r + 300, Math.hypot(x - spec.x, y - spec.y))),
       );
     }
 }
-const WELLS = PARTS.filter((p) => p.kind === 'well');
+const WELLS = PARTS.filter((part) => part.kind === 'well');
 function tile(x0: number, y0: number, size: number, cells: number, sink: number): THREE.BufferGeometry {
   const W = cells + 5;
   const step = size / cells;
@@ -88,7 +88,7 @@ function tile(x0: number, y0: number, size: number, cells: number, sink: number)
         field.set([o.pick, o.crisp, o.ax, o.ay], q * 4);
         loose[q] = wildly;
         let down = sink;
-        for (const w of WELLS) if (Math.hypot(x - w.x, y - w.y) < w.r * DISH) down += 34;
+        for (const part of WELLS) if (Math.hypot(x - part.x, y - part.y) < part.r * DISH) down += 34;
         pos.set([x - x0, g - down, y - y0], q * 3);
       }
     }
@@ -157,15 +157,17 @@ function groundMaterial(): THREE.Material {
     envMapIntensity: 0.55,
     vertexColors: true,
   });
-  const glow = LAND_IDS.map((id) => col(LOOK[id].glow));
+  const glow = LAND_IDS.map((landId) => col(LOOK[landId].glow));
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, LIGHT, feelUniforms(), WAKE_UNIFORMS, {
       uGlows: { value: glow },
-      uFine: { value: LAND_IDS.map((id) => FINE[id]) },
-      uEdge: { value: LAND_IDS.map((id) => col(LOOK[id].mid).multiplyScalar(0.8)) },
+      uFine: { value: LAND_IDS.map((landId) => FINE[landId]) },
+      uEdge: { value: LAND_IDS.map((landId) => col(LOOK[landId].mid).multiplyScalar(0.8)) },
       uPour: { value: flood.map((f) => f.mid.clone().multiplyScalar(0.8)) },
-      uCoat: { value: LAND_IDS.map((id) => COAT[id]) },
-      uFeelOf: { value: LAND_IDS.map((id) => new THREE.Vector2(FEEL_ID[BASE[id]], FEEL_ID[RIDGE[id]])) },
+      uCoat: { value: LAND_IDS.map((landId) => COAT[landId]) },
+      uFeelOf: {
+        value: LAND_IDS.map((landId) => new THREE.Vector2(FEEL_ID[BASE[landId]], FEEL_ID[RIDGE[landId]])),
+      },
     });
     s.vertexShader = s.vertexShader
       .replace(
@@ -222,20 +224,20 @@ outgoingLight+=diffuseColor.rgb*wk.y*.5+uGlows[ln]*wk.y*wk.y*.16;}
 export function buildGround(): THREE.Group {
   const root = new THREE.Group();
   const m = groundMaterial();
-  const add = (g: THREE.BufferGeometry, x: number, z: number, level = 0, sharp = false): void => {
-    const q = new THREE.Mesh(g, m);
-    q.position.set(x, 0, z);
-    q.receiveShadow = true;
-    q.matrixAutoUpdate = false;
-    q.updateMatrix();
-    q.userData.level = level;
-    q.userData.sharp = sharp;
-    root.add(q);
+  const add = (geometry: THREE.BufferGeometry, x: number, z: number, level = 0, sharp = false): void => {
+    const mesh = new THREE.Mesh(geometry, m);
+    mesh.position.set(x, 0, z);
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    mesh.userData.level = level;
+    mesh.userData.sharp = sharp;
+    root.add(mesh);
   };
   /** The same tile through every other point, for when the lens is far back. */
-  const thin = (g: THREE.BufferGeometry, cells: number): THREE.BufferGeometry => {
+  const thin = (geometry: THREE.BufferGeometry, cells: number): THREE.BufferGeometry => {
     const t = new THREE.BufferGeometry();
-    for (const k in g.attributes) t.setAttribute(k, g.attributes[k]!);
+    for (const k in geometry.attributes) t.setAttribute(k, geometry.attributes[k]!);
     const n = cells + 1;
     const idx: number[] = [];
     for (let j = 0; j < cells; j += 2)
@@ -244,7 +246,7 @@ export function buildGround(): THREE.Group {
         idx.push(a, a + 2 * n, a + 2, a + 2, a + 2 * n, a + 2 * n + 2);
       }
     t.setIndex(idx);
-    t.boundingSphere = g.boundingSphere;
+    t.boundingSphere = geometry.boundingSphere;
     return t;
   };
   const fine = (x: number, y: number): boolean =>
@@ -254,12 +256,12 @@ export function buildGround(): THREE.Group {
       const x = i * TILE;
       const y = j * TILE;
       if (fine(x + 1, y + 1)) {
-        const id = LAND_IDS[nearest(x + 500, y + 500)]!;
+        const landId = LAND_IDS[nearest(x + 500, y + 500)]!;
         const far = outside(x + 500, y + 500);
-        const n = far > 650 ? 40 : id === 'marrow' || id === 'gill' || id === 'tendon' ? 68 : 42;
-        const g = tile(x, y, TILE, n, 0);
-        add(g, x, y, 1, n > 60);
-        add(thin(g, n), x, y, 2, n > 60);
+        const n = far > 650 ? 40 : landId === 'marrow' || landId === 'gill' || landId === 'tendon' ? 68 : 42;
+        const geometry = tile(x, y, TILE, n, 0);
+        add(geometry, x, y, 1, n > 60);
+        add(thin(geometry, n), x, y, 2, n > 60);
       }
     }
   const S = 24000;

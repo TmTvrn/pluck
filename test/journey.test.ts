@@ -3,27 +3,27 @@ import assert from 'node:assert/strict';
 import { Game, TICK } from '../src/game.ts';
 import { Voyager } from './voyager.ts';
 test('the whole game can be played, from the first Hold to the ending, by travelling there', () => {
-  const g = new Game();
+  const game = new Game();
   const v = new Voyager(1, 3);
-  g.start();
+  game.start();
   const freed: string[] = [];
   let topples = 0;
   let parts = 0;
   let busiest = 0;
   let t = 0;
-  for (; t < 60 * 60 && g.world.phase !== 'ending'; t += TICK) {
-    g.tick(v.intent(g.world));
-    busiest = Math.max(busiest, g.world.shots.length + g.world.minions.length);
-    for (const e of g.drain()) {
-      if (e.type === 'freed') freed.push(`${e.holdId}@${Math.round(t)}`);
-      if (e.type === 'topple') topples++;
-      if (e.type === 'part') parts++;
+  for (; t < 60 * 60 && game.world.phase !== 'ending'; t += TICK) {
+    game.tick(v.intent(game.world));
+    busiest = Math.max(busiest, game.world.shots.length + game.world.minions.length);
+    for (const event of game.drain()) {
+      if (event.type === 'freed') freed.push(`${event.holdId}@${Math.round(t)}`);
+      if (event.type === 'topple') topples++;
+      if (event.type === 'part') parts++;
     }
-    assert.ok(Number.isFinite(g.world.top.x + g.world.top.y + g.world.top.spin));
+    assert.ok(Number.isFinite(game.world.top.x + game.world.top.y + game.world.top.spin));
   }
   console.log(
-    `journey ${Math.round(t)} s, topples ${topples}, parts hit ${parts}, busiest ${busiest}, score ${g.world.score}, ${freed.join(' ')} | ${g.world.phase} in ${g.world.currentLand} at ${Math.round(g.world.top.x)},${Math.round(g.world.top.y)} ${g.world.top.mode}`,
+    `journey ${Math.round(t)} s, topples ${topples}, parts hit ${parts}, busiest ${busiest}, score ${game.world.score}, ${freed.join(' ')} | ${game.world.phase} in ${game.world.currentLand} at ${Math.round(game.world.top.x)},${Math.round(game.world.top.y)} ${game.world.top.mode}`,
   );
-  assert.equal(g.world.phase, 'ending');
+  assert.equal(game.world.phase, 'ending');
   assert.equal(freed.length, 6);
 });

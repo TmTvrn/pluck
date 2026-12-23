@@ -41,16 +41,16 @@ const MOODS = [
   { inhale: 700, breath: 2.7, waves: 4, shot: 225, rest: 1.5, turn: 1.1, sway: 0.7 },
 ] as const;
 /** Spat out toward something springy if there is anything in front of it. */
-function aside(w: World, h: Hold): number {
-  let best = h.organ.facing;
+function aside(world: World, hold: Hold): number {
+  let best = hold.organ.facing;
   let low = 1.1;
-  for (const p of w.parts) {
-    if (p.kind !== 'bumper') continue;
-    const v: Vec = p;
-    const d = Math.hypot(v.x - h.x, v.y - h.y);
+  for (const part of world.parts) {
+    if (part.kind !== 'bumper') continue;
+    const v: Vec = part;
+    const d = Math.hypot(v.x - hold.x, v.y - hold.y);
     if (d > 900) continue;
-    const a = angleOf(v.x - h.x, v.y - h.y);
-    const off = Math.abs(shortestTurn(h.organ.facing, a));
+    const a = angleOf(v.x - hold.x, v.y - hold.y);
+    const off = Math.abs(shortestTurn(hold.organ.facing, a));
     if (off < low) {
       low = off;
       best = a;
@@ -63,54 +63,66 @@ const SPAN = 1.7;
 const GALE = 290;
 const WAVE = 0.5;
 /** Anything small that reaches the open throat goes down. What it was decides how that feels. */
-export function swallow(w: World, h: Hold): void {
-  const m = h.memory;
-  const o = h.organ;
-  for (const s of w.shots) {
-    if (s.ring || s.life <= 0 || s.age >= s.life || (!s.fromPlayer && s.age < 0.7)) continue;
-    const d = Math.hypot(s.x - h.x, s.y - h.y);
-    if (d > o.r + s.r + 16) continue;
-    s.life = 0;
+export function swallow(world: World, hold: Hold): void {
+  const m = hold.memory;
+  const organ = hold.organ;
+  for (const shot of world.shots) {
+    if (shot.ring || shot.life <= 0 || shot.age >= shot.life || (!shot.fromPlayer && shot.age < 0.7))
+      continue;
+    const d = Math.hypot(shot.x - hold.x, shot.y - hold.y);
+    if (d > organ.r + shot.r + 16) continue;
+    shot.life = 0;
     m.full = Math.min(1, m.full! + 0.2);
-    if (s.fromPlayer) {
-      if (s.power === 'mend') {
-        stunOrgan(w, h, s.hot ? 2.8 : 2);
+    if (shot.fromPlayer) {
+      if (shot.power === 'mend') {
+        stunOrgan(world, hold, shot.hot ? 2.8 : 2);
         return;
       }
-      const nasty = s.power === 'burst';
-      damageOrgan(w, h, (nasty ? 3 : 1) + (s.hot ? 1 : 0), s.x, s.y);
+      const nasty = shot.power === 'burst';
+      damageOrgan(world, hold, (nasty ? 3 : 1) + (shot.hot ? 1 : 0), shot.x, shot.y);
       if (nasty) {
-        w.events.push({ type: 'blast', x: s.x, y: s.y, r: 90 });
-        if (h.freedAt === undefined) stunOrgan(w, h, 1.4);
+        world.events.push({ type: 'blast', x: shot.x, y: shot.y, r: 90 });
+        if (hold.freedAt === undefined) stunOrgan(world, hold, 1.4);
       }
-      if (h.freedAt !== undefined || !o.act) return;
+      if (hold.freedAt !== undefined || !organ.act) return;
     }
   }
-  for (const q of w.minions)
-    if (q.hp > 0 && q.mode !== 'docked' && Math.hypot(q.x - h.x, q.y - h.y) < o.r + 26) {
-      q.hp = 0;
-      w.events.push({ type: 'minion-die', kind: q.kind, x: q.x, y: q.y });
+  for (const minion of world.minions)
+    if (
+      minion.hp > 0 &&
+      minion.mode !== 'docked' &&
+      Math.hypot(minion.x - hold.x, minion.y - hold.y) < organ.r + 26
+    ) {
+      minion.hp = 0;
+      world.events.push({ type: 'minion-die', kind: minion.kind, x: minion.x, y: minion.y });
       m.full = Math.min(1, m.full! + 0.3);
-      if (q.kind !== 'mote') {
-        damageOrgan(w, h, 1, q.x, q.y);
-        if (h.freedAt !== undefined) return;
+      if (minion.kind !== 'mote') {
+        damageOrgan(world, hold, 1, minion.x, minion.y);
+        if (hold.freedAt !== undefined) return;
       }
     }
 }
 /** Six lanes across the fan. One carries a crystal, the two beside it are empty, the rest are glass. The crystal's lane walks. */
-export function gale(w: World, h: Hold, n: number): void {
-  const m = h.memory;
+export function gale(world: World, hold: Hold, n: number): void {
+  const m = hold.memory;
   const gift = mod(Math.round(m.lane! + n * m.walk!), SLOTS);
   for (let i = 0; i < SLOTS; i++) {
     const near = Math.abs(i - gift);
     if (near === 1) continue;
-    const a = h.organ.facing + ((i - (SLOTS - 1) / 2) * SPAN) / (SLOTS - 1);
-    const p = pointAt(h, a, h.organ.r + 14);
+    const a = hold.organ.facing + ((i - (SLOTS - 1) / 2) * SPAN) / (SLOTS - 1);
+    const p = pointAt(hold, a, hold.organ.r + 14);
     const power: Power | undefined = near
       ? undefined
       : (['push', 'burst', 'push', 'bore'] as const)[(m.step! + n) % 4];
-    shoot(w, h, p.x, p.y, a, near ? GALE : GALE * 0.85, power);
-    w.events.push({ type: 'fire', holdId: h.id, x: p.x, y: p.y, angle: a, ...(power ? { power } : {}) });
+    shoot(world, hold, p.x, p.y, a, near ? GALE : GALE * 0.85, power);
+    world.events.push({
+      type: 'fire',
+      holdId: hold.id,
+      x: p.x,
+      y: p.y,
+      angle: a,
+      ...(power ? { power } : {}),
+    });
   }
 }
 export const gulper: Kind = {
@@ -120,146 +132,146 @@ export const gulper: Kind = {
   phases: [8, 4],
   mend: [11, 8, 6.5],
   words: { wake: 'mine', phases: ['more', 'more'], free: 'full', idle: ['more', 'mine'] },
-  build(h) {
-    h.memory.gape = 0;
-    h.memory.full = 0;
-    h.memory.slip = 0;
-    h.memory.nibble = 1;
-    h.memory.lane = 0;
-    h.memory.walk = 1;
+  build(hold) {
+    hold.memory.gape = 0;
+    hold.memory.full = 0;
+    hold.memory.slip = 0;
+    hold.memory.nibble = 1;
+    hold.memory.lane = 0;
+    hold.memory.walk = 1;
     for (let g = 0; g < 2; g++) {
       for (let i = 0; i < FANGS; i++)
-        h.cells.push(makeGemCell(h, g, i, i === 0 ? 30 : 27, 2, POWERS[(i + g * 2) % 7]));
+        hold.cells.push(makeGemCell(hold, g, i, i === 0 ? 30 : 27, 2, POWERS[(i + g * 2) % 7]));
       for (let i = 0; i < MOLARS; i++)
-        h.cells.push(makeGemCell(h, g, FANGS + i, 21, 2, i === 1 ? 'push' : undefined));
+        hold.cells.push(makeGemCell(hold, g, FANGS + i, 21, 2, i === 1 ? 'push' : undefined));
     }
-    h.joints.push(makeJoint(h, FANG_R), makeJoint(h, FANG_R), makeJoint(h, 40));
+    hold.joints.push(makeJoint(hold, FANG_R), makeJoint(hold, FANG_R), makeJoint(hold, 40));
   },
-  pose(h) {
-    const v = h.memory.gape!;
+  pose(hold) {
+    const v = hold.memory.gape!;
     const open = v * GAPE;
     const row = FANGS + MOLARS;
     for (let g = 0; g < 2; g++) {
       const s = g ? 1 : -1;
       for (let i = 0; i < row; i++) {
-        const c = h.cells[g * row + i]!;
+        const cell = hold.cells[g * row + i]!;
         const fang = i < FANGS;
         const u = fang ? (i + 0.5) / FANGS : (i - FANGS + 0.5) / MOLARS;
-        const a = h.organ.facing + s * (open + u * (Math.PI - open));
+        const a = hold.organ.facing + s * (open + u * (Math.PI - open));
         const r = fang ? FANG_R + 10 * v * (1 - u) : MOLAR_R;
-        c.x = h.x + Math.sin(a) * r;
-        c.y = h.y - Math.cos(a) * r;
-        c.angle = mod(a, TAU);
+        cell.x = hold.x + Math.sin(a) * r;
+        cell.y = hold.y - Math.cos(a) * r;
+        cell.angle = mod(a, TAU);
       }
-      const j = h.joints[g]!;
-      Object.assign(j, pointAt(h, h.organ.facing + Math.PI, FANG_R));
-      j.angle = mod(h.organ.facing + s * open, TAU);
-      j.value = v;
+      const joint = hold.joints[g]!;
+      Object.assign(joint, pointAt(hold, hold.organ.facing + Math.PI, FANG_R));
+      joint.angle = mod(hold.organ.facing + s * open, TAU);
+      joint.value = v;
     }
-    const t = h.joints[2]!;
-    Object.assign(t, pointAt(h, h.organ.facing, 20));
-    t.angle = h.organ.facing;
-    t.value = h.memory.full!;
+    const t = hold.joints[2]!;
+    Object.assign(t, pointAt(hold, hold.organ.facing, 20));
+    t.angle = hold.organ.facing;
+    t.value = hold.memory.full!;
   },
-  grip(h, p, d) {
-    if (!(h.organ.beat > 0)) return 1;
-    const off = Math.abs(shortestTurn(h.organ.facing, angleOf(p.x - h.x, p.y - h.y)));
+  grip(hold, p, d) {
+    if (!(hold.organ.beat > 0)) return 1;
+    const off = Math.abs(shortestTurn(hold.organ.facing, angleOf(p.x - hold.x, p.y - hold.y)));
     return d < 60 ? 1 : off < 0.7 ? 1.15 : off < 1.6 ? 0.75 : 0.45;
   },
-  drift(_w, h, dt) {
-    const m = h.memory;
-    const o = h.organ;
-    if (!h.awake || o.stunLeft > 0) {
+  drift(_world, hold, dt) {
+    const m = hold.memory;
+    const organ = hold.organ;
+    if (!hold.awake || organ.stunLeft > 0) {
       m.gape = ease(
         m.gape!,
-        o.stunLeft > 0 ? 1 : 0.12 + 0.05 * Math.sin((m.sleep = (m.sleep ?? 0) + dt * 0.8)),
-        o.stunLeft > 0 ? 9 : 2,
+        organ.stunLeft > 0 ? 1 : 0.12 + 0.05 * Math.sin((m.sleep = (m.sleep ?? 0) + dt * 0.8)),
+        organ.stunLeft > 0 ? 9 : 2,
         dt,
       );
-      o.beat = ease(o.beat, 0, 4, dt);
+      organ.beat = ease(organ.beat, 0, 4, dt);
     }
-    if (o.beat <= 0) m.full = Math.max(0, m.full! - dt * 0.4);
+    if (organ.beat <= 0) m.full = Math.max(0, m.full! - dt * 0.4);
   },
-  think(w, h, dt) {
-    const m = h.memory;
-    const o = h.organ;
-    const q = MOODS[Math.min(2, o.phase)]!;
-    const s = w.top;
-    const st = run(w, h, dt, h.joints[2]);
-    swelling(w, h, dt, q.shot);
+  think(world, hold, dt) {
+    const m = hold.memory;
+    const organ = hold.organ;
+    const q = MOODS[Math.min(2, organ.phase)]!;
+    const top = world.top;
+    const st = run(world, hold, dt, hold.joints[2]);
+    swelling(world, hold, dt, q.shot);
     let gape = 0.05;
     let pull = 40;
     let beat = 0;
     const face = (rate: number): void => {
-      o.facing = turnBy(o.facing, bearing(w, h), rate * dt);
+      organ.facing = turnBy(organ.facing, bearing(world, hold), rate * dt);
     };
-    if (o.act === 'inhale') {
-      gape = st === 'winding' ? 0.35 + 0.65 * o.windUp : 1;
+    if (organ.act === 'inhale') {
+      gape = st === 'winding' ? 0.35 + 0.65 * organ.windUp : 1;
       m.want = st === 'winding' ? 0.6 : 1;
       face(st === 'winding' ? 1.6 : q.turn);
       if (st !== 'winding') {
         const k = Math.min(1, m.t! / 0.5);
         beat = k;
         pull = q.inhale * k;
-        swallow(w, h);
-        if (h.freedAt !== undefined || !o.act) return;
-        const off = Math.abs(shortestTurn(o.facing, bearing(w, h)));
-        const d = range(w, h);
+        swallow(world, hold);
+        if (hold.freedAt !== undefined || !organ.act) return;
+        const off = Math.abs(shortestTurn(organ.facing, bearing(world, hold)));
+        const d = range(world, hold);
         // On a rail right in front of it you are being dragged off: you have most of a second to be somewhere else.
-        if (s.mode === 'rail' && off < 0.42 && d < 300 && k >= 1 && s.surgeLeft <= 0) {
+        if (top.mode === 'rail' && off < 0.42 && d < 300 && k >= 1 && top.surgeLeft <= 0) {
           m.slip! += dt;
           if (m.slip! > 0.85) {
             m.slip = 0;
-            pluck(w, h, 170);
+            pluck(world, hold, 170);
           }
         } else m.slip = Math.max(0, m.slip! - dt * 2);
-        if (s.mode !== 'held' && d < o.r + 34 && off < 1.3 && seize(w, h, 1.1)) {
-          finish(h, 0);
-          begin(w, h, 'chew', 0.02);
-          say(w, h, 'mine');
+        if (top.mode !== 'held' && d < organ.r + 34 && off < 1.3 && seize(world, hold, 1.1)) {
+          finish(hold, 0);
+          begin(world, hold, 'chew', 0.02);
+          say(world, hold, 'mine');
           return;
         }
         if (m.t! > q.breath) {
-          const again = o.phase > 1 && !m.gasp;
+          const again = organ.phase > 1 && !m.gasp;
           m.gasp = again ? 1 : 0;
-          finish(h, 0);
+          finish(hold, 0);
           m.slip = 0;
-          if (again) begin(w, h, 'inhale', 0.55);
-          else begin(w, h, 'blow', 0.75);
+          if (again) begin(world, hold, 'inhale', 0.55);
+          else begin(world, hold, 'blow', 0.75);
         }
       }
-    } else if (o.act === 'chew') {
+    } else if (organ.act === 'chew') {
       gape = 0.1 + 0.2 * Math.abs(Math.sin(m.t! * 13));
       m.want = 0.1;
-      const p = pointAt(h, o.facing, o.r - 6);
-      if (!carry(w, h, p.x, p.y) || grabTimeLeft(w) <= 0) {
-        finish(h, 0);
+      const p = pointAt(hold, organ.facing, organ.r - 6);
+      if (!carry(world, hold, p.x, p.y) || grabTimeLeft(world) <= 0) {
+        finish(hold, 0);
         if (m.grip) {
-          strikeTop(w, HARM.swallow, 'gulper');
-          fling(w, h, aside(w, h), 780);
+          strikeTop(world, HARM.swallow, 'gulper');
+          fling(world, hold, aside(world, hold), 780);
         }
-        begin(w, h, 'spit', 0.02);
+        begin(world, hold, 'spit', 0.02);
       }
-    } else if (o.act === 'spit') {
+    } else if (organ.act === 'spit') {
       gape = 0.9;
       m.want = 0.6;
-      if (m.t! > 0.5) finish(h, q.rest);
-    } else if (o.act === 'blow') {
+      if (m.t! > 0.5) finish(hold, q.rest);
+    } else if (organ.act === 'blow') {
       if (st === 'winding') {
-        gape = 1 - 0.75 * o.windUp;
+        gape = 1 - 0.75 * organ.windUp;
         m.want = 0.7;
         pull = 0;
       } else {
         if (st === 'go') {
           m.blown = 0;
-          m.lane = Math.floor(h.random() * SLOTS);
-          m.walk = h.random() < 0.5 ? 1 : -1;
-          if (o.phase > 1) {
-            const a = o.facing;
+          m.lane = Math.floor(hold.random() * SLOTS);
+          m.walk = hold.random() < 0.5 ? 1 : -1;
+          if (organ.phase > 1) {
+            const a = organ.facing;
             sendRing(
-              w,
-              h,
-              h,
+              world,
+              hold,
+              hold,
               210,
               460,
               [0, 1, 2, 3, 4].map((k) => ({ angle: mod(a + 0.63 + (k * TAU) / 5, TAU), halfAngle: 0.27 })),
@@ -271,12 +283,12 @@ export const gulper: Kind = {
         beat = -Math.min(1, m.t! * 4);
         pull = -260;
         m.want = 0.25;
-        if (m.blown! < q.waves && m.t! >= m.blown! * WAVE) gale(w, h, m.blown!++);
-        o.facing = mod(o.facing + q.sway * m.walk! * dt, TAU);
+        if (m.blown! < q.waves && m.t! >= m.blown! * WAVE) gale(world, hold, m.blown!++);
+        organ.facing = mod(organ.facing + q.sway * m.walk! * dt, TAU);
         if (m.t! > q.waves * WAVE + 0.35) {
           m.step!++;
           m.fed = 0;
-          finish(h, q.rest);
+          finish(hold, q.rest);
         }
       }
     } else {
@@ -286,17 +298,17 @@ export const gulper: Kind = {
       m.nibble! -= dt;
       if (m.nibble! <= 0) {
         m.nibble = 1.4;
-        swell(w, h, 1 + (o.phase > 0 ? 1 : 0), near(h, bearing(w, h), 0.8));
+        swell(world, hold, 1 + (organ.phase > 0 ? 1 : 0), near(hold, bearing(world, hold), 0.8));
       }
-      if ((m.rest! -= dt) <= 0) begin(w, h, 'inhale', 0.9);
+      if ((m.rest! -= dt) <= 0) begin(world, hold, 'inhale', 0.9);
     }
-    feed(w, h, dt, 5.5, q.shot, near(h, bearing(w, h), 1));
+    feed(world, hold, dt, 5.5, q.shot, near(hold, bearing(world, hold), 1));
     m.gape = ease(m.gape!, gape, 8, dt);
-    h.pull = ease(h.pull, pull, 9, dt);
-    o.beat = ease(o.beat, beat, 10, dt);
+    hold.pull = ease(hold.pull, pull, 9, dt);
+    organ.beat = ease(organ.beat, beat, 10, dt);
   },
-  cancel(_w, h) {
-    h.memory.gasp = 0;
-    h.memory.slip = 0;
+  cancel(_world, hold) {
+    hold.memory.gasp = 0;
+    hold.memory.slip = 0;
   },
 };

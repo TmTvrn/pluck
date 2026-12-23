@@ -282,16 +282,16 @@ export function steel(
 
 /** Soft ambient light for matte things: the same studio, blurred by three's own filter. */
 export function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
-  const s = new THREE.Scene();
-  s.background = new THREE.Color('#2a2830');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2a2830');
   const box = (w: number, h: number, x: number, y: number, z: number, c: string, k: number): void => {
-    const m = new THREE.Mesh(
+    const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide }),
     );
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    s.add(m);
+    mesh.position.set(x, y, z);
+    mesh.lookAt(0, 0, 0);
+    scene.add(mesh);
   };
   box(9, 5, -3, 8, -4, '#fff2dd', 7);
   box(4, 8, 9, 3, 2, '#ffd9c4', 2.4);
@@ -299,7 +299,7 @@ export function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
   box(12, 0.6, 0, 5, 8, '#ffffff', 8);
   box(20, 20, 0, -8, 0, '#4a3b4d', 0.6);
   const p = new THREE.PMREMGenerator(renderer);
-  const t = p.fromScene(s, 0.04).texture;
+  const t = p.fromScene(scene, 0.04).texture;
   p.dispose();
   return t;
 }

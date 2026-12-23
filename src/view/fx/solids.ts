@@ -60,16 +60,16 @@ export class Solids {
       ...o,
     };
     this.d = new Float32Array(o.cap * W);
-    const k = (this.mesh = new THREE.InstancedMesh(geo, mat, o.cap));
-    k.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(o.cap * 3).fill(1), 3);
-    k.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    k.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    k.castShadow = this.o.shadow;
-    k.receiveShadow = true;
-    k.frustumCulled = false;
-    k.count = 0;
-    k.visible = false;
-    scene.add(k);
+    const mesh = (this.mesh = new THREE.InstancedMesh(geo, mat, o.cap));
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(o.cap * 3).fill(1), 3);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.castShadow = this.o.shadow;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.visible = false;
+    scene.add(mesh);
   }
   clear(): void {
     this.n = 0;
@@ -131,13 +131,13 @@ export class Solids {
     d[o + 22] = c.g * k;
     d[o + 23] = c.b * k;
   }
-  update(f: Frame, dt: number, travel: number, pull?: (p: Vec) => Vec): void {
+  update(frame: Frame, dt: number, travel: number, pull?: (p: Vec) => Vec): void {
     const { d, o: h } = this;
     const T = ++this.tick;
     let shown = 0;
     const M = this.mesh.instanceMatrix.array as Float32Array;
     const C = this.mesh.instanceColor!.array as Float32Array;
-    const far = f.visible.r + 120;
+    const far = frame.visible.r + 120;
     const step = dt * travel;
     for (let i = this.n - 1; i >= 0; i--) {
       let o = i * W;
@@ -150,7 +150,7 @@ export class Solids {
       }
       if (age < 0) continue;
       const way = WAYS[d[o + 20]!]!;
-      if (Number.isNaN(d[o + 18]!) || (T + i) % 5 === 0) d[o + 18] = f.ground(d[o]!, d[o + 2]!);
+      if (Number.isNaN(d[o + 18]!) || (T + i) % 5 === 0) d[o + 18] = frame.ground(d[o]!, d[o + 2]!);
       const floor =
         d[o + 18]! + d[o + 14]! * 0.55 + (d[o + 1]! < d[o + 18]! + 60 ? rippleAt(d[o]!, d[o + 2]!) : 0);
       const k = Math.exp(-h.drag * dt);
@@ -197,7 +197,7 @@ export class Solids {
       d[o + 19] = sq;
       const x = d[o]!;
       const z = d[o + 2]!;
-      if (Math.hypot(x - f.visible.x, z - f.visible.y) > far) continue;
+      if (Math.hypot(x - frame.visible.x, z - frame.visible.y) > far) continue;
       const end = clamp((life - age) / Math.min(0.5, life * 0.3), 0, 1);
       const e = (Math.min(1, 0.45 + age * 12) * end * (2 - end)) / h.unit;
       p.set(x, y, z);
@@ -247,11 +247,11 @@ export class Solids {
   }
 }
 /** Shows the first n instances and sends only those to the card. */
-export function show(k: THREE.InstancedMesh, n: number): void {
-  k.count = n;
-  k.visible = n > 0;
+export function show(mesh: THREE.InstancedMesh, n: number): void {
+  mesh.count = n;
+  mesh.visible = n > 0;
   if (!n) return;
-  for (const a of [k.instanceMatrix, k.instanceColor])
+  for (const a of [mesh.instanceMatrix, mesh.instanceColor])
     if (a) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, n * a.itemSize);

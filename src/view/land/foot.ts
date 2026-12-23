@@ -9,15 +9,15 @@ export interface Foot {
 }
 const v = new THREE.Vector3();
 /** Fills `o` with the ground box under the four corners of the screen, plus a margin for tall things and shadows. */
-export function footprint(f: Frame, o: Foot, margin = 150): Foot {
-  const c = f.lens.position;
-  const most = f.camera.distance * 2.1;
-  f.lens.updateMatrixWorld();
+export function footprint(frame: Frame, o: Foot, margin = 150): Foot {
+  const c = frame.lens.position;
+  const most = frame.camera.distance * 2.1;
+  frame.lens.updateMatrixWorld();
   o.x0 = o.y0 = 1e9;
   o.x1 = o.y1 = -1e9;
   for (let i = 0; i < 4; i++) {
     v.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5)
-      .unproject(f.lens)
+      .unproject(frame.lens)
       .sub(c);
     const flat = Math.hypot(v.x, v.z) || 1;
     const t = v.y < -1e-4 ? Math.min(-c.y / v.y, most / flat) : most / flat;

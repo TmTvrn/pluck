@@ -48,7 +48,7 @@ const PARTS = [
 ] as const;
 /** One finger: a chain of segments from a socket. Knuckles land on cells[from..], joints on joints[jfrom..] with the socket first. */
 export function chain(
-  h: Hold,
+  hold: Hold,
   from: number,
   jfrom: number,
   n: number,
@@ -59,48 +59,48 @@ export function chain(
   stretch: number,
   seg: readonly number[],
 ): void {
-  const s = h.joints[jfrom]!;
-  s.x = x;
-  s.y = y;
-  s.angle = mod(dir, TAU);
-  s.value = curl;
+  const joint = hold.joints[jfrom]!;
+  joint.x = x;
+  joint.y = y;
+  joint.angle = mod(dir, TAU);
+  joint.value = curl;
   let a = dir;
   for (let k = 0; k < n; k++) {
     if (k) a += curl;
     const l = seg[k]! * stretch;
     x += Math.sin(a) * l;
     y -= Math.cos(a) * l;
-    const c = h.cells[from + k]!;
-    c.x = x;
-    c.y = y;
-    c.angle = mod(a, TAU);
-    const j = h.joints[jfrom + 1 + k]!;
+    const cell = hold.cells[from + k]!;
+    cell.x = x;
+    cell.y = y;
+    cell.angle = mod(a, TAU);
+    const j = hold.joints[jfrom + 1 + k]!;
     j.x = x;
     j.y = y;
-    j.angle = c.angle;
-    j.r = c.r;
+    j.angle = cell.angle;
+    j.r = cell.r;
     j.value = curl;
   }
 }
 /** Lean, curl and stretch of finger f ease toward what is wanted of them, at rate q. */
-export function limber(h: Hold, f: number, dt: number): void {
-  const m = h.memory;
+export function limber(hold: Hold, f: number, dt: number): void {
+  const m = hold.memory;
   for (const [k, t] of PARTS) m[k + f] = ease(m[k + f]!, m[t + f]!, m['q' + f]!, dt);
 }
-export function want(h: Hold, f: number, lean: number, curl: number, stretch: number, rate: number): void {
-  const m = h.memory;
+export function want(hold: Hold, f: number, lean: number, curl: number, stretch: number, rate: number): void {
+  const m = hold.memory;
   m['ta' + f] = lean;
   m['tc' + f] = curl;
   m['ts' + f] = stretch;
   m['q' + f] = rate;
 }
 /** How many knuckles are left on a finger, counted from the palm. */
-export const knuckles = (h: Hold, f: number): number => {
+export const knuckles = (hold: Hold, f: number): number => {
   let n = 0;
-  while (n < KNUCKLES && h.cells[f * KNUCKLES + n]!.hp > 0) n++;
+  while (n < KNUCKLES && hold.cells[f * KNUCKLES + n]!.hp > 0) n++;
   return n;
 };
-export const socketAt = (h: Hold, f: number): number => mod(h.memory.turn! + (f * TAU) / FINGERS, TAU);
+export const socketAt = (hold: Hold, f: number): number => mod(hold.memory.turn! + (f * TAU) / FINGERS, TAU);
 
 // ---- What a hand can do ----------------------------------------------------------------------
 /** Any set of fingers: where their cells and joints start, how they lie when idle, and which way each socket faces. */
@@ -113,7 +113,7 @@ export interface Hand {
   lean: number;
   curl: number;
   stretch: number;
-  facing(h: Hold, f: number): number;
+  facing(hold: Hold, f: number): number;
 }
 export const HAND: Hand = {
   fingers: FINGERS,
@@ -126,62 +126,62 @@ export const HAND: Hand = {
   stretch: 0.8,
   facing: socketAt,
 };
-const left = (h: Hold, d: Hand, f: number): number => {
+const left = (hold: Hold, d: Hand, f: number): number => {
   let n = 0;
-  while (n < d.knuckles && h.cells[d.cells + f * d.knuckles + n]!.hp > 0) n++;
+  while (n < d.knuckles && hold.cells[d.cells + f * d.knuckles + n]!.hp > 0) n++;
   return n;
 };
-const socket = (h: Hold, d: Hand, f: number): Vec => h.joints[d.joints + f * (d.knuckles + 1)]!;
+const socket = (hold: Hold, d: Hand, f: number): Vec => hold.joints[d.joints + f * (d.knuckles + 1)]!;
 /** Straightens finger f so that its last living knuckle comes down on p. */
-function lay(h: Hold, d: Hand, f: number, p: Vec, rate: number, curl = 0, share = 1): void {
-  const s = socket(h, d, f);
-  const n = Math.max(1, left(h, d, f));
+function lay(hold: Hold, d: Hand, f: number, p: Vec, rate: number, curl = 0, share = 1): void {
+  const s = socket(hold, d, f);
+  const n = Math.max(1, left(hold, d, f));
   let long = 0;
   for (let k = 0; k < n; k++) long += d.seg[k]!;
   const dx = p.x - s.x;
   const dy = p.y - s.y;
   want(
-    h,
+    hold,
     f,
-    clamp(shortestTurn(d.facing(h, f), angleOf(dx, dy)), -1.5, 1.5) - curl,
+    clamp(shortestTurn(d.facing(hold, f), angleOf(dx, dy)), -1.5, 1.5) - curl,
     curl,
     clamp((Math.hypot(dx, dy) / long) * share, 0.45, 1.5),
     rate,
   );
 }
 /** Fingers that can still do something, nearest to the top first. */
-export function able(w: World, h: Hold, d: Hand): number[] {
+export function able(world: World, hold: Hold, d: Hand): number[] {
   const list: number[] = [];
-  for (let f = 0; f < d.fingers; f++) if (left(h, d, f) >= 2) list.push(f);
-  const s = w.top;
+  for (let f = 0; f < d.fingers; f++) if (left(hold, d, f) >= 2) list.push(f);
+  const top = world.top;
   const far = (f: number): number => {
-    const p = socket(h, d, f);
-    return Math.hypot(p.x - s.x, p.y - s.y);
+    const p = socket(hold, d, f);
+    return Math.hypot(p.x - top.x, p.y - top.y);
   };
   return list.sort((a, b) => far(a) - far(b));
 }
 /** Is finger f on the top? */
-function on(w: World, h: Hold, d: Hand, f: number): boolean {
-  const s = w.top;
+function on(world: World, hold: Hold, d: Hand, f: number): boolean {
+  const top = world.top;
   for (let k = 0; k < d.knuckles; k++) {
-    const c = h.cells[d.cells + f * d.knuckles + k]!;
-    if (c.hp > 0 && Math.hypot(c.x - s.x, c.y - s.y) < c.r + 26) return true;
+    const cell = hold.cells[d.cells + f * d.knuckles + k]!;
+    if (cell.hp > 0 && Math.hypot(cell.x - top.x, cell.y - top.y) < cell.r + 26) return true;
   }
   return false;
 }
-function blow(w: World, h: Hold, d: Hand, f: number, kx: number, ky: number): void {
-  if (on(w, h, d, f) && w.top.surgeLeft <= 0) strikeTop(w, HARM.blow, h.kind, kx, ky);
+function blow(world: World, hold: Hold, d: Hand, f: number, kx: number, ky: number): void {
+  if (on(world, hold, d, f) && world.top.surgeLeft <= 0) strikeTop(world, HARM.blow, hold.kind, kx, ky);
 }
 /** Toward something to bounce off, if there is anything that way. */
-function toss(w: World, h: Hold): number {
-  const s = w.top;
-  const out = bearing(w, h);
+function toss(world: World, hold: Hold): number {
+  const top = world.top;
+  const out = bearing(world, hold);
   let best = out;
   let low = 1.25;
-  for (const p of w.parts) {
-    if (p.kind !== 'bumper' && p.kind !== 'sling') continue;
-    const dx = p.x - s.x;
-    const dy = p.y - s.y;
+  for (const part of world.parts) {
+    if (part.kind !== 'bumper' && part.kind !== 'sling') continue;
+    const dx = part.x - top.x;
+    const dy = part.y - top.y;
     if (Math.hypot(dx, dy) > 800) continue;
     const a = angleOf(dx, dy);
     const off = Math.abs(shortestTurn(out, a));
@@ -192,11 +192,11 @@ function toss(w: World, h: Hold): number {
   }
   return best;
 }
-export function relax(h: Hold, d: Hand, except: readonly number[], t: number): void {
+export function relax(hold: Hold, d: Hand, except: readonly number[], t: number): void {
   for (let f = 0; f < d.fingers; f++)
     if (!except.includes(f))
       want(
-        h,
+        hold,
         f,
         d.lean + 0.08 * Math.sin(t * 0.9 + f * 1.7),
         d.curl + 0.1 * Math.sin(t * 1.3 + f),
@@ -215,11 +215,11 @@ export interface Grip {
   pinch: boolean;
 }
 /** Begins a move if there are fingers for it. */
-export function reachFor(w: World, h: Hold, d: Hand, act: string, q: Grip): boolean {
-  const m = h.memory;
-  const list = able(w, h, d);
+export function reachFor(world: World, hold: Hold, d: Hand, act: string, q: Grip): boolean {
+  const m = hold.memory;
+  const list = able(world, hold, d);
   if (act === 'fist') {
-    begin(w, h, 'fist', q.fist);
+    begin(world, hold, 'fist', q.fist);
     return true;
   }
   if (!list.length) return false;
@@ -227,181 +227,183 @@ export function reachFor(w: World, h: Hold, d: Hand, act: string, q: Grip): bool
   m.g = -1;
   m.did = 0;
   if (act === 'fence') {
-    const b = bearing(w, h);
+    const b = bearing(world, hold);
     const l = list.filter(
-      (f) => shortestTurn(b, angleOf(socket(h, d, f).x - h.x, socket(h, d, f).y - h.y)) < 0,
+      (f) => shortestTurn(b, angleOf(socket(hold, d, f).x - hold.x, socket(hold, d, f).y - hold.y)) < 0,
     );
     const r = list.filter((f) => !l.includes(f));
     if (!l.length || !r.length) return false;
     m.f = l[0]!;
     m.g = r[0]!;
     m.b = b;
-    begin(w, h, 'fence', q.fence);
+    begin(world, hold, 'fence', q.fence);
     return true;
   }
-  if (act === 'sweep') m.dir = Math.sign(w.top.orbit) || (h.random() < 0.5 ? 1 : -1);
-  begin(w, h, act, act === 'tap' ? q.tap : act === 'sweep' ? q.sweep : q.reach);
+  if (act === 'sweep') m.dir = Math.sign(world.top.orbit) || (hold.random() < 0.5 ? 1 : -1);
+  begin(world, hold, act, act === 'tap' ? q.tap : act === 'sweep' ? q.sweep : q.reach);
   return true;
 }
 /** Moves the hand on through whatever it is doing. True on the tick a move is over. */
-export function handle(w: World, h: Hold, d: Hand, st: string, q: Grip): boolean {
-  const m = h.memory;
-  const o = h.organ;
-  const s = w.top;
+export function handle(world: World, hold: Hold, d: Hand, st: string, q: Grip): boolean {
+  const m = hold.memory;
+  const organ = hold.organ;
+  const top = world.top;
   const f = m.f!;
-  const tip = h.joints[d.joints + f * (d.knuckles + 1) + Math.max(1, left(h, d, f))]!;
-  if (o.act === 'tap' || o.act === 'sweep' || o.act === 'reach') {
-    relax(h, d, [f], w.time);
-    if (left(h, d, f) < 2 && !m.grip) {
-      finish(h, 0);
+  const tip = hold.joints[d.joints + f * (d.knuckles + 1) + Math.max(1, left(hold, d, f))]!;
+  if (organ.act === 'tap' || organ.act === 'sweep' || organ.act === 'reach') {
+    relax(hold, d, [f], world.time);
+    if (left(hold, d, f) < 2 && !m.grip) {
+      finish(hold, 0);
       return true;
     }
   }
-  const rail = Math.min(range(w, h), 372);
-  if (o.act === 'tap') {
+  const rail = Math.min(range(world, hold), 372);
+  if (organ.act === 'tap') {
     if (st === 'winding') {
-      if (o.windUp < 0.62) {
-        const p = target(w, 0.45);
+      if (organ.windUp < 0.62) {
+        const p = target(world, 0.45);
         m.tx = p.x;
         m.ty = p.y;
       }
-      lay(h, d, f, { x: m.tx!, y: m.ty! }, 7, 0.55, 0.62);
+      lay(hold, d, f, { x: m.tx!, y: m.ty! }, 7, 0.55, 0.62);
       return false;
     } // it rears back, curled, over where you are going to be
-    lay(h, d, f, { x: m.tx!, y: m.ty! }, 24, 0, 1.02);
-    const a = angleOf(m.tx! - h.x, m.ty! - h.y);
-    if (m.t! < 0.34) blow(w, h, d, f, Math.sin(a) * 260, -Math.cos(a) * 260);
+    lay(hold, d, f, { x: m.tx!, y: m.ty! }, 24, 0, 1.02);
+    const a = angleOf(m.tx! - hold.x, m.ty! - hold.y);
+    if (m.t! < 0.34) blow(world, hold, d, f, Math.sin(a) * 260, -Math.cos(a) * 260);
     if (m.t! < 0.62) return false;
-    finish(h, 0);
+    finish(hold, 0);
     if (q.twice && !m.did) {
-      const next = able(w, h, d).find((k) => k !== f);
+      const next = able(world, hold, d).find((k) => k !== f);
       if (next !== undefined) {
         m.f = next;
         m.did = 1;
-        begin(w, h, 'tap', q.tap * 0.7);
+        begin(world, hold, 'tap', q.tap * 0.7);
         return false;
       }
     }
     m.did = 0;
     return true;
   }
-  if (o.act === 'sweep') {
+  if (organ.act === 'sweep') {
     if (st === 'winding')
-      m.b = o.windUp < 0.6 ? angleOf(target(w, 0.5).x - h.x, target(w, 0.5).y - h.y) : m.b!;
+      m.b = organ.windUp < 0.6 ? angleOf(target(world, 0.5).x - hold.x, target(world, 0.5).y - hold.y) : m.b!;
     const k = st === 'winding' ? 0 : clamp(m.t! / 1.5, 0, 1);
-    const p = pointAt(h, m.b! + m.dir! * (-0.8 + 1.6 * k * k * (3 - 2 * k)), rail);
-    lay(h, d, f, p, st === 'winding' ? 6 : 16, 0.12 * m.dir!, st === 'winding' ? 0.85 : 1);
+    const p = pointAt(hold, m.b! + m.dir! * (-0.8 + 1.6 * k * k * (3 - 2 * k)), rail);
+    lay(hold, d, f, p, st === 'winding' ? 6 : 16, 0.12 * m.dir!, st === 'winding' ? 0.85 : 1);
     if (st !== 'winding') {
-      const a = angleOf(s.x - h.x, s.y - h.y) + m.dir! * 0.9;
-      blow(w, h, d, f, Math.sin(a) * 340, -Math.cos(a) * 340);
+      const a = angleOf(top.x - hold.x, top.y - hold.y) + m.dir! * 0.9;
+      blow(world, hold, d, f, Math.sin(a) * 340, -Math.cos(a) * 340);
     }
     if (m.t! < 1.6 || st === 'winding') return false;
-    finish(h, 0);
+    finish(hold, 0);
     return true;
   }
-  if (o.act === 'fence' || o.act === 'pinch') {
+  if (organ.act === 'fence' || organ.act === 'pinch') {
     const g = m.g!;
-    relax(h, d, [f, g], w.time);
-    if (left(h, d, f) < 2 || left(h, d, g) < 2) {
-      finish(h, 0);
+    relax(hold, d, [f, g], world.time);
+    if (left(hold, d, f) < 2 || left(hold, d, g) < 2) {
+      finish(hold, 0);
       return true;
     }
     let wide = 0.5;
     let rate = 7;
-    if (o.act === 'fence') {
-      if (st === 'winding') wide = 0.95 - 0.3 * o.windUp;
+    if (organ.act === 'fence') {
+      if (st === 'winding') wide = 0.95 - 0.3 * organ.windUp;
       if (st === 'go')
         for (const k of [f, g])
-          swell(w, h, 1, (c) => (c.group === h.cells[d.cells + k * d.knuckles]!.group ? 0 : 99));
+          swell(world, hold, 1, (cell) =>
+            cell.group === hold.cells[d.cells + k * d.knuckles]!.group ? 0 : 99,
+          );
     } else {
-      wide = st === 'winding' ? 0.5 + 0.12 * Math.sin(o.windUp * 40) * o.windUp : 0.12;
+      wide = st === 'winding' ? 0.5 + 0.12 * Math.sin(organ.windUp * 40) * organ.windUp : 0.12;
       rate = st === 'winding' ? 20 : 13;
       if (st !== 'winding' && m.t! < 0.4) {
-        blow(w, h, d, f, 0, 0);
-        blow(w, h, d, g, 0, 0);
+        blow(world, hold, d, f, 0, 0);
+        blow(world, hold, d, g, 0, 0);
       }
     }
-    lay(h, d, f, pointAt(h, m.b! - wide, rail), rate, -0.12);
-    lay(h, d, g, pointAt(h, m.b! + wide, rail), rate, 0.12);
+    lay(hold, d, f, pointAt(hold, m.b! - wide, rail), rate, -0.12);
+    lay(hold, d, g, pointAt(hold, m.b! + wide, rail), rate, 0.12);
     if (st === 'winding') return false;
-    if (o.act === 'fence') {
+    if (organ.act === 'fence') {
       if (m.t! < 1.7) return false;
-      finish(h, 0);
-      if (q.pinch && Math.abs(shortestTurn(m.b!, bearing(w, h))) < 0.6) {
-        begin(w, h, 'pinch', 0.6);
+      finish(hold, 0);
+      if (q.pinch && Math.abs(shortestTurn(m.b!, bearing(world, hold))) < 0.6) {
+        begin(world, hold, 'pinch', 0.6);
         return false;
       }
       return true;
     }
     if (m.t! < 0.6) return false;
-    finish(h, 0);
+    finish(hold, 0);
     return true;
   }
-  if (o.act === 'reach') {
+  if (organ.act === 'reach') {
     if (st === 'winding') {
-      if (o.windUp < 0.64) {
-        const p = target(w, 0.5);
+      if (organ.windUp < 0.64) {
+        const p = target(world, 0.5);
         m.tx = p.x;
         m.ty = p.y;
       }
       const p = { x: m.tx!, y: m.ty! };
-      lay(h, d, f, p, 6, 0.3, 0.6 + 0.1 * Math.sin(o.windUp * 30));
+      lay(hold, d, f, p, 6, 0.3, 0.6 + 0.1 * Math.sin(organ.windUp * 30));
       return false;
     }
     if (!m.grip) {
-      lay(h, d, f, { x: m.tx!, y: m.ty! }, 17, 0.06, 1.04);
-      if (m.t! < 0.5 && s.surgeLeft <= 0 && on(w, h, d, f) && seize(w, h, 1.25)) {
-        strikeTop(w, HARM.fling, h.kind);
+      lay(hold, d, f, { x: m.tx!, y: m.ty! }, 17, 0.06, 1.04);
+      if (m.t! < 0.5 && top.surgeLeft <= 0 && on(world, hold, d, f) && seize(world, hold, 1.25)) {
+        strikeTop(world, HARM.fling, hold.kind);
         m.t = 0.001;
-        say(w, h, 'keep');
-        w.events.push({ type: 'act', holdId: h.id, act: 'fling', x: s.x, y: s.y });
+        say(world, hold, 'keep');
+        world.events.push({ type: 'act', holdId: hold.id, act: 'fling', x: top.x, y: top.y });
       } else if (m.t! > 0.75) {
-        finish(h, 0);
+        finish(hold, 0);
         return true;
       }
       return false;
     }
     // It has you: a slow draw back, then the throw.
     const k = Math.min(1, m.t! / 0.8);
-    want(h, f, -0.5 * k, 0.3 + 0.5 * k, 0.9 - 0.2 * k, 8);
-    if (!carry(w, h, tip.x, tip.y)) {
-      finish(h, 0);
+    want(hold, f, -0.5 * k, 0.3 + 0.5 * k, 0.9 - 0.2 * k, 8);
+    if (!carry(world, hold, tip.x, tip.y)) {
+      finish(hold, 0);
       return true;
     }
-    if (grabTimeLeft(w) <= 0 || left(h, d, f) < 2) {
-      const a = toss(w, h);
-      want(h, f, 0.2, 0, 1.3, 26);
-      fling(w, h, a, 920);
-      w.events.push({ type: 'act', holdId: h.id, act: 'fling!', x: s.x, y: s.y });
-      finish(h, 0);
+    if (grabTimeLeft(world) <= 0 || left(hold, d, f) < 2) {
+      const a = toss(world, hold);
+      want(hold, f, 0.2, 0, 1.3, 26);
+      fling(world, hold, a, 920);
+      world.events.push({ type: 'act', holdId: hold.id, act: 'fling!', x: top.x, y: top.y });
+      finish(hold, 0);
       return true;
     }
     return false;
   }
-  if (o.act === 'fist') {
+  if (organ.act === 'fist') {
     if (st === 'winding') {
       for (let k = 0; k < d.fingers; k++)
-        want(h, k, 0, -0.12, 1.02 + 0.03 * Math.sin(o.windUp * 50) * o.windUp, 6);
+        want(hold, k, 0, -0.12, 1.02 + 0.03 * Math.sin(organ.windUp * 50) * organ.windUp, 6);
       m.want = 1;
       return false;
     }
-    for (let k = 0; k < d.fingers; k++) want(h, k, 0.25, 1.15, 0.6, 20);
+    for (let k = 0; k < d.fingers; k++) want(hold, k, 0.25, 1.15, 0.6, 20);
     m.want = m.t! < 0.5 ? 0.6 : 0.1;
     if (st === 'go')
       sendRing(
-        w,
-        h,
-        h,
+        world,
+        hold,
+        hold,
         225,
         480,
         Array.from({ length: d.fingers }, (_, k) => ({
-          angle: mod(d.facing(h, k) + Math.PI / d.fingers, TAU),
+          angle: mod(d.facing(hold, k) + Math.PI / d.fingers, TAU),
           halfAngle: 0.27,
         })),
         150,
       );
     if (m.t! < 1) return false;
-    finish(h, 0);
+    finish(hold, 0);
     return true;
   }
   return false;
@@ -460,30 +462,40 @@ export const clutch: Kind = {
   phases: [7, 3],
   mend: [7, 5.5, 4.5],
   words: { wake: 'mine', phases: ['keep', 'closer'], free: 'go', idle: ['mine', 'closer'] },
-  build(h) {
-    Object.assign(h.memory, { turn: 0.2, f: 0, g: -1, b: 0, dir: 1, did: 0, wince: 0, tx: h.x, ty: h.y });
+  build(hold) {
+    Object.assign(hold.memory, {
+      turn: 0.2,
+      f: 0,
+      g: -1,
+      b: 0,
+      dir: 1,
+      did: 0,
+      wince: 0,
+      tx: hold.x,
+      ty: hold.y,
+    });
     for (let f = 0; f < FINGERS; f++) {
-      h.joints.push(makeJoint(h, 34));
+      hold.joints.push(makeJoint(hold, 34));
       for (let k = 0; k < KNUCKLES; k++) {
-        h.cells.push(makeGemCell(h, f, k, SIZE[k]!, HP[k]!, POWERS[f]![k]));
-        h.joints.push(makeJoint(h, SIZE[k]));
+        hold.cells.push(makeGemCell(hold, f, k, SIZE[k]!, HP[k]!, POWERS[f]![k]));
+        hold.joints.push(makeJoint(hold, SIZE[k]));
       }
-      Object.assign(h.memory, { ['a' + f]: 0, ['c' + f]: 0.5, ['s' + f]: 0.8 });
-      want(h, f, 0, 0.5, 0.8, 5);
+      Object.assign(hold.memory, { ['a' + f]: 0, ['c' + f]: 0.5, ['s' + f]: 0.8 });
+      want(hold, f, 0, 0.5, 0.8, 5);
     }
   },
-  pose(h, dt) {
+  pose(hold, dt) {
     for (let f = 0; f < FINGERS; f++) {
-      limber(h, f, dt);
-      const a = socketAt(h, f);
-      const m = h.memory;
+      limber(hold, f, dt);
+      const a = socketAt(hold, f);
+      const m = hold.memory;
       chain(
-        h,
+        hold,
         f * KNUCKLES,
         f * (KNUCKLES + 1),
         KNUCKLES,
-        h.x + Math.sin(a) * SOCKET,
-        h.y - Math.cos(a) * SOCKET,
+        hold.x + Math.sin(a) * SOCKET,
+        hold.y - Math.cos(a) * SOCKET,
         a + m['a' + f]!,
         m['c' + f]!,
         m['s' + f]!,
@@ -491,60 +503,60 @@ export const clutch: Kind = {
       );
     }
   },
-  drift(w, h, dt) {
-    const m = h.memory;
-    const q = MOODS[Math.min(2, h.organ.phase)]!;
-    const quiet = !h.awake || h.organ.stunLeft > 0;
-    m.turn = mod(m.turn! + (quiet ? 0.03 : h.organ.act ? 0 : q.turn) * dt, TAU);
+  drift(world, hold, dt) {
+    const m = hold.memory;
+    const q = MOODS[Math.min(2, hold.organ.phase)]!;
+    const quiet = !hold.awake || hold.organ.stunLeft > 0;
+    m.turn = mod(m.turn! + (quiet ? 0.03 : hold.organ.act ? 0 : q.turn) * dt, TAU);
     if (quiet)
       for (let f = 0; f < FINGERS; f++)
-        want(h, f, 0.3, h.organ.stunLeft > 0 ? -0.1 : 0.75, h.organ.stunLeft > 0 ? 0.9 : 0.62, 4);
-    void w;
+        want(hold, f, 0.3, hold.organ.stunLeft > 0 ? -0.1 : 0.75, hold.organ.stunLeft > 0 ? 0.9 : 0.62, 4);
+    void world;
   },
-  think(w, h, dt) {
-    const m = h.memory;
-    const o = h.organ;
-    const q = MOODS[Math.min(2, o.phase)]!;
-    o.facing = turnBy(o.facing, bearing(w, h), 1.6 * dt);
-    h.pull = ease(h.pull, 90, 3, dt);
-    swelling(w, h, dt, q.shot);
-    feed(w, h, dt, 2.7, q.shot, near(h, bearing(w, h), 0.9));
-    const hands = able(w, h, HAND).length;
+  think(world, hold, dt) {
+    const m = hold.memory;
+    const organ = hold.organ;
+    const q = MOODS[Math.min(2, organ.phase)]!;
+    organ.facing = turnBy(organ.facing, bearing(world, hold), 1.6 * dt);
+    hold.pull = ease(hold.pull, 90, 3, dt);
+    swelling(world, hold, dt, q.shot);
+    feed(world, hold, dt, 2.7, q.shot, near(hold, bearing(world, hold), 0.9));
+    const hands = able(world, hold, HAND).length;
     m.wince = Math.max(0, m.wince! - dt);
     m.want = !hands ? 0.9 : m.wince > 0 ? 0.75 : 0.12;
-    o.beat = toward(o.beat, o.act === 'fist' ? 1 : 0, dt * 2);
-    const st = run(w, h, dt);
-    if (o.act) {
-      const act = o.act;
-      if (handle(w, h, HAND, st, q)) {
+    organ.beat = toward(organ.beat, organ.act === 'fist' ? 1 : 0, dt * 2);
+    const st = run(world, hold, dt);
+    if (organ.act) {
+      const act = organ.act;
+      if (handle(world, hold, HAND, st, q)) {
         m.rest = q.rest * (act === 'fist' ? 1.4 : 1);
-        if (w.top.safeFor <= 0 && act !== 'fist' && act !== 'fence') {
+        if (world.top.safeFor <= 0 && act !== 'fist' && act !== 'fence') {
           m.wince = 1.3;
-          if (w.top.mode === 'rail') windUp(w, 0.035);
+          if (world.top.mode === 'rail') windUp(world, 0.035);
         }
-        swell(w, h, 2, near(h, bearing(w, h), 1));
+        swell(world, hold, 2, near(hold, bearing(world, hold), 1));
       }
       return;
     } // it grabbed at nothing, and the palm falls open
-    relax(h, HAND, [], w.time);
+    relax(hold, HAND, [], world.time);
     if ((m.rest! -= dt) > 0) return;
     const act = q.moves[m.step!++ % q.moves.length]!;
     if (!hands && act !== 'fist') {
       m.rest = 0.2;
       return;
     }
-    if (!reachFor(w, h, HAND, act, q)) reachFor(w, h, HAND, 'tap', q);
+    if (!reachFor(world, hold, HAND, act, q)) reachFor(world, hold, HAND, 'tap', q);
   },
   needs: (i) => (i % KNUCKLES ? i - 1 : undefined),
   /** What hangs from a broken knuckle falls with it. The last finger to go leaves the palm bare. */
-  broke(w, h, i) {
-    for (let k = i + 1; k % KNUCKLES; k++) fall(w, h, k);
-    if (h.memory.grip && Math.floor(i / KNUCKLES) === h.memory.f) {
-      drop(w, h);
-      finish(h, 0.6);
+  broke(world, hold, i) {
+    for (let k = i + 1; k % KNUCKLES; k++) fall(world, hold, k);
+    if (hold.memory.grip && Math.floor(i / KNUCKLES) === hold.memory.f) {
+      drop(world, hold);
+      finish(hold, 0.6);
     }
   },
-  cancel(_w, h) {
-    h.memory.did = 0;
+  cancel(_world, hold) {
+    hold.memory.did = 0;
   },
 };

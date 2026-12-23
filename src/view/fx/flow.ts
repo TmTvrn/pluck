@@ -26,9 +26,9 @@ interface Speck {
   glint: boolean;
 }
 /** Every awake Hold, and every well: the same forces the top feels. */
-export function current(w: World, p: Vec): Vec {
-  const a = pullAt(w, p);
-  wellsAt(w, p.x, p.y, a);
+export function current(world: World, p: Vec): Vec {
+  const a = pullAt(world, p);
+  wellsAt(world, p.x, p.y, a);
   return a;
 }
 interface Well extends Vec {
@@ -50,16 +50,16 @@ export class Flow {
   /** Set while a Hold lets go: everything streams this way (positive in) toward a point. */ surge:
     { x: number; y: number; force: number } | undefined;
   constructor(scene: THREE.Object3D) {
-    const make = (g: THREE.BufferGeometry, mat: THREE.Material, n: number): THREE.InstancedMesh => {
-      const k = new THREE.InstancedMesh(g, mat, n);
-      k.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-      k.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      k.frustumCulled = false;
-      k.receiveShadow = true;
-      k.visible = false;
-      k.count = 0;
-      scene.add(k);
-      return k;
+    const make = (geometry: THREE.BufferGeometry, mat: THREE.Material, n: number): THREE.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(geometry, mat, n);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      mesh.visible = false;
+      mesh.count = 0;
+      scene.add(mesh);
+      return mesh;
     };
     this.tufts = make(tuft(), fluff(), MOST);
     this.glints = make(new THREE.OctahedronGeometry(1, 0), shards('#ffffff', 0.3, 1), GLINTS);
@@ -70,14 +70,14 @@ export class Flow {
     this.tufts.count = this.glints.count = 0;
     this.tufts.visible = this.glints.visible = false;
   }
-  private hues(l: LandId): THREE.Color[] {
-    let c = this.shades.get(l);
+  private hues(landId: LandId): THREE.Color[] {
+    let c = this.shades.get(landId);
     if (!c) {
-      const k = LOOK[l];
+      const k = LOOK[landId];
       const mix = (a: string, b: string, t: number): THREE.Color =>
         new THREE.Color(a).lerp(new THREE.Color(b), t);
       this.shades.set(
-        l,
+        landId,
         (c = [
           mix(k.ridge, k.glow, 0.4),
           mix(k.ridge, k.mid, 0.35),
@@ -88,18 +88,18 @@ export class Flow {
     }
     return c;
   }
-  update(f: Frame, dt: number): void {
-    const { world: w, visible: seen } = f;
+  update(frame: Frame, dt: number): void {
+    const { world: world, visible: seen } = frame;
     if (this.tick++ % 20 === 0) {
       this.wells.length = 0;
-      for (const k of w.parts)
-        if (k.kind === 'well' && Math.hypot(k.x - seen.x, k.y - seen.y) < seen.r + k.r)
-          this.wells.push({ x: k.x, y: k.y, r: k.r });
+      for (const part of world.parts)
+        if (part.kind === 'well' && Math.hypot(part.x - seen.x, part.y - seen.y) < seen.r + part.r)
+          this.wells.push({ x: part.x, y: part.y, r: part.r });
     }
-    const most = (f.calm ? 0.5 : 1) * MOST;
+    const most = (frame.calm ? 0.5 : 1) * MOST;
     const list = this.specks;
     const at = (v: Vec): Vec => {
-      const a = current(w, v);
+      const a = current(world, v);
       const g = this.surge;
       if (g) {
         const dx = g.x - v.x;
@@ -112,8 +112,8 @@ export class Flow {
       return a;
     };
     // Sow where it pulls; ask a few places a frame and keep the ones that answer.
-    const hold = w.holds.find(
-      (h) => Math.abs(h.pull) > 5 && Math.hypot(h.x - seen.x, h.y - seen.y) < h.reach + seen.r,
+    const hold = world.holds.find(
+      (hold) => Math.abs(hold.pull) > 5 && Math.hypot(hold.x - seen.x, hold.y - seen.y) < hold.reach + seen.r,
     );
     const awake = this.surge || this.wells.length > 0 || hold;
     const full = this.surge ? 1 : hold ? clamp(Math.abs(hold.pull) / 320, 0.34, 1) : 0.5;
@@ -132,8 +132,8 @@ export class Flow {
         const a = at({ x, y });
         const k = Math.hypot(a.x, a.y);
         if (k < 10 || R() > k / 70 + 0.2) continue;
-        if (w.holds.some((h) => Math.hypot(h.x - x, h.y - y) < h.organ.r + 60)) continue;
-        const c = this.hues(w.currentLand);
+        if (world.holds.some((hold) => Math.hypot(hold.x - x, hold.y - y) < hold.organ.r + 60)) continue;
+        const c = this.hues(world.currentLand);
         const glint = R() < 0.16;
         list.push({
           x,
@@ -141,7 +141,7 @@ export class Flow {
           vx: a.x * 0.2,
           vy: a.y * 0.2,
           h: span(1.5, 9),
-          ground: f.ground(x, y),
+          ground: frame.ground(x, y),
           size: glint ? span(2.6, 4.6) : span(3, 6.6),
           age: 0,
           life: span(1.6, 3.4),
@@ -153,7 +153,7 @@ export class Flow {
     let g = 0;
     const M = this.tufts.instanceMatrix.array as Float32Array;
     const N = this.glints.instanceMatrix.array as Float32Array;
-    const step = dt * (f.calm ? 0.6 : 1);
+    const step = dt * (frame.calm ? 0.6 : 1);
     for (let i = list.length - 1; i >= 0; i--) {
       const b = list[i]!;
       b.age += dt;
@@ -168,7 +168,7 @@ export class Flow {
         const a = at(b);
         b.vx += a.x * dt * 3 * 1.1;
         b.vy += a.y * dt * 3 * 1.1;
-        if ((this.tick + i) % 6 === 0) b.ground = f.ground(b.x, b.y);
+        if ((this.tick + i) % 6 === 0) b.ground = frame.ground(b.x, b.y);
       }
       const top = 330 / Math.max(330, Math.hypot(b.vx, b.vy));
       const k = Math.exp(-1.7 * dt) * top;

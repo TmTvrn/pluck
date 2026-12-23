@@ -10,34 +10,34 @@ export class Near {
     this.acts.clear();
   }
   /** True on the frame you got away with it. */
-  check(w: World): boolean {
-    const t = w.top;
-    const safe = w.phase === 'play' && t.safeFor <= 0 && t.mode !== 'down' && t.mode !== 'held';
+  check(world: World): boolean {
+    const top = world.top;
+    const safe = world.phase === 'play' && top.safeFor <= 0 && top.mode !== 'down' && top.mode !== 'held';
     let yes = false;
-    for (const s of w.shots)
-      if (s.ring) {
-        const d = Math.hypot(t.x - s.x, t.y - s.y);
-        const was = this.rings.get(s.id);
-        if (was !== undefined && safe && t.surgeLeft <= 0 && d > was && d <= s.r) yes = true;
-        this.rings.set(s.id, s.r);
+    for (const shot of world.shots)
+      if (shot.ring) {
+        const d = Math.hypot(top.x - shot.x, top.y - shot.y);
+        const was = this.rings.get(shot.id);
+        if (was !== undefined && safe && top.surgeLeft <= 0 && d > was && d <= shot.r) yes = true;
+        this.rings.set(shot.id, shot.r);
       }
     if (this.rings.size > 24) this.rings.clear();
-    for (const h of w.holds) {
-      if (h.kind !== 'clutch' && h.kind !== 'still') continue;
-      const act = h.organ.act;
-      const was = this.acts.get(h.id);
+    for (const hold of world.holds) {
+      if (hold.kind !== 'clutch' && hold.kind !== 'still') continue;
+      const act = hold.organ.act;
+      const was = this.acts.get(hold.id);
       if (
         was &&
         act !== was &&
         safe &&
-        t.mode === 'rail' &&
-        h.awake &&
-        h.organ.stunLeft <= 0 &&
-        Math.hypot(t.x - h.x, t.y - h.y) < 420
+        top.mode === 'rail' &&
+        hold.awake &&
+        hold.organ.stunLeft <= 0 &&
+        Math.hypot(top.x - hold.x, top.y - hold.y) < 420
       )
         yes = true;
-      if (act && GRASP.has(act) && h.memory.going) this.acts.set(h.id, act);
-      else this.acts.delete(h.id);
+      if (act && GRASP.has(act) && hold.memory.going) this.acts.set(hold.id, act);
+      else this.acts.delete(hold.id);
     }
     return yes;
   }

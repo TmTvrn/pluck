@@ -15,20 +15,20 @@ export class Game {
     this.world = makeWorld(progress);
   }
   tick(intent: Intent): void {
-    const w = this.world;
-    w.time += TICK;
-    w.phaseTime += TICK;
-    const playing = w.phase === 'play';
+    const world = this.world;
+    world.time += TICK;
+    world.phaseTime += TICK;
+    const playing = world.phase === 'play';
     const i = playing ? intent : STILL;
-    updateParts(w, TICK);
-    if (playing || w.phase === 'title') {
-      updateTop(w, TICK, i);
-      updatePowers(w, TICK, i);
+    updateParts(world, TICK);
+    if (playing || world.phase === 'title') {
+      updateTop(world, TICK, i);
+      updatePowers(world, TICK, i);
     }
-    updateHolds(w, TICK);
-    updateThrown(w, TICK);
-    updateHostiles(w, TICK);
-    updateWorld(w, TICK);
+    updateHolds(world, TICK);
+    updateThrown(world, TICK);
+    updateHostiles(world, TICK);
+    updateWorld(world, TICK);
   }
   start(): void {
     this.world.phase = 'play';

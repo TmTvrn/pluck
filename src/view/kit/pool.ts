@@ -45,18 +45,18 @@ export class Pool {
       this.rough = o.rough.clone();
       for (const k of ['aLit', 'aBend']) if (g.attributes[k]) this.rough.setAttribute(k, g.attributes[k]!);
     }
-    const m = (this.mesh = new THREE.InstancedMesh(g, material, max));
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const mesh = (this.mesh = new THREE.InstancedMesh(g, material, max));
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (!o.plain) {
-      m.setColorAt(0, PLAIN);
-      m.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+      mesh.setColorAt(0, PLAIN);
+      mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     }
-    m.castShadow = this.casts = o.shadow ?? true;
-    m.receiveShadow = o.receive ?? true;
-    m.frustumCulled = false;
-    m.count = 0;
-    m.visible = false;
-    scene.add(m);
+    mesh.castShadow = this.casts = o.shadow ?? true;
+    mesh.receiveShadow = o.receive ?? true;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.visible = false;
+    scene.add(mesh);
   }
   begin(): void {
     this.n = 0;
@@ -90,9 +90,9 @@ export class Pool {
     if (this.bend) this.bend.array[i] = bend;
   }
   end(): void {
-    const m = this.mesh;
-    m.count = this.n;
-    m.visible = this.n > 0;
+    const mesh = this.mesh;
+    mesh.count = this.n;
+    mesh.visible = this.n > 0;
     if (!this.n) return;
     const send = (a: THREE.InstancedBufferAttribute | null | undefined, k: number): void => {
       if (!a) return;
@@ -100,8 +100,8 @@ export class Pool {
       a.addUpdateRange(0, this.n * k);
       a.needsUpdate = true;
     };
-    send(m.instanceMatrix, 16);
-    send(m.instanceColor, 3);
+    send(mesh.instanceMatrix, 16);
+    send(mesh.instanceColor, 3);
     send(this.lit, 1);
     send(this.bend, 1);
   }
@@ -110,8 +110,8 @@ export class Pool {
 export function bows<T extends THREE.Material>(m: T): T {
   const was = m.onBeforeCompile;
   const key = m.customProgramCacheKey;
-  m.onBeforeCompile = (s, r) => {
-    was.call(m, s, r);
+  m.onBeforeCompile = (s, renderer) => {
+    was.call(m, s, renderer);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aBend;')
       .replace(

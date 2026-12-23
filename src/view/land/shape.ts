@@ -246,16 +246,20 @@ export function lie(x: number, y: number, n: number, edge: number, o: Lie): numb
   o.shade = 0;
   SHAPES[l.id](x - l.x, y - l.y, o);
   let k = ss(0, 70, edge);
-  for (const h of HOLDS)
-    if (h.land === l.id) {
-      const r = outerRail(h);
-      k *= ss(r - 20, r + 230, Math.hypot(x - h.x, y - h.y));
+  for (const spec of HOLDS)
+    if (spec.land === l.id) {
+      const r = outerRail(spec);
+      k *= ss(r - 20, r + 230, Math.hypot(x - spec.x, y - spec.y));
     }
   o.pick *= Math.min(1, k * 1.4);
   o.vein *= k;
   return o.h * AMP[l.id] * k;
 }
-const WELLS = PARTS.filter((p) => p.kind === 'well').map((p) => ({ x: p.x, y: p.y, r: p.r * DISH }));
+const WELLS = PARTS.filter((part) => part.kind === 'well').map((part) => ({
+  x: part.x,
+  y: part.y,
+  r: part.r * DISH,
+}));
 export const DISH_DEPTH = 0.72;
 /** How deep a dish is, `t` of the way from rim (1) to middle (0), as a share of its radius. */
 export const dishAt = (t: number): number => {
@@ -266,12 +270,12 @@ export const dishAt = (t: number): number => {
 function wild(x: number, y: number, k: number): number {
   const n = nearest(x, y);
   const o = scratch;
-  const id = LAND_IDS[n]!;
+  const landId = LAND_IDS[n]!;
   const relief = lie(x, y, n, near2.edge, o);
   const far = Math.max(0, outside(x, y));
   const rise = ss(0, 420, far) * 95 + ss(300, 1300, far) * 190;
   const lump = vn(x / 430, y / 430, 61);
-  return k * (relief * WILD[id] + rise * (0.35 + 1.1 * lump) + 12);
+  return k * (relief * WILD[landId] + rise * (0.35 + 1.1 * lump) + 12);
 }
 const WILD: Record<LandId, number> = {
   suede: 2.1,

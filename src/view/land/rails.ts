@@ -9,19 +9,19 @@ import { LOOK } from '../palette.ts';
 import { LAND_IDS } from './shape.ts';
 export const GAUGE = 10;
 export const RAIL_TOP = 12;
-const open = (g: Rail): boolean => Boolean(g.spiral);
+const open = (rail: Rail): boolean => Boolean(rail.spiral);
 /** Radius at a share of the way along. */
-const at = (g: Rail, t: number, side: number): THREE.Vector3 => {
-  const s = g.spiral;
+const at = (rail: Rail, t: number, side: number): THREE.Vector3 => {
+  const s = rail.spiral;
   const a = s ? s.from + t * s.turns * TAU : t * TAU;
-  const r = (s ? g.r + (s.inner - g.r) * t : g.r) + side;
-  return new THREE.Vector3(g.x + Math.sin(a) * r, 0, g.y - Math.cos(a) * r);
+  const r = (s ? rail.r + (s.inner - rail.r) * t : rail.r) + side;
+  return new THREE.Vector3(rail.x + Math.sin(a) * r, 0, rail.y - Math.cos(a) * r);
 };
-function wire(g: Rail, side: number, y: number, thick: number, fine: boolean): THREE.BufferGeometry {
-  const turns = g.spiral?.turns ?? 1;
+function wire(rail: Rail, side: number, y: number, thick: number, fine: boolean): THREE.BufferGeometry {
+  const turns = rail.spiral?.turns ?? 1;
   const n = Math.max(
     Math.ceil(Math.abs(turns) * 40),
-    Math.round((Math.abs(turns) * TAU * g.r) / (fine ? 24 : 44)),
+    Math.round((Math.abs(turns) * TAU * rail.r) / (fine ? 24 : 44)),
   );
   const k = fine ? 6 : 4;
   const pos: number[] = [];
@@ -32,10 +32,10 @@ function wire(g: Rail, side: number, y: number, thick: number, fine: boolean): T
   const out = new THREE.Vector3();
   for (let i = 0; i <= n; i++) {
     const t = i / n;
-    p.copy(at(g, t, side));
-    q.copy(at(g, t, side + 1));
+    p.copy(at(rail, t, side));
+    q.copy(at(rail, t, side + 1));
     out.copy(q).sub(p).normalize();
-    const cap = open(g) && (i === 0 || i === n) ? 0.35 : 1;
+    const cap = open(rail) && (i === 0 || i === n) ? 0.35 : 1;
     for (let j = 0; j <= k; j++) {
       const a = (j / k) * TAU;
       const c = Math.cos(a);
@@ -56,12 +56,12 @@ function wire(g: Rail, side: number, y: number, thick: number, fine: boolean): T
   geo.setIndex(idx);
   return geo;
 }
-export function buildRails(w: World): THREE.Group {
+export function buildRails(world: World): THREE.Group {
   const root = new THREE.Group();
   const shine = steel(0.13);
   const soft = matte({ color: '#fff', mixed: true, scale: 0.3 });
   for (const fine of [true, false])
-    for (const id of LAND_IDS) {
+    for (const landId of LAND_IDS) {
       const pad = fine
         ? lathe(
             [
@@ -83,26 +83,26 @@ export function buildRails(w: World): THREE.Group {
             8,
           );
       const groups = new Map<string, Rail[]>();
-      for (const g of w.rails)
-        if (g.land === id) {
-          const k = g.holdId ?? g.id;
-          groups.set(k, [...(groups.get(k) ?? []), g]);
+      for (const rail of world.rails)
+        if (rail.land === landId) {
+          const k = rail.holdId ?? rail.id;
+          groups.set(k, [...(groups.get(k) ?? []), rail]);
         }
       for (const all of groups.values()) {
         const wires: THREE.BufferGeometry[] = [];
         const ties: Piece[] = [];
-        for (const g of all) {
-          for (const s of [-GAUGE, GAUGE]) wires.push(wire(g, s, RAIL_TOP - 4.2, 4.2, fine));
-          const turns = Math.abs(g.spiral?.turns ?? 1);
-          const mean = g.spiral ? (g.r + g.spiral.inner) / 2 : g.r;
+        for (const rail of all) {
+          for (const s of [-GAUGE, GAUGE]) wires.push(wire(rail, s, RAIL_TOP - 4.2, 4.2, fine));
+          const turns = Math.abs(rail.spiral?.turns ?? 1);
+          const mean = rail.spiral ? (rail.r + rail.spiral.inner) / 2 : rail.r;
           const n = Math.max(3, Math.round((turns * TAU * mean) / 128));
-          for (let i = open(g) ? 1 : 0; i < n; i++) {
-            const p = at(g, i / n, 0);
-            ties.push({ g: pad.clone().translate(p.x, 0, p.z), color: LOOK[id].hold, foot: [0.5, 5] });
+          for (let i = open(rail) ? 1 : 0; i < n; i++) {
+            const p = at(rail, i / n, 0);
+            ties.push({ g: pad.clone().translate(p.x, 0, p.z), color: LOOK[landId].hold, foot: [0.5, 5] });
           }
-          if (open(g))
+          if (open(rail))
             for (const t of [0, 1]) {
-              const p = at(g, t, 0);
+              const p = at(rail, t, 0);
               ties.push({
                 g: lathe(
                   [
@@ -115,7 +115,7 @@ export function buildRails(w: World): THREE.Group {
                   3,
                   24,
                 ).translate(p.x, 0, p.z),
-                color: LOOK[id].hold,
+                color: LOOK[landId].hold,
                 foot: [0.5, 8],
               });
             }
@@ -124,12 +124,12 @@ export function buildRails(w: World): THREE.Group {
           [join(wires), shine],
           [fuse(ties), soft],
         ] as const) {
-          const o = new THREE.Mesh(g, m);
-          o.castShadow = o.receiveShadow = true;
-          o.userData.level = fine ? 1 : 2;
-          o.userData.casts = true;
+          const mesh = new THREE.Mesh(g, m);
+          mesh.castShadow = mesh.receiveShadow = true;
+          mesh.userData.level = fine ? 1 : 2;
+          mesh.userData.casts = true;
           g.computeBoundingSphere();
-          root.add(o);
+          root.add(mesh);
         }
       }
     }

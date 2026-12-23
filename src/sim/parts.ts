@@ -78,8 +78,8 @@ interface Memo {
   near: boolean;
 }
 const memos = new WeakMap<Part, Memo>();
-const memoOf = (p: Part): Memo => {
-  let m = memos.get(p);
+const memoOf = (part: Part): Memo => {
+  let m = memos.get(part);
   if (!m) {
     m = {
       omega: 0,
@@ -93,7 +93,7 @@ const memoOf = (p: Part): Memo => {
       bearing: 0,
       near: false,
     };
-    memos.set(p, m);
+    memos.set(part, m);
   }
   return m;
 };
@@ -101,24 +101,24 @@ const comboAt = new WeakMap<World, number>();
 
 // ---- Score ----------------------------------------------------------------------------------
 /** What spin is worth: 1 to 5. */
-export const spinMultiplier = (w: World): number => 1 + Math.floor(clamp(w.top.spin, 0, 1) * 4.2);
+export const spinMultiplier = (world: World): number => 1 + Math.floor(clamp(world.top.spin, 0, 1) * 4.2);
 /** Pays points, multiplied by spin and by the running combo. Anyone may call it. */
-export function award(w: World, points: number, x: number, y: number): number {
-  const n = Math.round((points * spinMultiplier(w) * (1 + Math.min(w.combo, 20) * 0.25)) / 10) * 10;
-  w.score += n;
-  w.events.push({ type: 'score', points: n, x, y });
+export function award(world: World, points: number, x: number, y: number): number {
+  const n = Math.round((points * spinMultiplier(world) * (1 + Math.min(world.combo, 20) * 0.25)) / 10) * 10;
+  world.score += n;
+  world.events.push({ type: 'score', points: n, x, y });
   return n;
 }
-function link(w: World, x: number, y: number): void {
-  w.combo++;
-  comboAt.set(w, w.time);
-  if (w.combo >= 2) w.events.push({ type: 'combo', count: w.combo, x, y });
-  if (w.combo % 3 === 0) w.top.surgeCooldown = 0;
+function link(world: World, x: number, y: number): void {
+  world.combo++;
+  comboAt.set(world, world.time);
+  if (world.combo >= 2) world.events.push({ type: 'combo', count: world.combo, x, y });
+  if (world.combo % 3 === 0) world.top.surgeCooldown = 0;
 }
 /** Everything a hit means apart from the bounce. `solo` hits (a shot of yours) score but do not extend the combo. */
 function ring(
-  w: World,
-  p: Part,
+  world: World,
+  part: Part,
   x: number,
   y: number,
   nx: number,
@@ -127,31 +127,31 @@ function ring(
   loud: number,
   solo = false,
 ): void {
-  p.lit = 1;
-  p.hitAt = w.time;
-  w.events.push({ type: 'part', kind: p.kind, id: p.id, x, y, nx, ny, speed });
-  if (!solo) link(w, x, y);
-  const pay = POINTS[p.kind] ?? 0;
-  if (pay) award(w, pay, x, y);
-  if (loud > 0) makeNoise(w, x, y, loud);
-  const wind = (WINDS[p.kind] ?? 0) * (solo ? 0.6 : 1 + Math.min(w.combo, 10) * 0.08);
-  if (wind) windUp(w, wind);
+  part.lit = 1;
+  part.hitAt = world.time;
+  world.events.push({ type: 'part', kind: part.kind, id: part.id, x, y, nx, ny, speed });
+  if (!solo) link(world, x, y);
+  const pay = POINTS[part.kind] ?? 0;
+  if (pay) award(world, pay, x, y);
+  if (loud > 0) makeNoise(world, x, y, loud);
+  const wind = (WINDS[part.kind] ?? 0) * (solo ? 0.6 : 1 + Math.min(world.combo, 10) * 0.08);
+  if (wind) windUp(world, wind);
 }
 
 // ---- Shapes ---------------------------------------------------------------------------------
-const isSegment = (p: Part): boolean =>
-  p.kind === 'sling' || p.kind === 'wall' || p.kind === 'gate' || p.kind === 'flipper';
-const thickOf = (p: Part): number => (p.r > 0 ? p.r : THIN);
+const isSegment = (part: Part): boolean =>
+  part.kind === 'sling' || part.kind === 'wall' || part.kind === 'gate' || part.kind === 'flipper';
+const thickOf = (part: Part): number => (part.r > 0 ? part.r : THIN);
 /** Seconds a flipper takes to come up. */
-const upOf = (p: Part): number => (FLIP.swing * Math.hypot(p.x2 - p.x, p.y2 - p.y)) / FLIP.tip;
+const upOf = (part: Part): number => (FLIP.swing * Math.hypot(part.x2 - part.x, part.y2 - part.y)) / FLIP.tip;
 /** Where the far end of a flipper is now. */
-export function flipperTip(p: Part): Vec {
-  const a = (p.side ?? 1) * FLIP.swing * p.state;
-  const dx = p.x2 - p.x;
-  const dy = p.y2 - p.y;
+export function flipperTip(part: Part): Vec {
+  const a = (part.side ?? 1) * FLIP.swing * part.state;
+  const dx = part.x2 - part.x;
+  const dy = part.y2 - part.y;
   const c = Math.cos(a);
   const s = Math.sin(a);
-  return { x: p.x + dx * c - dy * s, y: p.y + dx * s + dy * c };
+  return { x: part.x + dx * c - dy * s, y: part.y + dx * s + dy * c };
 }
 /** One touch between a moving circle and a part. t is 0..1 along the move, n points from the part to the circle. */
 export interface Touch {
@@ -238,8 +238,8 @@ function sweepCapsule(
   sweepCircle(x - bx, y - by, dx, dy, R);
 }
 /** Is this in the way of something moving like that? */
-function solid(p: Part, dx: number, dy: number): boolean {
-  switch (p.kind) {
+function solid(part: Part, dx: number, dy: number): boolean {
+  switch (part.kind) {
     case 'bumper':
     case 'sling':
     case 'post':
@@ -247,16 +247,18 @@ function solid(p: Part, dx: number, dy: number): boolean {
     case 'flipper':
       return true;
     case 'drop':
-      return p.state < 1;
+      return part.state < 1;
     case 'gate':
-      return p.bank ? p.state < 1 : (dx * (p.y2 - p.y) - dy * (p.x2 - p.x)) * (p.side ?? 1) <= 0;
+      return part.bank
+        ? part.state < 1
+        : (dx * (part.y2 - part.y) - dy * (part.x2 - part.x)) * (part.side ?? 1) <= 0;
     default:
       return false;
   }
 }
 /** The first solid part a moving circle meets. The answer is reused: read it before asking again. */
 export function traceParts(
-  w: World,
+  world: World,
   x0: number,
   y0: number,
   x1: number,
@@ -273,38 +275,49 @@ export function traceParts(
   const hx = Math.max(x0, x1) + radius;
   const ly = Math.min(y0, y1) - radius;
   const hy = Math.max(y0, y1) + radius;
-  for (const p of w.parts) {
+  for (const part of world.parts) {
     if (
-      (only && p.kind !== only) ||
-      (p.kind === 'flipper' && p.state && radius >= BODY / 2 && memos.get(p)?.spent && swinging(p))
+      (only && part.kind !== only) ||
+      (part.kind === 'flipper' &&
+        part.state &&
+        radius >= BODY / 2 &&
+        memos.get(part)?.spent &&
+        swinging(part))
     )
       continue;
-    if (isSegment(p)) {
-      const k = thickOf(p);
-      if (p.kind === 'flipper') {
-        const e = p.state ? flipperTip(p) : undefined;
-        ex = e ? e.x : p.x2;
-        ey = e ? e.y : p.y2;
+    if (isSegment(part)) {
+      const k = thickOf(part);
+      if (part.kind === 'flipper') {
+        const e = part.state ? flipperTip(part) : undefined;
+        ex = e ? e.x : part.x2;
+        ey = e ? e.y : part.y2;
       } else {
-        ex = p.x2;
-        ey = p.y2;
+        ex = part.x2;
+        ey = part.y2;
       }
       if (
-        Math.max(p.x, ex) + k < lx ||
-        Math.min(p.x, ex) - k > hx ||
-        Math.max(p.y, ey) + k < ly ||
-        Math.min(p.y, ey) - k > hy ||
-        !solid(p, dx, dy)
+        Math.max(part.x, ex) + k < lx ||
+        Math.min(part.x, ex) - k > hx ||
+        Math.max(part.y, ey) + k < ly ||
+        Math.min(part.y, ey) - k > hy ||
+        !solid(part, dx, dy)
       )
         continue;
-      sweepCapsule(p.x, p.y, ex, ey, x0, y0, dx, dy, radius + k);
+      sweepCapsule(part.x, part.y, ex, ey, x0, y0, dx, dy, radius + k);
     } else {
-      if (p.x + p.r < lx || p.x - p.r > hx || p.y + p.r < ly || p.y - p.r > hy || !solid(p, dx, dy)) continue;
-      sweepCircle(x0 - p.x, y0 - p.y, dx, dy, radius + p.r);
+      if (
+        part.x + part.r < lx ||
+        part.x - part.r > hx ||
+        part.y + part.r < ly ||
+        part.y - part.r > hy ||
+        !solid(part, dx, dy)
+      )
+        continue;
+      sweepCircle(x0 - part.x, y0 - part.y, dx, dy, radius + part.r);
     }
     if (bt < best) {
       best = bt;
-      found.part = p;
+      found.part = part;
     }
   }
   if (!found.part || best > 1) return undefined;
@@ -317,27 +330,31 @@ export function traceParts(
 }
 /** Moves a circle out of any part that has come to overlap it (a flipper swung, a target stood up). True if it moved. */
 export function pushOut(
-  w: World,
+  world: World,
   v: Vec,
   radius: number,
   hit?: (p: Part, nx: number, ny: number) => void,
   only?: PartKind,
 ): boolean {
   let moved = false;
-  for (const p of w.parts) {
-    if (only && p.kind !== only) continue;
-    if (!isSegment(p) && (Math.abs(p.x - v.x) > p.r + radius || Math.abs(p.y - v.y) > p.r + radius)) continue;
-    if (p.kind === 'gate' && !p.bank) continue;
-    if (!solid(p, 0, 0)) continue;
-    let qx = p.x;
-    let qy = p.y;
-    const seg = isSegment(p);
-    const R = radius + (seg ? thickOf(p) : p.r);
+  for (const part of world.parts) {
+    if (only && part.kind !== only) continue;
+    if (
+      !isSegment(part) &&
+      (Math.abs(part.x - v.x) > part.r + radius || Math.abs(part.y - v.y) > part.r + radius)
+    )
+      continue;
+    if (part.kind === 'gate' && !part.bank) continue;
+    if (!solid(part, 0, 0)) continue;
+    let qx = part.x;
+    let qy = part.y;
+    const seg = isSegment(part);
+    const R = radius + (seg ? thickOf(part) : part.r);
     if (seg) {
-      const e = p.kind === 'flipper' ? flipperTip(p) : undefined;
-      const ux = (e ? e.x : p.x2) - p.x;
-      const uy = (e ? e.y : p.y2) - p.y;
-      const k = clamp(((v.x - p.x) * ux + (v.y - p.y) * uy) / (ux * ux + uy * uy || 1), 0, 1);
+      const e = part.kind === 'flipper' ? flipperTip(part) : undefined;
+      const ux = (e ? e.x : part.x2) - part.x;
+      const uy = (e ? e.y : part.y2) - part.y;
+      const k = clamp(((v.x - part.x) * ux + (v.y - part.y) * uy) / (ux * ux + uy * uy || 1), 0, 1);
       qx += ux * k;
       qy += uy * k;
     }
@@ -350,7 +367,7 @@ export function pushOut(
     v.x = qx + nx * (R + 0.01);
     v.y = qy + ny * (R + 0.01);
     moved = true;
-    hit?.(p, nx, ny);
+    hit?.(part, nx, ny);
   }
   return moved;
 }
@@ -358,8 +375,8 @@ export function pushOut(
 // ---- Bounces --------------------------------------------------------------------------------
 /** Changes the velocity of something that has just met a part, as that part would. `kick` is false for what should only reflect. */
 function deflect(
-  w: World,
-  p: Part,
+  world: World,
+  part: Part,
   v: { vx: number; vy: number },
   nx: number,
   ny: number,
@@ -368,12 +385,12 @@ function deflect(
   kick: boolean,
 ): number {
   const into = -(v.vx * nx + v.vy * ny);
-  const fresh = w.time - p.hitAt > (p.kind === 'sling' ? SLING.rearm : BUMPER.rearm);
+  const fresh = world.time - part.hitAt > (part.kind === 'sling' ? SLING.rearm : BUMPER.rearm);
   const set = (out: number): void => {
     v.vx += nx * (out + into);
     v.vy += ny * (out + into);
   };
-  switch (p.kind) {
+  switch (part.kind) {
     case 'bumper':
       set(
         kick && fresh
@@ -389,15 +406,15 @@ function deflect(
       );
       break;
     case 'flipper': {
-      const o = memoOf(p).omega;
-      const sx = -(y - p.y) * o;
-      const sy = (x - p.x) * o;
+      const o = memoOf(part).omega;
+      const sx = -(y - part.y) * o;
+      const sy = (x - part.x) * o;
       const lift = sx * nx + sy * ny;
       const closing = into + lift;
-      if (closing <= 0 || (kick && memoOf(p).spent && lift > 0)) return into;
+      if (closing <= 0 || (kick && memoOf(part).spent && lift > 0)) return into;
       if (lift > 60) {
         set(clamp(lift + closing * FLIP.live, FLIP.least, FLIP.most));
-        if (kick) memoOf(p).spent = true;
+        if (kick) memoOf(part).spent = true;
       } else set(into * FLIP.rest);
       break;
     }
@@ -436,66 +453,66 @@ const HARD: Partial<Record<PartKind, number>> = {
   gate: 0.2,
 };
 /** The top has met a part: bounce it, ring the part. Returns how hard they met. */
-export function strikeByTop(w: World, p: Part, nx: number, ny: number, x: number, y: number): number {
-  const s = w.top;
-  const since = w.time - p.hitAt;
-  const into = deflect(w, p, s, nx, ny, x, y, true);
-  const lift = p.kind === 'flipper' && memoOf(p).omega !== 0;
-  if (p.kind === 'drop') {
-    fell(w, p);
-    ring(w, p, x, y, nx, ny, into, HARD.drop!);
-    settle(w, p);
+export function strikeByTop(world: World, part: Part, nx: number, ny: number, x: number, y: number): number {
+  const top = world.top;
+  const since = world.time - part.hitAt;
+  const into = deflect(world, part, top, nx, ny, x, y, true);
+  const lift = part.kind === 'flipper' && memoOf(part).omega !== 0;
+  if (part.kind === 'drop') {
+    fell(world, part);
+    ring(world, part, x, y, nx, ny, into, HARD.drop!);
+    settle(world, part);
     return into;
   }
   // Something you lean on or slide along must not chatter.
-  const again = p.kind === 'wall' || p.kind === 'gate' ? 0.35 : 0.09;
-  if (since < again || (into < 45 && !lift && p.kind !== 'bumper')) {
-    p.hitAt = p.kind === 'wall' ? w.time : p.hitAt;
+  const again = part.kind === 'wall' || part.kind === 'gate' ? 0.35 : 0.09;
+  if (since < again || (into < 45 && !lift && part.kind !== 'bumper')) {
+    part.hitAt = part.kind === 'wall' ? world.time : part.hitAt;
     return into;
   }
   if (
-    p.kind === 'wall' ||
-    p.kind === 'gate' ||
-    p.kind === 'post' ||
-    (p.kind === 'flipper' && !lift) ||
-    (p.kind === 'sling' && into <= SLING.trigger)
+    part.kind === 'wall' ||
+    part.kind === 'gate' ||
+    part.kind === 'post' ||
+    (part.kind === 'flipper' && !lift) ||
+    (part.kind === 'sling' && into <= SLING.trigger)
   ) {
-    p.lit = Math.max(p.lit, clamp(into / 600, 0.2, 0.8));
-    p.hitAt = w.time;
-    w.events.push({ type: 'part', kind: p.kind, id: p.id, x, y, nx, ny, speed: into });
-    if (into > 250) makeNoise(w, x, y, HARD[p.kind]!);
+    part.lit = Math.max(part.lit, clamp(into / 600, 0.2, 0.8));
+    part.hitAt = world.time;
+    world.events.push({ type: 'part', kind: part.kind, id: part.id, x, y, nx, ny, speed: into });
+    if (into > 250) makeNoise(world, x, y, HARD[part.kind]!);
     return into;
   }
-  ring(w, p, x, y, nx, ny, Math.max(into, Math.hypot(s.vx, s.vy)), HARD[p.kind] ?? 0.3);
+  ring(world, part, x, y, nx, ny, Math.max(into, Math.hypot(top.vx, top.vy)), HARD[part.kind] ?? 0.3);
   return into;
 }
 /** One of your shots has met a part. Bumpers and slings hand it one more point of strength, once. Returns false if the shot is finished. */
 export function strikeByShot(
-  w: World,
-  q: Shot,
-  p: Part,
+  world: World,
+  shot: Shot,
+  part: Part,
   nx: number,
   ny: number,
   x: number,
   y: number,
 ): boolean {
-  const v = Math.hypot(q.vx, q.vy) || 1;
-  const into = deflect(w, p, q, nx, ny, x, y, false);
-  if (p.kind === 'drop') fell(w, p);
-  const lively = p.kind === 'bumper' || p.kind === 'sling';
-  if (w.time - p.hitAt > 0.05) {
-    if (p.kind === 'wall' || p.kind === 'gate' || p.kind === 'post' || p.kind === 'flipper') {
-      p.lit = Math.max(p.lit, 0.4);
-      p.hitAt = w.time;
-      w.events.push({ type: 'ricochet', x, y });
-    } else ring(w, p, x, y, nx, ny, into, HARD[p.kind] ?? 0.2, true);
+  const v = Math.hypot(shot.vx, shot.vy) || 1;
+  const into = deflect(world, part, shot, nx, ny, x, y, false);
+  if (part.kind === 'drop') fell(world, part);
+  const lively = part.kind === 'bumper' || part.kind === 'sling';
+  if (world.time - part.hitAt > 0.05) {
+    if (part.kind === 'wall' || part.kind === 'gate' || part.kind === 'post' || part.kind === 'flipper') {
+      part.lit = Math.max(part.lit, 0.4);
+      part.hitAt = world.time;
+      world.events.push({ type: 'ricochet', x, y });
+    } else ring(world, part, x, y, nx, ny, into, HARD[part.kind] ?? 0.2, true);
   }
-  if (p.kind === 'drop') settle(w, p);
+  if (part.kind === 'drop') settle(world, part);
   // A shot never dies of a bounce, only of time and distance.
-  const to = Math.hypot(q.vx, q.vy) || 1;
+  const to = Math.hypot(shot.vx, shot.vy) || 1;
   const keep = lively ? v : v * 0.92;
-  q.vx *= keep / to;
-  q.vy *= keep / to;
+  shot.vx *= keep / to;
+  shot.vy *= keep / to;
   return true;
 }
 
@@ -507,168 +524,192 @@ const near = (p: Vec, x0: number, y0: number, x1: number, y1: number): number =>
   return Math.hypot(p.x - x0 - dx * k, p.y - y0 - dy * k);
 };
 /** The top has moved from one point to another in a straight line: what did it roll over? */
-export function rollOver(w: World, x0: number, y0: number, x1: number, y1: number): void {
-  const s = w.top;
-  for (const p of w.parts) {
-    if (p.kind !== 'lane' && p.kind !== 'spinner' && p.kind !== 'crystal' && p.kind !== 'saucer') continue;
-    const reach = p.r + BODY;
-    if (Math.abs(p.x - x1) > reach + 30 || Math.abs(p.y - y1) > reach + 30) continue;
-    const d = near(p, x0, y0, x1, y1);
-    const v = Math.hypot(s.vx, s.vy);
-    const m = memoOf(p);
-    const nx = v > 1 ? s.vx / v : 0;
-    const ny = v > 1 ? s.vy / v : -1;
-    if (p.kind === 'lane') {
-      if (d > Math.max(10, p.r) + 6 || p.state === 1) continue;
-      p.state = 1;
-      m.back = p.bank ? Infinity : w.time + RETURNS.lane;
-      ring(w, p, p.x, p.y, nx, ny, v, 0.1);
-      settle(w, p);
-    } else if (p.kind === 'crystal') {
-      if (d > reach || p.state === 1 || !p.power || s.held.length >= 3) continue;
-      p.state = 1;
-      m.back = p.bank ? Infinity : w.time + RETURNS.crystal;
-      s.held.push({ power: p.power, hot: false });
-      ring(w, p, p.x, p.y, nx, ny, v, 0.1);
-      w.events.push({ type: 'catch', power: p.power, hot: false, count: s.held.length, x: p.x, y: p.y });
-      if (s.held.length === 3) w.events.push({ type: 'field-full' });
-    } else if (p.kind === 'spinner') {
-      if (d > p.r + 6) {
+export function rollOver(world: World, x0: number, y0: number, x1: number, y1: number): void {
+  const top = world.top;
+  for (const part of world.parts) {
+    if (part.kind !== 'lane' && part.kind !== 'spinner' && part.kind !== 'crystal' && part.kind !== 'saucer')
+      continue;
+    const reach = part.r + BODY;
+    if (Math.abs(part.x - x1) > reach + 30 || Math.abs(part.y - y1) > reach + 30) continue;
+    const d = near(part, x0, y0, x1, y1);
+    const v = Math.hypot(top.vx, top.vy);
+    const m = memoOf(part);
+    const nx = v > 1 ? top.vx / v : 0;
+    const ny = v > 1 ? top.vy / v : -1;
+    if (part.kind === 'lane') {
+      if (d > Math.max(10, part.r) + 6 || part.state === 1) continue;
+      part.state = 1;
+      m.back = part.bank ? Infinity : world.time + RETURNS.lane;
+      ring(world, part, part.x, part.y, nx, ny, v, 0.1);
+      settle(world, part);
+    } else if (part.kind === 'crystal') {
+      if (d > reach || part.state === 1 || !part.power || top.held.length >= 3) continue;
+      part.state = 1;
+      m.back = part.bank ? Infinity : world.time + RETURNS.crystal;
+      top.held.push({ power: part.power, hot: false });
+      ring(world, part, part.x, part.y, nx, ny, v, 0.1);
+      world.events.push({
+        type: 'catch',
+        power: part.power,
+        hot: false,
+        count: top.held.length,
+        x: part.x,
+        y: part.y,
+      });
+      if (top.held.length === 3) world.events.push({ type: 'field-full' });
+    } else if (part.kind === 'spinner') {
+      if (d > part.r + 6) {
         m.near = false;
         continue;
       }
       if (m.near) continue;
       m.near = true;
-      const way = p.state < 0 ? -1 : 1;
-      p.state = way * clamp(Math.abs(p.state) * 0.5 + v / 14, 14, 62);
-      ring(w, p, p.x, p.y, nx, ny, v, 0.3);
-      if (s.mode === 'free' && v > 80) {
-        s.vx += nx * 70;
-        s.vy += ny * 70;
+      const way = part.state < 0 ? -1 : 1;
+      part.state = way * clamp(Math.abs(part.state) * 0.5 + v / 14, 14, 62);
+      ring(world, part, part.x, part.y, nx, ny, v, 0.3);
+      if (top.mode === 'free' && v > 80) {
+        top.vx += nx * 70;
+        top.vy += ny * 70;
       }
     } else {
-      if (s.mode !== 'free' || d > p.r * 0.85 || w.time < m.rest || m.holding) continue;
+      if (top.mode !== 'free' || d > part.r * 0.85 || world.time < m.rest || m.holding) continue;
       if (v > SAUCER.takes) {
-        if (w.time - p.hitAt > 0.3) {
-          p.hitAt = w.time;
-          p.lit = 0.4;
-          s.vx += (p.x - s.x) * 1.5;
-          s.vy += (p.y - s.y) * 1.5;
+        if (world.time - part.hitAt > 0.3) {
+          part.hitAt = world.time;
+          part.lit = 0.4;
+          top.vx += (part.x - top.x) * 1.5;
+          top.vy += (part.y - top.y) * 1.5;
         }
         continue;
       } // too fast: it rattles the rim and goes on
-      grabTop(w, SAUCER.holds);
+      grabTop(world, SAUCER.holds);
       m.holding = true;
-      p.state = SAUCER.holds;
-      ring(w, p, p.x, p.y, nx, ny, v, 0.2);
+      part.state = SAUCER.holds;
+      ring(world, part, part.x, part.y, nx, ny, v, 0.2);
       return;
     }
   }
 }
-function fell(w: World, p: Part): void {
-  p.state = 1;
-  memoOf(p).back = p.bank ? Infinity : w.time + RETURNS.drop;
+function fell(world: World, part: Part): void {
+  part.state = 1;
+  memoOf(part).back = part.bank ? Infinity : world.time + RETURNS.drop;
 }
 /** Has that finished its set? Then it pays, opens its gates, brings back its crystals, and begins again later. */
-function settle(w: World, p: Part): void {
-  if (!p.bank) return;
-  const all = w.parts.filter((q) => q.bank === p.bank && (q.kind === 'drop' || q.kind === 'lane'));
-  if (all.some((q) => q.state < 1)) return;
+function settle(world: World, part: Part): void {
+  if (!part.bank) return;
+  const all = world.parts.filter(
+    (otherPart) => otherPart.bank === part.bank && (otherPart.kind === 'drop' || otherPart.kind === 'lane'),
+  );
+  if (all.some((otherPart) => otherPart.state < 1)) return;
   let x = 0;
   let y = 0;
-  for (const q of all) {
-    x += q.x / all.length;
-    y += q.y / all.length;
-    q.lit = 1;
-    memoOf(q).back = w.time + RETURNS[q.kind as 'drop' | 'lane'];
+  for (const otherPart of all) {
+    x += otherPart.x / all.length;
+    y += otherPart.y / all.length;
+    otherPart.lit = 1;
+    memoOf(otherPart).back = world.time + RETURNS[otherPart.kind as 'drop' | 'lane'];
   }
-  for (const q of w.parts)
-    if (q.bank === p.bank) {
-      if (q.kind === 'gate' && q.state < 1) {
-        q.state = 1;
-        q.lit = 1;
-        q.hitAt = w.time;
-      } else if (q.kind === 'crystal') {
-        q.state = 0;
-        q.lit = 1;
+  for (const otherPart of world.parts)
+    if (otherPart.bank === part.bank) {
+      if (otherPart.kind === 'gate' && otherPart.state < 1) {
+        otherPart.state = 1;
+        otherPart.lit = 1;
+        otherPart.hitAt = world.time;
+      } else if (otherPart.kind === 'crystal') {
+        otherPart.state = 0;
+        otherPart.lit = 1;
       }
     }
-  w.events.push({ type: 'bank-cleared', bank: p.bank, x, y });
-  award(w, POINTS.set!, x, y);
-  windUp(w, 0.14);
-  makeNoise(w, x, y, 0.9);
+  world.events.push({ type: 'bank-cleared', bank: part.bank, x, y });
+  award(world, POINTS.set!, x, y);
+  windUp(world, 0.14);
+  makeNoise(world, x, y, 0.9);
 }
 
 // ---- Flippers and wells ---------------------------------------------------------------------
 /** Where the top is, seen from a flipper: true if swinging now would send it somewhere. */
-function reached(p: Part, x: number, y: number): boolean {
-  const len = Math.hypot(p.x2 - p.x, p.y2 - p.y);
-  const d = Math.hypot(x - p.x, y - p.y);
+function reached(part: Part, x: number, y: number): boolean {
+  const len = Math.hypot(part.x2 - part.x, part.y2 - part.y);
+  const d = Math.hypot(x - part.x, y - part.y);
   if (d > len + BODY + 8 || d < 14) return false;
-  const ahead = shortestTurn(angleOf(p.x2 - p.x, p.y2 - p.y), angleOf(x - p.x, y - p.y)) * (p.side ?? 1);
-  const wide = Math.asin(Math.min(1, (BODY + thickOf(p)) / d));
+  const ahead =
+    shortestTurn(angleOf(part.x2 - part.x, part.y2 - part.y), angleOf(x - part.x, y - part.y)) *
+    (part.side ?? 1);
+  const wide = Math.asin(Math.min(1, (BODY + thickOf(part)) / d));
   return ahead > -0.12 && ahead < FLIP.swing + wide * 0.85;
 }
 /** Down, or nearly, and not already on its way up. */
-const ready = (p: Part): boolean => p.state < 0.3 && !swinging(p);
+const ready = (part: Part): boolean => part.state < 0.3 && !swinging(part);
 /** Would Z swing a flipper just now? For prompts, bots and lamps. */
-export function flipperInReach(w: World): Part | undefined {
-  const s = w.top;
-  if (s.mode !== 'free' && s.mode !== 'rail') return undefined;
-  return w.parts.find(
-    (p) =>
-      p.kind === 'flipper' &&
-      Math.abs(p.x - s.x) < 260 &&
-      Math.abs(p.y - s.y) < 260 &&
-      ready(p) &&
-      (reached(p, s.x, s.y) || reached(p, s.x + s.vx * 0.07, s.y + s.vy * 0.07)),
+export function flipperInReach(world: World): Part | undefined {
+  const top = world.top;
+  if (top.mode !== 'free' && top.mode !== 'rail') return undefined;
+  return world.parts.find(
+    (part) =>
+      part.kind === 'flipper' &&
+      Math.abs(part.x - top.x) < 260 &&
+      Math.abs(part.y - top.y) < 260 &&
+      ready(part) &&
+      (reached(part, top.x, top.y) || reached(part, top.x + top.vx * 0.07, top.y + top.vy * 0.07)),
   );
 }
 /** Swings whatever flippers have the top in reach. False if none do. */
-export function flip(w: World): boolean {
-  const first = flipperInReach(w);
+export function flip(world: World): boolean {
+  const first = flipperInReach(world);
   if (!first) return false;
-  const s = w.top;
-  for (const p of w.parts)
+  const top = world.top;
+  for (const part of world.parts)
     if (
-      p === first ||
-      (p.kind === 'flipper' && ready(p) && Math.hypot(p.x - s.x, p.y - s.y) < 320 && reached(p, s.x, s.y))
+      part === first ||
+      (part.kind === 'flipper' &&
+        ready(part) &&
+        Math.hypot(part.x - top.x, part.y - top.y) < 320 &&
+        reached(part, top.x, top.y))
     ) {
-      memoOf(p).omega = ((p.side ?? 1) * FLIP.swing) / upOf(p);
-      memoOf(p).spent = false;
-      p.lit = 1;
-      const e = flipperTip(p);
-      w.events.push({ type: 'part', kind: 'flipper', id: p.id, x: e.x, y: e.y, nx: 0, ny: 0, speed: 0 });
+      memoOf(part).omega = ((part.side ?? 1) * FLIP.swing) / upOf(part);
+      memoOf(part).spent = false;
+      part.lit = 1;
+      const e = flipperTip(part);
+      world.events.push({
+        type: 'part',
+        kind: 'flipper',
+        id: part.id,
+        x: e.x,
+        y: e.y,
+        nx: 0,
+        ny: 0,
+        speed: 0,
+      });
     }
   return true;
 }
-export const swinging = (p: Part): boolean =>
-  (memos.get(p)?.omega ?? 0) !== 0 && memos.get(p)!.omega * (p.side ?? 1) > 0;
+export const swinging = (part: Part): boolean =>
+  (memos.get(part)?.omega ?? 0) !== 0 && memos.get(part)!.omega * (part.side ?? 1) > 0;
 /** How hard something pulls at distance d when it pulls `strength` at half its reach. Never so hard near the middle that you cannot leave. */
 export const falloff = (d: number, reach: number): number => {
   const u = d / reach;
   return u >= 1 ? 0 : Math.min(1.25, 2 * (1 - u)) * Math.min(1, u / 0.12);
 };
 /** Acceleration at a point from every well. Adds into `out`. */
-export function wellsAt(w: World, x: number, y: number, out: Vec): void {
-  for (const p of w.parts)
-    if (p.kind === 'well') {
-      const dx = p.x - x;
-      const dy = p.y - y;
+export function wellsAt(world: World, x: number, y: number, out: Vec): void {
+  for (const part of world.parts)
+    if (part.kind === 'well') {
+      const dx = part.x - x;
+      const dy = part.y - y;
       const d = Math.hypot(dx, dy);
-      if (d >= p.r || d < 1e-3) continue;
-      const a = ((Math.abs(p.state) <= 3 ? p.state * WELL.pull : p.state) * falloff(d, p.r)) / d;
+      if (d >= part.r || d < 1e-3) continue;
+      const a = ((Math.abs(part.state) <= 3 ? part.state * WELL.pull : part.state) * falloff(d, part.r)) / d;
       out.x += dx * a;
       out.y += dy * a;
     }
 }
-function whip(w: World, p: Part): void {
-  const s = w.top;
-  const m = memoOf(p);
-  const dx = s.x - p.x;
-  const dy = s.y - p.y;
+function whip(world: World, part: Part): void {
+  const top = world.top;
+  const m = memoOf(part);
+  const dx = top.x - part.x;
+  const dy = top.y - part.y;
   const d = Math.hypot(dx, dy);
-  if (d >= p.r || s.mode !== 'free') {
+  if (d >= part.r || top.mode !== 'free') {
     m.near = false;
     m.swept = 0;
     return;
@@ -681,112 +722,116 @@ function whip(w: World, p: Part): void {
   }
   m.swept += shortestTurn(m.bearing, a);
   m.bearing = a;
-  const v = Math.hypot(s.vx, s.vy);
-  p.lit = Math.max(p.lit, 0.35 * (1 - d / p.r));
+  const v = Math.hypot(top.vx, top.vy);
+  part.lit = Math.max(part.lit, 0.35 * (1 - d / part.r));
   if (
     Math.abs(m.swept) > WELL.sweep &&
-    d > p.r * 0.55 &&
-    (s.vx * dx + s.vy * dy) / d > v * 0.55 &&
-    w.time - p.hitAt > 1 &&
+    d > part.r * 0.55 &&
+    (top.vx * dx + top.vy * dy) / d > v * 0.55 &&
+    world.time - part.hitAt > 1 &&
     v > 120
   ) {
-    s.vx += (s.vx / v) * WELL.throws;
-    s.vy += (s.vy / v) * WELL.throws;
-    ring(w, p, s.x, s.y, s.vx / v, s.vy / v, v + WELL.throws, 0.3);
+    top.vx += (top.vx / v) * WELL.throws;
+    top.vy += (top.vy / v) * WELL.throws;
+    ring(world, part, top.x, top.y, top.vx / v, top.vy / v, v + WELL.throws, 0.3);
     m.swept = 0;
   }
 }
 
 // ---- Each tick ------------------------------------------------------------------------------
-export function updateParts(w: World, dt: number): void {
-  const s = w.top;
-  if (w.combo > 0 && w.time - (comboAt.get(w) ?? w.time) > COMBO_FOR) w.combo = 0;
-  for (const p of w.parts) {
-    p.lit = Math.max(0, p.lit - dt * 2.5);
-    switch (p.kind) {
+export function updateParts(world: World, dt: number): void {
+  const top = world.top;
+  if (world.combo > 0 && world.time - (comboAt.get(world) ?? world.time) > COMBO_FOR) world.combo = 0;
+  for (const part of world.parts) {
+    part.lit = Math.max(0, part.lit - dt * 2.5);
+    switch (part.kind) {
       case 'flipper': {
-        const m = memoOf(p);
-        if (m.omega && m.omega * (p.side ?? 1) > 0) {
-          p.state = Math.min(1, p.state + dt / upOf(p));
-          if (p.state >= 1) {
+        const m = memoOf(part);
+        if (m.omega && m.omega * (part.side ?? 1) > 0) {
+          part.state = Math.min(1, part.state + dt / upOf(part));
+          if (part.state >= 1) {
             m.omega = 0;
             m.stay = FLIP.stay;
           }
         } else if (m.stay > 0) m.stay -= dt;
-        else if (p.state > 0) {
-          p.state = Math.max(0, p.state - dt / FLIP.down);
-          m.omega = p.state > 0 ? (-(p.side ?? 1) * FLIP.swing) / FLIP.down : 0;
+        else if (part.state > 0) {
+          part.state = Math.max(0, part.state - dt / FLIP.down);
+          m.omega = part.state > 0 ? (-(part.side ?? 1) * FLIP.swing) / FLIP.down : 0;
         } else m.omega = 0;
         break;
       }
       case 'spinner': {
-        if (!p.state) break;
-        const m = memoOf(p);
-        m.turns += Math.abs(p.state) * dt;
+        if (!part.state) break;
+        const m = memoOf(part);
+        m.turns += Math.abs(part.state) * dt;
         if (m.turns > Math.PI * 2) {
           m.turns -= Math.PI * 2;
-          award(w, POINTS.turn!, p.x, p.y);
+          award(world, POINTS.turn!, part.x, part.y);
         }
-        p.state *= Math.exp(-dt * 0.9);
-        if (Math.abs(p.state) < 0.5) p.state = 0;
+        part.state *= Math.exp(-dt * 0.9);
+        if (Math.abs(part.state) < 0.5) part.state = 0;
         break;
       }
       case 'drop':
       case 'lane':
-        if (p.state === 1 && w.time >= memoOf(p).back && Math.hypot(s.x - p.x, s.y - p.y) > p.r + BODY + 6) {
-          p.state = 0;
-          p.lit = 0.5;
+        if (
+          part.state === 1 &&
+          world.time >= memoOf(part).back &&
+          Math.hypot(top.x - part.x, top.y - part.y) > part.r + BODY + 6
+        ) {
+          part.state = 0;
+          part.lit = 0.5;
         }
         break;
       case 'crystal':
         if (
-          p.state === 1 &&
-          w.time >= (memos.get(p)?.back ?? Infinity) &&
-          Math.hypot(s.x - p.x, s.y - p.y) > 160
+          part.state === 1 &&
+          world.time >= (memos.get(part)?.back ?? Infinity) &&
+          Math.hypot(top.x - part.x, top.y - part.y) > 160
         ) {
-          p.state = 0;
-          p.lit = 1;
+          part.state = 0;
+          part.lit = 1;
         }
         break;
       case 'well':
-        whip(w, p);
+        whip(world, part);
         break;
       case 'saucer': {
-        const m = memos.get(p);
+        const m = memos.get(part);
         if (!m?.holding) {
-          p.state = 0;
+          part.state = 0;
           break;
         }
-        if (s.mode !== 'held' || Math.hypot(s.x - p.x, s.y - p.y) > p.r + 40) {
+        if (top.mode !== 'held' || Math.hypot(top.x - part.x, top.y - part.y) > part.r + 40) {
           m.holding = false;
-          p.state = 0;
+          part.state = 0;
           break;
         }
         const k = 1 - Math.exp(-dt * 16);
-        s.x += (p.x - s.x) * k;
-        s.y += (p.y - s.y) * k;
-        p.state = Math.max(0, grabTimeLeft(w));
-        p.lit = Math.max(p.lit, 1 - p.state / SAUCER.holds);
-        if (p.state <= 0) {
+        top.x += (part.x - top.x) * k;
+        top.y += (part.y - top.y) * k;
+        part.state = Math.max(0, grabTimeLeft(world));
+        part.lit = Math.max(part.lit, 1 - part.state / SAUCER.holds);
+        if (part.state <= 0) {
           m.holding = false;
-          m.rest = w.time + SAUCER.rests;
-          const nx = Math.sin(p.angle);
-          const ny = -Math.cos(p.angle);
-          releaseTop(w, nx * SAUCER.fires, ny * SAUCER.fires);
-          p.lit = 1;
-          p.hitAt = w.time;
-          const e: GameEvent = {
+          m.rest = world.time + SAUCER.rests;
+          const nx = Math.sin(part.angle);
+          const ny = -Math.cos(part.angle);
+          releaseTop(world, nx * SAUCER.fires, ny * SAUCER.fires);
+          part.lit = 1;
+          part.hitAt = world.time;
+          const event: GameEvent = {
             type: 'part',
             kind: 'saucer',
-            id: p.id,
-            x: p.x,
-            y: p.y,
+            id: part.id,
+            x: part.x,
+            y: part.y,
             nx,
             ny,
             speed: SAUCER.fires,
           };
-          w.events.push(e);
-          makeNoise(w, p.x, p.y, 0.8);
+          world.events.push(event);
+          makeNoise(world, part.x, part.y, 0.8);
         }
         break;
       }

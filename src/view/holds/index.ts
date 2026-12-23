@@ -10,7 +10,7 @@ import { Gulper } from './gulper.ts';
 import { Throb } from './throb.ts';
 import { Clutch } from './clutch.ts';
 import { Still } from './still.ts';
-const MAKE: Record<HoldKind, new (h: Hold, s: THREE.Scene) => Body> = {
+const MAKE: Record<HoldKind, new (hold: Hold, scene: THREE.Scene) => Body> = {
   looker: Looker,
   listener: Listener,
   gulper: Gulper,
@@ -21,20 +21,20 @@ const MAKE: Record<HoldKind, new (h: Hold, s: THREE.Scene) => Body> = {
 export class HoldsView {
   private bodies: Body[] = [];
   constructor(private scene: THREE.Scene) {}
-  reset(w: World): void {
+  reset(world: World): void {
     for (const b of this.bodies) b.dispose();
     this.bodies = [];
-    for (const h of w.holds) {
-      this.bodies.push(new MAKE[h.kind](h, this.scene));
+    for (const hold of world.holds) {
+      this.bodies.push(new MAKE[hold.kind](hold, this.scene));
     }
   }
-  update(f: Frame, e: readonly GameEvent[]): void {
-    const d = f.camera.distance;
+  update(frame: Frame, e: readonly GameEvent[]): void {
+    const d = frame.camera.distance;
     Body.far = d > (Body.far ? 1780 : 1900);
     Body.speck = d > 3000;
     const tray = trayOf(this.scene);
     tray.back(Body.far);
     tray.begin();
-    for (const b of this.bodies) b.update(f, e);
+    for (const b of this.bodies) b.update(frame, e);
   }
 }

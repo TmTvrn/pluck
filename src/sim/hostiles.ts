@@ -77,31 +77,31 @@ interface Watch {
   cool: number;
 }
 const watches = new WeakMap<World, Watch>();
-const watchOf = (w: World): Watch => {
-  let q = watches.get(w);
+const watchOf = (world: World): Watch => {
+  let q = watches.get(world);
   if (!q) {
     q = {
-      moteIn: w.holds.map(() => 5),
+      moteIn: world.holds.map(() => 5),
       burrIn: BURRS.map(() => 0),
-      ax: w.top.x,
-      ay: w.top.y,
+      ax: world.top.x,
+      ay: world.top.y,
       camped: 0,
       cool: 0,
     };
-    watches.set(w, q);
+    watches.set(world, q);
   }
   return q;
 };
-const witOf = (d: Minion): Wit => {
-  let q = wits.get(d);
+const witOf = (minion: Minion): Wit => {
+  let q = wits.get(minion);
   if (!q) {
-    q = { cell: 0, wait: 1, spin: 0, heading: d.facing, post: -1, x: d.x, y: d.y };
-    wits.set(d, q);
+    q = { cell: 0, wait: 1, spin: 0, heading: minion.facing, post: -1, x: minion.x, y: minion.y };
+    wits.set(minion, q);
   }
   return q;
 };
 function add(
-  w: World,
+  world: World,
   kind: Minion['kind'],
   x: number,
   y: number,
@@ -110,8 +110,8 @@ function add(
   wit: Partial<Wit>,
   home?: string,
 ): Minion {
-  const d: Minion = {
-    id: w.nextId++,
+  const minion: Minion = {
+    id: world.nextId++,
     kind,
     x,
     y,
@@ -124,21 +124,21 @@ function add(
     flash: 0,
     ...(home ? { homeId: home } : {}),
   };
-  wits.set(d, { cell: 0, wait: 1, spin: 0, heading: face, post: -1, x, y, ...wit });
-  w.minions.push(d);
-  return d;
+  wits.set(minion, { cell: 0, wait: 1, spin: 0, heading: face, post: -1, x, y, ...wit });
+  world.minions.push(minion);
+  return minion;
 }
-const boring = (s: Top): boolean => s.worn?.power === 'bore' && s.worn.left > 0;
-const touchable = (w: World): boolean =>
-  w.phase === 'play' &&
-  w.top.safeFor <= 0 &&
-  w.top.mode !== 'down' &&
-  w.top.mode !== 'held' &&
-  !boring(w.top);
+const boring = (top: Top): boolean => top.worn?.power === 'bore' && top.worn.left > 0;
+const touchable = (world: World): boolean =>
+  world.phase === 'play' &&
+  world.top.safeFor <= 0 &&
+  world.top.mode !== 'down' &&
+  world.top.mode !== 'held' &&
+  !boring(world.top);
 
 /** First minion a thrown shot meets. */
 export function traceMinions(
-  w: World,
+  world: World,
   x0: number,
   y0: number,
   x1: number,
@@ -147,162 +147,175 @@ export function traceMinions(
 ): { minion: Minion; t: number; x: number; y: number } | undefined {
   let best: Minion | undefined;
   let t = 2;
-  for (const d of w.minions) {
-    if (d.hp <= 0) continue;
-    const q = sweepCircle(x0, y0, x1, y1, d.x, d.y, radius + MINION_R[d.kind]);
+  for (const minion of world.minions) {
+    if (minion.hp <= 0) continue;
+    const q = sweepCircle(x0, y0, x1, y1, minion.x, minion.y, radius + MINION_R[minion.kind]);
     if (q !== undefined && q < t) {
       t = q;
-      best = d;
+      best = minion;
     }
   }
   return best && { minion: best, t, x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t };
 }
 /** vx, vy is the way the blow travels; it shoves whatever survives it. */
-export function damageMinion(w: World, d: Minion, amount: number, vx = 0, vy = 0): void {
-  if (d.hp <= 0) return;
-  d.hp = Math.max(0, d.hp - amount);
-  d.flash = 1;
+export function damageMinion(world: World, minion: Minion, amount: number, vx = 0, vy = 0): void {
+  if (minion.hp <= 0) return;
+  minion.hp = Math.max(0, minion.hp - amount);
+  minion.flash = 1;
   const v = Math.hypot(vx, vy) || 1;
-  d.vx += (vx / v) * 260;
-  d.vy += (vy / v) * 260;
-  if (d.hp > 0) {
-    d.age += 0.9;
-    w.events.push({ type: 'minion-hit', kind: d.kind, x: d.x, y: d.y });
-  } else w.events.push({ type: 'minion-die', kind: d.kind, x: d.x, y: d.y });
+  minion.vx += (vx / v) * 260;
+  minion.vy += (vy / v) * 260;
+  if (minion.hp > 0) {
+    minion.age += 0.9;
+    world.events.push({ type: 'minion-hit', kind: minion.kind, x: minion.x, y: minion.y });
+  } else world.events.push({ type: 'minion-die', kind: minion.kind, x: minion.x, y: minion.y });
 }
-const crumple = (w: World, d: Minion): void => {
-  d.hp = 0;
-  w.events.push({ type: 'minion-die', kind: d.kind, x: d.x, y: d.y });
+const crumple = (world: World, minion: Minion): void => {
+  minion.hp = 0;
+  world.events.push({ type: 'minion-die', kind: minion.kind, x: minion.x, y: minion.y });
 };
 
-export function updateHostiles(w: World, dt: number): void {
-  const playing = w.phase === 'play';
-  for (const s of w.shots)
-    if (!s.fromPlayer) {
-      if (s.ring) moveRing(w, s, dt);
-      else moveShot(w, s, dt);
+export function updateHostiles(world: World, dt: number): void {
+  const playing = world.phase === 'play';
+  for (const shot of world.shots)
+    if (!shot.fromPlayer) {
+      if (shot.ring) moveRing(world, shot, dt);
+      else moveShot(world, shot, dt);
     }
-  const watch = watchOf(w);
+  const watch = watchOf(world);
   if (playing) {
-    spawnMotes(w, watch, dt);
-    spawnBurrs(w, watch, dt);
-    anticamp(w, watch, dt);
+    spawnMotes(world, watch, dt);
+    spawnBurrs(world, watch, dt);
+    anticamp(world, watch, dt);
   }
-  for (const d of w.minions) if (d.hp > 0) moveMinion(w, d, dt, playing);
-  if (w.shots.some((s) => s.age >= s.life)) w.shots = w.shots.filter((s) => s.age < s.life);
-  if (w.minions.some((d) => d.hp <= 0)) w.minions = w.minions.filter((d) => d.hp > 0);
+  for (const minion of world.minions) if (minion.hp > 0) moveMinion(world, minion, dt, playing);
+  if (world.shots.some((shot) => shot.age >= shot.life))
+    world.shots = world.shots.filter((shot) => shot.age < shot.life);
+  if (world.minions.some((minion) => minion.hp <= 0))
+    world.minions = world.minions.filter((minion) => minion.hp > 0);
 }
-function moveShot(w: World, s: Shot, dt: number): void {
-  if (s.age >= s.life) return;
-  const x0 = s.x;
-  const y0 = s.y;
-  const own = w.holds.find((h) => h.id === s.firedBy);
+function moveShot(world: World, shot: Shot, dt: number): void {
+  if (shot.age >= shot.life) return;
+  const x0 = shot.x;
+  const y0 = shot.y;
+  const own = world.holds.find((hold) => hold.id === shot.firedBy);
   // A Hold that is breathing hard bends its own shots too.
   if (own && Math.abs(own.pull) > 200) {
-    const a = pullAt(w, s);
-    const k = (s.power ? 0.55 : 0.2) * dt;
-    s.vx += a.x * k;
-    s.vy += a.y * k;
+    const a = pullAt(world, shot);
+    const k = (shot.power ? 0.55 : 0.2) * dt;
+    shot.vx += a.x * k;
+    shot.vy += a.y * k;
   }
-  s.x += s.vx * dt;
-  s.y += s.vy * dt;
-  s.age += dt;
+  shot.x += shot.vx * dt;
+  shot.y += shot.vy * dt;
+  shot.age += dt;
   // Its own Hold lets it out. Anyone else's stops it, and glass cracks them.
-  for (const h of w.holds) {
-    if (h === own || h.freedAt !== undefined || Math.abs(s.x - h.x) > 420 || Math.abs(s.y - h.y) > 420)
+  for (const hold of world.holds) {
+    if (
+      hold === own ||
+      hold.freedAt !== undefined ||
+      Math.abs(shot.x - hold.x) > 420 ||
+      Math.abs(shot.y - hold.y) > 420
+    )
       continue;
-    const hit = traceHold(h, x0, y0, s.x, s.y, s.r);
+    const hit = traceHold(hold, x0, y0, shot.x, shot.y, shot.r);
     if (!hit) continue;
-    s.age = s.life;
-    w.events.push({ type: 'ricochet', x: hit.x, y: hit.y });
-    if (!s.power && hit.kind === 'cell') damageCell(w, h, hit.cell, 1);
+    shot.age = shot.life;
+    world.events.push({ type: 'ricochet', x: hit.x, y: hit.y });
+    if (!shot.power && hit.kind === 'cell') damageCell(world, hold, hit.cell, 1);
     return;
   }
-  const t = w.top;
-  if (!touchable(w)) return;
-  if (sweepCircle(x0, y0, s.x, s.y, t.x, t.y, s.r + TOP_R) !== undefined) {
-    s.age = s.life;
-    const v = Math.hypot(s.vx, s.vy) || 1;
-    const k = s.power ? 90 : 170;
-    strikeTop(w, s.power ? HARM.crystal : HARM.glass, s.power ?? 'glass', (s.vx / v) * k, (s.vy / v) * k);
+  const top = world.top;
+  if (!touchable(world)) return;
+  if (sweepCircle(x0, y0, shot.x, shot.y, top.x, top.y, shot.r + TOP_R) !== undefined) {
+    shot.age = shot.life;
+    const v = Math.hypot(shot.vx, shot.vy) || 1;
+    const k = shot.power ? 90 : 170;
+    strikeTop(
+      world,
+      shot.power ? HARM.crystal : HARM.glass,
+      shot.power ?? 'glass',
+      (shot.vx / v) * k,
+      (shot.vy / v) * k,
+    );
   }
 }
 /** Rings are cut by whatever big thing they pass, so shelter is something you can see. */
-function moveRing(w: World, s: Shot, dt: number): void {
-  const q = s.ring!;
-  if (s.age >= s.life) return;
-  const before = s.r;
-  s.age += dt;
-  s.r += q.speed * dt;
-  if (s.r >= q.max) {
-    s.age = s.life;
+function moveRing(world: World, shot: Shot, dt: number): void {
+  const q = shot.ring!;
+  if (shot.age >= shot.life) return;
+  const before = shot.r;
+  shot.age += dt;
+  shot.r += q.speed * dt;
+  if (shot.r >= q.max) {
+    shot.age = shot.life;
     return;
   }
-  const own = w.holds.find((h) => h.id === s.firedBy);
+  const own = world.holds.find((hold) => hold.id === shot.firedBy);
   if (own && own.freedAt === undefined && q.gaps.length < 14)
-    for (const c of own.cells) {
-      if (c.hp <= 0 || (c.kind === 'gem' && c.r < 24)) continue;
-      const p = c.kind === 'arc' ? mid(c) : c;
-      const d = Math.hypot(p.x - s.x, p.y - s.y);
-      if (d <= before - 4 || d > s.r) continue;
-      const angle = angleOf(p.x - s.x, p.y - s.y);
+    for (const cell of own.cells) {
+      if (cell.hp <= 0 || (cell.kind === 'gem' && cell.r < 24)) continue;
+      const p = cell.kind === 'arc' ? mid(cell) : cell;
+      const d = Math.hypot(p.x - shot.x, p.y - shot.y);
+      if (d <= before - 4 || d > shot.r) continue;
+      const angle = angleOf(p.x - shot.x, p.y - shot.y);
       if (!q.gaps.some((g) => Math.abs(shortestTurn(g.angle, angle)) < 0.06))
-        q.gaps.push({ angle, halfAngle: c.kind === 'arc' ? c.halfAngle : (c.r + 14) / d });
+        q.gaps.push({ angle, halfAngle: cell.kind === 'arc' ? cell.halfAngle : (cell.r + 14) / d });
     }
-  const t = w.top;
-  if (!touchable(w) || t.surgeLeft > 0) return;
-  const dx = t.x - s.x;
-  const dy = t.y - s.y;
+  const top = world.top;
+  if (!touchable(world) || top.surgeLeft > 0) return;
+  const dx = top.x - shot.x;
+  const dy = top.y - shot.y;
   const d = Math.hypot(dx, dy);
-  if (d < before - RING_BITE || d > s.r + RING_BITE) return;
+  if (d < before - RING_BITE || d > shot.r + RING_BITE) return;
   const a = angleOf(dx, dy);
   if (q.gaps.some((g) => Math.abs(shortestTurn(g.angle, a)) < g.halfAngle + 4 / (d || 1))) {
-    if (d <= s.r && d > before) windUp(w, 0.035);
+    if (d <= shot.r && d > before) windUp(world, 0.035);
     return;
   }
-  strikeTop(w, HARM.ring, 'ring', (dx / (d || 1)) * 240, (dy / (d || 1)) * 240);
+  strikeTop(world, HARM.ring, 'ring', (dx / (d || 1)) * 240, (dy / (d || 1)) * 240);
 }
 
 // ---- Minions --------------------------------------------------------------------------------
 /** Would it be on top of you within a moment if it let go now? Then it waits. */
-function safe(w: World, d: Minion, clear: number): boolean {
-  const s = w.top;
-  const x = d.x - s.x;
-  const y = d.y - s.y;
+function safe(world: World, minion: Minion, clear: number): boolean {
+  const top = world.top;
+  const x = minion.x - top.x;
+  const y = minion.y - top.y;
   if (Math.hypot(x, y) < clear) return false;
-  const vx = d.vx - s.vx;
-  const vy = d.vy - s.vy;
+  const vx = minion.vx - top.vx;
+  const vy = minion.vy - top.vy;
   const t = clamp(-(x * vx + y * vy) / (vx * vx + vy * vy || 1), 0, 0.6);
   return Math.hypot(x + vx * t, y + vy * t) > 55;
 }
-const perch = (h: Hold, i: number): { x: number; y: number; a: number } => {
-  const c = h.cells[i]!;
-  const p = mid(c);
-  const a = angleOf(p.x - h.x, p.y - h.y);
-  const r = Math.hypot(p.x - h.x, p.y - h.y) + (c.kind === 'arc' ? c.thickness / 2 : c.r) + 12;
-  return { x: h.x + Math.sin(a) * r, y: h.y - Math.cos(a) * r, a };
+const perch = (hold: Hold, i: number): { x: number; y: number; a: number } => {
+  const cell = hold.cells[i]!;
+  const p = mid(cell);
+  const a = angleOf(p.x - hold.x, p.y - hold.y);
+  const r = Math.hypot(p.x - hold.x, p.y - hold.y) + (cell.kind === 'arc' ? cell.thickness / 2 : cell.r) + 12;
+  return { x: hold.x + Math.sin(a) * r, y: hold.y - Math.cos(a) * r, a };
 };
-function spawnMotes(w: World, watch: Watch, dt: number): void {
-  w.holds.forEach((h, i) => {
-    const plan = h.awake && h.freedAt === undefined ? MOTES[h.kind]?.[h.organ.phase] : undefined;
+function spawnMotes(world: World, watch: Watch, dt: number): void {
+  world.holds.forEach((hold, i) => {
+    const plan = hold.awake && hold.freedAt === undefined ? MOTES[hold.kind]?.[hold.organ.phase] : undefined;
     if (!plan || (watch.moteIn[i] = (watch.moteIn[i] ?? 4) - dt) > 0) return;
     let n = 0;
-    for (const d of w.minions) if (d.kind === 'mote' && d.homeId === h.id) n++;
+    for (const minion of world.minions) if (minion.kind === 'mote' && minion.homeId === hold.id) n++;
     if (n >= plan[0]) {
       watch.moteIn[i] = 1.5;
       return;
     }
     // On a living cell, well out, away from you.
-    const away = angleOf(h.x - w.top.x, h.y - w.top.y);
+    const away = angleOf(hold.x - world.top.x, hold.y - world.top.y);
     let best = -1;
     let low = Infinity;
-    h.cells.forEach((c, k) => {
-      if (c.hp <= 0) return;
-      const p = mid(c);
+    hold.cells.forEach((cell, k) => {
+      if (cell.hp <= 0) return;
+      const p = mid(cell);
       const off =
-        Math.abs(shortestTurn(away, angleOf(p.x - h.x, p.y - h.y))) +
-        h.random() * 1.6 -
-        Math.hypot(p.x - h.x, p.y - h.y) / 60;
+        Math.abs(shortestTurn(away, angleOf(p.x - hold.x, p.y - hold.y))) +
+        hold.random() * 1.6 -
+        Math.hypot(p.x - hold.x, p.y - hold.y) / 60;
       if (off < low) {
         low = off;
         best = k;
@@ -310,262 +323,276 @@ function spawnMotes(w: World, watch: Watch, dt: number): void {
     });
     watch.moteIn[i] = plan[1];
     if (best < 0) return;
-    const p = perch(h, best);
-    const d = add(w, 'mote', p.x, p.y, p.a, 'docked', { cell: best, wait: 1.8 }, h.id);
-    w.events.push({ type: 'minion-out', kind: 'mote', x: d.x, y: d.y });
+    const p = perch(hold, best);
+    const d = add(world, 'mote', p.x, p.y, p.a, 'docked', { cell: best, wait: 1.8 }, hold.id);
+    world.events.push({ type: 'minion-out', kind: 'mote', x: d.x, y: d.y });
   });
 }
-function spawnBurrs(w: World, watch: Watch, dt: number): void {
+function spawnBurrs(world: World, watch: Watch, dt: number): void {
   for (let i = 0; i < BURRS.length; i++) {
     const k = BURRS[i]!;
-    if (w.minions.some((d) => wits.get(d)?.post === i)) {
+    if (world.minions.some((minion) => wits.get(minion)?.post === i)) {
       watch.burrIn[i] = BURR.again;
       continue;
     } // counts down from when it went
     if ((watch.burrIn[i] = (watch.burrIn[i] ?? 0) - dt) > 0) continue;
-    const land = w.lands.find((l) => l.id === k.land);
+    const land = world.lands.find((land) => land.id === k.land);
     if (!land || land.open < 1 || land.done) continue; // a land that moves again keeps no burrs
-    const far = Math.hypot(k.x - w.top.x, k.y - w.top.y);
+    const far = Math.hypot(k.x - world.top.x, k.y - world.top.y);
     if (far < 1000 || far > 2400) continue; // never out of thin air
-    add(w, 'burr', k.x + BURR.orbit, k.y, Math.PI, 'patrol', { post: i, wait: 0, x: k.x, y: k.y });
+    add(world, 'burr', k.x + BURR.orbit, k.y, Math.PI, 'patrol', { post: i, wait: 0, x: k.x, y: k.y });
   }
 }
 /** Sit still beside a waking Hold and it sends something you cannot sit still for. */
-function anticamp(w: World, watch: Watch, dt: number): void {
-  const s = w.top;
+function anticamp(world: World, watch: Watch, dt: number): void {
+  const top = world.top;
   const f = 1 - Math.exp(-dt / LUMP.anchor);
-  const dx = s.x - watch.ax;
-  const dy = s.y - watch.ay;
+  const dx = top.x - watch.ax;
+  const dy = top.y - watch.ay;
   const far = Math.hypot(dx, dy);
   const k = far > LUMP.camp * 2 ? 1 - (LUMP.camp * 2) / far : f;
   watch.ax += dx * k;
   watch.ay += dy * k;
   watch.cool = Math.max(0, watch.cool - dt);
-  let h: Hold | undefined;
+  let hold: Hold | undefined;
   let near = 700;
-  for (const q of w.holds)
-    if (q.awake && q.freedAt === undefined && PATIENCE[q.kind]) {
-      const d = Math.hypot(q.x - s.x, q.y - s.y);
+  for (const otherHold of world.holds)
+    if (otherHold.awake && otherHold.freedAt === undefined && PATIENCE[otherHold.kind]) {
+      const d = Math.hypot(otherHold.x - top.x, otherHold.y - top.y);
       if (d < near) {
         near = d;
-        h = q;
+        hold = otherHold;
       }
     }
   if (
-    !h ||
-    h.organ.stunLeft > 0 ||
-    (h.kind === 'still' && h.organ.phase > 2) ||
+    !hold ||
+    hold.organ.stunLeft > 0 ||
+    (hold.kind === 'still' && hold.organ.phase > 2) ||
     watch.cool > 0 ||
     far > LUMP.camp ||
-    s.mode === 'held'
+    top.mode === 'held'
   ) {
     watch.camped = Math.max(0, watch.camped - dt * 1.5);
     return;
   }
-  if ((watch.camped += dt) < PATIENCE[h.kind]! || w.minions.some((d) => d.kind === 'lump')) return;
+  if ((watch.camped += dt) < PATIENCE[hold.kind]! || world.minions.some((minion) => minion.kind === 'lump'))
+    return;
   watch.camped = 0;
   watch.cool = LUMP.cooldown;
-  const a = angleOf(s.x - h.x, s.y - h.y);
-  const r = h.organ.r + 14;
+  const a = angleOf(top.x - hold.x, top.y - hold.y);
+  const r = hold.organ.r + 14;
   const d = add(
-    w,
+    world,
     'lump',
-    h.x + Math.sin(a) * r,
-    h.y - Math.cos(a) * r,
+    hold.x + Math.sin(a) * r,
+    hold.y - Math.cos(a) * r,
     a,
     'warning',
     { wait: LUMP.warn },
-    h.id,
+    hold.id,
   );
-  w.events.push({ type: 'minion-out', kind: 'lump', x: d.x, y: d.y });
+  world.events.push({ type: 'minion-out', kind: 'lump', x: d.x, y: d.y });
 }
-function moveMinion(w: World, d: Minion, dt: number, playing: boolean): void {
-  const q = witOf(d);
-  const s = w.top;
-  d.age += dt;
-  d.flash = Math.max(0, d.flash - dt * 5);
-  if (d.kind === 'mote') mote(w, d, q, dt, playing);
-  else if (d.kind === 'burr') burr(w, d, q, dt, playing);
-  else lump(w, d, q, dt, playing);
-  if (d.hp <= 0 || !playing || d.mode === 'docked' || s.mode === 'held' || s.mode === 'down') return;
-  const dx = s.x - d.x;
-  const dy = s.y - d.y;
+function moveMinion(world: World, minion: Minion, dt: number, playing: boolean): void {
+  const q = witOf(minion);
+  const top = world.top;
+  minion.age += dt;
+  minion.flash = Math.max(0, minion.flash - dt * 5);
+  if (minion.kind === 'mote') mote(world, minion, q, dt, playing);
+  else if (minion.kind === 'burr') burr(world, minion, q, dt, playing);
+  else lump(world, minion, q, dt, playing);
+  if (minion.hp <= 0 || !playing || minion.mode === 'docked' || top.mode === 'held' || top.mode === 'down')
+    return;
+  const dx = top.x - minion.x;
+  const dy = top.y - minion.y;
   const l = Math.hypot(dx, dy) || 1;
-  if (l >= MINION_R[d.kind] + TOP_R + 4) return;
+  if (l >= MINION_R[minion.kind] + TOP_R + 4) return;
   // Hit one hard enough and it is only another thing to bounce off.
-  if (s.surgeLeft > 0 || boring(s) || (s.mode === 'free' && Math.hypot(s.vx, s.vy) > 640)) {
-    damageMinion(w, d, 3, -dx, -dy);
-    windUp(w, 0.04);
-    makeNoise(w, d.x, d.y, 0.4);
+  if (top.surgeLeft > 0 || boring(top) || (top.mode === 'free' && Math.hypot(top.vx, top.vy) > 640)) {
+    damageMinion(world, minion, 3, -dx, -dy);
+    windUp(world, 0.04);
+    makeNoise(world, minion.x, minion.y, 0.4);
     return;
   }
-  if (l < MINION_R[d.kind] + TOP_R && s.safeFor <= 0) {
-    strikeTop(w, HARM.crystal, d.kind, (dx / l) * 180, (dy / l) * 180);
-    crumple(w, d);
+  if (l < MINION_R[minion.kind] + TOP_R && top.safeFor <= 0) {
+    strikeTop(world, HARM.crystal, minion.kind, (dx / l) * 180, (dy / l) * 180);
+    crumple(world, minion);
   }
 }
-function mote(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
-  const s = w.top;
-  const h = w.holds.find((o) => o.id === d.homeId);
-  if (d.mode === 'docked' || d.mode === 'warning') {
-    if (!h || h.freedAt !== undefined) {
-      crumple(w, d);
+function mote(world: World, minion: Minion, q: Wit, dt: number, playing: boolean): void {
+  const top = world.top;
+  const hold = world.holds.find((otherHold) => otherHold.id === minion.homeId);
+  if (minion.mode === 'docked' || minion.mode === 'warning') {
+    if (!hold || hold.freedAt !== undefined) {
+      crumple(world, minion);
       return;
     }
-    const p = perch(h, q.cell);
-    d.vx = dt > 0 ? clamp((p.x - d.x) / dt, -300, 300) : 0;
-    d.vy = dt > 0 ? clamp((p.y - d.y) / dt, -300, 300) : 0;
-    d.x = p.x;
-    d.y = p.y;
-    d.facing = q.heading = mod(p.a, TAU);
+    const p = perch(hold, q.cell);
+    minion.vx = dt > 0 ? clamp((p.x - minion.x) / dt, -300, 300) : 0;
+    minion.vy = dt > 0 ? clamp((p.y - minion.y) / dt, -300, 300) : 0;
+    minion.x = p.x;
+    minion.y = p.y;
+    minion.facing = q.heading = mod(p.a, TAU);
     if (!playing) return;
-    if (h.cells[q.cell]!.hp <= 0) {
-      crumple(w, d);
+    if (hold.cells[q.cell]!.hp <= 0) {
+      crumple(world, minion);
       return;
     } // break the cell under it and it goes too
     q.wait -= dt;
-    if (d.mode === 'docked') {
-      if (q.wait <= MOTE.warn) d.mode = 'warning';
+    if (minion.mode === 'docked') {
+      if (q.wait <= MOTE.warn) minion.mode = 'warning';
       return;
     }
-    d.flash = clamp(1 - q.wait / MOTE.warn, 0, 1);
+    minion.flash = clamp(1 - q.wait / MOTE.warn, 0, 1);
     if (q.wait <= 0) {
-      if (!safe(w, d, MOTE.clear)) {
-        d.mode = 'docked';
+      if (!safe(world, minion, MOTE.clear)) {
+        minion.mode = 'docked';
         q.wait = 0.95;
-        d.flash = 0;
+        minion.flash = 0;
       } else {
-        d.mode = 'hunting';
-        d.age = 0;
-        d.vx += Math.sin(p.a) * 100;
-        d.vy -= Math.cos(p.a) * 100;
+        minion.mode = 'hunting';
+        minion.age = 0;
+        minion.vx += Math.sin(p.a) * 100;
+        minion.vy -= Math.cos(p.a) * 100;
       }
     }
     return;
   }
-  const dx = s.x - d.x;
-  const dy = s.y - d.y;
+  const dx = top.x - minion.x;
+  const dy = top.y - minion.y;
   const dist = Math.hypot(dx, dy);
   let want = angleOf(dx, dy);
   // It arcs around the way you face instead of flying down it.
   if (dist > MOTE.flankFrom) {
-    const cone = Math.max(0, 1 - Math.abs(shortestTurn(s.facing, angleOf(-dx, -dy))) / MOTE.flankCone);
-    want += (d.id % 2 ? 1 : -1) * MOTE.flank * cone * Math.min(1, (dist - MOTE.flankFrom) / 60);
+    const cone = Math.max(0, 1 - Math.abs(shortestTurn(top.facing, angleOf(-dx, -dy))) / MOTE.flankCone);
+    want += (minion.id % 2 ? 1 : -1) * MOTE.flank * cone * Math.min(1, (dist - MOTE.flankFrom) / 60);
   }
-  const err = shortestTurn(d.facing, want);
+  const err = shortestTurn(minion.facing, want);
   const spin = Math.sign(err) * Math.min(MOTE.turn, Math.sqrt(2 * MOTE.turnAccel * Math.abs(err)));
   q.spin += clamp(spin - q.spin, -MOTE.turnAccel * dt, MOTE.turnAccel * dt);
-  d.facing = mod(d.facing + q.spin * dt, TAU);
-  const a = pullAt(w, d);
-  d.vx += (Math.sin(d.facing) * MOTE.accel + a.x * 0.9) * dt;
-  d.vy += (-Math.cos(d.facing) * MOTE.accel + a.y * 0.9) * dt;
-  const v = Math.hypot(d.vx, d.vy);
+  minion.facing = mod(minion.facing + q.spin * dt, TAU);
+  const a = pullAt(world, minion);
+  minion.vx += (Math.sin(minion.facing) * MOTE.accel + a.x * 0.9) * dt;
+  minion.vy += (-Math.cos(minion.facing) * MOTE.accel + a.y * 0.9) * dt;
+  const v = Math.hypot(minion.vx, minion.vy);
   const cap = MOTE.speed + Math.min(260, Math.hypot(a.x, a.y) * 0.4);
   if (v > cap) {
     const k = 1 - (1 - cap / v) * Math.min(1, dt * 6);
-    d.vx *= k;
-    d.vy *= k;
+    minion.vx *= k;
+    minion.vy *= k;
   }
-  d.x += d.vx * dt;
-  d.y += d.vy * dt;
-  if (d.age > MOTE.life || dist > 1300) crumple(w, d);
+  minion.x += minion.vx * dt;
+  minion.y += minion.vy * dt;
+  if (minion.age > MOTE.life || dist > 1300) crumple(world, minion);
 }
-function burr(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
-  const s = w.top;
-  const post = Math.hypot(d.x - q.x, d.y - q.y);
-  const dx = s.x - d.x;
-  const dy = s.y - d.y;
+function burr(world: World, minion: Minion, q: Wit, dt: number, playing: boolean): void {
+  const top = world.top;
+  const post = Math.hypot(minion.x - q.x, minion.y - q.y);
+  const dx = top.x - minion.x;
+  const dy = top.y - minion.y;
   const dist = Math.hypot(dx, dy);
   q.wait = Math.max(0, q.wait - dt);
   let vx: number;
   let vy: number;
   if (dist > 2600) {
-    d.hp = 0;
+    minion.hp = 0;
     return;
   }
-  if (d.mode === 'warning') {
+  if (minion.mode === 'warning') {
     // it stops, turns to you, and bristles; the line is fixed for the last third
     if (q.wait > BURR.warn / 3)
-      d.facing = mod(
-        d.facing +
-          clamp(shortestTurn(d.facing, angleOf(dx + s.vx * 0.35, dy + s.vy * 0.35)), -7 * dt, 7 * dt),
+      minion.facing = mod(
+        minion.facing +
+          clamp(
+            shortestTurn(minion.facing, angleOf(dx + top.vx * 0.35, dy + top.vy * 0.35)),
+            -7 * dt,
+            7 * dt,
+          ),
         TAU,
       );
-    d.flash = 1 - q.wait / BURR.warn;
+    minion.flash = 1 - q.wait / BURR.warn;
     vx = vy = 0;
     if (q.wait <= 0) {
-      d.mode = 'hunting';
+      minion.mode = 'hunting';
       q.wait = BURR.swoop;
-      d.vx = Math.sin(d.facing) * BURR.speed;
-      d.vy = -Math.cos(d.facing) * BURR.speed;
+      minion.vx = Math.sin(minion.facing) * BURR.speed;
+      minion.vy = -Math.cos(minion.facing) * BURR.speed;
     }
-  } else if (d.mode === 'hunting') {
+  } else if (minion.mode === 'hunting') {
     const k = 0.35 + (0.65 * q.wait) / BURR.swoop;
-    vx = Math.sin(d.facing) * BURR.speed * k;
-    vy = -Math.cos(d.facing) * BURR.speed * k;
+    vx = Math.sin(minion.facing) * BURR.speed * k;
+    vy = -Math.cos(minion.facing) * BURR.speed * k;
     if (q.wait <= 0) {
-      d.mode = 'patrol';
+      minion.mode = 'patrol';
       q.wait = BURR.rest;
     }
   } else {
-    const a = angleOf(d.x - q.x, d.y - q.y) + 0.6;
-    const tx = q.x + Math.sin(a) * BURR.orbit - d.x;
-    const ty = q.y - Math.cos(a) * BURR.orbit - d.y;
+    const a = angleOf(minion.x - q.x, minion.y - q.y) + 0.6;
+    const tx = q.x + Math.sin(a) * BURR.orbit - minion.x;
+    const ty = q.y - Math.cos(a) * BURR.orbit - minion.y;
     const l = Math.hypot(tx, ty) || 1;
     const v = post > 180 ? BURR.cruise * 2 : BURR.cruise;
     vx = (tx / l) * v;
     vy = (ty / l) * v;
-    if (d.vx || d.vy)
-      d.facing = mod(d.facing + clamp(shortestTurn(d.facing, angleOf(d.vx, d.vy)), -3 * dt, 3 * dt), TAU);
-    const riding = s.mode === 'rail' && w.rails.find((g) => g.id === s.railId)?.holdId !== undefined; // a Hold's rails belong to the Hold
-    if (playing && !riding && q.wait <= 0 && dist < BURR.sight && post < 280 && s.safeFor <= 0) {
-      d.mode = 'warning';
+    if (minion.vx || minion.vy)
+      minion.facing = mod(
+        minion.facing + clamp(shortestTurn(minion.facing, angleOf(minion.vx, minion.vy)), -3 * dt, 3 * dt),
+        TAU,
+      );
+    const riding =
+      top.mode === 'rail' && world.rails.find((rail) => rail.id === top.railId)?.holdId !== undefined; // a Hold's rails belong to the Hold
+    if (playing && !riding && q.wait <= 0 && dist < BURR.sight && post < 280 && top.safeFor <= 0) {
+      minion.mode = 'warning';
       q.wait = BURR.warn;
     }
   }
-  const e = 1 - Math.exp(-dt * (d.mode === 'hunting' ? 14 : 5));
-  d.vx += (vx - d.vx) * e;
-  d.vy += (vy - d.vy) * e;
-  d.x += d.vx * dt;
-  d.y += d.vy * dt;
+  const e = 1 - Math.exp(-dt * (minion.mode === 'hunting' ? 14 : 5));
+  minion.vx += (vx - minion.vx) * e;
+  minion.vy += (vy - minion.vy) * e;
+  minion.x += minion.vx * dt;
+  minion.y += minion.vy * dt;
 }
-function lump(w: World, d: Minion, q: Wit, dt: number, playing: boolean): void {
-  const s = w.top;
-  const h = w.holds.find((o) => o.id === d.homeId);
-  const want = angleOf(s.x - d.x, s.y - d.y);
-  if (d.mode === 'warning') {
-    if (!h || h.freedAt !== undefined || !playing) {
-      crumple(w, d);
+function lump(world: World, minion: Minion, q: Wit, dt: number, playing: boolean): void {
+  const top = world.top;
+  const hold = world.holds.find((otherHold) => otherHold.id === minion.homeId);
+  const want = angleOf(top.x - minion.x, top.y - minion.y);
+  if (minion.mode === 'warning') {
+    if (!hold || hold.freedAt !== undefined || !playing) {
+      crumple(world, minion);
       return;
     }
     q.wait -= dt;
-    d.flash = clamp(1 - q.wait / LUMP.warn, 0, 1);
+    minion.flash = clamp(1 - q.wait / LUMP.warn, 0, 1);
     if (q.wait > 0.4)
-      d.facing = mod(
-        d.facing + clamp(shortestTurn(d.facing, angleOf(s.x - h.x, s.y - h.y)), -2.4 * dt, 2.4 * dt),
+      minion.facing = mod(
+        minion.facing +
+          clamp(shortestTurn(minion.facing, angleOf(top.x - hold.x, top.y - hold.y)), -2.4 * dt, 2.4 * dt),
         TAU,
       );
-    const r = h.organ.r + 14;
-    d.x = h.x + Math.sin(d.facing) * r;
-    d.y = h.y - Math.cos(d.facing) * r;
+    const r = hold.organ.r + 14;
+    minion.x = hold.x + Math.sin(minion.facing) * r;
+    minion.y = hold.y - Math.cos(minion.facing) * r;
     if (q.wait <= 0) {
-      d.mode = 'hunting';
-      d.age = 0;
-      d.vx = Math.sin(d.facing) * LUMP.speed;
-      d.vy = -Math.cos(d.facing) * LUMP.speed;
+      minion.mode = 'hunting';
+      minion.age = 0;
+      minion.vx = Math.sin(minion.facing) * LUMP.speed;
+      minion.vy = -Math.cos(minion.facing) * LUMP.speed;
     }
     return;
   }
   // It rolls through walls, tires as it goes, and can be shoved.
-  d.facing = mod(d.facing + clamp(shortestTurn(d.facing, want), -LUMP.turn * dt, LUMP.turn * dt), TAU);
-  const v = Math.max(LUMP.slowest, LUMP.speed * Math.exp(-LUMP.drag * d.age));
-  const ax = Math.sin(d.facing) * v - d.vx;
-  const ay = -Math.cos(d.facing) * v - d.vy;
+  minion.facing = mod(
+    minion.facing + clamp(shortestTurn(minion.facing, want), -LUMP.turn * dt, LUMP.turn * dt),
+    TAU,
+  );
+  const v = Math.max(LUMP.slowest, LUMP.speed * Math.exp(-LUMP.drag * minion.age));
+  const ax = Math.sin(minion.facing) * v - minion.vx;
+  const ay = -Math.cos(minion.facing) * v - minion.vy;
   const l = Math.hypot(ax, ay) || 1;
   const k = Math.min(l, LUMP.accel * dt) / l;
-  d.vx += ax * k;
-  d.vy += ay * k;
-  d.x += d.vx * dt;
-  d.y += d.vy * dt;
-  if (d.age > LUMP.life) crumple(w, d);
+  minion.vx += ax * k;
+  minion.vy += ay * k;
+  minion.x += minion.vx * dt;
+  minion.y += minion.vy * dt;
+  if (minion.age > LUMP.life) crumple(world, minion);
 }

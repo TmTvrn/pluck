@@ -55,24 +55,24 @@ export class Stage {
   private slow = 0.016;
   private late = false;
   constructor(canvas: HTMLCanvasElement) {
-    const r = (this.renderer = new THREE.WebGLRenderer({
+    const renderer = (this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: 'high-performance',
     }));
-    r.toneMapping = THREE.NeutralToneMapping;
-    r.toneMappingExposure = 1.06;
-    r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFShadowMap;
-    r.info.autoReset = false;
-    const s = this.scene;
-    s.environment = studio(r);
-    s.fog = this.fog;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.info.autoReset = false;
+    const scene = this.scene;
+    scene.environment = studio(renderer);
+    scene.fog = this.fog;
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(2048, 2048);
     this.key.shadow.radius = 3.2;
     this.key.shadow.intensity = 0.86;
-    s.add(this.key, this.key.target, this.hemi);
+    scene.add(this.key, this.key.target, this.hemi);
     // Beyond the land: soft bodies rising out of the haze, lit from behind, one behind another.
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(1, 48, 24),
@@ -96,7 +96,7 @@ c=mix(c,uFar,smoothstep(.03,-.03,y));gl_FragColor=vec4(c,1.);
     );
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
-    s.add(this.dome);
+    scene.add(this.dome);
     this.print = new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,
@@ -117,28 +117,28 @@ vec2 q=vP-.5;float v=dot(q,q);c*=1.-smoothstep(.16,.62,v)*.42;c=mix(c,uEdge*.6,s
 #include <colorspace_fragment>
 gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453)-.5)*.011;}`,
     });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    const m = new THREE.Mesh(g, this.print);
-    m.frustumCulled = false;
-    this.sheet.add(m);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    const mesh = new THREE.Mesh(geometry, this.print);
+    mesh.frustumCulled = false;
+    this.sheet.add(mesh);
   }
   get aspect(): number {
     return innerWidth / Math.max(1, innerHeight);
   }
   resize(): void {
-    const r = this.renderer;
-    r.setPixelRatio(
+    const renderer = this.renderer;
+    renderer.setPixelRatio(
       Math.min(this.quality >= 1 ? 2 : 1.5, devicePixelRatio || 1) * Math.max(0.5, this.quality),
     );
-    r.setSize(innerWidth, innerHeight, false);
+    renderer.setSize(innerWidth, innerHeight, false);
     this.lens.aspect = this.aspect;
     this.lens.updateProjectionMatrix();
     this.film?.dispose();
     this.film = undefined;
     if (this.quality > 0.7) {
-      const w = r.domElement.width;
-      const h = r.domElement.height;
+      const w = renderer.domElement.width;
+      const h = renderer.domElement.height;
       this.film = new THREE.WebGLRenderTarget(w, h, {
         type: THREE.HalfFloatType,
         samples: w * h > 3.2e6 ? 2 : 4,
@@ -157,22 +157,29 @@ gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,7
     }
   }
   /** Air of the place we look at: every land's, by nearness. */
-  private breathe(w: World, cam: Camera): void {
+  private breathe(world: World, camera: Camera): void {
     if (!this.looks.length)
-      this.looks = w.lands.map((l) => ({
-        a: Object.fromEntries(HUES.map((h) => [h, new THREE.Color(LOOK[l.id][h])])) as Air,
+      this.looks = world.lands.map((land) => ({
+        a: Object.fromEntries(HUES.map((h) => [h, new THREE.Color(LOOK[land.id][h])])) as Air,
       }));
     let sum = 0;
-    w.lands.forEach((l, i) => {
-      sum += this.near[i] = 1 / Math.max(120, Math.hypot(l.x - cam.x, l.y - cam.y) - l.r * 0.55) ** 4;
+    world.lands.forEach((land, i) => {
+      sum += this.near[i] =
+        1 / Math.max(120, Math.hypot(land.x - camera.x, land.y - camera.y) - land.r * 0.55) ** 4;
     });
     for (const h of HUES) this.air[h].setRGB(0, 0, 0);
     let alive = 0;
-    w.lands.forEach((_, i) => {
+    world.lands.forEach((_land, i) => {
       const k = this.near[i]! / sum;
       if (k < 0.002) return;
-      const l = w.lands[i]!;
-      alive += k * aliveAt(l.x + (cam.x - l.x) * 0.5, l.y + (cam.y - l.y) * 0.5, i);
+      const otherLand = world.lands[i]!;
+      alive +=
+        k *
+        aliveAt(
+          otherLand.x + (camera.x - otherLand.x) * 0.5,
+          otherLand.y + (camera.y - otherLand.y) * 0.5,
+          i,
+        );
       for (const h of HUES) {
         const c = this.looks[i]!.a[h];
         this.air[h].r += c.r * k;
@@ -206,21 +213,21 @@ gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,7
   }
   /** Places the lens and the light. `shake` is in ground units. */
   frame(
-    w: World,
-    cam: Camera,
+    world: World,
+    camera: Camera,
     _events: readonly GameEvent[],
     dt: number,
     shake: { x: number; y: number; punch: number },
   ): void {
     LIGHT.uTime.value = (LIGHT.uTime.value + dt) % 3600;
-    this.breathe(w, cam);
-    const d = cam.distance * (1 - shake.punch);
-    const x = cam.x + shake.x;
-    const z = cam.y + shake.y;
+    this.breathe(world, camera);
+    const d = camera.distance * (1 - shake.punch);
+    const x = camera.x + shake.x;
+    const z = camera.y + shake.y;
     this.lens.position.set(
-      x + Math.sin(cam.turn) * Math.sin(cam.tilt) * d,
-      Math.cos(cam.tilt) * d,
-      z + Math.cos(cam.turn) * Math.sin(cam.tilt) * d,
+      x + Math.sin(camera.turn) * Math.sin(camera.tilt) * d,
+      Math.cos(camera.tilt) * d,
+      z + Math.cos(camera.turn) * Math.sin(camera.tilt) * d,
     );
     this.lens.lookAt(x, 0, z);
     this.lens.near = Math.max(20, d * 0.06);
@@ -243,7 +250,7 @@ gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,7
       s.normalBias = box / 520;
     }
     const step = (2 * box) / s.mapSize.x;
-    const cz = z - d * 0.09 * Math.sin(cam.tilt);
+    const cz = z - d * 0.09 * Math.sin(camera.tilt);
     this.spot.set(x, 0, cz);
     const u = Math.round(this.spot.dot(RIGHT) / step) * step;
     const v = Math.round(this.spot.dot(UP) / step) * step;
@@ -253,16 +260,16 @@ gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,7
     this.key.position.copy(this.spot).addScaledVector(KEY, box + 1200);
   }
   render(): void {
-    const r = this.renderer;
-    r.info.reset();
+    const renderer = this.renderer;
+    renderer.info.reset();
     if (!this.film) {
-      r.render(this.scene, this.lens);
+      renderer.render(this.scene, this.lens);
       return;
     }
-    r.setRenderTarget(this.film);
-    r.render(this.scene, this.lens);
-    r.setRenderTarget(null);
-    r.render(this.sheet, this.flat);
+    renderer.setRenderTarget(this.film);
+    renderer.render(this.scene, this.lens);
+    renderer.setRenderTarget(null);
+    renderer.render(this.sheet, this.flat);
   }
   /** Told how long real frames take. Lasting slowness steps the quality down, once at a time; a hitch or a hidden tab does nothing, and it never climbs back to try again. */
   pacing(seconds: number): void {

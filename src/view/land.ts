@@ -14,17 +14,17 @@ export class LandView {
   private pieces: THREE.Group[] = [];
   constructor(private scene: THREE.Scene) {}
   /** The land never changes shape, so it is built once and only its state is reset. */
-  reset(w: World): void {
+  reset(world: World): void {
     if (!this.growths) {
       this.growths = new Growths(this.scene);
-      this.pieces = [buildGround(), buildRails(w)];
+      this.pieces = [buildGround(), buildRails(world)];
       this.scene.add(...this.pieces);
     }
-    updateWake(w);
+    updateWake(world);
   }
-  update(f: Frame, _e: readonly GameEvent[]): void {
-    updateWake(f.world);
-    for (const p of this.pieces) level(p, f.camera.distance, f.quality);
-    this.growths?.update(f);
+  update(frame: Frame, _e: readonly GameEvent[]): void {
+    updateWake(frame.world);
+    for (const p of this.pieces) level(p, frame.camera.distance, frame.quality);
+    this.growths?.update(frame);
   }
 }

@@ -117,11 +117,11 @@ class Sort {
   mood: THREE.InstancedBufferAttribute;
   n = 0;
   constructor(kind: MinionKind, scene: THREE.Scene, hard: THREE.Material) {
-    const g = SOFT[kind]();
+    const geometry = SOFT[kind]();
     this.mood = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
-    g.setAttribute('aMood', this.mood);
+    geometry.setAttribute('aMood', this.mood);
     this.soft = new THREE.InstancedMesh(
-      g,
+      geometry,
       shaped(
         matte({
           color: '#ffffff',
@@ -135,17 +135,17 @@ class Sort {
     );
     this.soft.customDepthMaterial = shadowOf(TOY);
     this.hard = new THREE.InstancedMesh(HARD[kind](), hard, MAX);
-    for (const q of [this.soft, this.hard]) {
-      q.castShadow = q.receiveShadow = true;
-      q.frustumCulled = false;
-      scene.add(q);
+    for (const mesh of [this.soft, this.hard]) {
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
     }
   }
   end(): void {
-    for (const q of [this.soft, this.hard]) {
-      q.count = this.n;
-      q.visible = this.n > 0;
-      if (this.n) q.instanceMatrix.needsUpdate = true;
+    for (const mesh of [this.soft, this.hard]) {
+      mesh.count = this.n;
+      mesh.visible = this.n > 0;
+      if (this.n) mesh.instanceMatrix.needsUpdate = true;
     }
     this.mood.needsUpdate = true;
   }
@@ -166,49 +166,54 @@ export class MinionsView {
       lump: new Sort('lump', scene, hard),
     };
   }
-  reset(_w: World): void {
+  reset(_world: World): void {
     this.lives.clear();
   }
-  update(f: Frame): void {
-    const dt = Math.min(0.05, f.dt);
+  update(frame: Frame): void {
+    const dt = Math.min(0.05, frame.dt);
     for (const k of Object.values(this.sorts)) k.n = 0;
-    for (const d of f.world.minions) {
-      let l = this.lives.get(d.id);
-      if (!l) this.lives.set(d.id, (l = { hot: 0, hop: new Soft(260, 14), turn: 0, seen: 0, born: f.time }));
-      l.seen = f.time;
-      if (Math.hypot(d.x - f.visible.x, d.y - f.visible.y) < f.visible.r + 60) this.one(f, d, l, dt);
+    for (const minion of frame.world.minions) {
+      let l = this.lives.get(minion.id);
+      if (!l)
+        this.lives.set(
+          minion.id,
+          (l = { hot: 0, hop: new Soft(260, 14), turn: 0, seen: 0, born: frame.time }),
+        );
+      l.seen = frame.time;
+      if (Math.hypot(minion.x - frame.visible.x, minion.y - frame.visible.y) < frame.visible.r + 60)
+        this.one(frame, minion, l, dt);
     }
-    if (this.lives.size > f.world.minions.length)
-      for (const [id, l] of this.lives) if (l.seen < f.time) this.lives.delete(id);
+    if (this.lives.size > frame.world.minions.length)
+      for (const [id, l] of this.lives) if (l.seen < frame.time) this.lives.delete(id);
     for (const k of Object.values(this.sorts)) k.end();
   }
-  private one(f: Frame, d: Minion, l: Life, dt: number): void {
-    const k = this.sorts[d.kind];
+  private one(frame: Frame, minion: Minion, l: Life, dt: number): void {
+    const k = this.sorts[minion.kind];
     if (k.n >= MAX) return;
-    const v = Math.hypot(d.vx, d.vy);
-    const warn = d.mode === 'warning';
-    const awake = d.mode === 'hunting' ? 1 : d.mode === 'patrol' ? 0.55 : warn ? 0.4 : 0.05;
+    const v = Math.hypot(minion.vx, minion.vy);
+    const warn = minion.mode === 'warning';
+    const awake = minion.mode === 'hunting' ? 1 : minion.mode === 'patrol' ? 0.55 : warn ? 0.4 : 0.05;
     l.hot += (awake - l.hot) * Math.min(1, dt * 9);
-    const t = f.calm ? 0 : f.time + d.id * 1.7;
-    const grow = spring(Math.min(1, (f.time - l.born) * 2.2));
-    const shake = warn && !f.calm ? Math.sin(t * 46) * 1.3 : 0;
-    const flash = d.mode !== 'warning' ? Math.min(1, d.flash) : 0;
+    const t = frame.calm ? 0 : frame.time + minion.id * 1.7;
+    const grow = spring(Math.min(1, (frame.time - l.born) * 2.2));
+    const shake = warn && !frame.calm ? Math.sin(t * 46) * 1.3 : 0;
+    const flash = minion.mode !== 'warning' ? Math.min(1, minion.flash) : 0;
     let y = 16;
-    let yaw = d.facing;
+    let yaw = minion.facing;
     let pitch = 0;
     let roll = 0;
     let sx = 1;
     let sy = 1;
     let sz = 1;
-    const g = f.ground(d.x, d.y);
-    if (d.kind === 'mote') {
-      y = d.mode === 'docked' ? 30 + Math.sin(t * 2) * 1.2 : 26 + Math.sin(t * 5) * 3;
+    const g = frame.ground(minion.x, minion.y);
+    if (minion.kind === 'mote') {
+      y = minion.mode === 'docked' ? 30 + Math.sin(t * 2) * 1.2 : 26 + Math.sin(t * 5) * 3;
       pitch = -Math.min(0.5, v / 420);
       roll = Math.sin(t * 6) * 0.2 * awake;
-      const c = d.mode === 'docked' ? 0.84 + 0.04 * Math.sin(t * 2.2) : warn ? 1.18 : 1;
+      const c = minion.mode === 'docked' ? 0.84 + 0.04 * Math.sin(t * 2.2) : warn ? 1.18 : 1;
       sx = sy = c;
       sz = c * (1 + Math.min(0.3, v / 700));
-    } else if (d.kind === 'burr') {
+    } else if (minion.kind === 'burr') {
       l.turn += dt * (2 + v * 0.03);
       y = 15;
       yaw = -l.turn;
@@ -217,24 +222,24 @@ export class MinionsView {
       pitch = tip;
       sy = warn ? 1.25 : 1;
     } else {
-      const hop = d.mode === 'hunting' ? Math.abs(Math.sin(t * 6.5)) : 0;
+      const hop = minion.mode === 'hunting' ? Math.abs(Math.sin(t * 6.5)) : 0;
       const q = l.hop.to(
-        d.mode === 'hunting' ? hop * 0.36 - 0.13 : warn ? -0.26 : 0.05 * Math.sin(t * 1.8),
+        minion.mode === 'hunting' ? hop * 0.36 - 0.13 : warn ? -0.26 : 0.05 * Math.sin(t * 1.8),
         dt,
       );
       y = 14 + hop * 17;
       sy = 1 + q;
       sx = sz = 1 - q * 0.55;
-      if (v > 30) yaw = angleOf(d.vx, d.vy);
+      if (v > 30) yaw = angleOf(minion.vx, minion.vy);
     }
     this.e.set(pitch, -yaw, roll, 'YXZ');
     this.m.compose(
-      this.v.set(d.x + shake, g + y, d.y),
+      this.v.set(minion.x + shake, g + y, minion.y),
       this.q.setFromEuler(this.e),
       this.s.set(sx * grow, sy * grow, sz * grow),
     );
     k.soft.setMatrixAt(k.n, this.m);
     k.hard.setMatrixAt(k.n, this.m);
-    k.mood.setXYZW(k.n++, l.hot, warn ? 0.4 + 0.6 * Math.min(1, d.flash || 0.6) : 0, flash, 0);
+    k.mood.setXYZW(k.n++, l.hot, warn ? 0.4 + 0.6 * Math.min(1, minion.flash || 0.6) : 0, flash, 0);
   }
 }

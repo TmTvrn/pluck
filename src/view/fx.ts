@@ -147,10 +147,10 @@ export class Fx {
       big: 1.75,
     });
     const each = <T>(f: (p: Power) => T): Record<Power, T> =>
-      Object.fromEntries(POWERS.map((p) => [p, f(p)])) as Record<Power, T>;
+      Object.fromEntries(POWERS.map((power) => [power, f(power)])) as Record<Power, T>;
     this.frag = each(
-      (p) =>
-        new Solids(scene, FRAGMENT[p](), shards(POWER[p], 0.2), {
+      (power) =>
+        new Solids(scene, FRAGMENT[power](), shards(POWER[power], 0.2), {
           cap: 44,
           bounce: 0.42,
           slide: 0.7,
@@ -161,8 +161,8 @@ export class Fx {
         }),
     );
     this.gem = each(
-      (p) =>
-        new Solids(scene, gem(p), shards(POWER[p], 0.15, 15), {
+      (power) =>
+        new Solids(scene, gem(power), shards(POWER[power], 0.15, 15), {
           cap: 26,
           bounce: 0.5,
           slide: 1,
@@ -185,7 +185,7 @@ export class Fx {
     this.flow = new Flow(scene);
     this.warn = new Warnings(scene);
   }
-  reset(_w: World): void {
+  reset(_world: World): void {
     this.feel.reset();
     this.near.reset();
     this.opened = -9;
@@ -202,38 +202,39 @@ export class Fx {
     return this.feel.pace(dt, calm);
   }
 
-  update(f: Frame, events: readonly GameEvent[]): void {
-    const { world: w } = f;
-    this.calm = f.calm;
-    this.L = LOOK[w.currentLand];
+  update(frame: Frame, events: readonly GameEvent[]): void {
+    const { world: world } = frame;
+    this.calm = frame.calm;
+    this.L = LOOK[world.currentLand];
     let thrown = 0;
-    for (const e of events) {
-      if (e.type === 'throw') thrown++;
-      this.on(e, w);
+    for (const event of events) {
+      if (event.type === 'throw') thrown++;
+      this.on(event, world);
     }
-    if (thrown >= 3) this.salvo(w);
-    if (this.near.check(w)) this.phew(w);
+    if (thrown >= 3) this.salvo(world);
+    if (this.near.check(world)) this.phew(world);
     // Pieces keep creeping through a held frame, so a stop reads as weight and not as a dropped frame.
-    const dt = Math.min(0.05, f.dt) * Math.max(0.08, this.feel.rate);
+    const dt = Math.min(0.05, frame.dt) * Math.max(0.08, this.feel.rate);
     this.volley = Math.max(0, this.volley - dt);
     runRipples(dt);
-    if (this.loose) this.letGo(this.loose, f, dt);
-    this.flow.update(f, dt);
+    if (this.loose) this.letGo(this.loose, frame, dt);
+    this.flow.update(frame, dt);
     const drawn =
       this.flow.wells.length > 0 ||
-      w.holds.some(
-        (h) =>
-          Math.abs(h.pull) > 5 && Math.hypot(h.x - f.visible.x, h.y - f.visible.y) < h.reach + f.visible.r,
+      world.holds.some(
+        (hold) =>
+          Math.abs(hold.pull) > 5 &&
+          Math.hypot(hold.x - frame.visible.x, hold.y - frame.visible.y) < hold.reach + frame.visible.r,
       );
-    const pull = drawn ? (p: Vec): Vec => current(w, p) : undefined;
-    const travel = f.calm ? 0.5 : 1;
-    for (const s of this.solids) if (s.alive || s.mesh.visible) s.update(f, dt, travel, pull);
+    const pull = drawn ? (p: Vec): Vec => current(world, p) : undefined;
+    const travel = frame.calm ? 0.5 : 1;
+    for (const s of this.solids) if (s.alive || s.mesh.visible) s.update(frame, dt, travel, pull);
     this.beads.update(dt);
-    this.light(f, dt);
-    this.warn.update(f);
-    this.feel.update(f.dt, f.calm);
+    this.light(frame, dt);
+    this.warn.update(frame);
+    this.feel.update(frame.dt, frame.calm);
   }
-  private light(f: Frame, dt: number): void {
+  private light(frame: Frame, dt: number): void {
     this.studs.begin();
     for (let i = this.lamps.length - 1; i >= 0; i--) {
       const s = this.lamps[i]!;
@@ -249,7 +250,7 @@ export class Fx {
       const r = s.r * (0.5 + 0.5 * o);
       this.studs.put(
         s.x,
-        f.ground(s.x, s.y) + 0.4,
+        frame.ground(s.x, s.y) + 0.4,
         s.y,
         s.angle,
         r,
@@ -364,25 +365,25 @@ export class Fx {
       this.lamps.push({ ...p, angle: a, r: 6.6 - i * 0.4, color, age: -i * 0.045, life: 0.4 });
     }
   }
-  private look(h: Hold): LandLook {
-    return LOOK[h.land];
+  private look(hold: Hold): LandLook {
+    return LOOK[hold.land];
   }
 
-  private on(e: GameEvent, w: World): void {
-    const s = w.top;
+  private on(event: GameEvent, world: World): void {
+    const top = world.top;
     const L = this.L;
     const F = this.feel;
-    const hold = (id: string): Hold | undefined => w.holds.find((h) => h.id === id);
-    const away = angleOf(s.vx, s.vy);
-    switch (e.type) {
+    const hold = (id: string): Hold | undefined => world.holds.find((hold) => hold.id === id);
+    const away = angleOf(top.vx, top.vy);
+    switch (event.type) {
       // ---- the table ----
       case 'part':
-        this.table(e, w);
+        this.table(event, world);
         break;
       case 'bump': {
-        const k = clamp(e.speed / 420, 0.15, 1.2);
-        const a = angleOf(e.nx, e.ny);
-        this.toss(this.crumb, e.x, e.y, {
+        const k = clamp(event.speed / 420, 0.15, 1.2);
+        const a = angleOf(event.nx, event.ny);
+        this.toss(this.crumb, event.x, event.y, {
           n: 1 + 4 * k,
           dir: a,
           fan: 1,
@@ -391,17 +392,18 @@ export class Fx {
           life: [0.5, 1],
           colors: [IVORY, L.ridge],
         });
-        if (k > 0.4) this.puff(e.x, e.y, 4 * k, 110, 4, a);
+        if (k > 0.4) this.puff(event.x, event.y, 4 * k, 110, 4, a);
         F.kick(a, 0.9 * k);
-        if (k > 0.7) ripple(e.x, e.y, 6, 110, 18, 2.4 * k, 0.4);
+        if (k > 0.7) ripple(event.x, event.y, 6, 110, 18, 2.4 * k, 0.4);
         break;
       }
       case 'combo': {
-        if (e.count < 3) break;
-        const k = Math.min(1, (e.count - 2) / 10);
-        const c = e.count >= 9 ? IVORY : L.toyA;
-        if (e.count % 2) this.chase(e.x, e.y, 36, 1 + Math.floor(k * 2.5), c, { every: 26 - 6 * k });
-        this.toss(this.glint, e.x, e.y, {
+        if (event.count < 3) break;
+        const k = Math.min(1, (event.count - 2) / 10);
+        const c = event.count >= 9 ? IVORY : L.toyA;
+        if (event.count % 2)
+          this.chase(event.x, event.y, 36, 1 + Math.floor(k * 2.5), c, { every: 26 - 6 * k });
+        this.toss(this.glint, event.x, event.y, {
           n: 1 + 7 * k,
           v: [60, 170 + 90 * k],
           up: [150, 300],
@@ -409,20 +411,20 @@ export class Fx {
           life: [0.6, 1.2],
           colors: [L.accent, IVORY],
           h: 24,
-          vx: s.vx * 0.5,
-          vy: s.vy * 0.5,
+          vx: top.vx * 0.5,
+          vy: top.vy * 0.5,
         });
-        if (e.count % 5 === 0) {
-          ripple(e.x, e.y, 20, 300, 40, 7, 0.8);
+        if (event.count % 5 === 0) {
+          ripple(event.x, event.y, 20, 300, 40, 7, 0.8);
           F.punch(0.008 + 0.006 * k);
         }
         break;
       }
       case 'bank-cleared':
-        this.beads.add(e.x, e.y, 0, 30, 200, 15, 0.7, L.toyA);
-        ripple(e.x, e.y, 20, 520, 60, 11, 1.2);
-        this.chase(e.x, e.y, 60, 5, IVORY, { gap: 30, life: 0.7, size: 6.5 });
-        this.toss(this.glint, e.x, e.y, {
+        this.beads.add(event.x, event.y, 0, 30, 200, 15, 0.7, L.toyA);
+        ripple(event.x, event.y, 20, 520, 60, 11, 1.2);
+        this.chase(event.x, event.y, 60, 5, IVORY, { gap: 30, life: 0.7, size: 6.5 });
+        this.toss(this.glint, event.x, event.y, {
           n: 18,
           v: [60, 260],
           up: [240, 430],
@@ -434,61 +436,61 @@ export class Fx {
         F.punch(0.016);
         break;
       case 'surge':
-        this.puff(e.x, e.y, 9, 240, 12, e.angle + Math.PI);
-        this.steel(e.x, e.y, 5, e.angle + Math.PI, 420, 0.35);
-        ripple(e.x, e.y, 8, 130, 20, 4, 0.45);
-        F.kick(e.angle, -2.2);
+        this.puff(event.x, event.y, 9, 240, 12, event.angle + Math.PI);
+        this.steel(event.x, event.y, 5, event.angle + Math.PI, 420, 0.35);
+        ripple(event.x, event.y, 8, 130, 20, 4, 0.45);
+        F.kick(event.angle, -2.2);
         F.punch(-0.009);
         break;
       case 'let-go': {
-        const k = clamp(e.speed / 420, 0.4, 1.3);
-        this.steel(e.x, e.y, 12 * k, away + Math.PI, 420, 0.45);
-        this.beads.add(e.x, e.y, 0, 12, 54 * k, 7, 0.32, MINT);
-        this.puff(e.x, e.y, 6, 170, 14);
-        ripple(e.x, e.y, 10, 170 * k, 24, 5 * k, 0.55);
+        const k = clamp(event.speed / 420, 0.4, 1.3);
+        this.steel(event.x, event.y, 12 * k, away + Math.PI, 420, 0.45);
+        this.beads.add(event.x, event.y, 0, 12, 54 * k, 7, 0.32, MINT);
+        this.puff(event.x, event.y, 6, 170, 14);
+        ripple(event.x, event.y, 10, 170 * k, 24, 5 * k, 0.55);
         F.kick(away, -2.4 * k);
         F.punch(-0.013 * k);
         break;
       }
       case 'latch': {
-        const k = clamp(e.speed / 420, 0.3, 1.3);
-        this.steel(e.x, e.y, 9 * k, away, 380, 0.3);
-        this.steel(e.x, e.y, 5 * k, away + Math.PI, 220, 0.5);
-        this.beads.add(e.x, e.y, 2, 46 * k, 14, 6, 0.2, IVORY);
+        const k = clamp(event.speed / 420, 0.3, 1.3);
+        this.steel(event.x, event.y, 9 * k, away, 380, 0.3);
+        this.steel(event.x, event.y, 5 * k, away + Math.PI, 220, 0.5);
+        this.beads.add(event.x, event.y, 2, 46 * k, 14, 6, 0.2, IVORY);
         F.kick(away, 2.3 * k);
         F.rock(1.3 * k, 0.16, away);
         break;
       }
       case 'lane-change':
-        this.steel(e.x, e.y, 4, away + Math.PI, 260);
+        this.steel(event.x, event.y, 4, away + Math.PI, 260);
         break;
       case 'no-surge':
-        this.puff(s.x, s.y, 3, 70);
+        this.puff(top.x, top.y, 3, 70);
         break;
       case 'singing':
-        this.steel(s.x, s.y, 12, undefined, 260);
-        this.chase(s.x, s.y, 40, 1, IVORY);
+        this.steel(top.x, top.y, 12, undefined, 260);
+        this.chase(top.x, top.y, 40, 1, IVORY);
         F.punch(0.006);
         break;
       // ---- catch, throw, wear: a catch gathers, everything else scatters ----
       case 'catch': {
-        const hue = POWER[e.power];
-        this.run = e.hot ? Math.min(4, this.run + 1) : 0;
-        const r = e.hot ? 74 + this.run * 6 : 44;
-        const n = e.hot ? 11 + this.run * 2 : 5;
-        const toward = angleOf(s.x - e.x, s.y - e.y) || 0;
+        const hue = POWER[event.power];
+        this.run = event.hot ? Math.min(4, this.run + 1) : 0;
+        const r = event.hot ? 74 + this.run * 6 : 44;
+        const n = event.hot ? 11 + this.run * 2 : 5;
+        const toward = angleOf(top.x - event.x, top.y - event.y) || 0;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU + R();
-          const p = pointAt(s, a, r * span(0.8, 1.1));
+          const p = pointAt(top, a, r * span(0.8, 1.1));
           const v = r / 0.17;
-          const z = span(2.2, e.hot ? 5 : 3.6);
-          this.frag[e.power].add(
+          const z = span(2.2, event.hot ? 5 : 3.6);
+          this.frag[event.power].add(
             p.x,
             span(14, 44),
             p.y,
-            -Math.sin(a) * v + s.vx,
+            -Math.sin(a) * v + top.vx,
             60,
-            Math.cos(a) * v + s.vy,
+            Math.cos(a) * v + top.vy,
             z,
             z,
             z,
@@ -496,15 +498,24 @@ export class Fx {
             hue,
           );
         }
-        this.beads.add(e.x, e.y, 12, r, 16, e.hot ? 9 : 5, e.hot ? 0.24 : 0.18, e.hot ? hue : MINT);
-        if (!e.hot) {
+        this.beads.add(
+          event.x,
+          event.y,
+          12,
+          r,
+          16,
+          event.hot ? 9 : 5,
+          event.hot ? 0.24 : 0.18,
+          event.hot ? hue : MINT,
+        );
+        if (!event.hot) {
           F.kick(toward, 0.8);
           break;
         }
-        this.chase(s.x, s.y, 34, 2, hue, { back: true, every: 24, life: 0.34 });
-        ripple(s.x, s.y, 150, 20, 26, -7, 0.3);
-        ripple(s.x, s.y, 14, 190, 26, 6, 0.55, 0.12);
-        this.toss(this.frag[e.power], s.x, s.y, {
+        this.chase(top.x, top.y, 34, 2, hue, { back: true, every: 24, life: 0.34 });
+        ripple(top.x, top.y, 150, 20, 26, -7, 0.3);
+        ripple(top.x, top.y, 14, 190, 26, 6, 0.55, 0.12);
+        this.toss(this.frag[event.power], top.x, top.y, {
           n: 6,
           v: [80, 230],
           up: [160, 330],
@@ -513,8 +524,8 @@ export class Fx {
           colors: [hue],
           delay: 0.15,
           h: 26,
-          vx: s.vx * 0.6,
-          vy: s.vy * 0.6,
+          vx: top.vx * 0.6,
+          vy: top.vy * 0.6,
         });
         F.hold(0.045 + this.run * 0.006);
         F.punch(0.011 + this.run * 0.003);
@@ -522,31 +533,31 @@ export class Fx {
         break;
       }
       case 'throw': {
-        const hue = POWER[e.power];
-        const k = (e.power === 'burst' ? 1.3 : e.power === 'mend' ? 0.7 : 1) * (e.hot ? 1.35 : 1);
-        this.toss(this.frag[e.power], e.x, e.y, {
+        const hue = POWER[event.power];
+        const k = (event.power === 'burst' ? 1.3 : event.power === 'mend' ? 0.7 : 1) * (event.hot ? 1.35 : 1);
+        this.toss(this.frag[event.power], event.x, event.y, {
           n: 4 * k,
-          dir: e.angle + Math.PI,
+          dir: event.angle + Math.PI,
           fan: 0.8,
           v: [70, 220],
           size: [1.8, 3.6],
           life: [0.35, 0.8],
           colors: [hue],
-          vx: s.vx,
-          vy: s.vy,
+          vx: top.vx,
+          vy: top.vy,
         });
-        this.puff(e.x, e.y, 5 * k, 200, 8, e.angle + Math.PI);
-        this.beads.add(e.x, e.y, 10, 12, 34 * k, 6 * k, 0.22, hue);
-        F.kick(e.angle + Math.PI, 1.9 * k);
-        if (e.hot) F.rock(1.2, 0.14, e.angle);
+        this.puff(event.x, event.y, 5 * k, 200, 8, event.angle + Math.PI);
+        this.beads.add(event.x, event.y, 10, 12, 34 * k, 6 * k, 0.22, hue);
+        F.kick(event.angle + Math.PI, 1.9 * k);
+        if (event.hot) F.rock(1.2, 0.14, event.angle);
         break;
       }
       case 'wear': {
-        const hue = POWER[e.power];
-        this.beads.add(e.x, e.y, 14, 62, 26, 9, 0.3, hue);
-        this.beads.add(e.x, e.y, 0, 22, 74, 6, 0.36, IVORY, 0.2);
-        this.chase(s.x, s.y, 40, 2, hue, { back: true });
-        this.toss(this.frag[e.power], e.x, e.y, {
+        const hue = POWER[event.power];
+        this.beads.add(event.x, event.y, 14, 62, 26, 9, 0.3, hue);
+        this.beads.add(event.x, event.y, 0, 22, 74, 6, 0.36, IVORY, 0.2);
+        this.chase(top.x, top.y, 40, 2, hue, { back: true });
+        this.toss(this.frag[event.power], event.x, event.y, {
           n: 7,
           v: [60, 160],
           up: [140, 280],
@@ -560,17 +571,17 @@ export class Fx {
         break;
       }
       case 'worn-out':
-        this.toss(this.frag[e.power], s.x, s.y, {
+        this.toss(this.frag[event.power], top.x, top.y, {
           n: 6,
           v: [30, 110],
           size: [2, 4.4],
           life: [0.7, 1.3],
-          colors: [POWER[e.power]],
+          colors: [POWER[event.power]],
           h: 24,
         });
         break;
       case 'blocked':
-        this.toss(this.frag.push, e.x, e.y, {
+        this.toss(this.frag.push, event.x, event.y, {
           n: 13,
           v: [90, 300],
           up: [120, 330],
@@ -579,14 +590,14 @@ export class Fx {
           colors: [POWER.push],
           from: 24,
         });
-        this.beads.add(e.x, e.y, 4, 26, 84, 10, 0.34, POWER.push);
-        ripple(e.x, e.y, 20, 240, 32, 8, 0.6);
+        this.beads.add(event.x, event.y, 4, 26, 84, 10, 0.34, POWER.push);
+        ripple(event.x, event.y, 20, 240, 32, 8, 0.6);
         F.hold(0.05);
         F.rock(3.4, 0.24);
         break;
       case 'hit': // spin comes off you as crumbs of your own rubber
         this.run = 0;
-        this.toss(this.crumb, e.x, e.y, {
+        this.toss(this.crumb, event.x, event.y, {
           n: 13,
           v: [90, 330],
           up: [100, 330],
@@ -594,8 +605,8 @@ export class Fx {
           life: [0.8, 1.7],
           colors: [IVORY, IVORY, MINT],
         });
-        this.steel(e.x, e.y, 13, undefined, 460);
-        this.toss(this.glint, e.x, e.y, {
+        this.steel(event.x, event.y, 13, undefined, 460);
+        this.toss(this.glint, event.x, event.y, {
           n: 8,
           v: [80, 260],
           up: [100, 260],
@@ -603,8 +614,8 @@ export class Fx {
           life: [0.6, 1.2],
           colors: [GLASS, GLASS, HEAT],
         });
-        this.beads.add(e.x, e.y, 2, 20, 104, 8, 0.34, HEAT);
-        ripple(e.x, e.y, 14, 330, 38, 10, 0.7);
+        this.beads.add(event.x, event.y, 2, 20, 104, 8, 0.34, HEAT);
+        ripple(event.x, event.y, 14, 330, 38, 10, 0.7);
         F.hold(0.07);
         F.linger(0.3, 0.5);
         F.rock(6, 0.4, away);
@@ -612,7 +623,7 @@ export class Fx {
         break;
       case 'topple':
         this.run = 0;
-        this.toss(this.crumb, e.x, e.y, {
+        this.toss(this.crumb, event.x, event.y, {
           n: 24,
           v: [60, 380],
           up: [120, 420],
@@ -620,24 +631,24 @@ export class Fx {
           life: [1.2, 2.6],
           colors: [IVORY, IVORY, MINT, STEEL],
         });
-        this.steel(e.x, e.y, 20, undefined, 520);
-        this.puff(e.x, e.y, 18, 260, 20);
-        this.beads.add(e.x, e.y, 0, 20, 170, 13, 0.7, IVORY);
-        ripple(e.x, e.y, 14, 460, 50, 15, 1.1);
-        ripple(e.x, e.y, 10, 300, 34, 9, 1.1, 0.24);
+        this.steel(event.x, event.y, 20, undefined, 520);
+        this.puff(event.x, event.y, 18, 260, 20);
+        this.beads.add(event.x, event.y, 0, 20, 170, 13, 0.7, IVORY);
+        ripple(event.x, event.y, 14, 460, 50, 15, 1.1);
+        ripple(event.x, event.y, 10, 300, 34, 9, 1.1, 0.24);
         F.hold(0.1);
         F.linger(1, 0.32);
         F.rock(8, 0.6);
         F.punch(0.035);
         break;
       case 'reset':
-        this.beads.add(e.x, e.y, 4, 100, 22, 9, 0.42, MINT);
-        this.chase(e.x, e.y, 34, 4, MINT, { back: true, life: 0.5 });
-        this.puff(e.x, e.y, 6, 90);
+        this.beads.add(event.x, event.y, 4, 100, 22, 9, 0.42, MINT);
+        this.chase(event.x, event.y, 34, 4, MINT, { back: true, life: 0.5 });
+        this.puff(event.x, event.y, 6, 90);
         break;
       // ---- Holds ----
       case 'wake': {
-        const h = hold(e.holdId);
+        const h = hold(event.holdId);
         if (!h) break;
         ripple(h.x, h.y, h.organ.r, h.reach * 0.8, 70, 16, 1.3);
         ripple(h.x, h.y, h.organ.r, h.reach * 0.6, 40, 8, 1.2, 0.18);
@@ -648,47 +659,47 @@ export class Fx {
         break;
       }
       case 'fire': {
-        if (e.power) {
-          this.toss(this.frag[e.power], e.x, e.y, {
+        if (event.power) {
+          this.toss(this.frag[event.power], event.x, event.y, {
             n: 3,
-            dir: e.angle,
+            dir: event.angle,
             fan: 0.8,
             v: [70, 190],
             size: [1.8, 3.2],
             life: [0.3, 0.6],
-            colors: [POWER[e.power]],
+            colors: [POWER[event.power]],
           });
-          this.puff(e.x, e.y, 3, 130, 6, e.angle);
+          this.puff(event.x, event.y, 3, 130, 6, event.angle);
           break;
         }
-        const h = hold(e.holdId);
-        this.toss(this.glint, e.x, e.y, {
+        const h = hold(event.holdId);
+        this.toss(this.glint, event.x, event.y, {
           n: 7,
-          dir: e.angle,
+          dir: event.angle,
           fan: 0.6,
           v: [120, 380],
           size: [2.4, 4.6],
           life: [0.35, 0.8],
           colors: [GLASS, GLASS, HEAT],
         });
-        this.steel(e.x, e.y, 8, e.angle, 620, 0.3);
-        this.beads.add(e.x, e.y, 8, 12, 58, 9, 0.28, HEAT);
-        ripple(e.x, e.y, 10, 200, 28, 7, 0.5);
-        if (h) this.puff(e.x, e.y, 7, 260, 10, e.angle, this.look(h));
-        F.kick(e.angle, 3.2);
-        F.rock(2.2, 0.2, e.angle);
+        this.steel(event.x, event.y, 8, event.angle, 620, 0.3);
+        this.beads.add(event.x, event.y, 8, 12, 58, 9, 0.28, HEAT);
+        ripple(event.x, event.y, 10, 200, 28, 7, 0.5);
+        if (h) this.puff(event.x, event.y, 7, 260, 10, event.angle, this.look(h));
+        F.kick(event.angle, 3.2);
+        F.rock(2.2, 0.2, event.angle);
         break;
       }
       case 'lock': {
-        const h = hold(e.holdId);
+        const h = hold(event.holdId);
         if (!h?.aim) break;
         this.beads.add(h.aim.from.x, h.aim.from.y, 14, 40, 14, 7, 0.16, ROLE.warn);
         F.kick(h.aim.angle + Math.PI, 0.8);
         break;
       }
       case 'act':
-        if (e.act === 'offer') {
-          const h = hold(e.holdId);
+        if (event.act === 'offer') {
+          const h = hold(event.holdId);
           if (h) {
             ripple(h.x, h.y, h.organ.r, 440, 90, 4, 2.6);
             for (let i = 0; i < 6; i++) {
@@ -711,20 +722,20 @@ export class Fx {
               );
             }
           }
-        } else if (e.act.endsWith('!')) this.unleash(e, w);
+        } else if (event.act.endsWith('!')) this.unleash(event, world);
         break;
       case 'grab': {
-        const h = hold(e.holdId);
+        const h = hold(event.holdId);
         const c = h ? this.look(h).hold : HEAT;
-        this.beads.add(e.x, e.y, 10, 80, 22, 13, 0.3, c);
-        this.toss(this.crumb, e.x, e.y, {
+        this.beads.add(event.x, event.y, 10, 80, 22, 13, 0.3, c);
+        this.toss(this.crumb, event.x, event.y, {
           n: 9,
           v: [40, 180],
           size: [2.5, 5],
           life: [0.6, 1.2],
           colors: [c, IVORY],
         });
-        ripple(e.x, e.y, 170, 20, 34, -9, 0.4);
+        ripple(event.x, event.y, 170, 20, 34, -9, 0.4);
         F.hold(0.07);
         F.linger(0.22, 0.55);
         F.rock(3.4, 0.28);
@@ -732,10 +743,10 @@ export class Fx {
         break;
       }
       case 'fling':
-        this.puff(e.x, e.y, 12, 280, 14, away + Math.PI);
-        this.steel(e.x, e.y, 9, away + Math.PI, 480, 0.4);
-        this.beads.add(e.x, e.y, 0, 16, 90, 10, 0.38, IVORY);
-        ripple(e.x, e.y, 12, 300, 36, 9, 0.7);
+        this.puff(event.x, event.y, 12, 280, 14, away + Math.PI);
+        this.steel(event.x, event.y, 9, away + Math.PI, 480, 0.4);
+        this.beads.add(event.x, event.y, 0, 16, 90, 10, 0.38, IVORY);
+        ripple(event.x, event.y, 12, 300, 36, 9, 0.7);
         F.kick(away, 5);
         F.punch(-0.024);
         F.rock(2.8, 0.26, away);
@@ -743,16 +754,16 @@ export class Fx {
       case 'crack':
       case 'break':
       case 'regrow':
-        this.wall(e, w);
+        this.wall(event, world);
         break;
       case 'organ-hit': {
-        const h = hold(e.holdId);
+        const h = hold(event.holdId);
         if (!h) break;
         const K = this.look(h);
-        const a = angleOf(e.x - h.x, e.y - h.y);
-        const k = clamp(0.8 + e.damage * 0.22, 1, 1.9) * (e.counter ? 1.3 : 1);
+        const a = angleOf(event.x - h.x, event.y - h.y);
+        const k = clamp(0.8 + event.damage * 0.22, 1, 1.9) * (event.counter ? 1.3 : 1);
         // Jelly: big soft gobs that flatten where they fall.
-        this.toss(this.crumb, e.x, e.y, {
+        this.toss(this.crumb, event.x, event.y, {
           n: 11 * k,
           dir: a,
           fan: 1.1,
@@ -763,7 +774,7 @@ export class Fx {
           colors: [K.hold, K.hold, K.holdGlow],
           h: 34,
         });
-        this.toss(this.glint, e.x, e.y, {
+        this.toss(this.glint, event.x, event.y, {
           n: 6 * k,
           dir: a,
           fan: 0.9,
@@ -774,19 +785,19 @@ export class Fx {
           colors: [K.accent, IVORY],
           h: 34,
         });
-        this.beads.add(e.x, e.y, 16, 14, 74 * k, 7 * k, 0.3, K.hold);
+        this.beads.add(event.x, event.y, 16, 14, 74 * k, 7 * k, 0.3, K.hold);
         ripple(h.x, h.y, h.organ.r * 0.8, h.organ.r + 330 * k, 46, 11 * k, 0.8);
-        this.chase(h.x, h.y, h.organ.r + 40, e.counter ? 4 : 2, e.counter ? HEAT : K.holdGlow, {
+        this.chase(h.x, h.y, h.organ.r + 40, event.counter ? 4 : 2, event.counter ? HEAT : K.holdGlow, {
           gap: 26,
           every: 38,
         });
-        F.hold(0.05 + 0.014 * Math.min(3, e.damage) + (e.counter ? 0.03 : 0));
+        F.hold(0.05 + 0.014 * Math.min(3, event.damage) + (event.counter ? 0.03 : 0));
         F.kick(a + Math.PI, 3.6 * k);
         F.rock(3 * k, 0.3, a);
         F.punch(0.018 * k);
-        this.hitLanded(e.x, e.y);
-        this.jackpot(e.x, e.y, w, K);
-        if (e.counter) {
+        this.hitLanded(event.x, event.y);
+        this.jackpot(event.x, event.y, world, K);
+        if (event.counter) {
           F.linger(0.36, 0.4);
           this.shed(h, 26);
           ripple(h.x, h.y, h.organ.r, h.reach, 60, 14, 1, 0.1);
@@ -794,10 +805,10 @@ export class Fx {
         break;
       }
       case 'organ-shut': {
-        const h = hold(e.holdId);
+        const h = hold(event.holdId);
         const K = h ? this.look(h) : L;
-        const a = h ? angleOf(e.x - h.x, e.y - h.y) : 0;
-        this.toss(this.crumb, e.x, e.y, {
+        const a = h ? angleOf(event.x - h.x, event.y - h.y) : 0;
+        this.toss(this.crumb, event.x, event.y, {
           n: 3,
           dir: a,
           fan: 1.2,
@@ -806,15 +817,15 @@ export class Fx {
           life: [0.4, 0.8],
           colors: [K.hold, K.mid],
         });
-        this.puff(e.x, e.y, 4, 90, 4, a, K);
+        this.puff(event.x, event.y, 4, 90, 4, a, K);
         F.rock(1.2, 0.14, a + Math.PI / 2);
         break;
       } // a shrug: dull, nothing bright
       case 'phase': {
-        const h = hold(e.holdId);
+        const h = hold(event.holdId);
         if (!h) break;
         const K = this.look(h);
-        if (h.kind === 'still' && e.phase >= 3) {
+        if (h.kind === 'still' && event.phase >= 3) {
           ripple(h.x, h.y, h.organ.r, h.reach, 140, 9, 3.4);
           this.puff(h.x, h.y, 16, 120, h.organ.r + 40, undefined, K);
           F.linger(1.2, 0.55);
@@ -832,48 +843,48 @@ export class Fx {
         break;
       }
       case 'freed': {
-        const h = hold(e.holdId);
+        const h = hold(event.holdId);
         if (h) this.begin(h);
         break;
       }
       case 'blast':
-        this.toss(this.frag.burst, e.x, e.y, {
+        this.toss(this.frag.burst, event.x, event.y, {
           n: 16,
           v: [120, 430],
           up: [120, 400],
           size: [3, 6.5],
           life: [0.7, 1.5],
           colors: [POWER.burst],
-          from: e.r * 0.25,
+          from: event.r * 0.25,
         });
-        this.puff(e.x, e.y, 22, 420, e.r * 0.4);
-        this.beads.add(e.x, e.y, 0, e.r * 0.3, e.r * 1.2, 18, 0.42, POWER.burst);
-        ripple(e.x, e.y, 10, e.r * 3.4, 48, 17, 0.9);
-        this.chase(e.x, e.y, e.r * 0.5, 3, POWER.burst, { gap: 34 });
+        this.puff(event.x, event.y, 22, 420, event.r * 0.4);
+        this.beads.add(event.x, event.y, 0, event.r * 0.3, event.r * 1.2, 18, 0.42, POWER.burst);
+        ripple(event.x, event.y, 10, event.r * 3.4, 48, 17, 0.9);
+        this.chase(event.x, event.y, event.r * 0.5, 3, POWER.burst, { gap: 34 });
         F.hold(0.045);
         F.rock(4.4, 0.36);
         F.punch(0.018);
         break;
       case 'ricochet':
-        this.steel(e.x, e.y, 3, undefined, 260);
+        this.steel(event.x, event.y, 3, undefined, 260);
         break;
       case 'clear-glass':
-        this.beads.add(e.x, e.y, 4, 20, e.r, 14, 0.36, POWER.burst);
-        ripple(e.x, e.y, 14, e.r * 1.4, 40, 11, 0.6);
-        this.toss(this.glint, e.x, e.y, {
+        this.beads.add(event.x, event.y, 4, 20, event.r, 14, 0.36, POWER.burst);
+        ripple(event.x, event.y, 14, event.r * 1.4, 40, 11, 0.6);
+        this.toss(this.glint, event.x, event.y, {
           n: 12,
           v: [120, 330],
           size: [2.6, 5],
           life: [0.5, 1.1],
           colors: [GLASS],
-          from: e.r * 0.4,
+          from: event.r * 0.4,
         });
         F.rock(2, 0.2);
         break;
       // ---- minions ----
       case 'minion-out':
-        this.puff(e.x, e.y, 7, 150);
-        this.toss(this.crumb, e.x, e.y, {
+        this.puff(event.x, event.y, 7, 150);
+        this.toss(this.crumb, event.x, event.y, {
           n: 4,
           v: [40, 130],
           size: [2, 3.6],
@@ -882,21 +893,21 @@ export class Fx {
         });
         break;
       case 'minion-hit':
-        this.toss(this.crumb, e.x, e.y, {
+        this.toss(this.crumb, event.x, event.y, {
           n: 5,
-          dir: angleOf(s.x - e.x, s.y - e.y),
+          dir: angleOf(top.x - event.x, top.y - event.y),
           fan: 1,
           v: [80, 240],
           size: [2.2, 4],
           life: [0.5, 0.9],
           colors: [GLASS, L.hold],
         });
-        this.steel(e.x, e.y, 4, undefined, 280);
+        this.steel(event.x, event.y, 4, undefined, 280);
         F.hold(0.025);
         break;
       case 'minion-die': {
-        const k = e.kind === 'lump' ? 1.7 : e.kind === 'burr' ? 1.25 : 1;
-        this.toss(this.crumb, e.x, e.y, {
+        const k = event.kind === 'lump' ? 1.7 : event.kind === 'burr' ? 1.25 : 1;
+        this.toss(this.crumb, event.x, event.y, {
           n: 9 * k,
           v: [80, 290],
           up: [120, 340],
@@ -904,7 +915,7 @@ export class Fx {
           life: [0.8, 1.7],
           colors: [GLASS, '#4a3852', L.hold],
         });
-        this.toss(this.glint, e.x, e.y, {
+        this.toss(this.glint, event.x, event.y, {
           n: 5 * k,
           v: [70, 260],
           up: [120, 300],
@@ -912,40 +923,40 @@ export class Fx {
           life: [0.6, 1.2],
           colors: [GLASS, HEAT],
         });
-        this.beads.add(e.x, e.y, 2, 14, 56 * k, 8 * k, 0.32, L.hold);
-        ripple(e.x, e.y, 10, 170 * k, 26, 6 * k, 0.5);
+        this.beads.add(event.x, event.y, 2, 14, 56 * k, 8 * k, 0.32, L.hold);
+        ripple(event.x, event.y, 10, 170 * k, 26, 6 * k, 0.5);
         F.hold(0.03);
         F.rock(2 * k, 0.2);
         break;
       }
       case 'open-land':
-        if (this.loose || w.time - this.opened < 1) break;
-        this.opened = w.time;
-        ripple(s.x, s.y, 30, 1500, 80, 14, 2.2);
+        if (this.loose || world.time - this.opened < 1) break;
+        this.opened = world.time;
+        ripple(top.x, top.y, 30, 1500, 80, 14, 2.2);
         F.rock(1.6, 0.8);
         break;
       case 'enter':
-        this.puff(s.x, s.y, 10, 160, 30, undefined, LOOK[e.land]);
+        this.puff(top.x, top.y, 10, 160, 30, undefined, LOOK[event.land]);
         break;
       case 'ending':
-        for (let i = 0; i < 3; i++) ripple(s.x, s.y, 20, 1900, 130, 18 - i * 4, 5, i * 1.1, 1.4);
+        for (let i = 0; i < 3; i++) ripple(top.x, top.y, 20, 1900, 130, 18 - i * 4, 5, i * 1.1, 1.4);
         break;
       default:
         break;
     }
   }
 
-  private table(e: Extract<GameEvent, { type: 'part' }>, w: World): void {
-    const part = w.parts.find((p) => p.id === e.id);
-    const K = LOOK[part?.land ?? w.currentLand];
+  private table(e: Extract<GameEvent, { type: 'part' }>, world: World): void {
+    const part = world.parts.find((part) => part.id === e.id);
+    const K = LOOK[part?.land ?? world.currentLand];
     const F = this.feel;
     const k = clamp(e.speed / 620, 0.35, 1.25);
     const n = angleOf(e.nx, e.ny);
     const x = part?.x ?? e.x;
     const y = part?.y ?? e.y;
     const r = part?.r ?? 40;
-    const hot = Math.min(1, w.combo / 10);
-    const going = angleOf(w.top.vx, w.top.vy);
+    const hot = Math.min(1, world.combo / 10);
+    const going = angleOf(world.top.vx, world.top.vy);
     switch (e.kind) {
       // Pop: a fat ring jumps off it, crumbs kick out where you hit, lamps race away. The longer your run, the more of it.
       case 'bumper':
@@ -1064,17 +1075,17 @@ export class Fx {
         this.line(e.x, e.y, going, 5, K.toyA);
         break;
       case 'crystal': {
-        const p = part?.power ?? 'push';
-        this.toss(this.frag[p], x, y, {
+        const power = part?.power ?? 'push';
+        this.toss(this.frag[power], x, y, {
           n: 9,
           v: [60, 230],
           up: [140, 340],
           size: [2.4, 4.6],
           life: [0.6, 1.3],
-          colors: [POWER[p]],
+          colors: [POWER[power]],
           h: 26,
         });
-        this.chase(x, y, 30, 2, POWER[p]);
+        this.chase(x, y, 30, 2, POWER[power]);
         break;
       } // the catch itself does the rest
       case 'gate':
@@ -1084,13 +1095,16 @@ export class Fx {
     }
   }
   /** Dust and crumbs knocked off everything still standing. */
-  private shed(h: Hold, n: number): void {
-    const K = this.look(h);
-    const live = h.cells.filter((c) => c.hp > 0);
+  private shed(hold: Hold, n: number): void {
+    const K = this.look(hold);
+    const live = hold.cells.filter((cell) => cell.hp > 0);
     for (let i = 0; i < n && live.length; i++) {
-      const c = pick(live);
-      const p = c.kind === 'arc' ? pointAt(c, c.angle + span(-c.halfAngle, c.halfAngle), c.r) : c;
-      const a = angleOf(p.x - h.x, p.y - h.y);
+      const cell = pick(live);
+      const p =
+        cell.kind === 'arc'
+          ? pointAt(cell, cell.angle + span(-cell.halfAngle, cell.halfAngle), cell.r)
+          : cell;
+      const a = angleOf(p.x - hold.x, p.y - hold.y);
       this.toss(this.crumb, p.x, p.y, {
         n: 1,
         dir: a,
@@ -1104,17 +1118,17 @@ export class Fx {
       });
     }
   }
-  private wall(e: Extract<GameEvent, { type: 'crack' | 'break' | 'regrow' }>, w: World): void {
-    const h = w.holds.find((q) => q.id === e.holdId);
-    if (!h) return;
-    const c = h.cells[e.cell];
-    const K = this.look(h);
+  private wall(e: Extract<GameEvent, { type: 'crack' | 'break' | 'regrow' }>, world: World): void {
+    const hold = world.holds.find((otherHold) => otherHold.id === e.holdId);
+    if (!hold) return;
+    const cell = hold.cells[e.cell];
+    const K = this.look(hold);
     const F = this.feel;
     const a = e.angle;
-    const p = e.power;
-    const wide = c ? (c.kind === 'arc' ? c.r * c.halfAngle * 2 : c.r * 1.7) : 40;
-    const deep = c ? (c.kind === 'arc' ? c.thickness : c.r * 1.6) : 30;
-    if (e.type !== 'regrow') this.jackpot(e.x, e.y, w, K);
+    const power = e.power;
+    const wide = cell ? (cell.kind === 'arc' ? cell.r * cell.halfAngle * 2 : cell.r * 1.7) : 40;
+    const deep = cell ? (cell.kind === 'arc' ? cell.thickness : cell.r * 1.6) : 30;
+    if (e.type !== 'regrow') this.jackpot(e.x, e.y, world, K);
     if (e.type === 'regrow') {
       this.beads.add(e.x, e.y, 0, wide * 0.7, 12, 6, 0.34, K.hold);
       this.puff(e.x, e.y, 5, 70, 16, undefined, K);
@@ -1132,15 +1146,15 @@ export class Fx {
         colors: [K.hold, K.holdGlow],
         h: 24,
       });
-      if (p)
-        this.toss(this.frag[p], e.x, e.y, {
+      if (power)
+        this.toss(this.frag[power], e.x, e.y, {
           n: 3,
           dir: a,
           fan: 1,
           v: [80, 240],
           size: [2, 3.8],
           life: [0.4, 0.9],
-          colors: [POWER[p]],
+          colors: [POWER[power]],
           h: 34,
         });
       F.kick(a + Math.PI, 0.7);
@@ -1181,17 +1195,17 @@ export class Fx {
       colors: [K.hold, K.holdGlow, K.mid],
       h: 22,
     });
-    if (p) {
-      this.toss(this.frag[p], e.x, e.y, {
+    if (power) {
+      this.toss(this.frag[power], e.x, e.y, {
         n: 11,
         v: [70, 300],
         up: [160, 400],
         size: [3, 7],
         life: [0.8, 1.7],
-        colors: [POWER[p]],
+        colors: [POWER[power]],
         h: 36,
       });
-      this.beads.add(e.x, e.y, 6, 12, 60, 8, 0.32, POWER[p]);
+      this.beads.add(e.x, e.y, 6, 12, 60, 8, 0.32, POWER[power]);
     }
     this.puff(e.x, e.y, 6, 170, 14, undefined, K);
     ripple(e.x, e.y, 10, 190, 28, 6, 0.55);
@@ -1202,21 +1216,21 @@ export class Fx {
     this.hitLanded(e.x, e.y);
   }
   /** That was close. Small, quick and yours. */
-  private phew(w: World): void {
-    const s = w.top;
-    this.chase(s.x, s.y, 36, 2, MINT, { every: 30, size: 5, life: 0.34 });
-    this.steel(s.x, s.y, 7, angleOf(s.vx, s.vy) + Math.PI, 300, 0.7);
+  private phew(world: World): void {
+    const top = world.top;
+    this.chase(top.x, top.y, 36, 2, MINT, { every: 30, size: 5, life: 0.34 });
+    this.steel(top.x, top.y, 7, angleOf(top.vx, top.vy) + Math.PI, 300, 0.7);
     this.feel.punch(0.005);
   }
   /** Three gems leaving at once. */
-  private salvo(w: World): void {
-    const s = w.top;
+  private salvo(world: World): void {
+    const top = world.top;
     this.volley = 1.4;
     this.landed = 0;
-    ripple(s.x, s.y, 14, 260, 36, 9, 0.6);
-    this.puff(s.x, s.y, 14, 300, 16, s.facing + Math.PI);
-    this.chase(s.x, s.y, 36, 3, IVORY, { every: 26 });
-    this.feel.kick(s.facing + Math.PI, 3);
+    ripple(top.x, top.y, 14, 260, 36, 9, 0.6);
+    this.puff(top.x, top.y, 14, 300, 16, top.facing + Math.PI);
+    this.chase(top.x, top.y, 36, 3, IVORY, { every: 26 });
+    this.feel.kick(top.facing + Math.PI, 3);
     this.feel.punch(-0.016);
     this.feel.hold(0.045);
   }
@@ -1244,8 +1258,8 @@ export class Fx {
   }
 
   /** You did that with your own body. Steel flies, the ground jumps, lamps run out both ways, and it hangs there a moment. */
-  private jackpot(x: number, y: number, w: World, K: LandLook): void {
-    if (!rammed(w, x, y)) return;
+  private jackpot(x: number, y: number, world: World, K: LandLook): void {
+    if (!rammed(world, x, y)) return;
     const F = this.feel;
     this.steel(x, y, 22, undefined, 640);
     this.chase(x, y, 44, 4, IVORY, { gap: 34, life: 0.6, size: 7 });
@@ -1266,14 +1280,14 @@ export class Fx {
   }
 
   /** What a wind-up was for. */
-  private unleash(e: Extract<GameEvent, { type: 'act' }>, w: World): void {
-    const h = w.holds.find((q) => q.id === e.holdId);
-    if (!h) return;
-    const K = this.look(h);
+  private unleash(e: Extract<GameEvent, { type: 'act' }>, world: World): void {
+    const hold = world.holds.find((otherHold) => otherHold.id === e.holdId);
+    if (!hold) return;
+    const K = this.look(hold);
     const F = this.feel;
-    const near = clamp(1.3 - Math.hypot(e.x - w.top.x, e.y - w.top.y) / 900, 0.3, 1);
-    const o = h.organ.r;
-    const f = h.organ.facing;
+    const near = clamp(1.3 - Math.hypot(e.x - world.top.x, e.y - world.top.y) / 900, 0.3, 1);
+    const o = hold.organ.r;
+    const f = hold.organ.facing;
     const fall = (x: number, y: number, k: number): void => {
       ripple(x, y, 14, 330 * k, 40, 13 * k, 0.8);
       this.puff(x, y, 14 * k, 340, 24, undefined, K);
@@ -1293,9 +1307,9 @@ export class Fx {
       case 'inhale!':
       case 'draw!':
         ripple(
-          h.x,
-          h.y,
-          h.reach * 0.85,
+          hold.x,
+          hold.y,
+          hold.reach * 0.85,
           o,
           90,
           e.act === 'draw!' ? -9 : -14,
@@ -1305,24 +1319,24 @@ export class Fx {
         );
         break; // the ground leans in
       case 'blow!':
-        this.puff(h.x, h.y, 34, 620, o + 30, f, K);
-        ripple(h.x, h.y, o, h.reach * 0.9, 80, 16, 1);
+        this.puff(hold.x, hold.y, 34, 620, o + 30, f, K);
+        ripple(hold.x, hold.y, o, hold.reach * 0.9, 80, 16, 1);
         F.rock(2.6 * near, 0.5, f);
         F.kick(f, 2.4 * near);
         break;
       case 'pulse!':
       case 'race!':
-        ripple(h.x, h.y, o, h.reach, 64, 15, 1);
-        this.shed(h, 10);
+        ripple(hold.x, hold.y, o, hold.reach, 64, 15, 1);
+        this.shed(hold, 10);
         F.rock(2.2 * near, 0.22);
         F.punch(0.006 * near);
         break;
       case 'shriek!':
       case 'fist!':
-        ripple(h.x, h.y, o, h.reach, 60, 18, 0.9);
-        ripple(h.x, h.y, o, h.reach * 0.7, 40, 10, 0.9, 0.12);
-        this.shed(h, 18);
-        this.puff(h.x, h.y, 24, 380, o + 40, undefined, K);
+        ripple(hold.x, hold.y, o, hold.reach, 60, 18, 0.9);
+        ripple(hold.x, hold.y, o, hold.reach * 0.7, 40, 10, 0.9, 0.12);
+        this.shed(hold, 18);
+        this.puff(hold.x, hold.y, 24, 380, o + 40, undefined, K);
         F.rock(4.4 * near, 0.45);
         break;
       case 'yank!':
@@ -1331,13 +1345,13 @@ export class Fx {
         F.rock(3 * near, 0.3);
         break;
       case 'chew!':
-        fall(h.x + Math.sin(f) * 120, h.y - Math.cos(f) * 120, 1.2);
+        fall(hold.x + Math.sin(f) * 120, hold.y - Math.cos(f) * 120, 1.2);
         F.hold(0.05);
         break;
       case 'tap!':
       case 'sweep!':
       case 'reach!':
-        fall(e.x, e.y, Math.hypot(e.x - h.x, e.y - h.y) > 40 ? 1 : 0.5);
+        fall(e.x, e.y, Math.hypot(e.x - hold.x, e.y - hold.y) > 40 ? 1 : 0.5);
         break;
       case 'fence!':
       case 'fling!':
@@ -1346,7 +1360,7 @@ export class Fx {
         F.rock(2.4 * near, 0.26);
         break;
       case 'skip!':
-        ripple(h.x, h.y, o * 2.4, o, 40, -8, 0.6);
+        ripple(hold.x, hold.y, o * 2.4, o, 40, -8, 0.6);
         break;
       default:
         break; // aim, glare, prick, answer: what they let loose speaks for itself
@@ -1354,53 +1368,53 @@ export class Fx {
   }
 
   // ---- a Hold lets go ---------------------------------------------------------------
-  private begin(h: Hold): void {
-    const still = h.kind === 'still';
-    this.loose = { h, still, step: 0, next: 0, wave: 0 };
+  private begin(hold: Hold): void {
+    const still = hold.kind === 'still';
+    this.loose = { h: hold, still, step: 0, next: 0, wave: 0 };
     const F = this.feel;
     F.cap = still ? 4 : 17;
     this.lamps.length = 0;
     // The held breath: the last blow, and then everything leans inward and waits.
     if (still) {
       F.linger(3.2, 0.5);
-      ripple(h.x, h.y, 900, 60, 160, -16, 1.7, 0, 1.2);
+      ripple(hold.x, hold.y, 900, 60, 160, -16, 1.7, 0, 1.2);
       return;
     }
     F.hold(0.15);
     F.linger(1.5, 0.36);
     F.rock(6, 0.3);
     F.punch(0.05);
-    ripple(h.x, h.y, 620, 40, 110, -24, 0.62, 0, 1.4);
+    ripple(hold.x, hold.y, 620, 40, 110, -24, 0.62, 0, 1.4);
   }
-  private letGo(q: Loosen, f: Frame, dt: number): void {
-    const { h, still } = q;
-    const K = this.look(h);
+  private letGo(q: Loosen, frame: Frame, dt: number): void {
+    const { h: hold, still } = q;
+    const K = this.look(hold);
     const F = this.feel;
-    const t = f.world.time - (h.freedAt ?? f.world.time);
+    const t = frame.world.time - (hold.freedAt ?? frame.world.time);
     const T = still ? FREED.stillWave : FREED.wave;
     const burst = still ? 0.9 : 0.55;
-    const lull = f.calm ? 0.5 : 1;
+    const lull = frame.calm ? 0.5 : 1;
     this.flow.surge =
       t < burst
-        ? { x: h.x, y: h.y, force: still ? 260 : 1100 }
+        ? { x: hold.x, y: hold.y, force: still ? 260 : 1100 }
         : t < T + 1.2
-          ? { x: h.x, y: h.y, force: still ? -160 : -900 * (1 - (t - burst) / (T + 1.2 - burst)) }
+          ? { x: hold.x, y: hold.y, force: still ? -160 : -900 * (1 - (t - burst) / (T + 1.2 - burst)) }
           : undefined;
     // Everything it ever caught: ring after ring, a colour each, thrown up and hopping away for good.
     const rings = 5;
     const beat = still ? 0.42 : 0.085;
     while (q.step < rings && t >= burst + q.step * beat) {
       const i = q.step++;
-      const p = POWERS[i % 5]!;
+      const power = POWERS[i % 5]!;
       const n = Math.round((9 + i * 2) * lull);
-      const r = still ? 96 + i * 54 : h.organ.r * 0.5 + i * 14;
+      const r = still ? 96 + i * 54 : hold.organ.r * 0.5 + i * 14;
       const turn = i * 0.55;
       for (let j = 0; j < n; j++) {
         const a = turn + (j / n) * TAU;
-        const o = pointAt(h, a, r);
+        const o = pointAt(hold, a, r);
         const z = span(16, 20);
         if (still)
-          this.gem[p].add(
+          this.gem[power].add(
             o.x,
             6,
             o.y,
@@ -1411,14 +1425,14 @@ export class Fx {
             z,
             z,
             span(4.6, 6.2),
-            POWER[p],
+            POWER[power],
             'rise',
             (j / n) * 0.25,
             2.2,
           );
         else {
           const v = 430 - i * 66 + span(-10, 10);
-          this.gem[p].add(
+          this.gem[power].add(
             o.x,
             34,
             o.y,
@@ -1429,37 +1443,37 @@ export class Fx {
             z,
             z,
             span(3.4, 4.8),
-            POWER[p],
+            POWER[power],
             'away',
             0,
             7,
           );
         }
       }
-      this.chase(h.x, h.y, r + 60, still ? 2 : 1, still ? POWER[p] : K.holdGlow, {
+      this.chase(hold.x, hold.y, r + 60, still ? 2 : 1, still ? POWER[power] : K.holdGlow, {
         gap: 38,
         every: 46,
         life: still ? 1.2 : 0.7,
         size: 7,
       });
       if (still) {
-        ripple(h.x, h.y, 60, 700, 90, 7, 2.2, 0, 1.5);
+        ripple(hold.x, hold.y, 60, 700, 90, 7, 2.2, 0, 1.5);
         continue;
       }
       if (!i) {
-        this.unwrap(h, K);
+        this.unwrap(hold, K);
         F.rock(15, 1.1);
         F.punch(-0.055);
         continue;
       }
-      const o = pointAt(h, turn * 4.4, 90 + i * 26);
-      this.toss(this.frag[p], o.x, o.y, {
+      const o = pointAt(hold, turn * 4.4, 90 + i * 26);
+      this.toss(this.frag[power], o.x, o.y, {
         n: 5,
         v: [90, 420],
         up: [200, 520],
         size: [3, 6],
         life: [1.1, 2.2],
-        colors: [POWER[p]],
+        colors: [POWER[power]],
         h: 30,
       });
       ripple(o.x, o.y, 10, 300, 44, 11, 0.8);
@@ -1468,8 +1482,8 @@ export class Fx {
     if (t >= T && !q.wave) {
       q.wave = 1;
       const life = still ? FREED.travel * 1.6 : FREED.travel;
-      ripple(h.x, h.y, 0, FREED.reach, still ? 170 : 120, still ? 26 : 38, life, 0, 1.6);
-      ripple(h.x, h.y, 0, FREED.reach * 0.86, still ? 120 : 70, still ? 12 : 16, life, 0.28, 1.6);
+      ripple(hold.x, hold.y, 0, FREED.reach, still ? 170 : 120, still ? 26 : 38, life, 0, 1.6);
+      ripple(hold.x, hold.y, 0, FREED.reach * 0.86, still ? 120 : 70, still ? 12 : 16, life, 0.28, 1.6);
       if (!still) F.rock(8, 1);
     }
     if (q.wave && F.rate > 0) {
@@ -1478,8 +1492,8 @@ export class Fx {
       if (r > 60 && r < FREED.reach * 0.97)
         for (let i = 0; i < 4 * lull; i++) {
           const a = R() * TAU;
-          const p = pointAt(h, a, r + 20);
-          if (Math.hypot(p.x - f.visible.x, p.y - f.visible.y) > f.visible.r) continue;
+          const p = pointAt(hold, a, r + 20);
+          if (Math.hypot(p.x - frame.visible.x, p.y - frame.visible.y) > frame.visible.r) continue;
           const v = 170;
           const z = span(3, 6.5);
           this.dust.add(
@@ -1515,7 +1529,7 @@ export class Fx {
     }
     if (t > T + 0.8 && (q.next -= dt) <= 0) {
       q.next = 0.16;
-      const p = pointAt(f.visible, R() * TAU, Math.sqrt(R()) * f.visible.r * 0.7);
+      const p = pointAt(frame.visible, R() * TAU, Math.sqrt(R()) * frame.visible.r * 0.7);
       this.glint.add(
         p.x,
         4,
@@ -1540,14 +1554,14 @@ export class Fx {
     }
   }
   /** Its walls come off as whole lumps, wherever they still stood. */
-  private unwrap(h: Hold, K: LandLook): void {
-    const step = Math.max(1, Math.ceil(h.cells.length / 46));
-    for (let i = 0; i < h.cells.length; i += step) {
-      const c = h.cells[i]!;
-      const p = c.kind === 'arc' ? pointAt(c, c.angle, c.r) : c;
-      const a = angleOf(p.x - h.x, p.y - h.y);
+  private unwrap(hold: Hold, K: LandLook): void {
+    const step = Math.max(1, Math.ceil(hold.cells.length / 46));
+    for (let i = 0; i < hold.cells.length; i += step) {
+      const cell = hold.cells[i]!;
+      const p = cell.kind === 'arc' ? pointAt(cell, cell.angle, cell.r) : cell;
+      const a = angleOf(p.x - hold.x, p.y - hold.y);
       const v = span(170, 460);
-      const z = c.kind === 'arc' ? Math.min(46, c.r * c.halfAngle * 1.3) : c.r * 1.2;
+      const z = cell.kind === 'arc' ? Math.min(46, cell.r * cell.halfAngle * 1.3) : cell.r * 1.2;
       this.lump.add(
         p.x,
         20,
@@ -1564,8 +1578,8 @@ export class Fx {
         0,
         8,
       );
-      if (c.power && i % 2 === 0)
-        this.toss(this.frag[c.power], p.x, p.y, {
+      if (cell.power && i % 2 === 0)
+        this.toss(this.frag[cell.power], p.x, p.y, {
           n: 2,
           dir: a,
           fan: 0.6,
@@ -1573,29 +1587,29 @@ export class Fx {
           up: [200, 480],
           size: [3, 6],
           life: [1.2, 2.3],
-          colors: [POWER[c.power]],
+          colors: [POWER[cell.power]],
           h: 30,
         });
     }
-    this.toss(this.crumb, h.x, h.y, {
+    this.toss(this.crumb, hold.x, hold.y, {
       n: 40,
       v: [120, 620],
       up: [160, 560],
       size: [3, 8],
       life: [1.2, 2.6],
       colors: [K.hold, K.holdGlow, K.ridge],
-      from: h.organ.r * 0.8,
+      from: hold.organ.r * 0.8,
       h: 26,
     });
-    this.puff(h.x, h.y, 60, 700, h.organ.r, undefined, K);
-    this.toss(this.glint, h.x, h.y, {
+    this.puff(hold.x, hold.y, 60, 700, hold.organ.r, undefined, K);
+    this.toss(this.glint, hold.x, hold.y, {
       n: 16,
       v: [140, 620],
       up: [260, 620],
       size: [3, 7],
       life: [1.2, 2.2],
       colors: [K.accent, IVORY, K.holdGlow],
-      from: h.organ.r * 0.6,
+      from: hold.organ.r * 0.6,
       h: 40,
     });
   }

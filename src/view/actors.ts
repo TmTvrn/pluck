@@ -18,15 +18,15 @@ export class ActorsView {
     this.shots = new ShotsView(scene);
     this.minions = new MinionsView(scene);
   }
-  reset(w: World): void {
-    this.top.reset(w);
-    this.minions.reset(w);
+  reset(world: World): void {
+    this.top.reset(world);
+    this.minions.reset(world);
   }
   /** Runs after the Holds, who opened the tray of gems; this closes it. */
-  update(f: Frame, e: readonly GameEvent[]): void {
-    this.top.update(f, e);
-    this.shots.update(f);
-    this.minions.update(f);
+  update(frame: Frame, e: readonly GameEvent[]): void {
+    this.top.update(frame, e);
+    this.shots.update(frame);
+    this.minions.update(frame);
     this.tray.end();
   }
 }

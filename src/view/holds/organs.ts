@@ -42,8 +42,8 @@ export function cushion(skin: Skin, piping = skin.pale, n = 26): THREE.BufferGeo
   ]);
 }
 /** Hard edges on a soft thing. */
-const cut = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
-  const q = g.toNonIndexed();
+const cut = (geometry: THREE.BufferGeometry): THREE.BufferGeometry => {
+  const q = geometry.toNonIndexed();
   q.computeVertexNormals();
   return q;
 };
@@ -180,15 +180,15 @@ export function leaf(
   nx = 14,
   nz = 16,
 ): THREE.BufferGeometry {
-  const g = sheet(wide, thick, tall, thick * 0.48, nx, nz).translate(0, 0, tall / 2);
-  const p = g.attributes.position!;
+  const geometry = sheet(wide, thick, tall, thick * 0.48, nx, nz).translate(0, 0, tall / 2);
+  const p = geometry.attributes.position!;
   for (let i = 0; i < p.count; i++) {
     const k = p.getZ(i) / tall;
     const x = p.getX(i) / (wide / 2);
     p.setX(i, at + p.getX(i) * (1 - taper * k * k));
     p.setZ(i, p.getZ(i) * (1 - 0.22 * x * x * (0.3 + taper)));
   }
-  return g;
+  return geometry;
 }
 
 // ---- mouths ----------------------------------------------------------------------------------------
@@ -223,19 +223,19 @@ export class Mouth {
         const q = i * (B + 1) + j;
         idx.push(q, q + B + 1, q + 1, q + 1, q + B + 1, q + B + 2);
       }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute(
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geometry.setAttribute(
       'normal',
       new THREE.Float32BufferAttribute(
         pos.map((_, i) => (i % 3 === 1 ? 1 : 0)),
         3,
       ),
     );
-    g.setIndex(idx);
+    geometry.setIndex(idx);
     const size = { uSize: { value: r }, uLip: { value: lip } };
     const u = { ...this.u, ...size, uT: m.uT };
-    lump(g, { color: skin.main, feel: skin.feel, scale: skin.scale, glow: skin.glow }, m, this.root, {
+    lump(geometry, { color: skin.main, feel: skin.feel, scale: skin.scale, glow: skin.glow }, m, this.root, {
       key: 'mouth',
       swap: [['vObj=position;', 'vObj=clayP;']],
       uniforms: u,

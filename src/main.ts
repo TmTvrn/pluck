@@ -89,7 +89,8 @@ function advance(dt: number, intent: Intent, show = true): void {
   }
   if (ran && !qa) input.spent();
   const e = game.drain();
-  if (e.some((q) => q.type === 'freed' || q.type === 'latch' || q.type === 'bank-cleared')) store();
+  if (e.some((event) => event.type === 'freed' || event.type === 'latch' || event.type === 'bank-cleared'))
+    store();
   updateCamera(cam, game.world, e, dt, view.stage.aspect, view.calm);
   if (show) view.draw(game.world, cam, e, dt);
   sound.update(game.world, e, dt);
@@ -101,13 +102,13 @@ function frame(now: number): void {
   const dt = Math.min(0.1, real);
   last = now;
   if (qa) return;
-  const i = input.read();
+  const intent = input.read();
   if (paused) {
     input.spent();
     return;
   }
   view.stage.pacing(real);
-  advance(dt, i);
+  advance(dt, intent);
 }
 addEventListener('resize', () => {
   view.resize();

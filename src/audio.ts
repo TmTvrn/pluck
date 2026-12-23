@@ -66,9 +66,9 @@ const PLACE: Record<
   plaster: { air: 520, q: 0.7, chime: [0.45, 1.4], stirs: ['tock', 'glass'], size: [1.2, 1.8] },
 };
 /** Did the top itself strike here, at speed? Nothing else says so: a throw lands far from you. */
-export const rammed = (w: World, x: number, y: number): boolean => {
-  const s = w.top;
-  return s.mode === 'free' && Math.hypot(s.x - x, s.y - y) < 95 && Math.hypot(s.vx, s.vy) > 200;
+export const rammed = (world: World, x: number, y: number): boolean => {
+  const top = world.top;
+  return top.mode === 'free' && Math.hypot(top.x - x, top.y - y) < 95 && Math.hypot(top.vx, top.vy) > 200;
 };
 const VOICES = 22;
 const KEEP = 6; // voices, and how many of them small sounds may never take
@@ -123,9 +123,9 @@ export class Sound {
   unlock(): void {
     try {
       if (!this.live) {
-        const a = new AudioContext({ latencyHint: 'interactive' });
-        this.live = a;
-        this.attach(a);
+        const context = new AudioContext({ latencyHint: 'interactive' });
+        this.live = context;
+        this.attach(context);
       }
       if (!this.held && this.live.state === 'suspended') void this.live.resume();
     } catch {
@@ -134,18 +134,18 @@ export class Sound {
   }
   suspend(): void {
     this.held = true;
-    const a = this.live;
-    if (!a) return;
+    const context = this.live;
+    if (!context) return;
     this.level(0, 0.02);
     setTimeout(() => {
-      if (this.held) void a.suspend();
+      if (this.held) void context.suspend();
     }, 90);
   }
   resume(): void {
     this.held = false;
-    const a = this.live;
-    if (!a) return;
-    void a.resume();
+    const context = this.live;
+    if (!context) return;
+    void context.resume();
     this.level(this.muted ? 0 : 1, 0.08);
   }
   toggle(): boolean {
@@ -161,10 +161,10 @@ export class Sound {
   attach(ctx: BaseAudioContext): void {
     this.ctx = ctx;
     const gain = (v: number, to: AudioNode): GainNode => {
-      const g = ctx.createGain();
-      g.gain.value = v;
-      g.connect(to);
-      return g;
+      const gain = ctx.createGain();
+      gain.gain.value = v;
+      gain.connect(to);
+      return gain;
     };
     const band = (f: number, q: number, type: BiquadFilterType = 'bandpass'): BiquadFilterNode => {
       const b = ctx.createBiquadFilter();
@@ -323,19 +323,19 @@ export class Sound {
   private send(
     source: AudioScheduledSourceNode,
     tail: AudioNode,
-    g: GainNode,
+    gain: GainNode,
     t: number,
     dur: number,
     o: Say,
   ): void {
     const c = this.ctx!;
-    const nodes: AudioNode[] = [source, tail, g];
-    tail.connect(g);
-    let end: AudioNode = g;
+    const nodes: AudioNode[] = [source, tail, gain];
+    tail.connect(gain);
+    let end: AudioNode = gain;
     if (o.pan) {
       const p = c.createStereoPanner();
       p.pan.value = clamp(o.pan, -0.7, 0.7);
-      g.connect(p);
+      gain.connect(p);
       end = p;
       nodes.push(p);
     }
@@ -347,7 +347,7 @@ export class Sound {
       s.connect(this.room);
       nodes.push(s);
     }
-    const v: Voice = { source, gain: g, rank: o.rank ?? 1, from: t, to: t + dur };
+    const v: Voice = { source, gain: gain, rank: o.rank ?? 1, from: t, to: t + dur };
     this.voices.add(v);
     source.onended = () => {
       for (const q of nodes) q.disconnect();
@@ -374,10 +374,10 @@ export class Sound {
       s.connect(f);
       tail = f;
     }
-    const g = c.createGain();
-    g.gain.setValueAtTime(vary(o.gain, 0.1), t);
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(vary(o.gain, 0.1), t);
     s.start(t);
-    this.send(s, tail, g, t, b.duration / r, o);
+    this.send(s, tail, gain, t, b.duration / r, o);
   }
   private envelope(g: GainNode, t: number, dur: number, gain: number, attack = 0.004): void {
     const a = Math.min(dur * 0.6, attack);
@@ -400,10 +400,10 @@ export class Sound {
     f.frequency.setValueAtTime(vary(o.from), t);
     if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + o.dur);
     s.connect(f);
-    const g = c.createGain();
-    this.envelope(g, t, o.dur, o.gain, o.attack ?? 0.02);
+    const gain = c.createGain();
+    this.envelope(gain, t, o.dur, o.gain, o.attack ?? 0.02);
     s.start(t, Math.random() * this.white.duration);
-    this.send(s, f, g, t, o.dur, o);
+    this.send(s, f, gain, t, o.dur, o);
   }
   /** Weight: felt more than heard. */
   private low(o: Low): void {
@@ -414,10 +414,10 @@ export class Sound {
     const k = vary(1, 0.03);
     s.frequency.setValueAtTime(o.from * k, t);
     if (o.to) s.frequency.exponentialRampToValueAtTime(o.to * k, t + o.dur * 0.7);
-    const g = c.createGain();
-    this.envelope(g, t, o.dur, o.gain, o.attack ?? 0.006);
+    const gain = c.createGain();
+    this.envelope(gain, t, o.dur, o.gain, o.attack ?? 0.006);
     s.start(t);
-    this.send(s, s, g, t, o.dur, o);
+    this.send(s, s, gain, t, o.dur, o);
   }
   private duck(to: number, back: number): void {
     const t = this.ctx!.currentTime;
@@ -435,7 +435,7 @@ export class Sound {
   }
 
   // ---- every frame ---------------------------------------------------------
-  update(w: World, events: readonly GameEvent[], dt: number): void {
+  update(world: World, events: readonly GameEvent[], dt: number): void {
     const c = this.ctx;
     if (!c || this.held) return;
     const t = c.currentTime + 0.004;
@@ -448,39 +448,39 @@ export class Sound {
       }
     } // a take a frame, so the first strike of anything never stutters
     if (dt > 0) {
-      const p = clamp((w.time - this.wasTime) / dt, 0, 1);
+      const p = clamp((world.time - this.wasTime) / dt, 0, 1);
       this.pace += (p - this.pace) * Math.min(1, dt * 14);
     }
-    this.wasTime = w.time;
-    if (this.near.check(w) && !this.muted) {
+    this.wasTime = world.time;
+    if (this.near.check(world) && !this.muted) {
       this.air({ t, from: 700, to: 1900, q: 1.2, dur: 0.16, gain: 0.1, attack: 0.04 });
       this.hit('glass', { t: t + 0.05, gain: 0.07, size: 0.95, room: 0.3 });
     }
-    if (!this.muted) for (const e of events) this.on(e, w, t);
+    if (!this.muted) for (const event of events) this.on(event, world, t);
     if (dt > 0) {
-      if (this.loose) this.letGo(this.loose, w, t);
-      this.body(w, dt, t);
-      if (!this.muted) this.land(w, dt, t);
+      if (this.loose) this.letGo(this.loose, world, t);
+      this.body(world, dt, t);
+      if (!this.muted) this.land(world, dt, t);
     }
   }
   private set(q: AudioParam, x: number, t: number, tau: number): void {
     q.setTargetAtTime(x, t, tau);
   }
   /** What you are: spin, speed, steel underneath, and whatever is dragging at you. */
-  private body(w: World, dt: number, t: number): void {
-    const s = w.top;
-    const v = Math.hypot(s.vx, s.vy);
+  private body(world: World, dt: number, t: number): void {
+    const top = world.top;
+    const v = Math.hypot(top.vx, top.vy);
     const k = clamp(v / 640, 0, 1.3);
-    const down = s.mode === 'down' || w.phase === 'title' || w.phase === 'ending';
+    const down = top.mode === 'down' || world.phase === 'title' || world.phase === 'ending';
     this.hush = Math.max(0, this.hush - dt);
     this.wake = Math.min(1, this.wake + dt * 0.6);
     const quiet = (this.hush > 0 ? 0.06 : 1) * this.wake;
     this.drift += dt;
     const sag = 0.7 + 0.3 * this.pace;
     const sway = 1 + 0.012 * Math.sin(this.drift * 0.37) + 0.008 * Math.sin(this.drift * 0.91);
-    const spin = clamp(s.spin, 0, 1);
+    const spin = clamp(top.spin, 0, 1);
     const f = (54 + 62 * spin) * sway * sag;
-    const lean = 1 - 0.55 * clamp(s.wobble, 0, 1) * (0.5 + 0.5 * Math.sin(this.drift * (9 + 8 * spin)));
+    const lean = 1 - 0.55 * clamp(top.wobble, 0, 1) * (0.5 + 0.5 * Math.sin(this.drift * (9 + 8 * spin)));
     const [a, b, h] = this.hum.notes;
     this.set(a!.frequency, f, t, 0.12);
     this.set(b!.frequency, f * 1.006 + 0.3, t, 0.12);
@@ -494,17 +494,17 @@ export class Sound {
       0.08,
     );
     this.set(this.hum.band.frequency, f * 7, t, 0.15);
-    const on = s.mode === 'rail' && !down && v > 14;
+    const on = top.mode === 'rail' && !down && v > 14;
     this.set(this.roll.gain.gain, on ? (0.03 + 0.2 * k) * quiet : 0, t, 0.045);
     this.set(this.roll.low.frequency, 150 + 420 * k * sag, t, 0.05);
     this.set(this.roll.high.frequency, 520 + 1500 * k * sag, t, 0.05);
     this.set(
       this.rush.gain.gain,
-      down ? 0 : (0.07 * k ** 1.8 * (on ? 0.5 : 1) + (s.fieldUp ? 0.012 : 0)) * quiet,
+      down ? 0 : (0.07 * k ** 1.8 * (on ? 0.5 : 1) + (top.fieldUp ? 0.012 : 0)) * quiet,
       t,
       0.08,
     );
-    this.set(this.rush.band.frequency, 240 + 760 * k + (s.surgeLeft > 0 ? 400 : 0), t, 0.07);
+    this.set(this.rush.band.frequency, 240 + 760 * k + (top.surgeLeft > 0 ? 400 : 0), t, 0.07);
     this.set(this.muffle.frequency, 700 + 17300 * this.pace ** 3, t, 0.03);
     // The current, and glass being aimed. Both are air under strain, not alarms.
     let pull = 0;
@@ -512,19 +512,19 @@ export class Sound {
     let near = 0;
     let inward = 1;
     let hp = 1;
-    for (const q of w.holds) {
-      if (q.freedAt !== undefined || !q.awake) continue;
-      const d = Math.hypot(q.x - s.x, q.y - s.y);
+    for (const hold of world.holds) {
+      if (hold.freedAt !== undefined || !hold.awake) continue;
+      const d = Math.hypot(hold.x - top.x, hold.y - top.y);
       const c = clamp(1.3 - d / 760, 0, 1);
-      if (Math.abs(q.pull) * c > pull) {
-        pull = Math.abs(q.pull) * c;
-        inward = Math.sign(q.pull);
+      if (Math.abs(hold.pull) * c > pull) {
+        pull = Math.abs(hold.pull) * c;
+        inward = Math.sign(hold.pull);
       }
       if (c > near) {
         near = c;
-        hp = q.organ.hp / q.organ.maxHp;
+        hp = hold.organ.hp / hold.organ.maxHp;
       }
-      if (q.aim) aim = Math.max(aim, (q.aim.elapsed / q.aim.total) * c);
+      if (hold.aim) aim = Math.max(aim, (hold.aim.elapsed / hold.aim.total) * c);
     }
     const g = clamp((pull - 60) / 460, 0, 1);
     this.set(this.drag.gain.gain, 0.16 * g * quiet, t, 0.12);
@@ -532,17 +532,17 @@ export class Sound {
     this.set(this.strain.gain.gain, 0.06 * aim * quiet, t, 0.05);
     this.set(this.strain.band.frequency, 190 + 380 * aim * aim, t, 0.05);
     // Its heart, or yours: further apart when all is well.
-    if (near > 0.15 && w.phase === 'play' && (this.beatIn -= dt) <= 0) {
+    if (near > 0.15 && world.phase === 'play' && (this.beatIn -= dt) <= 0) {
       this.beatIn = vary(0.75 + 0.75 * hp, 0.08);
       if (!this.muted)
         this.hit('heart', { t, gain: 0.16 * near * (1.3 - 0.5 * hp), size: vary(1, 0.05), rank: 0 });
     }
   }
   /** A land held still is nearly silent. Freed, it chimes and creaks and breathes, at no fixed times. */
-  private land(w: World, dt: number, t: number): void {
-    const p = PLACE[w.currentLand];
-    const l = w.lands.find((q) => q.id === w.currentLand);
-    this.open += ((l?.moving ?? 0) - this.open) * Math.min(1, dt * 0.6);
+  private land(world: World, dt: number, t: number): void {
+    const p = PLACE[world.currentLand];
+    const land = world.lands.find((otherLand) => otherLand.id === world.currentLand);
+    this.open += ((land?.moving ?? 0) - this.open) * Math.min(1, dt * 0.6);
     const o = this.open;
     const quiet = (this.hush > 0 ? 0.05 : 1) * this.wake;
     if ((this.gustIn -= dt) <= 0) {
@@ -590,22 +590,22 @@ export class Sound {
     }
   }
 
-  private on(e: GameEvent, w: World, t: number): void {
-    const s = w.top;
+  private on(event: GameEvent, world: World, t: number): void {
+    const top = world.top;
     const at = (x: number, y: number): Place => {
-      const d = Math.hypot(x - s.x, y - s.y);
-      return { pan: clamp((x - s.x) / 620, -1, 1) * 0.6, k: 1 / (1 + (d / 620) ** 2) };
+      const d = Math.hypot(x - top.x, y - top.y);
+      return { pan: clamp((x - top.x) / 620, -1, 1) * 0.6, k: 1 / (1 + (d / 620) ** 2) };
     };
     const of = (id: string): Place & { kind: HoldKind } => {
-      const h = w.holds.find((q) => q.id === id);
-      return h ? { ...at(h.x, h.y), kind: h.kind } : { pan: 0, k: 0, kind: 'looker' };
+      const hold = world.holds.find((otherHold) => otherHold.id === id);
+      return hold ? { ...at(hold.x, hold.y), kind: hold.kind } : { pan: 0, k: 0, kind: 'looker' };
     };
-    switch (e.type) {
+    switch (event.type) {
       case 'part':
-        this.table(e, w, at(e.x, e.y), t);
+        this.table(event, world, at(event.x, event.y), t);
         break;
       case 'bump': {
-        const k = clamp(e.speed / 420, 0.12, 1.2);
+        const k = clamp(event.speed / 420, 0.12, 1.2);
         if (this.free('bump', 0.07))
           this.hit('thunk', {
             t,
@@ -618,14 +618,14 @@ export class Sound {
       }
       case 'combo': {
         // a tally, not a tune: rubber, then steel, then glass, each a little smaller than the last
-        if (e.count < 3 || !this.free('combo', 0.05)) break;
-        const n = Math.min(16, e.count);
+        if (event.count < 3 || !this.free('combo', 0.05)) break;
+        const n = Math.min(16, event.count);
         const g = 0.035 + 0.006 * n;
         const size = vary(1.25 * 0.955 ** n, 0.07);
         this.hit(n < 6 ? 'steel' : 'glass', { t: t + 0.02, gain: g, size, room: 0.25, rank: 0 });
         if (n >= 10)
           this.hit('glass', { t: t + 0.06, gain: g * 0.6, size: size * vary(0.8), room: 0.4, rank: 0 });
-        if (e.count % 5 === 0) this.hit('spill', { t: t + 0.03, gain: 0.1, size: 1.1, room: 0.3 });
+        if (event.count % 5 === 0) this.hit('spill', { t: t + 0.03, gain: 0.1, size: 1.1, room: 0.3 });
         break;
       }
       case 'bank-cleared':
@@ -657,27 +657,27 @@ export class Sound {
         this.hit('rim', { t, gain: 0.07, size: vary(1, 0.08), room: 0.5 });
         break;
       case 'lane-change':
-        this.hit('steel', { t, gain: 0.1, size: e.out ? 1.15 : 0.95, cut: 2600 });
+        this.hit('steel', { t, gain: 0.1, size: event.out ? 1.15 : 0.95, cut: 2600 });
         break;
       case 'let-go': {
-        const k = clamp(e.speed / 420, 0.4, 1.3);
+        const k = clamp(event.speed / 420, 0.4, 1.3);
         this.hit('clank', { t, gain: 0.17 * k, size: 0.9, rank: 2, room: 0.2 });
         this.air({ t, from: 260, to: 1200 * k, q: 0.7, dur: 0.4, gain: 0.17 * k, attack: 0.03 });
         break;
       }
       case 'latch': {
-        const k = clamp(e.speed / 420, 0.3, 1.3);
+        const k = clamp(event.speed / 420, 0.3, 1.3);
         this.hit('clank', { t, gain: 0.24 * k, size: 1.25 - 0.15 * k, rank: 2, room: 0.2 });
         this.hit('thunk', { t, gain: 0.14 * k, size: 1.1 });
         break;
       }
       // ---- crystal ----
       case 'catch': {
-        this.run = e.hot ? Math.min(6, this.run + 1) : 0;
-        const z = 1.1 * 0.9 ** (e.count - 1) * 0.96 ** this.run;
-        this.hit('gem', { t, gain: e.hot ? 0.3 : 0.17, size: z, rank: 2, room: 0.2 });
-        this.hit('cup', { t, gain: e.hot ? 0.3 : 0.17, size: 1 });
-        if (e.hot) {
+        this.run = event.hot ? Math.min(6, this.run + 1) : 0;
+        const z = 1.1 * 0.9 ** (event.count - 1) * 0.96 ** this.run;
+        this.hit('gem', { t, gain: event.hot ? 0.3 : 0.17, size: z, rank: 2, room: 0.2 });
+        this.hit('cup', { t, gain: event.hot ? 0.3 : 0.17, size: 1 });
+        if (event.hot) {
           this.duck(0.55, 0.16);
           this.low({ t, from: 105, to: 62, dur: 0.2, gain: 0.34, rank: 2 });
           this.hit('spill', { t: t + 0.03, gain: 0.12, size: 0.8, room: 0.35 });
@@ -685,13 +685,13 @@ export class Sound {
         break;
       }
       case 'throw':
-        this.hurl(e.power, e.hot, t);
+        this.hurl(event.power, event.hot, t);
         break;
       case 'wear':
         this.hit('cup', { t, gain: 0.24, size: 1.3, rank: 2 });
         this.hit('gem', { t: t + 0.06, gain: 0.2, size: 1.3, room: 0.3 });
         this.air({ t, from: 900, to: 380, dur: 0.24, gain: 0.12, attack: 0.05 });
-        if (e.power === 'mend') this.hit('rim', { t: t + 0.1, gain: 0.09, size: 1.3, room: 0.5 });
+        if (event.power === 'mend') this.hit('rim', { t: t + 0.1, gain: 0.09, size: 1.3, room: 0.5 });
         break;
       case 'worn-out':
         this.hit('spill', { t, gain: 0.1, size: 1.4, cut: 2400 });
@@ -722,7 +722,7 @@ export class Sound {
         break;
       // ---- Holds ----
       case 'wake': {
-        const q = of(e.holdId);
+        const q = of(event.holdId);
         this.low({ t, from: 38, to: 58, dur: 1.2, gain: 0.24 * q.k, attack: 0.3, rank: 2, room: 0.4 });
         this.hit('stretch', { t: t + 0.1, gain: 0.2 * q.k, size: 1.4, rank: 2, room: 0.4, pan: q.pan });
         this.hit('wet', { t: t + 0.5, gain: 0.2 * q.k, size: 1.6, rank: 2, pan: q.pan });
@@ -730,13 +730,13 @@ export class Sound {
       }
       case 'charge':
         if (this.free('charge', 0.09)) {
-          const q = of(e.holdId);
+          const q = of(event.holdId);
           this.hit('swell', { t, gain: 0.13 * q.k, size: span(0.8, 1.25), pan: q.pan });
         }
         break;
       case 'fire': {
-        const q = at(e.x, e.y);
-        if (e.power) {
+        const q = at(event.x, event.y);
+        if (event.power) {
           if (this.free('fire', 0.04)) {
             this.hit('cork', { t, gain: 0.2 * q.k, size: span(0.8, 1.2), pan: q.pan });
             this.hit('glass', { t: t + 0.01, gain: 0.05 * q.k, size: 1.1, pan: q.pan, rank: 0 });
@@ -749,18 +749,18 @@ export class Sound {
         break;
       }
       case 'aim': {
-        const q = of(e.holdId);
+        const q = of(event.holdId);
         this.hit('stretch', { t, gain: 0.2 * q.k, size: 0.7, rank: 2, pan: q.pan });
         this.hit('clunk', { t, gain: 0.16 * q.k, size: 1.1, rank: 2, pan: q.pan });
         break;
       }
       case 'lock': {
-        const q = of(e.holdId);
+        const q = of(event.holdId);
         this.hit('clack', { t, gain: 0.42 * q.k, size: 1.35, rank: 3, pan: q.pan, room: 0.2 });
         break;
       }
       case 'act':
-        this.act(e.act, of(e.holdId), at(e.x, e.y), t);
+        this.act(event.act, of(event.holdId), at(event.x, event.y), t);
         break;
       case 'grab':
         this.duck(0.4, 0.4);
@@ -774,8 +774,8 @@ export class Sound {
         this.low({ t, from: 130, to: 52, dur: 0.24, gain: 0.4, rank: 2 });
         break;
       case 'crack': {
-        const q = at(e.x, e.y);
-        this.ram(e.x, e.y, w, t);
+        const q = at(event.x, event.y);
+        this.ram(event.x, event.y, world, t);
         if (this.free('crack', 0.035)) {
           this.hit('thunk', { t, gain: 0.16 * q.k, size: 0.75, pan: q.pan });
           this.hit('gem', { t, gain: 0.09 * q.k, size: 1.3, pan: q.pan, rank: 0 });
@@ -783,11 +783,11 @@ export class Sound {
         break;
       }
       case 'break': {
-        const q = at(e.x, e.y);
-        this.ram(e.x, e.y, w, t);
+        const q = at(event.x, event.y);
+        this.ram(event.x, event.y, world, t);
         if (!this.free('break', 0.03)) break;
         this.hit('thunk', { t, gain: 0.32 * q.k, size: span(1, 1.3), rank: 2, pan: q.pan, room: 0.2 });
-        this.hit(e.power ? 'smash' : 'crumble', {
+        this.hit(event.power ? 'smash' : 'crumble', {
           t,
           gain: 0.3 * q.k,
           size: span(0.85, 1.25),
@@ -799,20 +799,20 @@ export class Sound {
         break;
       }
       case 'regrow': {
-        const q = at(e.x, e.y);
+        const q = at(event.x, event.y);
         if (this.free('regrow', 0.08))
           this.hit('swell', { t, gain: 0.09 * q.k, size: 0.8, pan: q.pan, rank: 0 });
         break;
       }
       case 'organ-hit': {
-        const q = at(e.x, e.y);
-        const k = clamp(0.8 + e.damage * 0.12, 0.9, 1.25) * q.k;
-        this.ram(e.x, e.y, w, t);
+        const q = at(event.x, event.y);
+        const k = clamp(0.8 + event.damage * 0.12, 0.9, 1.25) * q.k;
+        this.ram(event.x, event.y, world, t);
         this.duck(0.35, 0.3);
         this.hit('jelly', { t, gain: 0.62 * k, size: 1.15, rank: 3, bus: 'big', room: 0.25 });
         this.low({ t, from: 118, to: 46, dur: 0.36, gain: 0.55 * k, rank: 3, bus: 'big' });
         this.hit('wet', { t: t + 0.05, gain: 0.2 * k, size: 1.5, rank: 2, bus: 'big' });
-        if (e.counter) {
+        if (event.counter) {
           this.hit('smash', { t: t + 0.02, gain: 0.34, size: 1.5, rank: 3, bus: 'big', room: 0.5 });
           this.low({ t: t + 0.09, from: 74, to: 30, dur: 0.6, gain: 0.55, rank: 3, bus: 'big' });
           this.hit('stretch', { t: t + 0.1, gain: 0.26, size: 1.7, rank: 2, bus: 'big', room: 0.4 });
@@ -820,7 +820,7 @@ export class Sound {
         break;
       }
       case 'organ-shut': {
-        const q = at(e.x, e.y);
+        const q = at(event.x, event.y);
         if (this.free('lid', 0.08)) {
           this.hit('thunk', { t, gain: 0.26 * q.k, size: 1.1, cut: 420, rank: 2, pan: q.pan });
           this.hit('thunk', { t: t + 0.09, gain: 0.2 * q.k, size: 1.4, cut: 340, rank: 2, pan: q.pan });
@@ -828,7 +828,7 @@ export class Sound {
         break;
       } // no: two flat knocks, going down
       case 'phase':
-        if (of(e.holdId).kind === 'still' && e.phase >= 3) {
+        if (of(event.holdId).kind === 'still' && event.phase >= 3) {
           this.hush = 1.6;
           this.duck(0.2, 2);
           this.air({
@@ -862,8 +862,8 @@ export class Sound {
         });
         break;
       case 'freed': {
-        const still = of(e.holdId).kind === 'still';
-        this.loose = { at: w.time, still, step: 0 };
+        const still = of(event.holdId).kind === 'still';
+        this.loose = { at: world.time, still, step: 0 };
         this.hush = 9;
         this.duck(0.05, 5);
         if (!still) {
@@ -886,11 +886,14 @@ export class Sound {
       } // the last blow, then a breath drawn in
       case 'word': {
         if (!this.free('word', 0.3)) break;
-        const q = of(e.holdId);
-        const key = `${q.kind}:${e.word}`;
+        const q = of(event.holdId);
+        const key = `${q.kind}:${event.word}`;
         let l = this.takes.get(key);
         if (!l)
-          this.takes.set(key, (l = [this.buffer(word(this.ctx!.sampleRate, Math.random, e.word, q.kind))]));
+          this.takes.set(
+            key,
+            (l = [this.buffer(word(this.ctx!.sampleRate, Math.random, event.word, q.kind))]),
+          );
         this.hit(l[0]!, {
           t: t + 0.05,
           gain: 0.27 * Math.max(0.45, q.k),
@@ -904,7 +907,7 @@ export class Sound {
       }
       // ---- the rest ----
       case 'blast': {
-        const q = at(e.x, e.y);
+        const q = at(event.x, event.y);
         this.duck(0.4, 0.35);
         this.low({ t, from: 130, to: 34, dur: 0.6, gain: 0.7 * q.k, rank: 3, bus: 'big' });
         this.air({
@@ -932,7 +935,7 @@ export class Sound {
         break;
       }
       case 'ricochet': {
-        const q = at(e.x, e.y);
+        const q = at(event.x, event.y);
         if (this.free('ric', 0.035))
           this.hit('glass', { t, gain: 0.08 * q.k, size: span(0.8, 1.3), pan: q.pan, rank: 0 });
         break;
@@ -943,24 +946,30 @@ export class Sound {
         this.low({ t, from: 110, to: 50, dur: 0.3, gain: 0.4, rank: 2 });
         break;
       case 'minion-out': {
-        const q = at(e.x, e.y);
-        this.hit(e.kind === 'burr' ? 'tock' : 'cork', {
+        const q = at(event.x, event.y);
+        this.hit(event.kind === 'burr' ? 'tock' : 'cork', {
           t,
           gain: 0.16 * q.k,
-          size: e.kind === 'lump' ? 1.9 : e.kind === 'burr' ? 1 : 0.8,
+          size: event.kind === 'lump' ? 1.9 : event.kind === 'burr' ? 1 : 0.8,
           pan: q.pan,
         });
         break;
       }
       case 'minion-hit': {
-        const q = at(e.x, e.y);
+        const q = at(event.x, event.y);
         this.hit('jelly', { t, gain: 0.2 * q.k, size: 0.7, pan: q.pan });
         break;
       }
       case 'minion-die': {
-        const q = at(e.x, e.y);
-        this.hit('jelly', { t, gain: 0.28 * q.k, size: e.kind === 'lump' ? 1.1 : 0.62, rank: 2, pan: q.pan });
-        this.hit(e.kind === 'burr' ? 'smash' : 'crumble', {
+        const q = at(event.x, event.y);
+        this.hit('jelly', {
+          t,
+          gain: 0.28 * q.k,
+          size: event.kind === 'lump' ? 1.1 : 0.62,
+          rank: 2,
+          pan: q.pan,
+        });
+        this.hit(event.kind === 'burr' ? 'smash' : 'crumble', {
           t: t + 0.01,
           gain: 0.18 * q.k,
           size: 0.8,
@@ -987,7 +996,15 @@ export class Sound {
       case 'enter':
         this.gustTo = 1;
         this.gustIn = 2.5;
-        this.air({ t, from: 220, to: PLACE[e.land].air * 1.4, dur: 1.5, gain: 0.12, attack: 0.6, room: 0.4 });
+        this.air({
+          t,
+          from: 220,
+          to: PLACE[event.land].air * 1.4,
+          dur: 1.5,
+          gain: 0.12,
+          attack: 0.6,
+          room: 0.4,
+        });
         break;
       case 'ending':
         this.air({ t, from: 160, to: 600, dur: 5, gain: 0.22, attack: 2.2, rank: 3, bus: 'big', room: 0.6 });
@@ -1007,9 +1024,9 @@ export class Sound {
         break;
     }
   }
-  private table(e: Extract<GameEvent, { type: 'part' }>, w: World, q: Place, t: number): void {
+  private table(e: Extract<GameEvent, { type: 'part' }>, world: World, q: Place, t: number): void {
     const k = clamp(e.speed / 620, 0.35, 1.2);
-    const hot = Math.min(1, w.combo / 12);
+    const hot = Math.min(1, world.combo / 12);
     const pan = q.pan;
     const g = (0.55 + 0.45 * k) * q.k;
     switch (e.kind) {
@@ -1068,8 +1085,8 @@ export class Sound {
     }
   }
   /** You, thrown bodily into it: steel first, then everything loose falling out. */
-  private ram(x: number, y: number, w: World, t: number): void {
-    if (!rammed(w, x, y) || !this.free('ram', 0.25)) return;
+  private ram(x: number, y: number, world: World, t: number): void {
+    if (!rammed(world, x, y) || !this.free('ram', 0.25)) return;
     this.duck(0.4, 0.3);
     this.hit('clank', { t, gain: 0.42, size: 1.35, rank: 3, bus: 'big', room: 0.3 });
     this.hit('pop', { t, gain: 0.34, size: 1.5, rank: 3, bus: 'big' });
@@ -1189,13 +1206,13 @@ export class Sound {
     }
   }
   /** Each crystal leaves in its own way. */
-  private hurl(p: Power, hot: boolean, t: number): void {
+  private hurl(power: Power, hot: boolean, t: number): void {
     const g = hot ? 1.3 : 1;
     const z = hot ? 1.15 : 1;
     if (hot) this.low({ t, from: 110, to: 56, dur: 0.18, gain: 0.26, rank: 2 });
-    this.hit('cork', { t, gain: 0.2 * g, size: z * (p === 'burst' ? 1.5 : 1), rank: 2 });
-    if (p === 'push') this.air({ t, from: 500, to: 1300, dur: 0.16, gain: 0.16 * g, attack: 0.01 });
-    else if (p === 'split')
+    this.hit('cork', { t, gain: 0.2 * g, size: z * (power === 'burst' ? 1.5 : 1), rank: 2 });
+    if (power === 'push') this.air({ t, from: 500, to: 1300, dur: 0.16, gain: 0.16 * g, attack: 0.01 });
+    else if (power === 'split')
       for (let i = 0; i < 3; i++)
         this.hit('glass', {
           t: t + i * 0.028,
@@ -1203,9 +1220,9 @@ export class Sound {
           size: z * (1.15 - i * 0.14),
           pan: (i - 1) * 0.3,
         });
-    else if (p === 'bore')
+    else if (power === 'bore')
       this.air({ t, from: 400, to: 2300, q: 3.5, dur: 0.32, gain: 0.3 * g, attack: 0.02, rank: 2 });
-    else if (p === 'burst')
+    else if (power === 'burst')
       this.air({ t, from: 200, to: 560, q: 0.8, dur: 0.34, gain: 0.24 * g, attack: 0.03 });
     else {
       this.air({ t, from: 900, to: 420, q: 0.7, dur: 0.32, gain: 0.1 * g, attack: 0.05, room: 0.4 });
@@ -1213,8 +1230,8 @@ export class Sound {
     }
   }
   /** In step with the picture, however slowly it runs: the breath, ring after ring of crystal bursting free, the wave, and then a land that sounds alive. */
-  private letGo(q: { at: number; still: boolean; step: number }, w: World, t: number): void {
-    const age = w.time - q.at;
+  private letGo(q: { at: number; still: boolean; step: number }, world: World, t: number): void {
+    const age = world.time - q.at;
     const o = { rank: 3, bus: 'big' as Bus };
     const burst = q.still ? 0.9 : 0.55;
     const beat = q.still ? 0.42 : 0.085;

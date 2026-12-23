@@ -55,20 +55,23 @@ function sweepBall(px: number, py: number, dx: number, dy: number, rad: number, 
   }
 }
 /** p is relative to the centre of the slab's circle. */
-function sweepArc(px: number, py: number, dx: number, dy: number, rad: number, c: Cell, ci: number): void {
-  const mid = c.angle;
-  const inner = c.r - c.thickness / 2;
-  const outer = c.r + c.thickness / 2;
+function sweepArc(px: number, py: number, dx: number, dy: number, rad: number, cell: Cell, ci: number): void {
+  const mid = cell.angle;
+  const inner = cell.r - cell.thickness / 2;
+  const outer = cell.r + cell.thickness / 2;
   const mx = Math.sin(mid);
   const my = -Math.cos(mid);
-  const ch = Math.cos(c.halfAngle);
+  const ch = Math.cos(cell.halfAngle);
   const reach =
-    Math.hypot(c.thickness / 2 + c.r * (1 - ch), outer * Math.sin(Math.min(c.halfAngle, Math.PI / 2))) +
+    Math.hypot(
+      cell.thickness / 2 + cell.r * (1 - ch),
+      outer * Math.sin(Math.min(cell.halfAngle, Math.PI / 2)),
+    ) +
     rad +
     1;
   // Cheap reject: distance from the slab's middle to the path.
-  const cx = mx * c.r;
-  const cy = my * c.r;
+  const cx = mx * cell.r;
+  const cy = my * cell.r;
   const dd = dx * dx + dy * dy;
   const k = dd > 0 ? Math.min(1, Math.max(0, ((cx - px) * dx + (cy - py) * dy) / dd)) : 0;
   const qx = px + dx * k - cx;
@@ -97,7 +100,7 @@ function sweepArc(px: number, py: number, dx: number, dy: number, rad: number, c
     }
     const deep = inside && sep < 0;
     for (let e = 0; e < 2; e++) {
-      const q = mid + (e ? c.halfAngle : -c.halfAngle);
+      const q = mid + (e ? cell.halfAngle : -cell.halfAngle);
       const ux = Math.sin(q);
       const uy = -Math.cos(q);
       const s = e ? 1 : -1;
@@ -158,7 +161,7 @@ function sweepArc(px: number, py: number, dx: number, dy: number, rad: number, c
     }
   }
   for (let e = 0; e < 2; e++) {
-    const q = mid + (e ? c.halfAngle : -c.halfAngle);
+    const q = mid + (e ? cell.halfAngle : -cell.halfAngle);
     const ux = Math.sin(q);
     const uy = -Math.cos(q);
     const s = e ? 1 : -1;
@@ -188,7 +191,7 @@ function sweepArc(px: number, py: number, dx: number, dy: number, rad: number, c
 }
 /** First cell or organ of one Hold on the way. `skipCells` leaves only the organ. */
 export function traceHold(
-  h: Hold,
+  hold: Hold,
   x0: number,
   y0: number,
   x1: number,
@@ -196,40 +199,43 @@ export function traceHold(
   radius: number,
   skipCells = false,
 ): HoldImpact | undefined {
-  if (h.freedAt !== undefined) return undefined; // it lies open, and nothing about it is hard any more
+  if (hold.freedAt !== undefined) return undefined; // it lies open, and nothing about it is hard any more
   const dx = x1 - x0;
   const dy = y1 - y0;
   bestT = Infinity;
   bestCell = -1;
   if (!skipCells)
-    for (let i = 0; i < h.cells.length; i++) {
-      const c = h.cells[i]!;
-      if (c.hp <= 0) continue;
-      if (c.kind === 'gem') sweepBall(x0 - c.x, y0 - c.y, dx, dy, radius, c.r, i);
-      else sweepArc(x0 - c.x, y0 - c.y, dx, dy, radius, c, i);
+    for (let i = 0; i < hold.cells.length; i++) {
+      const cell = hold.cells[i]!;
+      if (cell.hp <= 0) continue;
+      if (cell.kind === 'gem') sweepBall(x0 - cell.x, y0 - cell.y, dx, dy, radius, cell.r, i);
+      else sweepArc(x0 - cell.x, y0 - cell.y, dx, dy, radius, cell, i);
     }
-  sweepBall(x0 - h.x, y0 - h.y, dx, dy, radius, h.organ.r, -1);
+  sweepBall(x0 - hold.x, y0 - hold.y, dx, dy, radius, hold.organ.r, -1);
   if (bestT > 1) return undefined;
   // x, y is where the surfaces meet, not the centre of the circle.
   const x = x0 + dx * bestT - bestNx * radius;
   const y = y0 + dy * bestT - bestNy * radius;
   return bestCell < 0
-    ? { kind: 'organ', hold: h, x, y, nx: bestNx, ny: bestNy, t: bestT }
-    : { kind: 'cell', hold: h, cell: bestCell, x, y, nx: bestNx, ny: bestNy, t: bestT };
+    ? { kind: 'organ', hold: hold, x, y, nx: bestNx, ny: bestNy, t: bestT }
+    : { kind: 'cell', hold: hold, cell: bestCell, x, y, nx: bestNx, ny: bestNy, t: bestT };
 }
 /** How far from its centre a Hold's solid parts reach in their present pose. */
-export function extent(h: Hold): number {
-  let far = h.organ.r;
-  for (const c of h.cells)
-    if (c.hp > 0) {
-      const d = Math.hypot(c.x - h.x, c.y - h.y) + c.r + (c.kind === 'arc' ? c.thickness / 2 : 0);
+export function extent(hold: Hold): number {
+  let far = hold.organ.r;
+  for (const cell of hold.cells)
+    if (cell.hp > 0) {
+      const d =
+        Math.hypot(cell.x - hold.x, cell.y - hold.y) +
+        cell.r +
+        (cell.kind === 'arc' ? cell.thickness / 2 : 0);
       if (d > far) far = d;
     }
   return far;
 }
 /** First cell or organ a moving circle meets; t is 0..1 along the move. x,y is the touch point, n the surface normal. */
 export function traceHolds(
-  w: World,
+  world: World,
   x0: number,
   y0: number,
   x1: number,
@@ -238,17 +244,17 @@ export function traceHolds(
 ): HoldImpact | undefined {
   let first: HoldImpact | undefined;
   const len = Math.hypot(x1 - x0, y1 - y0);
-  for (const h of w.holds) {
-    if (h.freedAt !== undefined) continue;
-    const dx = x0 - h.x;
-    const dy = y0 - h.y;
-    const reach = (h.memory.extent ?? 500) + radius + len + 8;
+  for (const hold of world.holds) {
+    if (hold.freedAt !== undefined) continue;
+    const dx = x0 - hold.x;
+    const dy = y0 - hold.y;
+    const reach = (hold.memory.extent ?? 500) + radius + len + 8;
     if (dx * dx + dy * dy > reach * reach) continue;
-    const hit = traceHold(h, x0, y0, x1, y1, radius);
+    const hit = traceHold(hold, x0, y0, x1, y1, radius);
     if (hit && (!first || hit.t < first.t)) first = hit;
   }
   return first;
 }
 /** First cell or organ on the way that belongs to nobody in particular: does this line reach the organ? */
-export const clearTo = (h: Hold, x: number, y: number, radius = 9): boolean =>
-  traceHold(h, x, y, h.x, h.y, radius)?.kind === 'organ';
+export const clearTo = (hold: Hold, x: number, y: number, radius = 9): boolean =>
+  traceHold(hold, x, y, hold.x, hold.y, radius)?.kind === 'organ';

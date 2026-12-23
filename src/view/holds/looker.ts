@@ -96,10 +96,10 @@ export class Eye {
     const f = flesh({ color: look.white, feel: 'glaze', scale: 0.2, glow: '#ffb49a' }, m, s);
     this.ball = solid(new THREE.SphereGeometry(look.r, 64, 44), f.mat, this.head);
     this.ball.customDepthMaterial = shadowOf(s);
-    const g = lidGeometry(look.r, look);
+    const geometry = lidGeometry(look.r, look);
     const lid = flesh({ color: '#ffffff', mixed: true, scale: look.scale, glow: look.glow }, m).mat;
-    this.up = solid(g, lid, this.head);
-    this.low = solid(g, lid, this.head);
+    this.up = solid(geometry, lid, this.head);
+    this.low = solid(geometry, lid, this.head);
     this.root.add(this.head);
     parent.add(this.root);
   }
@@ -128,8 +128,8 @@ export class Looker extends Body {
   private blinkIn = 2;
   private blink = 0;
   private look = { a: 0, g: 0.5, in: 0, sa: 0 };
-  constructor(h: Hold, scene: THREE.Scene) {
-    super(h, scene);
+  constructor(hold: Hold, scene: THREE.Scene) {
+    super(hold, scene);
     const s = this.skin;
     const R = 55;
     this.eye = new Eye(this.root, this.mood, {
@@ -158,10 +158,10 @@ export class Looker extends Body {
       this.root,
     );
   }
-  protected live(f: Frame): void {
-    const { h, dt, t } = this;
-    const o = h.organ;
-    h.cells.forEach((c, i) => this.arc(c, i, c.group ? 22 : 25));
+  protected live(frame: Frame): void {
+    const { hold, dt, t } = this;
+    const organ = hold.organ;
+    hold.cells.forEach((cell, i) => this.arc(cell, i, cell.group ? 22 : 25));
     const jolt = this.organJolt();
     const E = this.eye;
     // Attention: its aim when it has one, else you; when idle it glances about.
@@ -169,43 +169,48 @@ export class Looker extends Body {
     L.in -= dt;
     if (L.in <= 0) {
       L.in = 0.5 + Math.abs(drift(t, 3)) * 2.2;
-      L.sa = o.windUp > 0 ? 0 : drift(t * 7, 5) * 0.22;
+      L.sa = organ.windUp > 0 ? 0 : drift(t * 7, 5) * 0.22;
     }
     const see = this.awake > 0.5 && !this.free;
-    const dizzy = o.stunLeft > 0 ? ease(o.stunLeft) : 0;
-    const yaw = this.yaw.to(see ? o.facing : Math.PI + drift(t * 0.3, 1) * 0.3, o.windUp > 0 ? 18 : 9, dt);
-    const off = see ? clamp(shortestTurn(yaw, this.toward(f)), -0.6, 0.6) : 0;
+    const dizzy = organ.stunLeft > 0 ? ease(organ.stunLeft) : 0;
+    const yaw = this.yaw.to(
+      see ? organ.facing : Math.PI + drift(t * 0.3, 1) * 0.3,
+      organ.windUp > 0 ? 18 : 9,
+      dt,
+    );
+    const off = see ? clamp(shortestTurn(yaw, this.toward(frame)), -0.6, 0.6) : 0;
     const away = Math.cos(yaw);
     L.a += (clamp(off * 0.6 + L.sa, -0.5, 0.5) - L.a) * follow(26, dt);
     const seat = 0.5 - 0.2 * away;
     this.blinkIn -= dt;
     if (this.blinkIn <= 0) {
       this.blinkIn = 1.6 + Math.abs(drift(t * 5, 9)) * 5;
-      if (o.windUp === 0) this.blink = 1;
+      if (organ.windUp === 0) this.blink = 1;
     }
     this.blink = Math.max(0, this.blink - dt * 6.5);
     const shutter = Math.sin(Math.min(1, this.blink) * Math.PI);
     // Heavy lids say whether it can be hurt: a slit is shut, wide is open. Fright and aim pull them up.
     const asleep = 1 - ease(this.awake);
-    const aim = o.act === 'aim' ? o.windUp : 0;
-    const tired = o.hp / o.maxHp < 0.3 ? 0.12 : 0;
-    let want = o.open < 0.35 ? 0.13 + o.open * 0.5 : 0.3 + (o.open - 0.35) * 1.25;
-    want = Math.max(want, this.fright * 0.55 * Number(o.open > 0.35));
-    want = want * (1 - asleep) + 0.02 * asleep - tired * o.open;
+    const aim = organ.act === 'aim' ? organ.windUp : 0;
+    const tired = organ.hp / organ.maxHp < 0.3 ? 0.12 : 0;
+    let want = organ.open < 0.35 ? 0.13 + organ.open * 0.5 : 0.3 + (organ.open - 0.35) * 1.25;
+    want = Math.max(want, this.fright * 0.55 * Number(organ.open > 0.35));
+    want = want * (1 - asleep) + 0.02 * asleep - tired * organ.open;
     want *= 1 - shutter * 0.96;
-    let squint = o.windUp > 0 ? 0.35 * Math.sin(Math.min(1, o.windUp * 3) * Math.PI) : 0;
+    let squint = organ.windUp > 0 ? 0.35 * Math.sin(Math.min(1, organ.windUp * 3) * Math.PI) : 0;
     let seam = seat - 0.02 + asleep * 0.35;
     const p = dizzy
       ? 0.44
       : aim
         ? 0.44 - 0.33 * ease(aim * 2.4)
-        : o.mood === 'afraid'
+        : organ.mood === 'afraid'
           ? 0.58 + this.trembling(1, 0.02)
-          : o.mood === 'angry'
+          : organ.mood === 'angry'
             ? 0.24
             : 0.36 + 0.08 * drift(t, 2) + 0.16 * this.fright;
     E.u.uFlush.value +=
-      ((o.mood === 'angry' || o.windUp > 0 ? 0.8 : o.phase * 0.35) - E.u.uFlush.value) * follow(5, dt);
+      ((organ.mood === 'angry' || organ.windUp > 0 ? 0.8 : organ.phase * 0.35) - E.u.uFlush.value) *
+      follow(5, dt);
     let gaze = seat + dizzy * Math.cos(t * 7) * 0.4;
     let side = L.a + dizzy * Math.sin(t * 7) * 0.45;
     let x = jolt.x;
@@ -239,7 +244,7 @@ export class Looker extends Body {
     const q = jolt.s;
     const breathe = this.calm ? 0 : Math.sin(t * 1.7) * 0.008;
     E.root.position.set(
-      x + this.trembling(0, o.mood === 'afraid' ? 0.8 : 0),
+      x + this.trembling(0, organ.mood === 'afraid' ? 0.8 : 0),
       y - Math.abs(q) * 5 - 8 * (1 - this.awake),
       z + this.trembling(3, this.wind * 1.2),
     );

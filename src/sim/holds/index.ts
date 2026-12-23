@@ -61,7 +61,7 @@ export {
 } from './common.ts';
 export { traceHolds, traceHold, sweepCircle } from './geometry.ts';
 export { SPIRAL } from './listener.ts';
-export const makeHolds = (): Hold[] => HOLDS.map((h, i) => makeHold(h, i + 1));
-export function updateHolds(w: World, dt: number): void {
-  for (const h of w.holds) update(w, h, dt);
+export const makeHolds = (): Hold[] => HOLDS.map((spec, i) => makeHold(spec, i + 1));
+export function updateHolds(world: World, dt: number): void {
+  for (const hold of world.holds) update(world, hold, dt);
 }

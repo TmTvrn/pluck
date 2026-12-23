@@ -20,16 +20,16 @@ export class View {
   private p = new THREE.Vector3();
   constructor(canvas: HTMLCanvasElement) {
     this.stage = new Stage(canvas);
-    const s = this.stage.scene;
-    this.land = new LandView(s);
-    this.parts = new PartsView(s);
-    this.holds = new HoldsView(s);
-    this.actors = new ActorsView(s);
-    this.fx = new Fx(s);
+    const scene = this.stage.scene;
+    this.land = new LandView(scene);
+    this.parts = new PartsView(scene);
+    this.holds = new HoldsView(scene);
+    this.actors = new ActorsView(scene);
+    this.fx = new Fx(scene);
   }
   /** A new world: throw away what belonged to the last one. */
-  reset(w: World): void {
-    for (const v of [this.land, this.parts, this.holds, this.actors, this.fx]) v.reset(w);
+  reset(world: World): void {
+    for (const v of [this.land, this.parts, this.holds, this.actors, this.fx]) v.reset(world);
   }
   resize(): void {
     this.stage.resize();
@@ -38,22 +38,22 @@ export class View {
     this.p.set(x, h, y).project(this.stage.lens);
     return { x: ((this.p.x + 1) / 2) * innerWidth, y: ((1 - this.p.y) / 2) * innerHeight };
   };
-  draw(w: World, cam: Camera, e: readonly GameEvent[], dt: number): void {
+  draw(world: World, camera: Camera, e: readonly GameEvent[], dt: number): void {
     this.t += dt;
-    this.stage.frame(w, cam, e, dt, this.fx.shake);
-    const f: Frame = {
-      world: w,
-      camera: cam,
+    this.stage.frame(world, camera, e, dt, this.fx.shake);
+    const frame: Frame = {
+      world: world,
+      camera: camera,
       time: this.t,
       dt,
       calm: this.calm,
       scene: this.stage.scene,
       lens: this.stage.lens,
       ground: groundAt,
-      visible: { x: cam.x, y: cam.y, r: cam.distance * 0.75 * Math.max(1, this.stage.aspect) },
+      visible: { x: camera.x, y: camera.y, r: camera.distance * 0.75 * Math.max(1, this.stage.aspect) },
       quality: this.stage.quality,
     };
-    for (const v of [this.land, this.parts, this.holds, this.actors, this.fx]) v.update(f, e);
+    for (const v of [this.land, this.parts, this.holds, this.actors, this.fx]) v.update(frame, e);
     this.stage.render();
   }
 }

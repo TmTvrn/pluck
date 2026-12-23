@@ -11,10 +11,10 @@ import { LOOK, POWER } from './view/palette.ts';
 
 type Project = (x: number, y: number, h: number) => { x: number; y: number };
 const el = (cls: string, html = '', tag = 'div'): HTMLElement => {
-  const e = document.createElement(tag);
-  e.className = cls;
-  e.innerHTML = html;
-  return e;
+  const element = document.createElement(tag);
+  element.className = cls;
+  element.innerHTML = html;
+  return element;
 };
 const ARROWS = `<svg viewBox="0 0 84 20" class="arrows">${[0, 90, 180, 270].map((a, i) => `<path transform="translate(${10 + i * 21.3} 10) rotate(${a})" d="M-7.5 0L1-8V-3H7.5V3H1V8z"/>`).join('')}</svg>`;
 const cap = (s: string): string => `<kbd>${s}</kbd>`;
@@ -141,50 +141,56 @@ interface Hint {
   when: (w: World, u: Ui) => boolean;
   text: (k: Record<Verb, string>) => string;
 }
-const awake = (w: World): Hold | undefined => w.holds.find((h) => h.awake && h.freedAt === undefined);
+const awake = (world: World): Hold | undefined =>
+  world.holds.find((hold) => hold.awake && hold.freedAt === undefined);
 const HINTS: Hint[] = [
-  { id: 'move', when: (w) => w.top.mode === 'rail', text: (k) => `${cap(k.move)} swing round the rail` },
+  {
+    id: 'move',
+    when: (world) => world.top.mode === 'rail',
+    text: (k) => `${cap(k.move)} swing round the rail`,
+  },
   {
     id: 'throw',
-    when: (w, u) => w.top.held.length > 0 && u.knows('catch') && u.since('catch') > 0.25,
+    when: (world, u) => world.top.held.length > 0 && u.knows('catch') && u.since('catch') > 0.25,
     text: (k) => `Let go of ${cap(k.field)} to throw it back`,
   },
   {
     id: 'catch',
-    when: (w) =>
-      w.top.held.length === 0 &&
-      (w.shots.some((s) => !s.fromPlayer && s.power) ||
-        w.holds.some((h) => h.awake && h.cells.some((c) => c.charge > 0 && c.power))),
+    when: (world) =>
+      world.top.held.length === 0 &&
+      (world.shots.some((shot) => !shot.fromPlayer && shot.power) ||
+        world.holds.some((hold) => hold.awake && hold.cells.some((cell) => cell.charge > 0 && cell.power))),
     text: (k) => `Hold ${cap(k.field)} to catch crystal. Never black glass`,
   },
   {
     id: 'flip',
-    when: (w, u) => u.knows('let-go') && w.top.mode === 'free' && flipperInReach(w) !== undefined,
+    when: (world, u) => u.knows('let-go') && world.top.mode === 'free' && flipperInReach(world) !== undefined,
     text: (k) => `${cap(k.surge)} flip`,
   },
   {
     id: 'open',
-    when: (w, u) => u.knows('shut') && awake(w) !== undefined,
+    when: (world, u) => u.knows('shut') && awake(world) !== undefined,
     text: () => 'Shut tight. Strike when the lamps round it light up',
   },
   {
     id: 'wear',
-    when: (w, u) => u.count('throw') >= 3 && w.top.held.length > 0 && !w.top.worn,
+    when: (world, u) => u.count('throw') >= 3 && world.top.held.length > 0 && !world.top.worn,
     text: (k) => `Still holding ${cap(k.field)}, press ${cap(k.wear)} to wear it`,
   },
   {
     id: 'lane-change',
-    when: (w, u) => u.count('throw') >= 4 && awake(w) !== undefined && w.top.mode === 'rail',
+    when: (world, u) => u.count('throw') >= 4 && awake(world) !== undefined && world.top.mode === 'rail',
     text: () => 'Push in or out to change rails',
   },
   {
     id: 'let-go',
-    when: (w, u) => w.lands[0]!.done && w.top.mode === 'rail' && !awake(w) && u.calmFor() > 1,
+    when: (world, u) => world.lands[0]!.done && world.top.mode === 'rail' && !awake(world) && u.calmFor() > 1,
     text: () => 'Push outward to let go of the rail',
   },
   {
     id: 'surge',
-    when: (w, u) => w.top.mode === 'free' && !awake(w) && u.knows('let-go') && u.since('let-go') > 0.4,
+    when: (world, u) =>
+      world.top.mode === 'free' && !awake(world) && u.knows('let-go') && u.since('let-go') > 0.4,
     text: (k) => `${cap(k.surge)} surge. Bounce off everything`,
   },
 ];
@@ -281,9 +287,9 @@ export class Ui {
     if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches)
       input.device = 'touch'; // name thumbs, not keys, before the first touch
     for (let i = 0; i < 3; i++) {
-      const s = el('slot');
-      this.slots.push(s);
-      this.tray.append(s);
+      const element = el('slot');
+      this.slots.push(element);
+      this.tray.append(element);
     }
     this.dial.innerHTML = `<svg viewBox="-64 -64 128 128"><circle class="base" r="61"/><circle class="track" r="46" pathLength="4"/><circle class="fill" r="46"/><g class="mark">${[SPIN.rest, SPIN.sing].map((v) => `<rect x="-2" y="-57.5" width="4" height="7" rx="2" transform="rotate(${-135 + v * 270})"/>`).join('')}</g><g class="knob"><circle r="33"/><path d="M0-33V-22M28.6 16.5L19 11M-28.6 16.5L-19 11"/></g></svg><b></b>`;
     this.fill = this.dial.querySelector('.fill')!;
@@ -293,18 +299,18 @@ export class Ui {
     this.dial.setAttribute('aria-label', 'Spin');
     const reels = el('reels');
     for (let i = 0; i < DIGITS; i++) {
-      const r = el('reel', '<i>0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</i>', 'span');
-      this.reels.push(r);
-      reels.append(r);
+      const element = el('reel', '<i>0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</i>', 'span');
+      this.reels.push(element);
+      reels.append(element);
     }
     this.score.append(reels, this.combo);
     this.surge.innerHTML = `<kbd>Z</kbd>`;
     this.acts.append(this.surge, this.wear);
     this.dash.append(this.tray, this.dial, this.acts);
     for (let i = 0; i < 5; i++) {
-      const e = el('pop', '', 'span');
-      this.pops.push({ e, left: 0 });
-      this.words.append(e);
+      const element = el('pop', '', 'span');
+      this.pops.push({ e: element, left: 0 });
+      this.words.append(element);
     }
     this.hud.append(
       this.words,
@@ -320,7 +326,7 @@ export class Ui {
     root.append(this.veil, this.hud, this.line, this.rest, this.front, this.end);
     this.hint.setAttribute('role', 'status');
     this.line.setAttribute('role', 'status');
-    for (const e of [
+    for (const element of [
       this.hint,
       this.land,
       this.line,
@@ -331,23 +337,23 @@ export class Ui {
       this.veil,
       this.combo,
     ])
-      this.put(e, 'on', '0');
+      this.put(element, 'on', '0');
   }
   // Write to the page only when something changed.
-  private put(e: HTMLElement, key: string, value: string): void {
-    let m = this.memo.get(e);
-    if (!m) this.memo.set(e, (m = {}));
+  private put(element: HTMLElement, key: string, value: string): void {
+    let m = this.memo.get(element);
+    if (!m) this.memo.set(element, (m = {}));
     if (m[key] === value) return;
     m[key] = value;
-    if (key === 'html') e.innerHTML = value;
-    else if (key.startsWith('--')) e.style.setProperty(key, value);
-    else e.dataset[key] = value;
+    if (key === 'html') element.innerHTML = value;
+    else if (key.startsWith('--')) element.style.setProperty(key, value);
+    else element.dataset[key] = value;
   }
-  private jolt(e: HTMLElement, cls: string): void {
+  private jolt(element: HTMLElement, cls: string): void {
     if (this.quiet.matches) return;
-    e.classList.remove(cls);
-    void e.offsetWidth;
-    e.classList.add(cls);
+    element.classList.remove(cls);
+    void element.offsetWidth;
+    element.classList.add(cls);
   }
   knows(id: string): boolean {
     return this.did.has(id);
@@ -394,10 +400,10 @@ export class Ui {
     const row = (i: number, label: string): string =>
       `<button data-i="${i}"${i === this.pick ? ' aria-current="true"' : ''}><span>${label}</span>${this.device === 'touch' ? '' : cap(KEYS[this.device as Input['device']].field)}</button>`;
     this.front.innerHTML = `${this.logo()}<p>${PITCH}</p><nav>${this.saved ? row(0, 'Continue') + row(1, 'Begin again') : row(0, 'Begin')}</nav>${this.legend()}`;
-    this.front.querySelectorAll<HTMLElement>('button').forEach((b) => {
-      b.addEventListener('pointerenter', () => this.choose(Number(b.dataset.i)));
-      b.addEventListener('click', () => {
-        this.choose(Number(b.dataset.i));
+    this.front.querySelectorAll<HTMLElement>('button').forEach((element) => {
+      element.addEventListener('pointerenter', () => this.choose(Number(element.dataset.i)));
+      element.addEventListener('click', () => {
+        this.choose(Number(element.dataset.i));
         this.input.onPress();
       });
     });
@@ -410,8 +416,9 @@ export class Ui {
       else b.removeAttribute('aria-current');
     });
   }
-  key(code: string, w: World): void {
-    if (w.phase === 'title' && (code === 'ArrowUp' || code === 'ArrowDown')) this.choose(this.pick ? 0 : 1);
+  key(code: string, world: World): void {
+    if (world.phase === 'title' && (code === 'ArrowUp' || code === 'ArrowDown'))
+      this.choose(this.pick ? 0 : 1);
   }
   paused(on: boolean): void {
     this.put(this.rest, 'on', on ? '1' : '0');
@@ -421,64 +428,67 @@ export class Ui {
   }
 
   // ---- every frame
-  update(w: World, events: readonly GameEvent[], dt: number, project: Project): void {
-    if (w !== this.world) this.fresh(w);
+  update(world: World, events: readonly GameEvent[], dt: number, project: Project): void {
+    if (world !== this.world) this.fresh(world);
     this.now += dt;
-    if (this.root.dataset.phase !== w.phase) this.root.dataset.phase = w.phase;
+    if (this.root.dataset.phase !== world.phase) this.root.dataset.phase = world.phase;
     this.put(this.root, 'device', this.input.device);
-    if (w.phase === 'title') {
+    if (world.phase === 'title') {
       if (this.device !== this.input.device) this.drawTitle();
       return;
     }
     this.put(this.front, 'on', '0');
-    this.idle = awake(w) ? 0 : this.idle + dt;
-    for (const e of events) {
-      const did = DID[e.type];
+    this.idle = awake(world) ? 0 : this.idle + dt;
+    for (const event of events) {
+      const did = DID[event.type];
       if (did) this.learn(did);
-      if (e.type === 'word') this.say(w, e.holdId, e.word);
-      else if (e.type === 'enter') this.name(e.land);
-      else if (e.type === 'part' && e.kind === 'flipper' && e.speed > 200) this.learn('flip');
-      else if (e.type === 'score') {
-        if (e.points >= 1500) this.pop(e.points, e.x, e.y, project);
-      } else if (e.type === 'freed') {
-        this.gone = { id: e.holdId, left: 1.8 };
-        const s = LETS_GO[e.holdId];
+      if (event.type === 'word') this.say(world, event.holdId, event.word);
+      else if (event.type === 'enter') this.name(event.land);
+      else if (event.type === 'part' && event.kind === 'flipper' && event.speed > 200) this.learn('flip');
+      else if (event.type === 'score') {
+        if (event.points >= 1500) this.pop(event.points, event.x, event.y, project);
+      } else if (event.type === 'freed') {
+        this.gone = { id: event.holdId, left: 1.8 };
+        const s = LETS_GO[event.holdId];
         this.put(this.line, 'html', s ?? '');
-      } else if (e.type === 'hit') this.jolt(this.dial, 'hurt');
-      else if (e.type === 'singing') this.jolt(this.dial, 'sing');
-      else if (e.type === 'no-surge') this.jolt(this.surge, 'no');
-      else if (e.type === 'organ-hit') this.jolt(this.gauge, 'hit');
-      else if (e.type === 'reset' && this.gone) this.gone = undefined;
+      } else if (event.type === 'hit') this.jolt(this.dial, 'hurt');
+      else if (event.type === 'singing') this.jolt(this.dial, 'sing');
+      else if (event.type === 'no-surge') this.jolt(this.surge, 'no');
+      else if (event.type === 'organ-hit') this.jolt(this.gauge, 'hit');
+      else if (event.type === 'reset' && this.gone) this.gone = undefined;
     }
-    this.pilot(w);
-    this.points_(w, dt);
-    this.strength(w, dt);
-    this.pointer(w, project);
-    this.speech(w, dt, project);
-    this.hints(w, dt);
+    this.pilot(world);
+    this.points_(world, dt);
+    this.strength(world, dt);
+    this.pointer(world, project);
+    this.speech(world, dt, project);
+    this.hints(world, dt);
     this.thumb();
     if (this.landFor > 0 && (this.landFor -= dt) <= 0) this.put(this.land, 'on', '0');
-    this.put(this.veil, 'on', w.phase === 'down' && w.phaseTime > DOWN - 0.45 ? '1' : '0');
+    this.put(this.veil, 'on', world.phase === 'down' && world.phaseTime > DOWN - 0.45 ? '1' : '0');
     this.put(
       this.line,
       'on',
-      w.phase === 'freeing' && w.phaseTime > 1.3 && w.phaseTime < FREEING - 0.35 && this.line.innerHTML
+      world.phase === 'freeing' &&
+        world.phaseTime > 1.3 &&
+        world.phaseTime < FREEING - 0.35 &&
+        this.line.innerHTML
         ? '1'
-        : w.phase === 'ending' && w.phaseTime > 5.5
+        : world.phase === 'ending' && world.phaseTime > 5.5
           ? '2'
           : '0',
     );
-    if (w.phase === 'ending') this.ending(w);
+    if (world.phase === 'ending') this.ending(world);
   }
-  private fresh(w: World): void {
-    this.world = w;
+  private fresh(world: World): void {
+    this.world = world;
     this.did.clear();
     this.shown.clear();
     this.hintWait = 0.8;
     this.hinting = '';
     this.rode = 0;
     this.idle = 0;
-    this.points = w.score;
+    this.points = world.score;
     this.combing = 0;
     this.gone = undefined;
     this.studs = '';
@@ -489,43 +499,44 @@ export class Ui {
       p.left = 0;
       p.e.dataset.on = '0';
     }
-    for (const e of [this.hint, this.land, this.line, this.end, this.veil, this.combo])
-      this.put(e, 'on', '0');
+    for (const element of [this.hint, this.land, this.line, this.end, this.veil, this.combo])
+      this.put(element, 'on', '0');
     this.put(this.line, 'html', '');
-    this.reel(w.score);
-    if (w.holds.some((h) => h.freedAt !== undefined))
+    this.reel(world.score);
+    if (world.holds.some((hold) => hold.freedAt !== undefined))
       for (const id of ['move', 'catch', 'throw', 'lane-change', 'wear', 'open', 'let-go']) this.learn(id);
-    if (w.phase !== 'title') this.name(w.currentLand);
+    if (world.phase !== 'title') this.name(world.currentLand);
   }
-  private name(id: LandId): void {
-    this.land.textContent = NAME[id];
-    this.land.style.setProperty('--c', LOOK[id].ridge);
+  private name(landId: LandId): void {
+    this.land.textContent = NAME[landId];
+    this.land.style.setProperty('--c', LOOK[landId].ridge);
     this.put(this.land, 'on', '1');
     this.landFor = 2.8;
   }
 
   // ---- you
-  private pilot(w: World): void {
-    const s = w.top;
+  private pilot(world: World): void {
+    const top = world.top;
     const k = KEYS[this.input.device];
-    const v = Math.round(s.spin * 200) / 200;
+    const v = Math.round(top.spin * 200) / 200;
     this.fill.style.strokeDasharray = `${(v * ARC).toFixed(1)} 999`;
-    this.knob.style.transform = `rotate(${(((this.quiet.matches ? 0 : s.totalTurn * 0.16) * 57.3) % 360).toFixed(0)}deg)`;
-    this.put(this.times, 'html', `<small>×</small>${spinMultiplier(w)}`);
-    this.put(this.dial, 'state', s.spin >= SPIN.sing ? 'sing' : s.spin < 0.2 ? 'low' : '');
+    this.knob.style.transform = `rotate(${(((this.quiet.matches ? 0 : top.totalTurn * 0.16) * 57.3) % 360).toFixed(0)}deg)`;
+    this.put(this.times, 'html', `<small>×</small>${spinMultiplier(world)}`);
+    this.put(this.dial, 'state', top.spin >= SPIN.sing ? 'sing' : top.spin < 0.2 ? 'low' : '');
     this.dial.setAttribute('aria-valuenow', String(Math.round(v * 100)));
-    this.slots.forEach((e, i) => {
-      const h = s.held[i];
+    this.slots.forEach((element, i) => {
+      const h = top.held[i];
       const key = h ? h.power + (h.hot ? '!' : '') : '';
-      if ((this.memo.get(e)?.gem ?? '-') === key) return;
-      this.put(e, 'gem', key);
-      e.innerHTML = h ? gem(h.power) : '';
-      e.dataset.hot = h?.hot ? '1' : '0';
-      if (h) this.jolt(e, 'in');
+      if ((this.memo.get(element)?.gem ?? '-') === key) return;
+      this.put(element, 'gem', key);
+      element.innerHTML = h ? gem(h.power) : '';
+      element.dataset.hot = h?.hot ? '1' : '0';
+      if (h) this.jolt(element, 'in');
     });
-    const last = s.held[s.held.length - 1];
+    const last = top.held[top.held.length - 1];
     const touch = this.input.device === 'touch';
-    const worn = s.worn && s.worn.power !== 'bore' && s.worn.power !== 'burst' ? s.worn.power : undefined;
+    const worn =
+      top.worn && top.worn.power !== 'bore' && top.worn.power !== 'burst' ? top.worn.power : undefined;
     this.put(this.wear, 'state', last ? 'ready' : worn ? 'worn' : '');
     this.put(this.wear, '--c', last || worn ? POWER[last?.power ?? worn!] : 'transparent');
     this.put(
@@ -540,7 +551,7 @@ export class Ui {
             : cap(k.wear),
     );
     if (!touch) this.put(this.surge, 'html', cap(k.surge));
-    const ready = Math.round((1 - Math.min(1, s.surgeCooldown / 2.2)) * 24) / 24;
+    const ready = Math.round((1 - Math.min(1, top.surgeCooldown / 2.2)) * 24) / 24;
     this.put(this.surge, '--ready', String(ready));
     this.put(this.surge, 'state', ready >= 1 ? 'ready' : '');
   }
@@ -558,28 +569,28 @@ export class Ui {
   private reel(n: number): void {
     const text = String(Math.min(9999999, Math.floor(n))).padStart(DIGITS, '0');
     const lead = text.search(/[1-9]/);
-    this.reels.forEach((r, i) => {
-      this.put(r, '--n', text[i]!);
-      this.put(r, 'dim', lead < 0 || i < lead ? '1' : '0');
+    this.reels.forEach((element, i) => {
+      this.put(element, '--n', text[i]!);
+      this.put(element, 'dim', lead < 0 || i < lead ? '1' : '0');
     });
   }
-  private points_(w: World, dt: number): void {
-    if (this.points < w.score) {
-      const gap = w.score - this.points;
-      this.points = Math.min(w.score, this.points + Math.max(60 * dt * 10, gap * Math.min(1, dt * 5)));
+  private points_(world: World, dt: number): void {
+    if (this.points < world.score) {
+      const gap = world.score - this.points;
+      this.points = Math.min(world.score, this.points + Math.max(60 * dt * 10, gap * Math.min(1, dt * 5)));
       this.reel(Math.floor(this.points / 10) * 10);
       if (gap < 12) {
-        this.points = w.score;
+        this.points = world.score;
         this.reel(this.points);
       }
     }
-    if (w.combo !== this.combing) {
-      if (w.combo > this.combing && w.combo > 1) {
-        this.put(this.combo, 'html', `<b>${w.combo}</b> in the air`);
+    if (world.combo !== this.combing) {
+      if (world.combo > this.combing && world.combo > 1) {
+        this.put(this.combo, 'html', `<b>${world.combo}</b> in the air`);
         this.jolt(this.combo, 'up');
       }
-      this.combing = w.combo;
-      this.put(this.combo, 'on', w.combo > 1 ? '1' : '0');
+      this.combing = world.combo;
+      this.put(this.combo, 'on', world.combo > 1 ? '1' : '0');
     }
     for (const p of this.pops) if (p.left > 0 && (p.left -= dt) <= 0) p.e.dataset.on = '0';
   }
@@ -596,24 +607,24 @@ export class Ui {
   }
 
   // ---- them
-  private strength(w: World, dt: number): void {
+  private strength(world: World, dt: number): void {
     if (this.gone && (this.gone.left -= dt) <= 0) this.gone = undefined;
-    const h =
-      w.holds.find((q) => q.id === this.gone?.id) ??
-      (w.phase === 'play' || w.phase === 'down' ? awake(w) : undefined);
-    this.put(this.gauge, 'on', h ? '1' : '0');
-    if (!h) return;
-    const key = `${h.id}${h.organ.maxHp}`;
+    const hold =
+      world.holds.find((otherHold) => otherHold.id === this.gone?.id) ??
+      (world.phase === 'play' || world.phase === 'down' ? awake(world) : undefined);
+    this.put(this.gauge, 'on', hold ? '1' : '0');
+    if (!hold) return;
+    const key = `${hold.id}${hold.organ.maxHp}`;
     if (this.studs !== key) {
       this.studs = key;
-      this.gauge.innerHTML = '<i></i>'.repeat(h.organ.maxHp);
-      this.gauge.style.setProperty('--c', LOOK[h.land].hold);
-      this.gauge.style.setProperty('--n', String(h.organ.maxHp));
+      this.gauge.innerHTML = '<i></i>'.repeat(hold.organ.maxHp);
+      this.gauge.style.setProperty('--c', LOOK[hold.land].hold);
+      this.gauge.style.setProperty('--n', String(hold.organ.maxHp));
       this.put(this.gauge, 'hp', '');
       this.gauge.setAttribute('role', 'meter');
       this.gauge.setAttribute('aria-label', 'Hold');
     }
-    const hp = Math.ceil(h.organ.hp);
+    const hp = Math.ceil(hold.organ.hp);
     if (this.memo.get(this.gauge)?.hp !== String(hp)) {
       this.put(this.gauge, 'hp', String(hp));
       for (let i = 0; i < this.gauge.children.length; i++)
@@ -622,14 +633,14 @@ export class Ui {
     }
   }
   /** The next Hold, when it is off the edge of the picture: a tab on the rim, in its colour. */
-  private pointer(w: World, project: Project): void {
-    const h = w.phase === 'play' && !awake(w) ? nextHold(w) : undefined;
-    if (!h) {
+  private pointer(world: World, project: Project): void {
+    const hold = world.phase === 'play' && !awake(world) ? nextHold(world) : undefined;
+    if (!hold) {
       this.put(this.way, 'on', '0');
       return;
     }
-    const q = project(h.x, h.y, 40);
-    const t = project(w.top.x, w.top.y, 20);
+    const q = project(hold.x, hold.y, 40);
+    const t = project(world.top.x, world.top.y, 20);
     const W = innerWidth;
     const H = innerHeight;
     const on = q.x > 60 && q.x < W - 60 && q.y > 60 && q.y < H - 60;
@@ -638,7 +649,11 @@ export class Ui {
       return;
     }
     // Behind the lens a projection turns inside out, so the bearing comes from the ground.
-    const e = project(w.top.x + (h.x - w.top.x) * 0.08, w.top.y + (h.y - w.top.y) * 0.08, 20);
+    const e = project(
+      world.top.x + (hold.x - world.top.x) * 0.08,
+      world.top.y + (hold.y - world.top.y) * 0.08,
+      20,
+    );
     const dx = e.x - t.x;
     const dy = e.y - t.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -647,25 +662,25 @@ export class Ui {
     const k = Math.min((cx - 52) / Math.abs(dx || 1e-3), (cy - 58) / Math.abs(dy || 1e-3));
     const low = dy > 0 && Math.abs(dx * k) < 260 && W > 760 ? 118 : 0;
     this.put(this.way, 'on', '1');
-    this.put(this.way, '--c', LOOK[h.land].hold);
+    this.put(this.way, '--c', LOOK[hold.land].hold);
     this.way.style.transform = `translate(${(cx + dx * k).toFixed(0)}px, ${(cy + dy * k - low).toFixed(0)}px) rotate(${(Math.atan2(dx / d, -dy / d) * 57.3).toFixed(0)}deg)`;
   }
   /** One word at a time, standing over whoever said it. */
-  private say(w: World, id: string, word: string): void {
+  private say(world: World, id: string, word: string): void {
     for (const s of this.spoken)
       if (s.hold === id && s.left > 0.25) {
         s.left = 0.25;
         s.e.dataset.on = '0';
       }
-    const h = w.holds.find((q) => q.id === id);
-    if (!h) return;
-    const e = el('word', `<b>${word}</b>`);
-    e.style.setProperty('--c', LOOK[h.land].holdGlow);
-    e.dataset.on = '1';
-    this.words.append(e);
-    this.spoken.push({ e, hold: id, left: 1.9 });
+    const hold = world.holds.find((otherHold) => otherHold.id === id);
+    if (!hold) return;
+    const element = el('word', `<b>${word}</b>`);
+    element.style.setProperty('--c', LOOK[hold.land].holdGlow);
+    element.dataset.on = '1';
+    this.words.append(element);
+    this.spoken.push({ e: element, hold: id, left: 1.9 });
   }
-  private speech(w: World, dt: number, project: Project): void {
+  private speech(world: World, dt: number, project: Project): void {
     this.spoken = this.spoken.filter((s) => {
       s.left -= dt;
       if (s.left < 0.3) s.e.dataset.on = '0';
@@ -673,33 +688,33 @@ export class Ui {
         s.e.remove();
         return false;
       }
-      const h = w.holds.find((q) => q.id === s.hold)!;
-      const p = project(h.x, h.y, 150);
+      const hold = world.holds.find((otherHold) => otherHold.id === s.hold)!;
+      const p = project(hold.x, hold.y, 150);
       s.e.style.visibility = p.x > 0 && p.x < innerWidth && p.y > -40 && p.y < innerHeight ? '' : 'hidden';
       s.e.style.transform = `translate(${Math.min(innerWidth - 130, Math.max(130, p.x)).toFixed(1)}px, ${Math.max(120, p.y).toFixed(1)}px)`;
       return true;
     });
   }
 
-  private hints(w: World, dt: number): void {
+  private hints(world: World, dt: number): void {
     if (
-      w.phase === 'play' &&
-      w.top.mode === 'rail' &&
-      Math.hypot(w.top.vx, w.top.vy) > 120 &&
+      world.phase === 'play' &&
+      world.top.mode === 'rail' &&
+      Math.hypot(world.top.vx, world.top.vy) > 120 &&
       (this.rode += dt) > 0.9 &&
       !this.knows('move')
     )
       this.learn('move');
     const now =
-      w.phase === 'play'
-        ? HINTS.find((h) => !this.knows(h.id) && (this.shown.get(h.id) ?? 0) < 3 && h.when(w, this))
+      world.phase === 'play'
+        ? HINTS.find((h) => !this.knows(h.id) && (this.shown.get(h.id) ?? 0) < 3 && h.when(world, this))
         : undefined;
     const id = now?.id ?? '';
     if (this.hinting) {
       this.hintFor += dt;
       const over = this.hintFor > 8;
       if (id === this.hinting && !over) return;
-      if (!over && !this.knows(this.hinting) && this.hintFor < 1.5 && w.phase === 'play' && !id) return;
+      if (!over && !this.knows(this.hinting) && this.hintFor < 1.5 && world.phase === 'play' && !id) return;
       if (over) this.shown.set(this.hinting, (this.shown.get(this.hinting) ?? 0) + 1);
       this.hinting = '';
       this.put(this.hint, 'on', '0');
@@ -713,12 +728,12 @@ export class Ui {
     this.put(this.hint, 'on', '1');
   }
   // ---- the end: the name again, and this time all of it moves
-  private ending(w: World): void {
-    if (w.phaseTime > 5.4) this.put(this.line, 'html', END);
-    if (w.phaseTime < 12 || this.end.dataset.on === '1') return;
-    const m = Math.floor(w.time / 60);
-    const s = String(Math.floor(w.time % 60)).padStart(2, '0');
-    this.end.innerHTML = `${this.logo()}<p><span>${w.score.toLocaleString('en')}</span><span>${m}:${s}</span>${this.input.device === 'touch' ? '<span>Tap to spin on</span>' : `<span>${cap(KEYS[this.input.device].field)} spin on</span>`}</p>`;
+  private ending(world: World): void {
+    if (world.phaseTime > 5.4) this.put(this.line, 'html', END);
+    if (world.phaseTime < 12 || this.end.dataset.on === '1') return;
+    const m = Math.floor(world.time / 60);
+    const s = String(Math.floor(world.time % 60)).padStart(2, '0');
+    this.end.innerHTML = `${this.logo()}<p><span>${world.score.toLocaleString('en')}</span><span>${m}:${s}</span>${this.input.device === 'touch' ? '<span>Tap to spin on</span>' : `<span>${cap(KEYS[this.input.device].field)} spin on</span>`}</p>`;
     this.put(this.end, 'on', '1');
   }
 }

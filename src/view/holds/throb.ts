@@ -55,11 +55,11 @@ function heartGeometry(): THREE.BufferGeometry {
       const q = i * (B + 1) + j;
       idx.push(q, q + 1, q + B + 1, q + 1, q + B + 2, q + B + 1);
     }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setIndex(idx);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 /** The seam runs from the notch to the tip. Shut, it is a crease held by clasps. Open, it parts, and there is a light inside. */
 const HEART = (u: Record<string, THREE.IUniform>) => ({
@@ -89,8 +89,8 @@ export class Throb extends Body {
   private shut = new Soft(190, 12);
   private limp: number[] = [0, 0, 0, 0, 0];
   private seats: THREE.Vector3[] = [];
-  constructor(h: Hold, scene: THREE.Scene) {
-    super(h, scene);
+  constructor(hold: Hold, scene: THREE.Scene) {
+    super(hold, scene);
     this.reach = 380;
     const s = this.skin;
     this.root.add(this.heart);
@@ -104,8 +104,8 @@ export class Throb extends Body {
     );
     // One great stub between the lobes, and a lesser one: rubber, collared in bone.
     const pipe = (r: number, x: number, z: number, tip: number, yaw: number, long: number): Piece[] => {
-      const put = (g: THREE.BufferGeometry): THREE.BufferGeometry =>
-        g.rotateX(tip).rotateY(yaw).translate(x, 34, z);
+      const put = (geometry: THREE.BufferGeometry): THREE.BufferGeometry =>
+        geometry.rotateX(tip).rotateY(yaw).translate(x, 34, z);
       return [
         {
           g: put(
@@ -214,7 +214,7 @@ export class Throb extends Body {
         0,
         0.1 - c * 0.2,
       );
-      T.n.makeTranslation(this.h.x, 0, this.h.y).multiply(H.matrix);
+      T.n.makeTranslation(this.hold.x, 0, this.hold.y).multiply(H.matrix);
       T.m.premultiply(T.n);
       this.bars.add(T.m, T.c.copy(this.skin.pale), this.wind * 0.5, 0, i);
     });
@@ -222,41 +222,47 @@ export class Throb extends Body {
   protected override pools(): Pool[] {
     return [this.tubes, this.bulbs, this.bars];
   }
-  protected live(_f: Frame, events: readonly GameEvent[]): void {
-    const { h, dt, t, free } = this;
-    const o = h.organ;
+  protected live(_frame: Frame, events: readonly GameEvent[]): void {
+    const { hold, dt, t, free } = this;
+    const organ = hold.organ;
     const asleep = 1 - ease(this.awake);
-    for (const e of events)
-      if (e.type === 'act' && e.holdId === h.id && e.act.endsWith('!'))
-        this.squeeze.kick(e.act === 'pulse!' ? -26 : 12);
+    for (const event of events)
+      if (event.type === 'act' && event.holdId === hold.id && event.act.endsWith('!'))
+        this.squeeze.kick(event.act === 'pulse!' ? -26 : 12);
     const dance = free ? ease((free - 1.3) / 1) : 0;
     const step = t * 4.4;
     const lub = Math.max(0, Math.sin(step)) ** 6 + 0.6 * Math.max(0, Math.sin(step - 0.9)) ** 6;
-    const beat = free ? dance * (0.7 - 1.7 * lub) : asleep > 0.5 ? 0.15 * Math.sin(t * 1.1) : o.beat;
+    const beat = free ? dance * (0.7 - 1.7 * lub) : asleep > 0.5 ? 0.15 * Math.sin(t * 1.1) : organ.beat;
     this.sq.value = clamp(this.squeeze.to(beat, dt), -1.6, 1.5);
     const wide = free ? 0.35 * ease((free - 0.3) / 0.6) * (1 - ease((free - 1.2) / 0.8)) : this.parted();
     const c = clamp(this.shut.to(wide, dt), 0, 1.15);
     this.gap.value = c;
-    h.cells.forEach((q, i) => {
-      if (q.group === 5) this.arc(q, i, 20);
+    hold.cells.forEach((cell, i) => {
+      if (cell.group === 5) this.arc(cell, i, 20);
     });
     for (let g = 0; g < 5; g++) {
-      const j = h.joints[g];
-      const main = h.cells.findIndex((q) => q.group === g && q.index === 0);
-      if (!j || main < 0) continue;
-      const cell = h.cells[main]!;
+      const joint = hold.joints[g];
+      const main = hold.cells.findIndex((cell) => cell.group === g && cell.index === 0);
+      if (!joint || main < 0) continue;
+      const cell = hold.cells[main]!;
       const dead = cell.hp <= 0 && !free;
       this.limp[g]! += (Number(dead) - this.limp[g]!) * Math.min(1, dt * 6);
-      const v = free ? dance * ((t * 0.7 + g * 0.2) % 1) : o.stunLeft > 0 ? 0 : j.value;
+      const v = free ? dance * ((t * 0.7 + g * 0.2) % 1) : organ.stunLeft > 0 ? 0 : joint.value;
       const sway = free
         ? dance * Math.sin(step * 0.5 + g * 1.26) * 0.1
         : this.trembling(g, 0.012 * this.wind);
       const bob = free ? dance * Math.max(0, Math.sin(step * 0.5 + g * 1.26)) * 13 : 0;
-      this.tubes.add(pose(T.m, h.x, 0, h.y, -(j.angle + sway)), j.r - 22, clamp(v, 0, 1), this.limp[g]!, 46);
+      this.tubes.add(
+        pose(T.m, hold.x, 0, hold.y, -(joint.angle + sway)),
+        joint.r - 22,
+        clamp(v, 0, 1),
+        this.limp[g]!,
+        46,
+      );
       const swell = 1 + 0.13 * Math.max(0, v > 0.8 ? 1 - (v - 0.8) * 5 : v * 1.25) * Number(!dead);
       for (let k = 0; k < 3; k++) {
-        const i = h.cells.findIndex((q) => q.group === g && q.index === k);
-        const q = h.cells[i];
+        const i = hold.cells.findIndex((cell) => cell.group === g && cell.index === k);
+        const q = hold.cells[i];
         if (!q) continue;
         const r = q.r;
         q.r = r * (k ? 1 : swell);

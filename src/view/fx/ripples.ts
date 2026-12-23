@@ -32,8 +32,8 @@ export function rippled<T extends Material>(m: T): T {
   const was = m.onBeforeCompile;
   const key = m.customProgramCacheKey;
   const head = /* glsl */ `\nvarying vec2 vRip;uniform vec4 uWave[${RIPPLES}];uniform vec4 uWide[${RIPPLES}];uniform int uWaves;\n`;
-  m.onBeforeCompile = (s, r) => {
-    was.call(m, s, r);
+  m.onBeforeCompile = (s, renderer) => {
+    was.call(m, s, renderer);
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${head}`).replace(
       '#include <begin_vertex>',

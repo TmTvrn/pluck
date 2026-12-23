@@ -21,28 +21,28 @@ vec2 wakeAt(vec2 p,int i){float d=distance(p,uLand[i].xy),f=uLand[i].w;float q=(
 vec3 wakeColour(vec3 c,int i,vec2 w){float g=dot(c,vec3(.3,.55,.15));vec3 s=mix(mix(vec3(g)*vec3(.98,.96,1.04),c,.5)*.82,mix(vec3(.36,.355,.39),vec3(.66,.64,.62),smoothstep(.0,.45,g)),uState[i].w)*mix(.82,1.,uState[i].z);vec3 a=max(vec3(0.),mix(vec3(g),c,1.05))*1.02;return mix(s,a,w.x)*(1.+w.y*.5)+c*w.y*.25;}`;
 const freed = new Map<string, number>();
 /** Reads the world: which lands move, and how far each great wave has come. */
-export function updateWake(w: World): void {
+export function updateWake(world: World): void {
   freed.clear();
-  for (const h of w.holds) if (h.freedAt !== undefined) freed.set(h.land, h.freedAt);
-  w.lands.forEach((l, i) => {
-    const at = freed.get(l.id);
-    const r = at === undefined ? 1e6 : freedWaveRadius(w.time - at, l.id === 'plaster');
+  for (const hold of world.holds) if (hold.freedAt !== undefined) freed.set(hold.land, hold.freedAt);
+  world.lands.forEach((land, i) => {
+    const at = freed.get(land.id);
+    const r = at === undefined ? 1e6 : freedWaveRadius(world.time - at, land.id === 'plaster');
     const coming = at !== undefined && r < 2190;
     const front = coming
       ? r - (r === 0 ? 1e4 : 0)
-      : at !== undefined || l.moving > 0.995
+      : at !== undefined || land.moving > 0.995
         ? 1e6
-        : l.moving > 0.002
-          ? l.moving * l.r * 2
+        : land.moving > 0.002
+          ? land.moving * land.r * 2
           : -1e4;
-    uLand.value[i]!.set(l.x, l.y, l.r, front);
+    uLand.value[i]!.set(land.x, land.y, land.r, front);
     const s = uState.value[i]!;
     s.x = front > 0 ? 1 : 0;
     s.y = front > 0 && front < 1e5 ? 1 : 0;
-    s.z = l.open;
+    s.z = land.open;
   });
-  const t = w.top;
-  uTop.value.set(t.x, t.y, t.spin, t.mode === 'down' ? 20 : 62);
+  const top = world.top;
+  uTop.value.set(top.x, top.y, top.spin, top.mode === 'down' ? 20 : 62);
 }
 /** How alive a point is, on this side of the fence. */
 export function aliveAt(x: number, y: number, land: number): number {

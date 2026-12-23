@@ -50,8 +50,8 @@ export const HOLDS: readonly HoldSpec[] = [
 ];
 /** Nothing solid stands closer to a Hold than its outer rail plus this. */
 export const CLEAR = 60;
-export const outerRail = (h: HoldSpec): number => Math.max(...h.rails, h.spiral?.r ?? 0);
-export const landOf = (id: LandId): (typeof LANDS)[number] => LANDS.find((l) => l.id === id)!;
+export const outerRail = (spec: HoldSpec): number => Math.max(...spec.rails, spec.spiral?.r ?? 0);
+export const landOf = (landId: LandId): (typeof LANDS)[number] => LANDS.find((l) => l.id === landId)!;
 export const FLIP = { swing: 1, length: 150 } as const;
 /** The sunk dish of a well, as a share of its reach. */
 export const DISH = 0.34;
@@ -78,8 +78,8 @@ class Table {
     return pointAt(this.o, deg * D, r);
   }
   private add(kind: PartKind, a: Vec, b: Vec, r: number, angle: number, more: Partial<Part> = {}): PartSpec {
-    const q: PartSpec = {
-      id: `${this.land}:${kind}${PARTS.filter((s) => s.land === this.land && s.kind === kind).length + 1}`,
+    const part: PartSpec = {
+      id: `${this.land}:${kind}${PARTS.filter((otherPart) => otherPart.land === this.land && otherPart.kind === kind).length + 1}`,
       kind,
       land: this.land,
       x: a.x,
@@ -90,8 +90,8 @@ class Table {
       angle,
       ...more,
     };
-    PARTS.push(q);
-    return q;
+    PARTS.push(part);
+    return part;
   }
   private round(
     kind: PartKind,
@@ -514,7 +514,7 @@ for (const [land, from, to, r] of SKINS) {
     const a = pointAt(o, (from + ((to - from) * i) / n) * D, r);
     const b = pointAt(o, (from + ((to - from) * (i + 1)) / n) * D, r);
     PARTS.push({
-      id: `${land}:gate${PARTS.filter((q) => q.kind === 'gate' && q.land === land).length + 1}`,
+      id: `${land}:gate${PARTS.filter((part) => part.kind === 'gate' && part.land === land).length + 1}`,
       kind: 'gate',
       land,
       x: a.x,
@@ -535,11 +535,11 @@ export interface Road {
   points: Vec[];
   width: number;
 }
-const road = (a: LandId, b: LandId, ...via: Vec[]): Road => ({
-  id: `${a}-${b}`,
-  a,
+const road = (landId: LandId, b: LandId, ...via: Vec[]): Road => ({
+  id: `${landId}-${b}`,
+  a: landId,
   b,
-  points: [landOf(a), ...via, landOf(b)].map(({ x, y }) => ({ x, y })),
+  points: [landOf(landId), ...via, landOf(b)].map(({ x, y }) => ({ x, y })),
   width: 300,
 });
 export const ROADS: readonly Road[] = [
@@ -610,25 +610,25 @@ export const BURRS: readonly ({ land: LandId } & Vec)[] = (
 /** Every rail, Holds' and free ones. */
 export function allGrooves(): Rail[] {
   return [
-    ...HOLDS.flatMap((h) => {
-      const first = h.spiral ? 1 : 0;
-      const base = { x: h.x, y: h.y, holdId: h.id, land: h.land };
+    ...HOLDS.flatMap((spec) => {
+      const first = spec.spiral ? 1 : 0;
+      const base = { x: spec.x, y: spec.y, holdId: spec.id, land: spec.land };
       return [
-        ...(h.spiral
+        ...(spec.spiral
           ? [
               {
                 ...base,
-                id: `${h.id}:0`,
-                r: h.spiral.r,
+                id: `${spec.id}:0`,
+                r: spec.spiral.r,
                 lane: 0,
-                spiral: { inner: h.spiral.inner, turns: h.spiral.turns, from: h.spiral.from },
+                spiral: { inner: spec.spiral.inner, turns: spec.spiral.turns, from: spec.spiral.from },
               },
             ]
           : []),
-        ...h.rails.map((r, i) => ({ ...base, id: `${h.id}:${i + first}`, r, lane: i + first })),
+        ...spec.rails.map((r, i) => ({ ...base, id: `${spec.id}:${i + first}`, r, lane: i + first })),
       ];
     }),
-    ...FREE_RAILS.map((g) => ({ ...g })),
+    ...FREE_RAILS.map((rail) => ({ ...rail })),
   ];
 }
 /** Things a body cannot pass through, as capsules, for anything that needs clear ground. */
@@ -663,12 +663,12 @@ export type LampJob =
 export const LAMPS: Omit<Lamp, 'on'>[] = [];
 export const LAMP_JOBS: LampJob[] = [];
 {
-  const solid = PARTS.filter((p) => p.kind !== 'gate').map((p) =>
-    p.kind === 'well'
-      ? { ...p, r: p.r * DISH }
-      : p.kind === 'sling' || p.kind === 'wall' || p.kind === 'flipper'
-        ? p
-        : { ...p, x2: p.x, y2: p.y },
+  const solid = PARTS.filter((part) => part.kind !== 'gate').map((part) =>
+    part.kind === 'well'
+      ? { ...part, r: part.r * DISH }
+      : part.kind === 'sling' || part.kind === 'wall' || part.kind === 'flipper'
+        ? part
+        : { ...part, x2: part.x, y2: part.y },
   );
   const rails = allGrooves();
   const lamp = (p: Vec, job: LampJob, set?: string): void => {
@@ -676,22 +676,22 @@ export const LAMP_JOBS: LampJob[] = [];
       const q = { ...p, x2: p.x, y2: p.y, r: 10 };
       if (
         LAMPS.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 40) ||
-        solid.some((s) => gapBetween(q, s) < 8) ||
-        rails.some((g) => !g.spiral && Math.abs(Math.hypot(p.x - g.x, p.y - g.y) - g.r) < 26)
+        solid.some((part) => gapBetween(q, part) < 8) ||
+        rails.some((rail) => !rail.spiral && Math.abs(Math.hypot(p.x - rail.x, p.y - rail.y) - rail.r) < 26)
       )
         return;
     }
     LAMPS.push({ x: p.x, y: p.y, land: landAt(p.x, p.y), ...(set ? { bank: set } : {}) });
     LAMP_JOBS.push(job);
   };
-  for (const h of HOLDS) {
-    const n = h.kind === 'still' ? 32 : 24;
+  for (const spec of HOLDS) {
+    const n = spec.kind === 'still' ? 32 : 24;
     for (let i = 0; i < n; i++)
-      lamp(pointAt(h, (i * TAU) / n, outerRail(h) + 34), { ring: h.id, turn: i / n });
+      lamp(pointAt(spec, (i * TAU) / n, outerRail(spec) + 34), { ring: spec.id, turn: i / n });
   }
   ROADS.forEach((r, road) => {
-    const a = outerRail(HOLDS.find((h) => h.land === r.a)!) + 100;
-    const b = outerRail(HOLDS.find((h) => h.land === r.b)!) + 100;
+    const a = outerRail(HOLDS.find((spec) => spec.land === r.a)!) + 100;
+    const b = outerRail(HOLDS.find((spec) => spec.land === r.b)!) + 100;
     let walked = 0;
     let total = 0;
     for (let i = 1; i < r.points.length; i++)
@@ -708,22 +708,22 @@ export const LAMP_JOBS: LampJob[] = [];
       walked += len;
     }
   });
-  for (const f of PARTS)
-    if (f.kind === 'flipper')
+  for (const part of PARTS)
+    if (part.kind === 'flipper')
       for (let i = 0; i < 3; i++)
-        lamp(pointAt({ x: (f.x + f.x2) / 2, y: (f.y + f.y2) / 2 }, aimOf(f), 110 + i * 56), {
-          shot: f.id,
+        lamp(pointAt({ x: (part.x + part.x2) / 2, y: (part.y + part.y2) / 2 }, aimOf(part), 110 + i * 56), {
+          shot: part.id,
           step: i,
         });
   for (const set of new Set(
-    PARTS.filter((p) => p.kind === 'drop' || p.kind === 'lane').map((p) => p.bank!),
+    PARTS.filter((part) => part.kind === 'drop' || part.kind === 'lane').map((part) => part.bank!),
   )) {
-    const all = PARTS.filter((p) => p.bank === set && p.kind !== 'crystal');
-    all.forEach((p, index) => {
-      const home = landOf(p.land);
-      const lane = p.kind === 'lane';
-      const to = angleOf(home.x - p.x, home.y - p.y);
-      lamp(pointAt(p, to, lane ? 62 : 66), { set, index, of: all.length }, set);
+    const all = PARTS.filter((part) => part.bank === set && part.kind !== 'crystal');
+    all.forEach((part, index) => {
+      const home = landOf(part.land);
+      const lane = part.kind === 'lane';
+      const to = angleOf(home.x - part.x, home.y - part.y);
+      lamp(pointAt(part, to, lane ? 62 : 66), { set, index, of: all.length }, set);
     });
   }
 }

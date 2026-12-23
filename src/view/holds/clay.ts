@@ -23,8 +23,8 @@ export const NORMAL_OF =
 export function shaped<M extends THREE.Material>(m: M, o: Shape): M {
   const before = m.onBeforeCompile;
   const key = m.customProgramCacheKey();
-  m.onBeforeCompile = (s, r) => {
-    before.call(m, s, r);
+  m.onBeforeCompile = (s, renderer) => {
+    before.call(m, s, renderer);
     Object.assign(s.uniforms, o.uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${o.vert}`)
@@ -86,14 +86,14 @@ export function flesh(
 }
 /** A piece of flesh, made and hung. */
 export function lump(
-  g: THREE.BufferGeometry,
+  geometry: THREE.BufferGeometry,
   o: MatteOptions,
   m: Mood,
   parent: THREE.Object3D,
   shape?: Shape,
 ): THREE.Mesh {
   const f = flesh(o, m, shape);
-  return solid(g, f.mat, parent, shape ? f.shape : undefined);
+  return solid(geometry, f.mat, parent, shape ? f.shape : undefined);
 }
 /** So that a bent thing casts a bent shadow. */
 export function shadowOf(o: Shape): THREE.MeshDepthMaterial {
@@ -111,16 +111,16 @@ export function shadowOf(o: Shape): THREE.MeshDepthMaterial {
   return m;
 }
 export function solid(
-  g: THREE.BufferGeometry,
+  geometry: THREE.BufferGeometry,
   m: THREE.Material,
   parent: THREE.Object3D,
   shape?: Shape,
 ): THREE.Mesh {
-  const q = new THREE.Mesh(g, m);
-  q.castShadow = q.receiveShadow = true;
-  if (shape) q.customDepthMaterial = shadowOf(shape);
-  parent.add(q);
-  return q;
+  const mesh = new THREE.Mesh(geometry, m);
+  mesh.castShadow = mesh.receiveShadow = true;
+  if (shape) mesh.customDepthMaterial = shadowOf(shape);
+  parent.add(mesh);
+  return mesh;
 }
 
 // ---- geometry helpers ------------------------------------------------------------------------
@@ -131,11 +131,11 @@ export const lathe = (p: readonly (readonly [number, number])[], n = 48): THREE.
   );
 /** Same attributes, no index: ready to be merged with anything else made this way. */
 export function plain(
-  g: THREE.BufferGeometry,
+  geometry: THREE.BufferGeometry,
   color?: THREE.ColorRepresentation,
   hot = 0,
 ): THREE.BufferGeometry {
-  const q = g.index ? g.toNonIndexed() : g.clone();
+  const q = geometry.index ? geometry.toNonIndexed() : geometry.clone();
   for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k);
   const n = q.attributes.position!.count;
   if (color !== undefined) {
@@ -149,15 +149,15 @@ export function plain(
 }
 export const merge = (g: THREE.BufferGeometry[]): THREE.BufferGeometry => mergeVertices(mergeGeometries(g));
 /** Moves every vertex and works the normals out again. */
-export function sculpt(g: THREE.BufferGeometry, f: (v: THREE.Vector3) => void): THREE.BufferGeometry {
-  const p = g.attributes.position!;
+export function sculpt(geometry: THREE.BufferGeometry, f: (v: THREE.Vector3) => void): THREE.BufferGeometry {
+  const p = geometry.attributes.position!;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     f(v);
     p.setXYZ(i, v.x, v.y, v.z);
   }
-  const h = g.index ? g : mergeVertices(g);
+  const h = geometry.index ? geometry : mergeVertices(geometry);
   h.computeVertexNormals();
   return h;
 }
@@ -239,11 +239,11 @@ function boxOf(
     face(X, Y, (u, v) => [u[0], v[0], s, t(u[1]), t(v[1]), s], s > 0);
     face(Z, Y, (u, v) => [s, v[0], u[0], s, t(v[1]), t(u[1])], s < 0);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setIndex(idx);
-  return g;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geometry.setIndex(idx);
+  return geometry;
 }
 const marks = (mid: number, round = 3, lower = true): Mark[] => {
   const v: Mark[] = [];
@@ -286,25 +286,25 @@ export abstract class Pool {
   readonly mesh: THREE.InstancedMesh;
   protected c = new THREE.Color();
   constructor(
-    g: THREE.BufferGeometry,
+    geometry: THREE.BufferGeometry,
     m: THREE.Material,
     readonly max: number,
     parent: THREE.Object3D,
     private casts = true,
   ) {
-    const q = (this.mesh = new THREE.InstancedMesh(g, m, max));
-    q.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    q.castShadow = casts;
-    q.receiveShadow = true;
-    q.frustumCulled = false;
-    parent.add(q);
-    this.near = g;
+    const mesh = (this.mesh = new THREE.InstancedMesh(geometry, m, max));
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    parent.add(mesh);
+    this.near = geometry;
   }
   /** A low-sided double for when the camera is far off. It shares every per-piece input. */
-  protected coarse(g: THREE.BufferGeometry): void {
+  protected coarse(geometry: THREE.BufferGeometry): void {
     for (const [k, a] of Object.entries(this.near.attributes))
-      if ((a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) g.setAttribute(k, a);
-    this.rough = g;
+      if ((a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) geometry.setAttribute(k, a);
+    this.rough = geometry;
   }
   /** Far off, small pieces are simpler and cast nothing. */
   back(on: boolean, shadow = false): void {
@@ -321,16 +321,16 @@ export abstract class Pool {
     this.n = 0;
   }
   end(): void {
-    const q = this.mesh;
-    q.count = this.n;
-    q.visible = this.n > 0;
+    const mesh = this.mesh;
+    mesh.count = this.n;
+    mesh.visible = this.n > 0;
     if (!this.n) return;
-    q.instanceMatrix.clearUpdateRanges();
-    q.instanceMatrix.addUpdateRange(0, this.n * 16);
-    q.instanceMatrix.needsUpdate = true;
-    if (q.instanceColor) q.instanceColor.needsUpdate = true;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(0, this.n * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     for (const k of ['aBox', 'aSoft', 'aHoop', 'aLit']) {
-      const a = q.geometry.attributes[k];
+      const a = mesh.geometry.attributes[k];
       if (a) (a as THREE.InstancedBufferAttribute).needsUpdate = true;
     }
   }
@@ -346,16 +346,16 @@ export class Slabs extends Pool {
     raw: THREE.ColorRepresentation,
     m: Mood,
   ) {
-    const g = SLAB_G.clone();
+    const geometry = SLAB_G.clone();
     const box = at4(max);
     const feel = at4(max);
-    g.setAttribute('aBox', box);
-    g.setAttribute('aSoft', feel);
+    geometry.setAttribute('aBox', box);
+    geometry.setAttribute('aSoft', feel);
     const shape = {
       ...SLAB,
       uniforms: { uWarn: { value: new THREE.Color(ROLE.warn) }, uRaw: { value: new THREE.Color(raw) } },
     };
-    super(g, flesh({ ...o, color: '#ffffff' }, m, shape).mat, max, parent);
+    super(geometry, flesh({ ...o, color: '#ffffff' }, m, shape).mat, max, parent);
     this.box = box;
     this.feel = feel;
     this.mesh.customDepthMaterial = shadowOf(shape);
@@ -407,11 +407,11 @@ export class Many extends Pool {
     m: Mood,
     rough?: THREE.BufferGeometry,
   ) {
-    const g = src.clone();
+    const geometry = src.clone();
     const feel = at4(max);
-    g.setAttribute('aSoft', feel);
+    geometry.setAttribute('aSoft', feel);
     super(
-      g,
+      geometry,
       flesh(o, m, {
         ...MANY,
         uniforms: { uWarn: { value: new THREE.Color(ROLE.warn) }, uRaw: { value: new THREE.Color(raw) } },
@@ -492,7 +492,7 @@ class Gems extends Pool {
 export class Tray {
   private all: Record<Power, Gems>;
   constructor(parent: THREE.Object3D) {
-    const g = (p: Power): Gems => new Gems(p, parent, 72);
+    const g = (power: Power): Gems => new Gems(power, parent, 72);
     this.all = { push: g('push'), split: g('split'), bore: g('bore'), burst: g('burst'), mend: g('mend') };
   }
   begin(): void {
@@ -509,9 +509,9 @@ export class Tray {
   }
 }
 const trays = new WeakMap<THREE.Scene, Tray>();
-export function trayOf(s: THREE.Scene): Tray {
-  let t = trays.get(s);
-  if (!t) trays.set(s, (t = new Tray(s)));
+export function trayOf(scene: THREE.Scene): Tray {
+  let t = trays.get(scene);
+  if (!t) trays.set(scene, (t = new Tray(scene)));
   return t;
 }
 
