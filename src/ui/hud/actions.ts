@@ -1,11 +1,10 @@
 import './actions.css';
 import type { Power, Top } from '../../model/index.ts';
+import { SURGE } from '../../sim/movement/index.ts';
 import { POWER_COLOR } from '../../theme/index.ts';
 import type { Device } from '../basics/index.ts';
 import { KEY_CAPS, WORN_NAMES, makeElement, makeLive, wornNow } from '../basics/index.ts';
 
-/** Seconds from one surge to the next. */
-const SURGE_COOLDOWN = 2.2;
 /** Steps in which the surge key is seen to fill. */
 const FILL_STEPS = 24;
 
@@ -35,7 +34,7 @@ export class Actions {
 
   private updateSurge(top: Top, device: Device): void {
     if (device !== 'touch') this.surge.setHtml(KEY_CAPS[device].surge);
-    const charge = 1 - Math.min(1, top.surgeCooldown / SURGE_COOLDOWN);
+    const charge = 1 - Math.min(1, top.surgeCooldown / SURGE.wait);
     const shownCharge = Math.round(charge * FILL_STEPS) / FILL_STEPS;
     this.surge.setStyle('--ready', String(shownCharge));
     this.surge.setData('state', shownCharge >= 1 ? 'ready' : '');
