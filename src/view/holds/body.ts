@@ -8,8 +8,35 @@ import { Hoops, Slabs, Soft, drift, ease, follow, mood, spring, trayOf } from '.
 import type { Many, Mood, Pool, Tray } from './clay.ts';
 
 /** Each Hold's rubber, from its best-lit side to its insides. */
-export interface Skin { main: THREE.Color; alt: THREE.Color; dark: THREE.Color; pale: THREE.Color; /** Under the skin. */ raw: THREE.Color; feel: Feel; scale: number; glow: string; }
-const skin = (main: string, alt: string, dark: string, pale: string, raw: string, feel: Feel, scale: number, glow: string): Skin => ({ main: new THREE.Color(main), alt: new THREE.Color(alt), dark: new THREE.Color(dark), pale: new THREE.Color(pale), raw: new THREE.Color(raw), feel, scale, glow });
+export interface Skin {
+  main: THREE.Color;
+  alt: THREE.Color;
+  dark: THREE.Color;
+  pale: THREE.Color;
+  /** Under the skin. */ raw: THREE.Color;
+  feel: Feel;
+  scale: number;
+  glow: string;
+}
+const skin = (
+  main: string,
+  alt: string,
+  dark: string,
+  pale: string,
+  raw: string,
+  feel: Feel,
+  scale: number,
+  glow: string,
+): Skin => ({
+  main: new THREE.Color(main),
+  alt: new THREE.Color(alt),
+  dark: new THREE.Color(dark),
+  pale: new THREE.Color(pale),
+  raw: new THREE.Color(raw),
+  feel,
+  scale,
+  glow,
+});
 export const SKIN: Record<LandId, Skin> = {
   suede: skin('#3fa79c', '#2e8389', '#174a5a', '#93dcb6', '#ff6d5e', 'hide', 0.42, '#c8ffb0'),
   gill: skin('#eda257', '#d5794a', '#8a3b48', '#ffd694', '#e2466f', 'rubber', 0.4, '#ffe9a0'),
@@ -18,76 +45,412 @@ export const SKIN: Record<LandId, Skin> = {
   tendon: skin('#c78bd6', '#9c62be', '#4d3278', '#efc6f0', '#ff8552', 'weave', 0.55, '#ffd8f5'),
   plaster: skin('#efebe5', '#dcd7d2', '#a49fa6', '#ffffff', '#ff7f8e', 'plaster', 0.4, '#ffffff'),
 };
-interface Life { jolt: Soft; ready: number; heat: number; }
+interface Life {
+  jolt: Soft;
+  ready: number;
+  heat: number;
+}
 const UP = new THREE.Vector3(0, 1, 0);
 /** Scratch for matrices; nothing here is kept between calls. */
-export const T = { m: new THREE.Matrix4(), n: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color(), d: new THREE.Color() };
-export function pose(m: THREE.Matrix4, x: number, y: number, z: number, yaw = 0, sx = 1, sy = sx, sz = sx, pitch = 0, roll = 0): THREE.Matrix4 { return m.compose(T.v.set(x, y, z), T.q.setFromEuler(T.e.set(pitch, yaw, roll, 'YXZ')), T.s.set(sx, sy, sz)); }
+export const T = {
+  m: new THREE.Matrix4(),
+  n: new THREE.Matrix4(),
+  q: new THREE.Quaternion(),
+  e: new THREE.Euler(),
+  v: new THREE.Vector3(),
+  s: new THREE.Vector3(),
+  c: new THREE.Color(),
+  d: new THREE.Color(),
+};
+export function pose(
+  m: THREE.Matrix4,
+  x: number,
+  y: number,
+  z: number,
+  yaw = 0,
+  sx = 1,
+  sy = sx,
+  sz = sx,
+  pitch = 0,
+  roll = 0,
+): THREE.Matrix4 {
+  return m.compose(T.v.set(x, y, z), T.q.setFromEuler(T.e.set(pitch, yaw, roll, 'YXZ')), T.s.set(sx, sy, sz));
+}
 
 export abstract class Body {
-  readonly root = new THREE.Group(); readonly mood: Mood = mood(); readonly skin: Skin; protected tray: Tray; protected slabs: Slabs; protected hoops: Hoops; protected life: Life[]; protected t = 0; protected dt = 0; protected time = 0; protected calm = false;
+  readonly root = new THREE.Group();
+  readonly mood: Mood = mood();
+  readonly skin: Skin;
+  protected tray: Tray;
+  protected slabs: Slabs;
+  protected hoops: Hoops;
+  protected life: Life[];
+  protected t = 0;
+  protected dt = 0;
+  protected time = 0;
+  protected calm = false;
   /** 0 asleep, 1 awake; seconds since it let go; a jolt from the last blow; how startled it is. */
-  protected awake = 0; protected free = 0; protected shock = new Soft(240, 10); protected fright = 0; protected blow: Vec = { x: 0, y: 1 }; protected wind = 0; protected act = ''; protected actAt = -9; private shown = true; private fresh = true;
-  constructor(readonly h: Hold, protected scene: THREE.Scene, land: LandId = h.land) {
-    this.skin = SKIN[land]; this.tray = trayOf(scene); this.root.position.set(h.x, 0, h.y); scene.add(this.root); const s = this.skin; const n = h.cells.filter((c) => c.kind === 'arc').length;
-    this.slabs = new Slabs(scene, Math.max(1, n * 2 + 14), { feel: s.feel, scale: s.scale, glow: s.glow }, s.raw, this.mood); this.hoops = new Hoops(scene, h.cells.length + 24, { feel: 'rubber', scale: 0.6, glow: s.glow }, false, 24, 7); this.life = h.cells.map(() => ({ jolt: new Soft(520, 15), ready: 1, heat: 0 }));
+  protected awake = 0;
+  protected free = 0;
+  protected shock = new Soft(240, 10);
+  protected fright = 0;
+  protected blow: Vec = { x: 0, y: 1 };
+  protected wind = 0;
+  protected act = '';
+  protected actAt = -9;
+  private shown = true;
+  private fresh = true;
+  constructor(
+    readonly h: Hold,
+    protected scene: THREE.Scene,
+    land: LandId = h.land,
+  ) {
+    this.skin = SKIN[land];
+    this.tray = trayOf(scene);
+    this.root.position.set(h.x, 0, h.y);
+    scene.add(this.root);
+    const s = this.skin;
+    const n = h.cells.filter((c) => c.kind === 'arc').length;
+    this.slabs = new Slabs(
+      scene,
+      Math.max(1, n * 2 + 14),
+      { feel: s.feel, scale: s.scale, glow: s.glow },
+      s.raw,
+      this.mood,
+    );
+    this.hoops = new Hoops(
+      scene,
+      h.cells.length + 24,
+      { feel: 'rubber', scale: 0.6, glow: s.glow },
+      false,
+      24,
+      7,
+    );
+    this.life = h.cells.map(() => ({ jolt: new Soft(520, 15), ready: 1, heat: 0 }));
   }
   /** Everything that must go when the world does. */
-  dispose(): void { for (const p of [this.slabs, this.hoops, ...this.pools()]) p.dispose(); for (const o of [this.root, this.slabs.mesh, this.hoops.mesh, ...this.extra()]) { this.scene.remove(o); o.traverse((q) => { const m = q as THREE.Mesh; if (m.geometry) m.geometry.dispose(); if (m.material) (m.material as THREE.Material).dispose(); m.customDepthMaterial?.dispose(); }); } }
-  protected extra(): THREE.Object3D[] { return this.pools().map((p) => p.mesh); }
+  dispose(): void {
+    for (const p of [this.slabs, this.hoops, ...this.pools()]) p.dispose();
+    for (const o of [this.root, this.slabs.mesh, this.hoops.mesh, ...this.extra()]) {
+      this.scene.remove(o);
+      o.traverse((q) => {
+        const m = q as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        if (m.material) (m.material as THREE.Material).dispose();
+        m.customDepthMaterial?.dispose();
+      });
+    }
+  }
+  protected extra(): THREE.Object3D[] {
+    return this.pools().map((p) => p.mesh);
+  }
   /** Everything drawn many times, besides slabs and hoops. */
-  protected pools(): Pool[] { return []; }
+  protected pools(): Pool[] {
+    return [];
+  }
   /** Seen from far away: simpler, and only the big shapes cast shadows. */
   static far = false; /** Further still: nothing of theirs is big enough to need a shadow. */
-  static speck = false; private lit = true;
+  static speck = false;
+  private lit = true;
   protected abstract live(f: Frame, events: readonly GameEvent[]): void;
   /** How far out anything of it can be seen. */
   protected reach = 330;
   update(f: Frame, events: readonly GameEvent[]): void {
-    const h = this.h; const o = h.organ; const near = Math.hypot(h.x - f.seen.x, h.y - f.seen.y) < f.seen.r + this.reach; if (!near && !this.shown) return; this.shown = near; this.root.visible = near; this.slabs.begin(); this.hoops.begin(); this.clear(); if (!near) { this.close(); return; }
-    const skip = f.w.time - this.time; const first = this.fresh; this.fresh = false; const dt = this.dt = first || skip > 0.25 ? 4 : Math.min(0.05, f.dt); /* catches up after being out of sight, so the first frame is already right */ this.calm = f.calm; this.t = f.t + h.x * 0.013; this.time = f.w.time; this.free = h.freedAt === undefined ? 0 : Math.max(0.0001, f.w.time - h.freedAt); this.awake += ((h.awake || this.free ? 1 : 0) - this.awake) * follow(h.awake ? 2.4 : 1.1, first && f.w.time < 0.5 && !this.free ? 0 : dt);
-    for (const e of events) if ('hold' in e && e.hold === h.id) {
-      if (e.type === 'crack' || e.type === 'break') { this.life[e.cell]?.jolt.kick(e.type === 'break' ? 0 : -16); this.fright = Math.max(this.fright, 0.6); } else if (e.type === 'regrow') this.life[e.cell]!.ready = 0;
-      else if (e.type === 'organ-hit' || e.type === 'organ-shut') { const l = Math.hypot(e.x - h.x, e.y - h.y) || 1; this.blow = { x: (e.x - h.x) / l, y: (e.y - h.y) / l }; this.shock.kick(e.type === 'organ-hit' ? 11 : 4); this.fright = 1; } else if (e.type === 'act') { this.act = e.act; this.actAt = f.t; } else if (e.type === 'wake' || e.type === 'phase') { this.fright = 1; this.shock.kick(7); }
+    const h = this.h;
+    const o = h.organ;
+    const near = Math.hypot(h.x - f.seen.x, h.y - f.seen.y) < f.seen.r + this.reach;
+    if (!near && !this.shown) return;
+    this.shown = near;
+    this.root.visible = near;
+    this.slabs.begin();
+    this.hoops.begin();
+    this.clear();
+    if (!near) {
+      this.close();
+      return;
     }
-    this.fright = Math.max(0, this.fright - dt * 1.4); this.shock.to(0, dt); this.wind += (o.wind - this.wind) * follow(26, dt); const u = this.mood; u.uDust.value = (1 - ease(this.awake)) * (this.free ? 0 : 1); u.uFlash.value = clamp(o.hurt * o.hurt * 0.8, 0, 0.8); u.uWind.value = this.wind; u.uT.value = f.calm ? f.t * 0.3 : f.t;
-    this.live(f, events); this.close();
+    const skip = f.w.time - this.time;
+    const first = this.fresh;
+    this.fresh = false;
+    const dt = (this.dt = first || skip > 0.25 ? 4 : Math.min(0.05, f.dt));
+    /* catches up after being out of sight, so the first frame is already right */ this.calm = f.calm;
+    this.t = f.t + h.x * 0.013;
+    this.time = f.w.time;
+    this.free = h.freedAt === undefined ? 0 : Math.max(0.0001, f.w.time - h.freedAt);
+    this.awake +=
+      ((h.awake || this.free ? 1 : 0) - this.awake) *
+      follow(h.awake ? 2.4 : 1.1, first && f.w.time < 0.5 && !this.free ? 0 : dt);
+    for (const e of events)
+      if ('hold' in e && e.hold === h.id) {
+        if (e.type === 'crack' || e.type === 'break') {
+          this.life[e.cell]?.jolt.kick(e.type === 'break' ? 0 : -16);
+          this.fright = Math.max(this.fright, 0.6);
+        } else if (e.type === 'regrow') this.life[e.cell]!.ready = 0;
+        else if (e.type === 'organ-hit' || e.type === 'organ-shut') {
+          const l = Math.hypot(e.x - h.x, e.y - h.y) || 1;
+          this.blow = { x: (e.x - h.x) / l, y: (e.y - h.y) / l };
+          this.shock.kick(e.type === 'organ-hit' ? 11 : 4);
+          this.fright = 1;
+        } else if (e.type === 'act') {
+          this.act = e.act;
+          this.actAt = f.t;
+        } else if (e.type === 'wake' || e.type === 'phase') {
+          this.fright = 1;
+          this.shock.kick(7);
+        }
+      }
+    this.fright = Math.max(0, this.fright - dt * 1.4);
+    this.shock.to(0, dt);
+    this.wind += (o.wind - this.wind) * follow(26, dt);
+    const u = this.mood;
+    u.uDust.value = (1 - ease(this.awake)) * (this.free ? 0 : 1);
+    u.uFlash.value = clamp(o.hurt * o.hurt * 0.8, 0, 0.8);
+    u.uWind.value = this.wind;
+    u.uT.value = f.calm ? f.t * 0.3 : f.t;
+    this.live(f, events);
+    this.close();
   }
-  private clear(): void { for (const p of this.pools()) { p.back(Body.far); p.begin(); } this.slabs.back(Body.far, !Body.speck); if (this.lit === Body.speck) { this.lit = !Body.speck; this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.userData.casts ??= o.castShadow; o.castShadow = this.lit && Boolean(o.userData.casts); } }); } } private close(): void { if (Body.far) this.hoops.begin(); this.slabs.end(); this.hoops.end(); for (const p of this.pools()) p.end(); }
+  private clear(): void {
+    for (const p of this.pools()) {
+      p.back(Body.far);
+      p.begin();
+    }
+    this.slabs.back(Body.far, !Body.speck);
+    if (this.lit === Body.speck) {
+      this.lit = !Body.speck;
+      this.root.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          o.userData.casts ??= o.castShadow;
+          o.castShadow = this.lit && Boolean(o.userData.casts);
+        }
+      });
+    }
+  }
+  private close(): void {
+    if (Body.far) this.hoops.begin();
+    this.slabs.end();
+    this.hoops.end();
+    for (const p of this.pools()) p.end();
+  }
   /** Where a freed cell has got to: 0 in place, 1 gone into the ground. */
-  protected gone(i: number): number { return this.free ? ease((this.free - 0.35 - (i * 7 % 11) * 0.06) / 1.1) : 0; }
-  protected trembling(i: number, much: number): number { return this.calm ? 0 : Math.sin(this.t * 53 + i * 2.1) * much; }
-  protected organJolt(): { x: number; z: number; s: number } { const k = this.shock.v; return { x: -this.blow.x * k * 16, z: -this.blow.y * k * 16, s: k }; }
+  protected gone(i: number): number {
+    return this.free ? ease((this.free - 0.35 - ((i * 7) % 11) * 0.06) / 1.1) : 0;
+  }
+  protected trembling(i: number, much: number): number {
+    return this.calm ? 0 : Math.sin(this.t * 53 + i * 2.1) * much;
+  }
+  protected organJolt(): { x: number; z: number; s: number } {
+    const k = this.shock.v;
+    return { x: -this.blow.x * k * 16, z: -this.blow.y * k * 16, s: k };
+  }
 
   /** A power's crystal in its setting. `seat` is the height of the collar. */
   protected stone(c: Cell, i: number, x: number, seat: number, z: number, size: number, yaw: number): void {
-    const l = this.life[i]!; const want = c.reload > 0 ? 0.3 + 0.4 * (1 - clamp(c.reload / 1.8, 0, 1)) : 1; l.ready += (want - l.ready) * follow(c.reload > 2 ? 30 : 7, this.dt); if (!c.power) return;
-    const q = c.charge; const g = this.gone(i); const away = this.free ? ease((this.free - (i % 5) * 0.07) / 1.3) : 0; if (away >= 1) return; const spin = this.calm ? 0 : q * q * 5; const r = size * l.ready * (1 + 0.55 * ease(q)) * (1 - away); const tilt = drift(i * 3.1, 1) * 0.16; const y = seat + size * 0.22 + ease(q) * size * 0.75 + away * 90 - g * 6;
-    pose(T.m, x + this.trembling(i, q * 1.5), y, z, yaw + (c.power === 'bore' ? 0 : spin + this.t * 0.15 * this.awake), Math.max(0.01, r), Math.max(0.01, r), Math.max(0.01, r), c.power === 'bore' ? 0.16 : tilt, tilt); this.tray.add(c.power, T.m, 0.02 + 0.1 * this.awake + 0.95 * q * q + away * 0.6);
-    if (!g) this.hoops.add(pose(T.m, x, seat, z), size * (1.06 + 0.14 * q), size * 0.24 * (1 + 0.3 * q), T.c.copy(this.skin.dark).lerp(this.skin.pale, 0.15 + 0.6 * q), q * 0.6);
+    const l = this.life[i]!;
+    const want = c.reload > 0 ? 0.3 + 0.4 * (1 - clamp(c.reload / 1.8, 0, 1)) : 1;
+    l.ready += (want - l.ready) * follow(c.reload > 2 ? 30 : 7, this.dt);
+    if (!c.power) return;
+    const q = c.charge;
+    const g = this.gone(i);
+    const away = this.free ? ease((this.free - (i % 5) * 0.07) / 1.3) : 0;
+    if (away >= 1) return;
+    const spin = this.calm ? 0 : q * q * 5;
+    const r = size * l.ready * (1 + 0.55 * ease(q)) * (1 - away);
+    const tilt = drift(i * 3.1, 1) * 0.16;
+    const y = seat + size * 0.22 + ease(q) * size * 0.75 + away * 90 - g * 6;
+    pose(
+      T.m,
+      x + this.trembling(i, q * 1.5),
+      y,
+      z,
+      yaw + (c.power === 'bore' ? 0 : spin + this.t * 0.15 * this.awake),
+      Math.max(0.01, r),
+      Math.max(0.01, r),
+      Math.max(0.01, r),
+      c.power === 'bore' ? 0.16 : tilt,
+      tilt,
+    );
+    this.tray.add(c.power, T.m, 0.02 + 0.1 * this.awake + 0.95 * q * q + away * 0.6);
+    if (!g)
+      this.hoops.add(
+        pose(T.m, x, seat, z),
+        size * (1.06 + 0.14 * q),
+        size * 0.24 * (1 + 0.3 * q),
+        T.c.copy(this.skin.dark).lerp(this.skin.pale, 0.15 + 0.6 * q),
+        q * 0.6,
+      );
   }
   /** A slab of a ring: thick, soft, and showing what it is up to. */
   protected arc(c: Cell, i: number, high = 22, base = 0, stone = Math.min(14, c.thick * 0.44)): void {
-    if (c.at === Infinity && c.hp <= 0) return; const l = this.life[i]!; const s = this.skin; const j = clamp(l.jolt.to(0, this.dt), -0.5, 0.5); const sink = this.gone(i); if (sink >= 1) return; const long = 2 * c.half * c.r; const yaw = -c.angle;
-    if (c.hp <= 0) { // the raw bed, and perhaps a bud
-      const p = at(c, c.angle, c.r); this.slabs.add(pose(T.m, p.x, base - sink * 12, p.y, yaw), long * 0.9, c.thick * 0.74, 6, c.r, T.c.copy(s.raw).multiplyScalar(0.62), 0, 0, i, 3);
-      if (c.reload > 0) { const k = ease(1 - clamp(c.reload / 1.3, 0, 1)); this.slabs.add(pose(T.m, p.x, base + 4, p.y, yaw), long * (0.2 + 0.4 * k), c.thick * (0.35 + 0.35 * k), 6 + 12 * k * (1 + 0.1 * Math.sin(this.t * 22)), c.r, T.c.copy(s.raw).lerp(s.pale, 0.5), 0.15, 0, i, 5); } return;
+    if (c.at === Infinity && c.hp <= 0) return;
+    const l = this.life[i]!;
+    const s = this.skin;
+    const j = clamp(l.jolt.to(0, this.dt), -0.5, 0.5);
+    const sink = this.gone(i);
+    if (sink >= 1) return;
+    const long = 2 * c.half * c.r;
+    const yaw = -c.angle;
+    if (c.hp <= 0) {
+      // the raw bed, and perhaps a bud
+      const p = at(c, c.angle, c.r);
+      this.slabs.add(
+        pose(T.m, p.x, base - sink * 12, p.y, yaw),
+        long * 0.9,
+        c.thick * 0.74,
+        6,
+        c.r,
+        T.c.copy(s.raw).multiplyScalar(0.62),
+        0,
+        0,
+        i,
+        3,
+      );
+      if (c.reload > 0) {
+        const k = ease(1 - clamp(c.reload / 1.3, 0, 1));
+        this.slabs.add(
+          pose(T.m, p.x, base + 4, p.y, yaw),
+          long * (0.2 + 0.4 * k),
+          c.thick * (0.35 + 0.35 * k),
+          6 + 12 * k * (1 + 0.1 * Math.sin(this.t * 22)),
+          c.r,
+          T.c.copy(s.raw).lerp(s.pale, 0.5),
+          0.15,
+          0,
+          i,
+          5,
+        );
+      }
+      return;
     }
-    const age = this.time - c.at; const grown = age < 0.7 && age >= 0 ? spring(age / 0.7) : 1; const q = ease(c.charge); const breath = this.calm ? 0 : Math.sin(this.t * 1.7 + i * 0.9) * 0.6 * this.awake; const r = c.r + j * 14; const p = at(c, c.angle, r); const H = (high + breath + q * 9) * (0.3 + 0.7 * grown); T.d.copy(c.power ? s.main : s.alt); if (!c.power) T.d.lerp(s.dark, 0.14 + 0.1 * (i % 3)); T.d.lerp(s.pale, q * 0.45);
-    this.slabs.add(pose(T.m, p.x + this.trembling(i, q * 1.3), base - sink * (high + 8), p.y, yaw + j * 0.12), long * (0.6 + 0.4 * grown), (c.thick + q * 7) * (0.6 + 0.4 * grown), H, c.r, T.d, q * 0.8, c.hp < c.maxHp ? 1 : 0, i, 7); this.stone(c, i, p.x, base + H - 1 - sink * (high + 8), p.y, stone, yaw);
+    const age = this.time - c.at;
+    const grown = age < 0.7 && age >= 0 ? spring(age / 0.7) : 1;
+    const q = ease(c.charge);
+    const breath = this.calm ? 0 : Math.sin(this.t * 1.7 + i * 0.9) * 0.6 * this.awake;
+    const r = c.r + j * 14;
+    const p = at(c, c.angle, r);
+    const H = (high + breath + q * 9) * (0.3 + 0.7 * grown);
+    T.d.copy(c.power ? s.main : s.alt);
+    if (!c.power) T.d.lerp(s.dark, 0.14 + 0.1 * (i % 3));
+    T.d.lerp(s.pale, q * 0.45);
+    this.slabs.add(
+      pose(T.m, p.x + this.trembling(i, q * 1.3), base - sink * (high + 8), p.y, yaw + j * 0.12),
+      long * (0.6 + 0.4 * grown),
+      (c.thick + q * 7) * (0.6 + 0.4 * grown),
+      H,
+      c.r,
+      T.d,
+      q * 0.8,
+      c.hp < c.maxHp ? 1 : 0,
+      i,
+      7,
+    );
+    this.stone(c, i, p.x, base + H - 1 - sink * (high + 8), p.y, stone, yaw);
   }
   /** A round cell: a cushion with a stone, or without. `lie` flattens it as it is broken. */
-  protected knob(c: Cell, i: number, pool: Many, o: { y: number; /** Collar height for a radius of one. */ seat?: number; stone?: number; color?: THREE.Color; yaw?: number; pitch?: number; stay?: boolean; unit: number }): void {
-    if (c.at === Infinity && c.hp <= 0) return; const l = this.life[i]!; const s = this.skin; const j = clamp(l.jolt.to(0, this.dt), -0.5, 0.5); const g = this.gone(i); const sink = o.stay ? 0 : g; if (sink >= 1) return; const yaw = o.yaw ?? -c.angle; const k = c.r / o.unit; const out = T.v.set(Math.sin(c.angle), 0, -Math.cos(c.angle)); const x = c.x + out.x * j * 12; const z = c.y + out.z * j * 12;
-    if (c.hp <= 0 && !(o.stay && this.free)) { const bud = c.reload > 0 ? ease(1 - clamp(c.reload / 1.3, 0, 1)) : 0; pool.add(pose(T.m, x, o.y * 0.4, z, yaw, k * (0.62 + 0.2 * bud), k * (0.2 + 0.4 * bud), k * (0.62 + 0.2 * bud)), T.c.copy(s.raw).lerp(s.pale, 0.35 * bud).multiplyScalar(0.7 + 0.3 * bud), 0.12 * bud, 0, i, k); return; }
-    const age = this.time - c.at; const grown = c.hp <= 0 ? g : age < 0.7 && age >= 0 ? 0.35 + 0.65 * spring(age / 0.7) : 1; const q = ease(c.charge); const breath = this.calm ? 0 : Math.sin(this.t * 1.7 + i * 0.9) * 0.02 * this.awake; const S = k * grown * (1 + q * 0.13); T.d.copy(o.color ?? (c.power ? s.main : s.alt)).lerp(s.pale, q * 0.4);
-    pool.add(pose(T.m, x + this.trembling(i, q * 1.4), o.y - sink * 50, z, yaw, S * (1 - j * 0.2), S * (1 + breath + j * 0.35 + q * 0.12), S * (1 - j * 0.2), o.pitch ?? 0), T.d, q * 0.75, c.hp > 0 && c.hp < c.maxHp ? 0.5 + 0.5 * (1 - c.hp / c.maxHp) : 0, i, k); this.stone(c, i, x, o.y + (o.seat ?? 0.6) * c.r * (1 + q * 0.15) - sink * 50, z, o.stone ?? c.r * 0.6, yaw);
+  protected knob(
+    c: Cell,
+    i: number,
+    pool: Many,
+    o: {
+      y: number;
+      /** Collar height for a radius of one. */ seat?: number;
+      stone?: number;
+      color?: THREE.Color;
+      yaw?: number;
+      pitch?: number;
+      stay?: boolean;
+      unit: number;
+    },
+  ): void {
+    if (c.at === Infinity && c.hp <= 0) return;
+    const l = this.life[i]!;
+    const s = this.skin;
+    const j = clamp(l.jolt.to(0, this.dt), -0.5, 0.5);
+    const g = this.gone(i);
+    const sink = o.stay ? 0 : g;
+    if (sink >= 1) return;
+    const yaw = o.yaw ?? -c.angle;
+    const k = c.r / o.unit;
+    const out = T.v.set(Math.sin(c.angle), 0, -Math.cos(c.angle));
+    const x = c.x + out.x * j * 12;
+    const z = c.y + out.z * j * 12;
+    if (c.hp <= 0 && !(o.stay && this.free)) {
+      const bud = c.reload > 0 ? ease(1 - clamp(c.reload / 1.3, 0, 1)) : 0;
+      pool.add(
+        pose(
+          T.m,
+          x,
+          o.y * 0.4,
+          z,
+          yaw,
+          k * (0.62 + 0.2 * bud),
+          k * (0.2 + 0.4 * bud),
+          k * (0.62 + 0.2 * bud),
+        ),
+        T.c
+          .copy(s.raw)
+          .lerp(s.pale, 0.35 * bud)
+          .multiplyScalar(0.7 + 0.3 * bud),
+        0.12 * bud,
+        0,
+        i,
+        k,
+      );
+      return;
+    }
+    const age = this.time - c.at;
+    const grown = c.hp <= 0 ? g : age < 0.7 && age >= 0 ? 0.35 + 0.65 * spring(age / 0.7) : 1;
+    const q = ease(c.charge);
+    const breath = this.calm ? 0 : Math.sin(this.t * 1.7 + i * 0.9) * 0.02 * this.awake;
+    const S = k * grown * (1 + q * 0.13);
+    T.d.copy(o.color ?? (c.power ? s.main : s.alt)).lerp(s.pale, q * 0.4);
+    pool.add(
+      pose(
+        T.m,
+        x + this.trembling(i, q * 1.4),
+        o.y - sink * 50,
+        z,
+        yaw,
+        S * (1 - j * 0.2),
+        S * (1 + breath + j * 0.35 + q * 0.12),
+        S * (1 - j * 0.2),
+        o.pitch ?? 0,
+      ),
+      T.d,
+      q * 0.75,
+      c.hp > 0 && c.hp < c.maxHp ? 0.5 + 0.5 * (1 - c.hp / c.maxHp) : 0,
+      i,
+      k,
+    );
+    this.stone(
+      c,
+      i,
+      x,
+      o.y + (o.seat ?? 0.6) * c.r * (1 + q * 0.15) - sink * 50,
+      z,
+      o.stone ?? c.r * 0.6,
+      yaw,
+    );
   }
   /** Open enough to be hurt looks open; not enough looks shut. The rule turns over at 0.35. */
-  protected parted(): number { return ease((this.h.organ.open - 0.18) / 0.4); }
+  protected parted(): number {
+    return ease((this.h.organ.open - 0.18) / 0.4);
+  }
   /** Turns a wandering value toward the top when awake, or lets it drift. */
-  protected toward(f: Frame): number { const s = f.w.top; return angleOf(s.x - this.h.x, s.y - this.h.y); }
+  protected toward(f: Frame): number {
+    const s = f.w.top;
+    return angleOf(s.x - this.h.x, s.y - this.h.y);
+  }
 }
 /** An angle that follows another without spinning the long way round. */
-export class Heading { a: number; constructor(a = Math.PI) { this.a = a; } to(b: number, rate: number, dt: number): number { this.a += turnTo(this.a, b) * follow(rate, dt); return this.a; } }
+export class Heading {
+  a: number;
+  constructor(a = Math.PI) {
+    this.a = a;
+  }
+  to(b: number, rate: number, dt: number): number {
+    this.a += turnTo(this.a, b) * follow(rate, dt);
+    return this.a;
+  }
+}
 export { UP };

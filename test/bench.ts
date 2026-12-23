@@ -6,25 +6,125 @@ import { makeHolds } from '../src/sim/holds/index.ts';
 import { makeTop, updateTop } from '../src/sim/top.ts';
 import { updateParts } from '../src/sim/parts.ts';
 import { updatePowers, updateThrown } from '../src/sim/powers.ts';
-export const DT = 1 / 120; export const K = Math.SQRT1_2;
-export const U = { x: 0, y: -1 }; export const D = { x: 0, y: 1 }; export const L = { x: -1, y: 0 }; export const R = { x: 1, y: 0 }; export const NONE = { x: 0, y: 0 };
-export const UR = { x: K, y: -K }; export const DR = { x: K, y: K }; export const DL = { x: -K, y: K }; export const UL = { x: -K, y: -K };
+export const DT = 1 / 120;
+export const K = Math.SQRT1_2;
+export const U = { x: 0, y: -1 };
+export const D = { x: 0, y: 1 };
+export const L = { x: -1, y: 0 };
+export const R = { x: 1, y: 0 };
+export const NONE = { x: 0, y: 0 };
+export const UR = { x: K, y: -K };
+export const DR = { x: K, y: K };
+export const DL = { x: -K, y: K };
+export const UL = { x: -K, y: -K };
 export const idle: Intent = { x: 0, y: 0, net: false, surge: false, wear: false };
-const circle = (id: string, x: number, y: number, r: number, lane: number, hold?: string): Groove => ({ id, x, y, r, lane, land: 'suede', ...(hold ? { hold } : {}) });
+const circle = (id: string, x: number, y: number, r: number, lane: number, hold?: string): Groove => ({
+  id,
+  x,
+  y,
+  r,
+  lane,
+  land: 'suede',
+  ...(hold ? { hold } : {}),
+});
 /** looker: two rails. still: three. left and right: two that touch. coil: a spiral with a ring outside it. arc: an open rail. */
-export const RAILS: Groove[] = [circle('looker:0', 0, 0, 250, 0, 'looker'), circle('looker:1', 0, 0, 322, 1, 'looker'), circle('still:0', 0, -2750, 360, 0, 'still'), circle('still:1', 0, -2750, 440, 1, 'still'), circle('still:2', 0, -2750, 520, 2, 'still'),
-  circle('left:0', 5000, 5000, 230, 0, 'left'), circle('left:1', 5000, 5000, 300, 1, 'left'), circle('right:0', 5600, 5000, 230, 0, 'right'), circle('right:1', 5600, 5000, 300, 1, 'right'),
-  { ...circle('coil:0', 9000, 0, 330, 0, 'coil'), spiral: { inner: 118, turns: 1.5, from: Math.PI } }, circle('coil:1', 9000, 0, 400, 1, 'coil'), { ...circle('arc', 9000, 3000, 400, 0), spiral: { inner: 400, turns: 0.25, from: -TAU / 8 } }];
+export const RAILS: Groove[] = [
+  circle('looker:0', 0, 0, 250, 0, 'looker'),
+  circle('looker:1', 0, 0, 322, 1, 'looker'),
+  circle('still:0', 0, -2750, 360, 0, 'still'),
+  circle('still:1', 0, -2750, 440, 1, 'still'),
+  circle('still:2', 0, -2750, 520, 2, 'still'),
+  circle('left:0', 5000, 5000, 230, 0, 'left'),
+  circle('left:1', 5000, 5000, 300, 1, 'left'),
+  circle('right:0', 5600, 5000, 230, 0, 'right'),
+  circle('right:1', 5600, 5000, 300, 1, 'right'),
+  { ...circle('coil:0', 9000, 0, 330, 0, 'coil'), spiral: { inner: 118, turns: 1.5, from: Math.PI } },
+  circle('coil:1', 9000, 0, 400, 1, 'coil'),
+  { ...circle('arc', 9000, 3000, 400, 0), spiral: { inner: 400, turns: 0.25, from: -TAU / 8 } },
+];
 export function bench(groove = 'looker:1', degrees = 0): World {
-  const grooves = RAILS.map((g) => ({ ...g })); const g = grooves.find((q) => q.id === groove); assert.ok(g, groove); const holds = makeHolds(); for (const h of holds) h.pull = 0;
-  return { phase: 'play', time: 1, since: 1, top: makeTop(g, degrees * TAU / 360), holds, grooves, shots: [], minions: [], parts: [], lamps: [], lands: [], here: 'suede', checkpoint: groove, score: 0, combo: 0, noise: { x: 0, y: 0, loud: 0, at: -9 }, events: [], nextId: 1, random: rng(7) };
+  const grooves = RAILS.map((g) => ({ ...g }));
+  const g = grooves.find((q) => q.id === groove);
+  assert.ok(g, groove);
+  const holds = makeHolds();
+  for (const h of holds) h.pull = 0;
+  return {
+    phase: 'play',
+    time: 1,
+    since: 1,
+    top: makeTop(g, (degrees * TAU) / 360),
+    holds,
+    grooves,
+    shots: [],
+    minions: [],
+    parts: [],
+    lamps: [],
+    lands: [],
+    here: 'suede',
+    checkpoint: groove,
+    score: 0,
+    combo: 0,
+    noise: { x: 0, y: 0, loud: 0, at: -9 },
+    events: [],
+    nextId: 1,
+    random: rng(7),
+  };
 }
 export function run(w: World, seconds: number, i: Partial<Intent> = {}, each?: () => void): GameEvent[] {
-  const from = w.events.length; let once = i; for (let n = Math.round(seconds / DT); n > 0; n--) { const q = { ...idle, ...once }; w.time += DT; updateParts(w, DT); updateTop(w, DT, q); updatePowers(w, DT, q); updateThrown(w, DT); once = { ...once, surge: false, wear: false }; each?.(); } return w.events.slice(from);
+  const from = w.events.length;
+  let once = i;
+  for (let n = Math.round(seconds / DT); n > 0; n--) {
+    const q = { ...idle, ...once };
+    w.time += DT;
+    updateParts(w, DT);
+    updateTop(w, DT, q);
+    updatePowers(w, DT, q);
+    updateThrown(w, DT);
+    once = { ...once, surge: false, wear: false };
+    each?.();
+  }
+  return w.events.slice(from);
 }
 export const has = (e: GameEvent[], type: GameEvent['type']): boolean => e.some((q) => q.type === type);
 /** Puts the top in the open, at a place and speed. */
-export function open(w: World, x: number, y: number, vx: number, vy: number): World { w.top = makeTop({ id: 'x', x, y: y + 1, r: 1, lane: 0, land: 'suede' }, 0); Object.assign(w.top, { mode: 'free', groove: undefined, x, y, vx, vy }); return w; }
+export function open(w: World, x: number, y: number, vx: number, vy: number): World {
+  w.top = makeTop({ id: 'x', x, y: y + 1, r: 1, lane: 0, land: 'suede' }, 0);
+  Object.assign(w.top, { mode: 'free', groove: undefined, x, y, vx, vy });
+  return w;
+}
 let made = 0;
-export function part(kind: PartKind, x: number, y: number, r: number, more: Partial<Part> = {}): Part { return { id: `${kind}${made++}`, kind, land: 'suede', x, y, r, x2: x, y2: y, angle: 0, lit: 0, at: -9, state: 0, ...more }; }
-export function shot(w: World, x: number, y: number, vx: number, vy: number, power?: Power): Shot { const q: Shot = { id: w.nextId++, x, y, vx, vy, r: 9, ...(power ? { power } : {}), mine: false, hot: false, strength: 1, age: 0, life: 9 }; w.shots.push(q); return q; }
+export function part(kind: PartKind, x: number, y: number, r: number, more: Partial<Part> = {}): Part {
+  return {
+    id: `${kind}${made++}`,
+    kind,
+    land: 'suede',
+    x,
+    y,
+    r,
+    x2: x,
+    y2: y,
+    angle: 0,
+    lit: 0,
+    at: -9,
+    state: 0,
+    ...more,
+  };
+}
+export function shot(w: World, x: number, y: number, vx: number, vy: number, power?: Power): Shot {
+  const q: Shot = {
+    id: w.nextId++,
+    x,
+    y,
+    vx,
+    vy,
+    r: 9,
+    ...(power ? { power } : {}),
+    mine: false,
+    hot: false,
+    strength: 1,
+    age: 0,
+    life: 9,
+  };
+  w.shots.push(q);
+  return q;
+}

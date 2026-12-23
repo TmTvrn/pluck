@@ -42,10 +42,26 @@
 import type { Hold, World } from '../../types.ts';
 import { HOLDS } from '../places.ts';
 import { KINDS, makeHold, update } from './common.ts';
-import { looker } from './looker.ts'; import { listener } from './listener.ts'; import { gulper } from './gulper.ts'; import { throb } from './throb.ts'; import { clutch } from './clutch.ts'; import { still } from './still.ts';
+import { looker } from './looker.ts';
+import { listener } from './listener.ts';
+import { gulper } from './gulper.ts';
+import { throb } from './throb.ts';
+import { clutch } from './clutch.ts';
+import { still } from './still.ts';
 Object.assign(KINDS, { looker, listener, gulper, throb, clutch, still });
-export { makeHold, damageCell, damageOrgan, stunOrgan, pullAt, markFree, recoverHold, mid } from './common.ts';
+export {
+  makeHold,
+  damageCell,
+  damageOrgan,
+  stunOrgan,
+  pullAt,
+  markFree,
+  recoverHold,
+  mid,
+} from './common.ts';
 export { traceHolds, traceHold, sweepCircle } from './geometry.ts';
 export { SPIRAL } from './listener.ts';
 export const makeHolds = (): Hold[] => HOLDS.map((h, i) => makeHold(h, i + 1));
-export function updateHolds(w: World, dt: number): void { for (const h of w.holds) update(w, h, dt); }
+export function updateHolds(w: World, dt: number): void {
+  for (const h of w.holds) update(w, h, dt);
+}

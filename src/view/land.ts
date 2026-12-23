@@ -10,9 +10,21 @@ import type { Frame } from './stage.ts';
 export { groundAt } from './land/shape.ts';
 export { aliveAt } from './land/wake.ts';
 export class LandView {
-  private growths?: Growths; private pieces: THREE.Group[] = [];
+  private growths?: Growths;
+  private pieces: THREE.Group[] = [];
   constructor(private scene: THREE.Scene) {}
   /** The land never changes shape, so it is built once and only its state is reset. */
-  reset(w: World): void { if (!this.growths) { this.growths = new Growths(this.scene); this.pieces = [buildGround(), buildRails(w)]; this.scene.add(...this.pieces); } updateWake(w); }
-  update(f: Frame, _e: readonly GameEvent[]): void { updateWake(f.w); for (const p of this.pieces) level(p, f.cam.distance, f.quality); this.growths?.update(f); }
+  reset(w: World): void {
+    if (!this.growths) {
+      this.growths = new Growths(this.scene);
+      this.pieces = [buildGround(), buildRails(w)];
+      this.scene.add(...this.pieces);
+    }
+    updateWake(w);
+  }
+  update(f: Frame, _e: readonly GameEvent[]): void {
+    updateWake(f.w);
+    for (const p of this.pieces) level(p, f.cam.distance, f.quality);
+    this.growths?.update(f);
+  }
 }
