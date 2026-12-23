@@ -1,39 +1,33 @@
-# TACET
+# UNSTILL
 
-*A castle was told to keep watch, and to keep singing, until someone answered. No one ever has.*
+*Something is holding everything still. It missed you.*
 
-![A moth outside a paper castle whose lit windows are singing](docs/play.png)
+![A spinning top riding steel rails around a rubber creature ringed with crystals](docs/play.png)
 
-A small browser game about taking a song apart. TypeScript, Canvas 2D and Web Audio; every shape and sound is made in code, and nothing but a typeface is imported.
+A browser action game about a spinning top in a soft, crystalline pinball world. TypeScript, three.js and Web Audio. Every model, texture and sound is made in code; only a typeface is imported.
 
 ## How it plays
 
-Every night a lantern walks the castle's three walls, and each lit window it passes calls out a note. Nobody in the valley can sleep. You are a moth, and moths can carry sound. You have no weapon; you have an answer.
+- **Ride.** Steel rails circle every Hold. Hold an arrow and you swing all the way round. Push outward to let go.
+- **Bounce.** Between them the world is a pinball table: bumpers, slings, flippers, wells, ramps. Everything you hit winds you up.
+- **Spin is everything.** It is your life, your strength and your score multiplier. Run out and you topple.
+- **Catch.** Hold **X** to catch the crystals a Hold throws. **Black glass can never be caught.** Catch one at the last moment and it is *hot*: stronger.
+- **Throw it or wear it.** Let go of X to throw, or press **C** while holding to use the last one on yourself.
+- **Free it.** Break through, hit the organ while it is open, and the land around it starts to move again.
 
-- **Hold** to open your wings. Notes that reach open wings are caught.
-- **Let go** to answer with everything you caught.
-- **Dart** out of the way when you have to.
-- Holding three notes while hurt, you can **eat the chord** to win back a light instead of answering with it.
-- Each note folds down one wall. Caught **at the last moment**, it folds two. A window answered in **its own colour** lets you through for nothing.
-- An answered window rests: it is gone from the attack *and* from the music.
-- When every window has its answer, the castle lies down flat and its eye asks alone. Answer it until it closes.
+| Crystal | Thrown | Worn |
+|---|---|---|
+| Push, orange cube | Breaks a cell | A shell that takes one hit |
+| Split, pink trillion | Shatters into three | Orbiting blades |
+| Bore, blue shard | Goes through cells | A dash through anything |
+| Burst, violet round | Blasts a gap | A shockwave that clears glass |
+| Mend, green clover | Stuns the organ | Winds you up |
 
-So the song is both the thing hurting you and your only ammunition. The safer you make the castle, the less you have to work with, and the last few notes are the hardest to get. *Tacet* is what a score says when an instrument is to stay silent.
-
-Things worth finding out for yourself: where to stand so three notes arrive as one chord, what happens when an answer goes all the way to the eye, and what the bat can and cannot hear.
-
-There are five movements, a morning that plays back the song you caught, and endless encores after that. Losing only restarts the movement. The score is how many turns of the lantern you needed; fewer is quieter.
+There are six Holds, each the organ of one enormous thing: an eye, an ear, a mouth, a heart, a hand, and then all of it.
 
 ## Controls
 
-| | Fly | Wings (hold, release) | Dart | Mend |
-|---|---|---|---|---|
-| Keyboard | arrows | `X` | `Z` | `C` |
-| Mouse | the moth follows the cursor | left button | quick click | right button |
-| Touch | drag on the left side | hold the right side | tap the right side | second tap while holding |
-| Gamepad | left stick | bottom button | right button | left button |
-
-`Space` also works as the wings, with a quick tap to dart, and WASD flies. `P` pauses, `M` mutes, `R` returns to the title. On the title, up and down choose between going on and starting over, and `X` confirms.
+Arrows ride and steer. **Z** surge, or flip a flipper. **X** catch and throw. **C** wear. `P` pause, `M` mute. Gamepads and touch work too.
 
 ## Working on it
 
@@ -43,18 +37,14 @@ npm ci && npm run dev
 
 | Command | What it does |
 |---|---|
-| `npm test` | Rules of the game, checked without a browser, including bots that finish every movement |
-| `npm run balance` | How three skill levels of bot fare in each movement |
-| `npm run build` | Typecheck and bundle to `dist/` |
-| `npm run capture` | Deterministic screenshots, a live smoke test and timings, into `captures/` (needs Playwright) |
+| `npm test` | Physics, parts, fights, layout and sound checks, plus a bot that plays the whole game to the ending |
+| `npm run balance` | How three skill levels of bot fare against each Hold |
+| `npm run check` | Formatting, folder layers and types |
+| `npm run build` | All of `check`, then bundle to `dist/` |
+| `npm run capture` | Plays every fight in a real browser and photographs it into `captures/` (needs Playwright) |
 
-- `src/score.ts`: the movements: rhythms, scales, which walls turn, how many lanterns. Start here to compose a castle.
-- `src/sim.ts`: the whole game with no drawing or sound in it. All tuning is in `TUNE`.
-- `src/audio.ts`: the instruments, the room, and the night you hear as the song thins.
-- `src/color.ts`: the colour script. Song is warm, rest is cool; each night has its own harmony and drains as windows are answered. `test/color.test.ts` holds every palette to readable contrast.
-- `src/view.ts`, `src/meadow.ts`: the paper, and the grass that shows the song.
-- `src/main.ts`, `src/input.ts`: words, saving, time and hands.
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) shows how the code is laid out and where to go to change something. [`docs/DESIGN.md`](docs/DESIGN.md) holds the world, the material and colour laws and the rules. [`docs/PLAYTEST.md`](docs/PLAYTEST.md) is what to look for when playing. The materials can be seen on their own at `/lookdev/` while the dev server runs; that page is not part of the build.
 
 ## Where it came from
 
-This repository began as *Star Castle*, a vector arcade shooter. That game is in the history up to commit `06be02e`, and its notes and artwork are in [`docs/archive`](docs/archive). What survives, in paper: walls that turn and sometimes turn back, a field that ripples with everything that crosses it, lanes that warn before they hurt, a hunter that punishes standing still, a burst of speed when you need one, and one very large ending.
+This repository has held three earlier games, all in its history: *Star Castle*, a vector shooter (`06be02e`, notes in [`docs/archive`](docs/archive)); *TACET*, a cut-paper music game (`0694306`); and *The Folded Sky*, a papercraft journey (`7be7c4b`). UNSTILL keeps the shooter's rings and impact, the catch and throw, and the ride round the rail.

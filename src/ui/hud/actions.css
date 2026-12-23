@@ -1,0 +1,69 @@
+.actions {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 17px;
+  text-shadow:
+    0 2px 0 var(--ink),
+    0 0 8px #1a0828cc;
+  white-space: nowrap;
+}
+
+.action kbd {
+  font-size: 18px;
+  opacity: 0.5;
+}
+
+.action[data-state='ready'] kbd {
+  opacity: 1;
+}
+
+/* The surge key fills from below as it recovers. */
+.surge kbd {
+  background-image: linear-gradient(0deg, var(--mint) calc(var(--ready, 1) * 100%), #8d7b8e 0);
+}
+
+.surge[data-state='ready'] kbd {
+  background-image: linear-gradient(#ffffff, #ffffff00 60%, #6b25601f);
+}
+
+.surge.no {
+  animation: no 0.25s;
+}
+
+.wear span {
+  padding: 0.2em 0.65em 0.26em;
+  border-radius: 1em;
+  background: var(--color);
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow:
+    inset 0 2px 1px #ffffff80,
+    0 3px 0 #1d0a29;
+}
+
+@keyframes no {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+
+@media (max-width: 760px) {
+  .actions {
+    gap: 8px;
+  }
+
+  .action {
+    font-size: 15px;
+  }
+}

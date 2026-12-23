@@ -1,0 +1,13 @@
+export { BUMPER, SLING } from './bumpers.ts';
+export { FLIPPER, flipperInReach, flipperTip, swingFlipper } from './flippers.ts';
+export type { Contact } from './part-behaviour.ts';
+export { RETURN_AFTER } from './returning.ts';
+export { rollOver } from './rolling.ts';
+export { SAUCER } from './saucers.ts';
+export { BONUS, awardPoints, spinMultiplier } from './scoring.ts';
+export { isSpringy, strikeByShot, strikeByTop } from './striking.ts';
+export { pushOutOfParts, traceParts } from './tracing.ts';
+export type { Touch } from './tracing.ts';
+export { updateParts } from './update-parts.ts';
+export { wellsOf } from './part-index.ts';
+export { addWellPull } from './wells.ts';

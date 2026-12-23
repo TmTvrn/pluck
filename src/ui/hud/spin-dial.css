@@ -1,0 +1,119 @@
+.dial {
+  position: relative;
+  width: 116px;
+  height: 116px;
+  filter: drop-shadow(0 5px 0 #1d0a29) drop-shadow(0 11px 9px #0a031266);
+}
+
+.dial svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dial .base {
+  fill: var(--slab);
+}
+
+.dial .track,
+.dial .fill {
+  fill: none;
+  stroke-width: 13;
+  stroke-linecap: round;
+  transform: rotate(135deg);
+}
+
+.dial .track {
+  stroke: #1c0b28;
+  stroke-dasharray: 3 4;
+}
+
+.dial .fill {
+  stroke: var(--mint);
+  transition: stroke 0.2s;
+}
+
+.dial .mark {
+  fill: var(--ivory);
+}
+
+.dial .knob circle {
+  fill: #e9dccf;
+}
+
+.dial .knob path {
+  stroke: #b39fa8;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.dial b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  place-content: center;
+  align-items: center;
+  color: var(--ink);
+  font-size: 32px;
+  line-height: 1;
+}
+
+.dial small {
+  font-size: 17px;
+  margin-right: 1px;
+}
+
+.dial[data-state='singing'] .fill {
+  stroke: #b8ffe9;
+}
+
+.dial[data-state='singing'] .knob circle {
+  fill: #c9fff0;
+}
+
+.dial[data-state='low'] .fill {
+  stroke: var(--warn);
+}
+
+.dial[data-state='low'] .knob circle {
+  fill: var(--warn);
+}
+
+.dial.hurt {
+  animation: wobble 0.5s;
+}
+
+.dial.sing {
+  animation: swell 0.4s;
+}
+
+@keyframes wobble {
+  20% {
+    transform: rotate(-13deg) scale(0.92);
+  }
+  45% {
+    transform: rotate(9deg);
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+}
+
+@media (max-width: 760px) {
+  .dial {
+    width: 88px;
+    height: 88px;
+  }
+
+  .dial b {
+    font-size: 24px;
+  }
+}
+
+@media (max-height: 520px) and (min-width: 761px) {
+  .dial {
+    width: 88px;
+    height: 88px;
+  }
+}

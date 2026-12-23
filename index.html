@@ -3,20 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1b266c" />
-    <meta name="description" content="A castle was told to keep singing until someone answered. You are a moth. Catch its song and give it back, one note at a time, until it can rest." />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232d3a8c'/%3E%3Cpath d='M32 26C24 12 8 12 6 20c-1 10 8 16 20 16-8 4-10 12-4 14s9-6 10-14c1 8 4 16 10 14s4-10-4-14c12 0 21-6 20-16C56 12 40 12 32 26z' fill='%23fff1d0'/%3E%3C/svg%3E" />
-    <title>TACET</title>
+    <meta name="theme-color" content="#2a1230" />
+    <meta
+      name="description"
+      content="A spinning top in a soft, crystalline pinball world. Catch what the Holds throw, and throw it back until they let go."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-32 -32 64 64'%3E%3Ccircle r='30' fill='%236b2560'/%3E%3Ccircle r='22' fill='%23fff4e4'/%3E%3Ccircle r='12' fill='none' stroke='%2325e0b0' stroke-width='6'/%3E%3Ccircle r='4' fill='%231a0828'/%3E%3C/svg%3E"
+    />
+    <title>Unstill</title>
   </head>
   <body>
-    <canvas id="stage" role="img" aria-label="A castle seen from above at night, singing. You are a moth. Move with the arrow keys or the mouse. Hold X or the mouse button to catch notes in your wings, and release to answer. Z darts. With three notes held, C eats them to win back a light. Answer every lit window, then the castle's eye, so it can sleep."></canvas>
-    <div id="ui">
-      <div id="title"><h1>Tacet</h1><p class="sub">A castle was told to keep singing until someone answered.</p><p class="press" id="press"></p><button type="button" id="again" hidden></button><button type="button" id="fresh" hidden>Begin again from I. Andante</button><p class="more" id="more"></p><p id="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> fly<br /><kbd>Z</kbd> dart <kbd>X</kbd> wings <kbd>C</kbd> mend</p></div>
-      <div id="card"><p class="num"></p><h2></h2><p class="sub"></p></div>
-      <p id="caption" role="status" aria-live="polite"></p>
-      <div id="lights" aria-label="lights left"></div>
-      <p id="count"></p>
-    </div>
+    <canvas id="stage" role="img" aria-label="Unstill, an action game about a spinning top."></canvas>
+    <div id="ui"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

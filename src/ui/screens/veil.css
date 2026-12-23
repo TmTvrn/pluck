@@ -1,0 +1,12 @@
+.veil {
+  position: absolute;
+  inset: 0;
+  background: #1a0828;
+  opacity: 0;
+  transition: opacity 0.55s;
+}
+
+.veil[data-on='1'] {
+  opacity: 1;
+  transition-duration: 0.4s;
+}

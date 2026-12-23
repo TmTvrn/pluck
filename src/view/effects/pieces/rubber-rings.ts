@@ -1,0 +1,126 @@
+// Soft rubber rings: a fat bead that runs out along the ground and thins to nothing.
+import * as THREE from 'three';
+import { withRipples } from '../../ground/index.ts';
+import { matte, patchShader } from '../../materials/index.ts';
+import { InstanceList } from './instance-list.ts';
+import { tint } from './colors.ts';
+
+const MOST_RINGS = 14;
+const SIDES_AROUND = 72;
+const SIDES_ACROSS = 6;
+
+export interface RubberRing {
+  x: number;
+  y: number;
+  height: number;
+  /** Radius at the start, and at the end. */
+  from: number;
+  to: number;
+  /** How fat the bead is. */
+  thickness: number;
+  life: number;
+  color: string;
+  delay?: number;
+}
+
+interface RunningRing extends RubberRing {
+  age: number;
+}
+
+const matrix = new THREE.Matrix4();
+
+export class RubberRings {
+  private readonly instances: InstanceList;
+  /** Radius, half width and height of each bead. */
+  private readonly beads: THREE.InstancedBufferAttribute;
+  private readonly rings: RunningRing[] = [];
+
+  constructor(scene: THREE.Object3D) {
+    this.instances = new InstanceList(scene, flatRibbon(), beadStuff(), MOST_RINGS);
+    this.beads = this.instances.addInput('aBead', 3);
+  }
+
+  clear(): void {
+    this.rings.length = 0;
+    this.instances.hide();
+  }
+
+  /** When there are too many, the oldest gives way. */
+  add(ring: RubberRing): void {
+    if (this.rings.length >= MOST_RINGS) this.rings.shift();
+    this.rings.push({ ...ring, age: -(ring.delay ?? 0) });
+  }
+
+  update(dt: number): void {
+    if (!this.rings.length && !this.instances.isShown) return;
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const ring = this.rings[i]!;
+      ring.age += dt;
+      if (ring.age >= ring.life) this.rings.splice(i, 1);
+    }
+    this.instances.begin();
+    for (const ring of this.rings) if (ring.age >= 0) this.draw(ring);
+    this.instances.end();
+  }
+
+  private draw(ring: RunningRing): void {
+    const progress = ring.age / ring.life;
+    const travelled = 1 - (1 - progress) ** 3;
+    const width = ring.thickness * 0.72 * (1 - progress) ** 0.75 * Math.min(1, 0.5 + progress * 8);
+    const radius = Math.max(width, ring.from + (ring.to - ring.from) * travelled);
+    matrix.makeTranslation(ring.x, ring.height + 1.5, ring.y);
+    const { r, g, b } = tint(ring.color);
+    this.beads.setXYZ(this.instances.add(matrix, r, g, b), radius, width, width * 0.95);
+  }
+}
+
+/** A strip whose x is the angle round the ring and whose y (0..1) runs over the bead. The shader bends it into shape. */
+function flatRibbon(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const triangles: number[] = [];
+  const row = SIDES_ACROSS + 1;
+  for (let i = 0; i <= SIDES_AROUND; i++)
+    for (let j = 0; j <= SIDES_ACROSS; j++) {
+      positions.push((i / SIDES_AROUND) * Math.PI * 2, j / SIDES_ACROSS, 0);
+      normals.push(0, 1, 0);
+    }
+  for (let i = 0; i < SIDES_AROUND; i++)
+    for (let j = 0; j < SIDES_ACROSS; j++) {
+      const corner = i * row + j;
+      triangles.push(corner, corner + row, corner + 1, corner + 1, corner + row, corner + row + 1);
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setIndex(triangles);
+  return geometry;
+}
+
+function beadStuff(): THREE.Material {
+  const rubber = matte({ color: '#ffffff', surface: 'rubber', scale: 0.5, glow: '#e8c0a8' });
+  return patchShader(withRipples(rubber), {
+    name: 'bead',
+    vertex: {
+      after: { common: BEAD_HEAD, begin_vertex: BEND_POSITION },
+      instead: { beginnormal_vertex: BEND_NORMAL },
+    },
+  });
+}
+
+const BEAD_HEAD = /* glsl */ `
+attribute vec3 aBead; // radius, half width, height
+`;
+
+const BEND_NORMAL = /* glsl */ `
+float around = position.x;
+float across = position.y * 3.14159;
+vec3 outward = vec3(cos(around), 0., sin(around));
+vec3 objectNormal = normalize(-outward * cos(across) * aBead.z + vec3(0., sin(across) * aBead.y, 0.));
+`;
+
+/** From here on `position` means the bent strip, so that the grain of the rubber is laid on that and not on the flat one. */
+const BEND_POSITION = /* glsl */ `
+transformed = outward * (aBead.x - cos(across) * aBead.y) + vec3(0., sin(across) * aBead.z, 0.);
+#define position transformed
+`;

@@ -1,0 +1,108 @@
+.title {
+  --logo-size: clamp(60px, 9.4vw, 142px);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 0 0 2vh max(40px, 5.4vw);
+  transition: opacity 0.5s;
+  background: linear-gradient(90deg, #1a0828e6, #1a0828a6 30%, #1a082800 60%);
+}
+
+.title[data-on='0'] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.5s,
+    visibility 0s 0.5s;
+}
+
+.title > p {
+  max-width: 27em;
+  font-size: 20px;
+  line-height: 1.45;
+  text-shadow: 0 2px 0 var(--ink);
+  text-wrap: balance;
+}
+
+.title nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.title button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 22px 15px;
+  border: 0;
+  border-radius: 28px;
+  color: var(--ivory);
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    translate 0.2s,
+    background-color 0.2s;
+}
+
+.title button kbd {
+  visibility: hidden;
+}
+
+.title button[aria-current] {
+  background-color: var(--mint);
+  color: var(--ink);
+  translate: 10px 0;
+}
+
+.title button[aria-current] kbd {
+  visibility: visible;
+}
+
+.title button:focus-visible {
+  outline: 3px solid var(--ivory);
+  outline-offset: 4px;
+}
+
+@media (max-width: 760px) {
+  .title {
+    align-items: center;
+    justify-content: flex-start;
+    padding: 9vh 20px 0;
+    text-align: center;
+    background: linear-gradient(#1a0828c2, #1a082880 46%, #1a082800 66%);
+    gap: 16px;
+    --logo-size: 15.7vw;
+  }
+
+  .title > p {
+    font-size: 17px;
+  }
+
+  .title nav {
+    align-items: center;
+  }
+
+  .title button[aria-current] {
+    translate: none;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 700px) {
+  .title .legend {
+    display: none;
+  }
+}
+
+@media (max-height: 520px) and (min-width: 761px) {
+  .title {
+    gap: 14px;
+  }
+}

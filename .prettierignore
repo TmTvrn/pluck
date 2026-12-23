@@ -1,0 +1,6 @@
+dist
+captures
+gauntlet
+docs
+*.md
+package-lock.json

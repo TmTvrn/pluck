@@ -1,0 +1,11 @@
+export { bakeStudio } from './baked-studio.ts';
+export { crystal } from './crystal.ts';
+export { LIGHT_UNIFORMS } from './light-uniforms.ts';
+export { matte } from './matte.ts';
+export type { MatteOptions } from './matte.ts';
+export { patchShader } from './patch-shader.ts';
+export type { ShaderPatch } from './patch-shader.ts';
+export { steel } from './steel.ts';
+export { STUDIO_GLSL } from './studio.glsl.ts';
+export { SURFACE_ID } from './surface-textures.ts';
+export { SURFACE_GLSL, surfaceUniforms } from './surface.glsl.ts';

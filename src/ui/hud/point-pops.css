@@ -1,0 +1,36 @@
+.pop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 24px;
+  opacity: 0;
+  transform: translate(calc(var(--x) - 50%), var(--y));
+  text-shadow:
+    0 2px 0 var(--ink),
+    0 4px 8px #1a0828aa;
+}
+
+.pop[data-on='1'] {
+  animation: pop 1s forwards;
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    scale: 0.5;
+  }
+  15% {
+    opacity: 1;
+    scale: 1.15;
+  }
+  30% {
+    scale: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -46px;
+  }
+}

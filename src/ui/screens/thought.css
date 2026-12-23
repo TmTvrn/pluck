@@ -1,0 +1,43 @@
+.thought {
+  position: absolute;
+  left: 50%;
+  top: 85%;
+  width: min(900px, 88vw);
+  transform: translate(-50%, -50%);
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(22px, 3.6vmin, 34px);
+  line-height: 1.35;
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 4px 22px #1a0828;
+  transition: opacity 0.8s;
+}
+
+/* A soft darkness behind the words, so that they read over anything. */
+.thought::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 100vw;
+  height: 320px;
+  transform: translate(-50%, -42%);
+  background: radial-gradient(closest-side, #1a0828d9, #1a082899 45%, #1a082800);
+}
+
+.thought[data-on='0'] {
+  opacity: 0;
+}
+
+/* The last one comes slowly. */
+[data-phase='ending'] .thought {
+  transition-duration: 2.4s;
+}
+
+@media (max-width: 760px) {
+  .thought {
+    top: 72%;
+  }
+}
