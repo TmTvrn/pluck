@@ -1,6 +1,7 @@
 // Lumps: sit still beside a waking Hold and it sends something you cannot sit still for.
 import { angleOf, clamp, pointAt, turnToward } from '../../math/index.ts';
 import type { Hold, HoldKind, Minion, World } from '../../model/index.ts';
+import { privateNotes } from '../../model/index.ts';
 import { holdById } from '../holds/index.ts';
 import { addMinion, announce, crumple } from './minions.ts';
 
@@ -33,7 +34,7 @@ const ACCELERATION = 230;
 const TURN_RATE = 2;
 const LIFE = 4.8;
 
-const warningLeft = new WeakMap<Minion, number>();
+const warningOf = privateNotes((_: Minion) => ({ left: WARNING }));
 
 interface CampWatch {
   /** Where you have lately been. */
@@ -42,13 +43,17 @@ interface CampWatch {
   campedFor: number;
   cooldown: number;
 }
-const watches = new WeakMap<World, CampWatch>();
+const watchOf = privateNotes(({ top }: World): CampWatch => ({
+  x: top.x,
+  y: top.y,
+  campedFor: 0,
+  cooldown: 0,
+}));
 
 export function sendLumps(world: World, dt: number): void {
   const { top } = world;
   // Made on the first tick of all, before play, so that riding round the title counts as having moved.
-  let watch = watches.get(world);
-  if (!watch) watches.set(world, (watch = { x: top.x, y: top.y, campedFor: 0, cooldown: 0 }));
+  const watch = watchOf(world);
   if (world.phase !== 'play') return;
   const strayed = followTop(world, watch, dt);
   watch.cooldown = Math.max(0, watch.cooldown - dt);
@@ -101,7 +106,6 @@ function addLump(world: World, hold: Hold): void {
   const facing = angleOf(world.top.x - hold.x, world.top.y - hold.y);
   const { x, y } = pointAt(hold, facing, hold.organ.r + ORGAN_GAP);
   const lump = addMinion(world, 'lump', { x, y, facing, mode: 'warning', homeId: hold.id });
-  warningLeft.set(lump, WARNING);
   announce(world, lump);
 }
 
@@ -117,15 +121,15 @@ function swellBesideOrgan(world: World, lump: Minion, dt: number): void {
     crumple(world, lump);
     return;
   }
-  const waitLeft = warningLeft.get(lump)! - dt;
-  warningLeft.set(lump, waitLeft);
-  lump.flash = clamp(1 - waitLeft / WARNING, 0, 1);
-  if (waitLeft > AIM_FIXED)
+  const warning = warningOf(lump);
+  warning.left -= dt;
+  lump.flash = clamp(1 - warning.left / WARNING, 0, 1);
+  if (warning.left > AIM_FIXED)
     lump.facing = turnToward(lump.facing, angleOf(top.x - hold.x, top.y - hold.y), 2.4 * dt);
   const place = pointAt(hold, lump.facing, hold.organ.r + ORGAN_GAP);
   lump.x = place.x;
   lump.y = place.y;
-  if (waitLeft > 0) return;
+  if (warning.left > 0) return;
   lump.mode = 'hunting';
   lump.age = 0;
   lump.vx = Math.sin(lump.facing) * SPEED;

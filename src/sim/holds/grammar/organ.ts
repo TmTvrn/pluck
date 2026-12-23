@@ -1,5 +1,5 @@
 // The organ: striking it, stunning it, the phases it goes through, and its letting go.
-import type { Hold, World } from '../../../model/index.ts';
+import type { Hold, Organ, World } from '../../../model/index.ts';
 import { TOP_RADIUS } from '../../top/index.ts';
 import { cancel } from './acts.ts';
 import { behaviourOf } from './behaviour.ts';
@@ -10,7 +10,7 @@ import { recallShots } from './shots.ts';
 import { sayNow } from './speech.ts';
 import { wake } from './waking.ts';
 
-/** Less open than this, it cannot be hurt. */
+/** No more open than this, it counts as shut. */
 const SHUT = 0.35;
 /** A blow during a wind-up counts double, up to a point, and stuns for this long. */
 const COUNTER_MOST = 6;
@@ -20,12 +20,17 @@ const PHASE_REST = 1.3;
 const PHASE_STUN = 0.6;
 const PHASE_REGROWN = 0.45;
 
+export const isOrganOpen = (organ: Organ): boolean => organ.open > SHUT;
+
+/** An organ takes harm while it is open wide enough, or stunned. */
+export const canBeHurt = (organ: Organ): boolean => isOrganOpen(organ) || organ.stunLeft > 0;
+
 export function damageOrgan(world: World, hold: Hold, amount: number, x: number, y: number): void {
   const { organ } = hold;
   const behaviour = behaviourOf(hold);
   if (hold.freedAt !== undefined || amount <= 0) return;
   wake(world, hold);
-  if (organ.open <= SHUT && organ.stunLeft <= 0) {
+  if (!canBeHurt(organ)) {
     world.events.push({ type: 'organ-shut', holdId: hold.id, x, y });
     behaviour.shut?.(world, hold);
     return;

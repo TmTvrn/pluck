@@ -1,6 +1,7 @@
 // A Hold lets go: the land about it wakes, and the next lands swing open.
 import { smoothstep } from '../../math/index.ts';
 import type { Hold, Land, World } from '../../model/index.ts';
+import { privateNotes } from '../../model/index.ts';
 import { holdById } from '../holds/index.ts';
 import { LAND_SPECS } from '../layout/index.ts';
 import { addSpin } from '../top/index.ts';
@@ -18,12 +19,14 @@ const OPENING_TIME = 1.5;
 /** Spin given back for freeing a Hold. */
 const FREEING_SPIN = 0.4;
 
-const openings = new WeakMap<World, { land: Land; startsAt: number }[]>();
-
-const openingsOf = (world: World): { land: Land; startsAt: number }[] => openings.get(world) ?? [];
+interface Opening {
+  land: Land;
+  startsAt: number;
+}
+const plansOf = privateNotes((): { openings: Opening[] } => ({ openings: [] }));
 
 /** Lands swinging open in this freeing. */
-export const openingLands = (world: World): Land[] => openingsOf(world).map(({ land }) => land);
+export const openingLands = (world: World): Land[] => plansOf(world).openings.map(({ land }) => land);
 
 export function beginFreeing(world: World, hold: Hold): void {
   world.phase = 'freeing';
@@ -37,12 +40,12 @@ export function beginFreeing(world: World, hold: Hold): void {
   addSpin(world, FREEING_SPIN);
   const land = landById(world, hold.land);
   land.done = land.holds.every((id) => isFree(holdById(world, id)!));
-  openings.set(world, planOpenings(world));
+  plansOf(world).openings = planOpenings(world);
   const outerRail = world.rails.filter((rail) => rail.holdId === hold.id).at(-1);
   if (outerRail) world.checkpoint = outerRail.id;
 }
 
-function planOpenings(world: World): { land: Land; startsAt: number }[] {
+function planOpenings(world: World): Opening[] {
   return LAND_SPECS.map((spec) => ({ land: landById(world, spec.id), after: spec.after }))
     .filter(({ land, after }) => land.open === 0 && after.every((landId) => landById(world, landId).done))
     .map(({ land }, i) => ({ land, startsAt: FIRST_OPENING + i * BETWEEN_OPENINGS }));
@@ -54,7 +57,7 @@ export function continueFreeing(world: World): void {
   for (const land of world.lands)
     if (land.done && land.moving < 1)
       land.moving = Math.max(land.moving, smoothstep((world.phaseTime - 0.5) / (FREEING_TIME - 0.7)));
-  for (const { land, startsAt } of openingsOf(world)) {
+  for (const { land, startsAt } of plansOf(world).openings) {
     const t = (world.phaseTime - startsAt) / OPENING_TIME;
     if (land.open === 0 && t > 0) world.events.push({ type: 'open-land', land: land.id });
     land.open = t <= 0 ? 0 : Math.max(0.001, smoothstep(t));
@@ -63,9 +66,9 @@ export function continueFreeing(world: World): void {
 }
 
 function endFreeing(world: World): void {
-  for (const { land } of openingsOf(world)) land.open = 1;
+  for (const { land } of plansOf(world).openings) land.open = 1;
   for (const land of world.lands) if (land.done) land.moving = 1;
-  openings.delete(world);
+  plansOf(world).openings = [];
   replanRoute(world);
   const isLast = world.holds.every(isFree);
   world.phase = isLast ? 'ending' : 'play';

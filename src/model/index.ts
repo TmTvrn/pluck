@@ -5,6 +5,7 @@ export * from './holds.ts';
 export * from './hostiles.ts';
 export * from './lands.ts';
 export * from './powers.ts';
+export * from './private-notes.ts';
 export * from './rails.ts';
 export * from './table.ts';
 export * from './top.ts';

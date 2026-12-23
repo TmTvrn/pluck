@@ -2,6 +2,7 @@
 import type { Vec } from '../../math/index.ts';
 import { TAU, angleOf, clamp, mod, pointAt, shortestTurn, stepToward } from '../../math/index.ts';
 import type { Hold, HoldKind, Minion, Top, World } from '../../model/index.ts';
+import { privateNotes } from '../../model/index.ts';
 import { cellCentre, holdById, pullAt } from '../holds/index.ts';
 import { addMinion, announce, crumple } from './minions.ts';
 
@@ -48,21 +49,21 @@ interface Mind {
   waitLeft: number;
   turnRate: number;
 }
-const minds = new WeakMap<Minion, Mind>();
-const nextMoteIn = new WeakMap<Hold, number>();
+const mindOf = privateNotes((_: Minion): Mind => ({ cell: 0, waitLeft: DOCKED, turnRate: 0 }));
+const nextMoteOf = privateNotes((_: Hold) => ({ waitLeft: FIRST_AFTER }));
 
 export function sendMotes(world: World, dt: number): void {
   for (const hold of world.holds) {
     const plan = hold.awake ? PLANS[hold.kind]?.[hold.organ.phase] : undefined;
     if (!plan) continue;
-    const wait = (nextMoteIn.get(hold) ?? FIRST_AFTER) - dt;
-    nextMoteIn.set(hold, wait);
-    if (wait > 0) continue;
+    const nextMote = nextMoteOf(hold);
+    nextMote.waitLeft -= dt;
+    if (nextMote.waitLeft > 0) continue;
     if (countMotes(world, hold) >= plan.most) {
-      nextMoteIn.set(hold, LOOK_AGAIN_AFTER);
+      nextMote.waitLeft = LOOK_AGAIN_AFTER;
       continue;
     }
-    nextMoteIn.set(hold, plan.every);
+    nextMote.waitLeft = plan.every;
     dockMote(world, hold);
   }
 }
@@ -78,7 +79,7 @@ function dockMote(world: World, hold: Hold): void {
   if (cell < 0) return;
   const { x, y, angle } = perchOn(hold, cell);
   const mote = addMinion(world, 'mote', { x, y, facing: angle, mode: 'docked', homeId: hold.id });
-  minds.set(mote, { cell, waitLeft: DOCKED, turnRate: 0 });
+  mindOf(mote).cell = cell;
   announce(world, mote);
 }
 
@@ -114,7 +115,7 @@ function perchOn(hold: Hold, index: number): Vec & { angle: number } {
 }
 
 export function moveMote(world: World, mote: Minion, dt: number): void {
-  const mind = minds.get(mote)!;
+  const mind = mindOf(mote);
   if (mote.mode === 'docked' || mote.mode === 'warning') ride(world, mote, mind, dt);
   else hunt(world, mote, mind, dt);
 }

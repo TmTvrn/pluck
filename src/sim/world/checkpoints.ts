@@ -1,7 +1,8 @@
 // The rail a topple sends you back to.
 import type { Hold, Rail, World } from '../../model/index.ts';
 import { holdById } from '../holds/index.ts';
-import { isFree, railById } from './lookup.ts';
+import { railById } from '../top/index.ts';
+import { isFree } from './lookup.ts';
 
 export const START_RAIL = 'looker:1';
 

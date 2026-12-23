@@ -1,5 +1,6 @@
 // What the journey makes of what has just happened: points, checkpoints, and a Hold letting go.
 import type { GameEvent, World } from '../../model/index.ts';
+import { privateNotes } from '../../model/index.ts';
 import { holdById } from '../holds/index.ts';
 import { awardPoints } from '../table/index.ts';
 import { rememberQuietRailNear, rememberRail } from './checkpoints.ts';
@@ -50,12 +51,11 @@ interface Bookmark {
   list: readonly GameEvent[];
   read: number;
 }
-const bookmarks = new WeakMap<World, Bookmark>();
+const bookmarkOf = privateNotes((world: World): Bookmark => ({ list: world.events, read: 0 }));
 
 /** The events may be carried off between ticks, or left to pile up: either way each is heeded once. */
-function bookmarkOf(world: World): Bookmark {
-  let bookmark = bookmarks.get(world);
-  if (!bookmark) bookmarks.set(world, (bookmark = { list: world.events, read: 0 }));
+function openBookmark(world: World): Bookmark {
+  const bookmark = bookmarkOf(world);
   if (bookmark.list !== world.events) {
     bookmark.list = world.events;
     bookmark.read = 0;
@@ -65,7 +65,7 @@ function bookmarkOf(world: World): Bookmark {
 
 /** True if the top was toppled. Events raised here are left for the next tick. */
 export function heedEvents(world: World): boolean {
-  const bookmark = bookmarkOf(world);
+  const bookmark = openBookmark(world);
   const upTo = world.events.length;
   let toppled = false;
   for (; bookmark.read < upTo; bookmark.read++) {

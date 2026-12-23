@@ -2,9 +2,10 @@
 import type { Vec } from '../../math/index.ts';
 import { angleOf, followShare, pointAt, turnToward } from '../../math/index.ts';
 import type { Minion, World } from '../../model/index.ts';
-import { railUnderTop } from '../holds/index.ts';
+import { privateNotes } from '../../model/index.ts';
 import type { BurrPost } from '../layout/index.ts';
 import { BURR_POSTS } from '../layout/index.ts';
+import { riddenRail } from '../top/index.ts';
 import { addMinion } from './minions.ts';
 
 /** Seconds before a post sends another. */
@@ -42,12 +43,10 @@ interface PostWatch {
   burr?: Minion;
   waitLeft: number;
 }
-const watches = new WeakMap<World, PostWatch[]>();
+const watchesOf = privateNotes((_: World): PostWatch[] => BURR_POSTS.map((post) => ({ post, waitLeft: 0 })));
 
 export function sendBurrs(world: World, dt: number): void {
-  let posts = watches.get(world);
-  if (!posts) watches.set(world, (posts = BURR_POSTS.map((post) => ({ post, waitLeft: 0 }))));
-  for (const watch of posts) {
+  for (const watch of watchesOf(world)) {
     // The wait runs from when the last one went.
     if (watch.burr && world.minions.includes(watch.burr)) {
       watch.waitLeft = AGAIN_AFTER;
@@ -148,5 +147,5 @@ function canSeeTop(world: World, burr: Minion): boolean {
   if (world.phase !== 'play' || top.safeFor > 0) return false;
   if (Math.hypot(top.x - burr.x, top.y - burr.y) >= SIGHT) return false;
   // A Hold's rails belong to the Hold.
-  return railUnderTop(world)?.holdId === undefined;
+  return riddenRail(world)?.holdId === undefined;
 }

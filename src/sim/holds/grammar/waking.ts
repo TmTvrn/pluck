@@ -1,9 +1,9 @@
 // Noticing you, losing interest, and lying down again.
 import type { Hold, World } from '../../../model/index.ts';
+import { riddenRail } from '../../top/index.ts';
 import { cancel } from './acts.ts';
 import { behaviourOf } from './behaviour.ts';
 import { memoryOf } from './memory.ts';
-import { railUnderTop } from './senses.ts';
 import { recallShots } from './shots.ts';
 import { say } from './speech.ts';
 
@@ -37,7 +37,7 @@ function settle(world: World, hold: Hold): void {
 /** Wakes or settles it, by how far off the top is. */
 export function noticeTop(world: World, hold: Hold, distance: number, dt: number): void {
   const memory = memoryOf(hold);
-  const isWithin = (reach: number): boolean => distance < reach || railUnderTop(world)?.holdId === hold.id;
+  const isWithin = (reach: number): boolean => distance < reach || riddenRail(world)?.holdId === hold.id;
   if (!hold.awake) {
     if (isWithin(WAKE_WITHIN) && isLandOpen(world, hold)) wake(world, hold);
   } else if (isWithin(LEAVE_BEYOND)) memory.away = 0;

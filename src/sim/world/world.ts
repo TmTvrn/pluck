@@ -1,13 +1,14 @@
 // The journey, one tick at a time: what the world does in each phase of the game.
 import type { Intent, Phase, World } from '../../model/index.ts';
 import { landAt } from '../layout/index.ts';
-import { updateTop } from '../top/index.ts';
+import { updateTop } from '../movement/index.ts';
 import { keepInBounds } from './edges.ts';
 import { continueFreeing } from './freeing.ts';
 import { openGates } from './gates.ts';
 import { heedEvents } from './heed-events.ts';
 import { replanRoute, updateLamps } from './lamps.ts';
-import { landById, railById } from './lookup.ts';
+import { riddenRail } from '../top/index.ts';
+import { landById } from './lookup.ts';
 import { fallOver, lieDown } from './toppling.ts';
 
 const HANDS_OFF: Intent = { x: 0, y: 0, field: false, surge: false, wear: false };
@@ -62,7 +63,7 @@ function noticeNewLand(world: World): void {
 /** Nobody at the controls: round and round, unhurried. */
 function driftAlong(world: World): void {
   const top = world.top;
-  const rail = top.mode === 'rail' ? railById(world, top.railId) : undefined;
+  const rail = riddenRail(world);
   if (!rail) return;
   const orbit = DRIFT_SPEED / rail.r;
   if (Math.abs(top.orbit) < orbit) top.orbit = orbit * (Math.sign(top.orbit) || 1);

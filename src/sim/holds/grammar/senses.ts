@@ -1,7 +1,8 @@
 // What a Hold knows of the top.
 import type { Vec } from '../../../math/index.ts';
 import { angleOf, pointAt, shortestTurn, turnToward } from '../../../math/index.ts';
-import type { Cell, Hold, Rail, World } from '../../../model/index.ts';
+import type { Cell, Hold, World } from '../../../model/index.ts';
+import { riddenRail } from '../../top/index.ts';
 import { angleFrom, cellCentre } from './body.ts';
 
 /** Share of your speed a Hold allows for when it aims ahead of you: never quite enough. */
@@ -22,16 +23,11 @@ export function faceAngle(hold: Hold, angle: number, step: number): void {
 export const faceTop = (world: World, hold: Hold, step: number): void =>
   faceAngle(hold, bearing(world, hold), step);
 
-/** The rail the top is riding. */
-export function railUnderTop({ top, rails }: World): Rail | undefined {
-  return top.mode === 'rail' ? rails.find((rail) => rail.id === top.railId) : undefined;
-}
-
 /** Where the top will roughly be: along its rail if it rides one, straight on if it is loose. */
 export function predictTop(world: World, seconds: number): Vec {
   const top = world.top;
   const ahead = Math.min(FORESIGHT, seconds) * LEAD;
-  const rail = railUnderTop(world);
+  const rail = riddenRail(world);
   if (rail && !rail.spiral) return pointAt(rail, top.angle + top.orbit * ahead, rail.r);
   return { x: top.x + top.vx * ahead, y: top.y + top.vy * ahead };
 }

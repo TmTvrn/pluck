@@ -2,7 +2,8 @@
 // shots light up when a flipper is in reach, and sets fill as you clear them.
 import { TAU, clamp } from '../../math/index.ts';
 import type { Hold, Lamp, Land, Part, World } from '../../model/index.ts';
-import { holdById } from '../holds/index.ts';
+import { privateNotes } from '../../model/index.ts';
+import { holdById, isOrganOpen } from '../holds/index.ts';
 import { LAMP_JOBS } from '../layout/index.ts';
 import { flipperInReach } from '../table/index.ts';
 import { isFree, landById } from './lookup.ts';
@@ -44,15 +45,7 @@ interface LampBoard {
   replanIn: number;
 }
 
-const boards = new WeakMap<World, LampBoard>();
-
-function boardOf(world: World): LampBoard {
-  let board = boards.get(world);
-  if (!board) boards.set(world, (board = makeBoard(world)));
-  return board;
-}
-
-function makeBoard(world: World): LampBoard {
+const boardOf = privateNotes((world: World): LampBoard => {
   const board: LampBoard = {
     roads: new Map(),
     rings: new Map(),
@@ -78,7 +71,7 @@ function makeBoard(world: World): LampBoard {
     }
   });
   return board;
-}
+});
 
 /** Adds a lamp to the group under `key`, which its first lamp begins. */
 function gather<K, G extends object, L>(groups: Map<K, G & { lamps: L[] }>, key: K, group: G, lamp: L): void {
@@ -144,7 +137,7 @@ function lightRing({ hold, land, lamps }: RingLamps, time: number): void {
   else if (land.open < 1) for (const { lamp } of lamps) glow(lamp, 0);
   else if (!hold.awake)
     for (const { lamp, turn } of lamps) glow(lamp, 0.1 + 0.6 * flash(time * 0.45 - turn * 2));
-  else if (organ.open > 0.35) for (const { lamp } of lamps) glow(lamp, 1);
+  else if (isOrganOpen(organ)) for (const { lamp } of lamps) glow(lamp, 1);
   else
     for (const { lamp, turn } of lamps) {
       // A wind-up spreads round the ring from the side it faces.
