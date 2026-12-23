@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Plays the whole game in a real browser with the test pilot, photographing each land and Hold.
 //   node scripts/capture.mjs [outDir] [name filter]     (needs Playwright; software 3D, so timings mean nothing)
+// Several can run at once with different filters, which is much faster than one doing everything.
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'); const out = resolve(process.argv[2] ?? join(root, 'captures')); const only = process.argv[3]; mkdirSync(out, { recursive: true });
-const server = await createServer({ root, server: { port: 4392, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' }); await server.listen(); const base = 'http://127.0.0.1:4392/';
+const server = await createServer({ root, server: { port: 4392 + process.pid % 900, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' }); await server.listen(); const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const errors = []; const report = {};
 const open = async (query, o = {}) => { const p = await browser.newPage({ viewport: { width: 1280, height: 800 }, ...o }); p.on('pageerror', (e) => errors.push(String(e.stack))); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 600)); }); await p.goto(base + query); await p.waitForFunction(() => document.fonts.status === 'loaded'); return p; };
 const all = { looker: [], listener: ['looker'], gulper: ['looker'], throb: ['looker'], clutch: ['looker'], still: ['looker', 'listener', 'gulper', 'throb', 'clutch'] };
@@ -25,4 +26,4 @@ const jobs = Object.entries(all).map(([h, f]) => [h, () => chapter(h, f)]);
 jobs.unshift(['title', async () => { const p = await open(''); await p.waitForTimeout(4000); await p.screenshot({ path: join(out, 'title.png') }); await p.keyboard.press('KeyX'); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(3000); await p.keyboard.up('ArrowRight'); await p.screenshot({ path: join(out, 'live.png') }); await p.close(); }]);
 jobs.push(['phone', async () => { const p = await open('?qa=1', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); await p.evaluate(() => { __un.load(); __un.step(3, { x: 1 }, false); __un.step(0.1); }); await p.waitForTimeout(2500); await p.screenshot({ path: join(out, 'phone.png') }); await p.close(); }]);
 const todo = jobs.filter(([n]) => !only || n.includes(only)); const work = async () => { for (let j; (j = todo.shift());) await j[1](); }; await Promise.all([work(), work(), work()]);
-report.errors = errors; writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1)); console.log('errors', errors.length, errors.slice(0, 3)); await browser.close(); await server.close(); process.exit(errors.length ? 1 : 0);
+report.errors = errors; writeFileSync(join(out, `report${only ? `-${only}` : ''}.json`), JSON.stringify(report, null, 1)); console.log('errors', errors.length, errors.slice(0, 3)); await browser.close(); await server.close(); process.exit(errors.length ? 1 : 0);

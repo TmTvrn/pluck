@@ -15,7 +15,7 @@ export class Stage {
   private key = new THREE.DirectionalLight('#fff', 3); private hemi = new THREE.HemisphereLight('#fff', '#fff', 0.75); private air = air(); private looks: { a: Air }[] = []; private near = new Float32Array(8); private fog = new THREE.Fog('#000', 1, 2); private dome: THREE.Mesh; private spot = new THREE.Vector3();
   private far = { value: new THREE.Color() }; private high = { value: new THREE.Color() }; private low = { value: new THREE.Color() }; private grey = new THREE.Color();
   // The lens: everything is drawn to one target, then printed with soft edges, a gentle vignette and grain.
-  private film?: THREE.WebGLRenderTarget; private print: THREE.ShaderMaterial; private sheet = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private settled = 0; private slow = 0.016;
+  private film?: THREE.WebGLRenderTarget; private print: THREE.ShaderMaterial; private sheet = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private settled = 0; private slow = 0.016; private late = false;
   constructor(canvas: HTMLCanvasElement) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
     const s = this.scene; s.environment = studio(r); s.fog = this.fog; this.key.castShadow = true; this.key.shadow.mapSize.set(2048, 2048); this.key.shadow.radius = 3.2; this.key.shadow.intensity = 0.86; s.add(this.key, this.key.target, this.hemi);
@@ -67,7 +67,9 @@ gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,7
   render(): void { const r = this.renderer; r.info.reset(); if (!this.film) { r.render(this.scene, this.lens); return; } r.setRenderTarget(this.film); r.render(this.scene, this.lens); r.setRenderTarget(null); r.render(this.sheet, this.flat); }
   /** Told how long real frames take. Lasting slowness steps the quality down, once at a time; a hitch or a hidden tab does nothing, and it never climbs back to try again. */
   pacing(seconds: number): void {
-    if (seconds > 0.09) return; this.settled += seconds; this.slow += (seconds - this.slow) * 0.03; if (this.settled < 2.5 || this.slow < 0.0225 || this.quality <= 0.5) return;
-    this.quality = Math.max(0.5, this.quality * 0.82); this.settled = 0; this.slow = 0.016; this.resize();
+    // One long frame is a hitch or a tab coming back; two running is a slow machine.
+    const hitch = seconds > 0.09 && !this.late; this.late = seconds > 0.09; if (hitch) return; const dt = Math.min(0.5, seconds);
+    this.settled += dt; this.slow += (dt - this.slow) * (1 - Math.exp(-dt / 0.7)); if (this.settled < (this.slow > 0.05 ? 1.2 : 2.5) || this.slow < 0.0225 || this.quality <= 0.5) return;
+    this.quality = Math.max(0.5, this.quality * (this.slow > 0.05 ? 0.62 : 0.82)); this.settled = 0; this.slow = 0.016; this.resize();
   }
 }

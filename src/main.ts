@@ -23,7 +23,7 @@ function advance(dt: number, intent: Intent, show = true): void {
   const e = game.drain(); if (e.some((q) => q.type === 'freed' || q.type === 'latch' || q.type === 'set-done')) store();
   updateCamera(cam, game.w, e, dt, view.stage.aspect, view.calm); if (show) view.draw(game.w, cam, e, dt); sound.update(game.w, e, dt); ui.update(game.w, e, dt, view.project);
 }
-function frame(now: number): void { requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; if (qa) return; const i = input.read(); if (paused) { input.spent(); return; } view.stage.pacing(dt); advance(dt, i); }
+function frame(now: number): void { requestAnimationFrame(frame); const real = Math.max(0, (now - last) / 1000); const dt = Math.min(0.1, real); last = now; if (qa) return; const i = input.read(); if (paused) { input.spent(); return; } view.stage.pacing(real); advance(dt, i); }
 addEventListener('resize', () => { view.resize(); view.draw(game.w, cam, [], 0); });
 view.resize(); fresh(load()); ui.title(Boolean(load())); requestAnimationFrame(frame);
 // Deterministic control for tests and captures. show=false steps without drawing, which is much faster in software.

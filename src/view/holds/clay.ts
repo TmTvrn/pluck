@@ -8,7 +8,7 @@ import type { MatteOptions } from '../materials.ts';
 import { POWER, ROLE } from '../palette.ts';
 import { gem } from '../kit/kit.ts';
 
-export interface Shape {
+export interface Shape { /** Painted over the flakes. */ after?: string;
   /** Names the program: one per distinct code. */ key: string;
   /** Vertex declarations, ending in `void shape(inout vec3 p,inout vec3 n)`. */ vert: string;
   /** Fragment declarations. */ frag?: string;
@@ -40,7 +40,7 @@ const STAND = 'void shape(inout vec3 p,inout vec3 n){}';
 /** Matte flesh that shares its Hold's mood, bent by `shape` if there is one. */
 export function flesh(o: MatteOptions, m: Mood, shape?: Shape): { mat: THREE.MeshPhysicalMaterial; shape: Shape } {
   const s: Shape = { key: `${shape?.key ?? 'still'}~`, vert: shape?.vert ?? STAND, frag: `${CRACK}${UNDER}${shape?.frag ?? ''}\nuniform float uDust;uniform float uFlash;uniform float uLoose;`, uniforms: { ...shape?.uniforms, ...m }, swap: shape?.swap ?? [],
-    paint: `${shape?.paint ?? ''}${FLAKES}{float dl=dot(diffuseColor.rgb,vec3(.32,.5,.18));diffuseColor.rgb=mix(diffuseColor.rgb,dl*vec3(.86,.82,.92)*.8+vec3(.03,.028,.034),uDust*.72);totalEmissiveRadiance*=1.-uDust*.85;totalEmissiveRadiance+=(diffuseColor.rgb*.5+vec3(.32,.26,.22))*uFlash;}` };
+    paint: `${shape?.paint ?? ''}${FLAKES}${shape?.after ?? ''}{float dl=dot(diffuseColor.rgb,vec3(.32,.5,.18));diffuseColor.rgb=mix(diffuseColor.rgb,dl*vec3(.86,.82,.92)*.8+vec3(.03,.028,.034),uDust*.72);totalEmissiveRadiance*=1.-uDust*.85;totalEmissiveRadiance+=(diffuseColor.rgb*.5+vec3(.32,.26,.22))*uFlash;}` };
   return { mat: shaped(matte(o), s), shape: s };
 }
 /** A piece of flesh, made and hung. */
