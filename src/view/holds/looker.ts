@@ -1,264 +1,224 @@
 // The eye: wet, heavy-lidded, and unable to hide what it feels.
 import * as THREE from 'three';
-import { clamp, shortestTurn } from '../../math/index.ts';
+import { Heading, Spring, approach, clamp, shortestTurn, smoothstep, wander } from '../../math/index.ts';
 import type { Hold } from '../../model/index.ts';
-import { ROLE_COLOR } from '../../theme/index.ts';
-import { fuse } from '../geometry/index.ts';
-import type { Surface } from '../../theme/index.ts';
+import { NORMAL_OF_FORM } from '../geometry/index.ts';
 import type { Frame } from '../stage/index.ts';
-import type { Mood, Shape } from './creature-kit.ts';
-import {
-  NORMAL_OF,
-  Soft,
-  drift,
-  ease,
-  follow,
-  lump,
-  sculpt,
-  solid,
-  shadowOf,
-  flesh,
-} from './creature-kit.ts';
-import { HoldBody, Heading } from './hold-body.ts';
+import type { FleshBend } from './body/index.ts';
+import { HoldBody, Twitch } from './body/index.ts';
+import { Eye } from './organs/index.ts';
 
-export interface EyeLook {
-  r: number;
-  white: string;
-  iris: string;
-  heart: string;
-  lid: THREE.Color;
-  fold: THREE.Color;
-  rim: THREE.Color;
-  feel: Surface;
-  scale: number;
-  glow: string;
-}
-/** The iris is a bowl under glass: every pixel looks through the front of the eye to find it. */
-const eyeShape = (r: number, u: Record<string, THREE.IUniform>): Shape => ({
-  key: 'eye',
-  uniforms: { ...u, uR: { value: r }, uWarn: { value: new THREE.Color(ROLE_COLOR.warn) } },
-  vert: 'varying vec3 vEye;varying vec3 vEyeV;uniform float uR;void shape(inout vec3 p,inout vec3 n){vEye=p;float th=acos(clamp(normalize(p).y,-1.,1.));p*=1.+.055*smoothstep(.62,.15,th);vEyeV=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz-p;}',
-  frag: `varying vec3 vEye;varying vec3 vEyeV;uniform float uR;uniform float uPupil;uniform float uFlush;uniform float uWind;uniform vec3 uIris;uniform vec3 uHeart;uniform vec3 uWarn;float eh(float x){return fract(sin(x*127.1)*43758.5);}float en(float x,float m){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(eh(mod(i,m)),eh(mod(i+1.,m)),f);}`,
-  paint: `{vec3 P=normalize(vEye);float th=acos(clamp(P.y,-1.,1.));float lim=.60;float a=atan(P.z,P.x);
-float blush=smoothstep(1.,2.1,th);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,.36,.27),blush*.55+uFlush*.3*smoothstep(.6,1.4,th));
-float vein=smoothstep(.72,.98,en((a+3.1416)*4.+sin(th*7.)*1.3,25.))*smoothstep(.75,1.5,th);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,.12,.12),vein*(.14+.5*uFlush));
-if(th<lim+.05){vec3 rd=-normalize(vEyeV);float py=uR*(cos(lim)-.13);vec3 hit=vEye+rd*((py-vEye.y)/min(rd.y,-.12));float q=length(hit.xz)/(uR*sin(lim)*.98);float b=atan(hit.z,hit.x)+3.14159265;
-float fib=en(b*11.,69.)*.6+en(b*24.,151.)*.4;float wob=.05*en(b*6.,38.);float pu=uPupil+wob*.35;
-vec3 ir=mix(uHeart,uIris,smoothstep(pu,pu+.34,q+fib*.14));ir*=.62+.62*fib;ir=mix(ir,uIris*.28,smoothstep(.74,1.,q));
-float lit=.72+.5*dot(normalize(hit.xz+1e-4),normalize(vec2(.6,.45)))*smoothstep(.1,.8,q);ir*=lit;ir=mix(ir,uWarn*1.3,uWind*.75*smoothstep(.2,.0,abs(q-pu-.09)));
-float hole=smoothstep(pu+.025,pu-.03,q);ir=mix(ir,vec3(.012,.004,.02),hole);ir*=1.-.75*smoothstep(1.,1.12,q);
-float edge=smoothstep(lim+.05,lim-.025,th);float ring=smoothstep(.1,.0,abs(th-lim+.02));diffuseColor.rgb=mix(diffuseColor.rgb,ir,edge);diffuseColor.rgb*=1.-.62*ring;totalEmissiveRadiance+=ir*edge*(.12+.35*uWind);}
-vec3 vn=normalize(vNormal);float g1=smoothstep(.985,.992,dot(vn,normalize(vec3(-.33,.52,.79))));float g2=smoothstep(.9965,.9985,dot(vn,normalize(vec3(.2,.2,.96))));totalEmissiveRadiance+=vec3(1.,.97,.92)*(g1*.95+g2*.5);}`,
-});
-/** Half a sphere of thick hide, folded near its edge, with a rolled wet rim. Its dome points up. */
-function lidGeometry(r: number, l: EyeLook): THREE.BufferGeometry {
-  const dome = new THREE.SphereGeometry(r * 1.1, 56, 26, 0, Math.PI * 2, 0, Math.PI / 2);
-  sculpt(dome, (v) => {
-    const e = v.y / (r * 1.1);
-    const k =
-      1 +
-      0.032 * Math.sin(e * 24 + 0.6 * Math.sin(v.x * 0.08)) * Math.exp(-(((e - 0.22) / 0.22) ** 2)) +
-      0.05 * Math.exp(-((e / 0.12) ** 2));
-    v.x *= k;
-    v.z *= k;
-  });
-  const inner = new THREE.SphereGeometry(r * 1.02, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2);
-  const idx = inner.index!;
-  for (let i = 0; i < idx.count; i += 3) {
-    const a = idx.getX(i);
-    idx.setX(i, idx.getX(i + 1));
-    idx.setX(i + 1, a);
-  }
-  const nn = inner.attributes.normal!;
-  for (let i = 0; i < nn.count; i++) nn.setXYZ(i, -nn.getX(i), -nn.getY(i), -nn.getZ(i));
-  return fuse([
-    { g: dome, color: l.lid, feel: l.feel },
-    { g: inner, color: l.fold, feel: 'glaze' },
-    {
-      g: new THREE.TorusGeometry(r * 1.085, r * 0.075, 12, 64).rotateX(Math.PI / 2),
-      color: l.rim,
-      feel: 'glaze',
-    },
-  ]);
-}
-/** An eye and two lids, looking along `yaw`. Everything it can feel is a number here. */
-export class Eye {
-  readonly root = new THREE.Group();
-  readonly head = new THREE.Group();
-  private ball: THREE.Mesh;
-  private up: THREE.Mesh;
-  private low: THREE.Mesh;
-  readonly u = {
-    uPupil: { value: 0.3 },
-    uFlush: { value: 0 },
-    uIris: { value: new THREE.Color() },
-    uHeart: { value: new THREE.Color() },
-  };
-  constructor(
-    parent: THREE.Object3D,
-    m: Mood,
-    readonly look: EyeLook,
-  ) {
-    this.u.uIris.value.set(look.iris);
-    this.u.uHeart.value.set(look.heart);
-    const s = eyeShape(look.r, { ...this.u, uWind: m.uWind });
-    const f = flesh({ color: look.white, feel: 'glaze', scale: 0.2, glow: '#ffb49a' }, m, s);
-    this.ball = solid(new THREE.SphereGeometry(look.r, 64, 44), f.mat, this.head);
-    this.ball.customDepthMaterial = shadowOf(s);
-    const geometry = lidGeometry(look.r, look);
-    const lid = flesh({ color: '#ffffff', mixed: true, scale: look.scale, glow: look.glow }, m).mat;
-    this.up = solid(geometry, lid, this.head);
-    this.low = solid(geometry, lid, this.head);
-    this.root.add(this.head);
-    parent.add(this.root);
-  }
-  /** gaze: where the iris is, from straight up toward the front. open: lids, 0..1. seam: where they meet; past the gaze it makes a smile. */
-  set(gaze: number, side: number, open: number, seam: number, squint = 0): void {
-    this.ball.rotation.set(-gaze, 0, side, 'ZXY');
-    const q = open * 1.16;
-    this.up.rotation.x = -(seam - Math.PI / 2 - q * (1 - squint * 0.3));
-    this.low.rotation.x = -(seam + Math.PI / 2 + q * (0.72 - squint * 0.35));
-  }
-}
+const EYE_RADIUS = 55;
+/** How high the eye's middle sits in its bed. */
+const SEAT_HEIGHT = 27;
+/** Where it rolls to when it is freed, from its bed. */
+const RESTING_PLACE = { x: 126, z: 62 };
+const OUTER_ARC_HEIGHT = 22;
+const INNER_ARC_HEIGHT = 25;
 
 /** A soft skirt the organ sits in, folded into the ground. */
-export const moundShape = (key = 'mound'): Shape => ({
-  key,
-  vert: `uniform float uT;varying float vUp;vec3 form(vec3 p){float a=atan(p.z,p.x);float r=length(p.xz);float k=1.+.035*sin(a*7.+sin(a*3.)*1.5)*smoothstep(0.,14.,p.y)+.012*sin(uT*1.7);p.xz*=k;return p;}${NORMAL_OF}void shape(inout vec3 p,inout vec3 n){vUp=p.y;n=normalOf(p,n);p=form(p);}`,
-  frag: 'varying float vUp;uniform float uT;',
-  paint: 'diffuseColor.rgb*=.62+.38*smoothstep(0.,20.,vUp);',
-});
+const MOUND: FleshBend = {
+  name: 'mound',
+  vertex: /* glsl */ `
+uniform float uClock;
+varying float vUp;
+vec3 form(vec3 point) {
+  float angle = atan(point.z, point.x);
+  float folds = .035 * sin(angle * 7. + sin(angle * 3.) * 1.5) * smoothstep(0., 14., point.y);
+  point.xz *= 1. + folds + .012 * sin(uClock * 1.7);
+  return point;
+}
+${NORMAL_OF_FORM}
+void bend(inout vec3 point, inout vec3 normal) {
+  vUp = point.y;
+  normal = normalOf(point, normal);
+  point = form(point);
+}
+`,
+  fragment: 'varying float vUp;',
+  paint: 'diffuseColor.rgb *= .62 + .38 * smoothstep(0., 20., vUp);',
+};
+
+/** Everything about the eye that changes from frame to frame. */
+interface Look {
+  gaze: number;
+  side: number;
+  lids: number;
+  seam: number;
+  squint: number;
+  x: number;
+  y: number;
+  z: number;
+  roll: number;
+  nod: number;
+}
 
 export class Looker extends HoldBody {
-  private eye: Eye;
-  private yaw = new Heading();
-  private lid = new Soft(260, 20);
-  private pupil = new Soft(130, 13, 0.3);
-  private blinkIn = 2;
-  private blink = 0;
-  private look = { a: 0, g: 0.5, in: 0, sa: 0 };
+  private readonly eye = this.makeEye();
+  private readonly heading = new Heading();
+  private readonly lids = new Spring(260, 20);
+  private readonly pupil = new Spring(130, 13, 0.3);
+  private readonly blink = new Twitch(2, 9, 5);
+  /** Now and then it glances about: how long until the next, how far aside, and where its side look has got to. */
+  private readonly glance = { secondsToNext: 0, aside: 0, side: 0 };
+
   constructor(hold: Hold, scene: THREE.Scene) {
     super(hold, scene);
-    const s = this.skin;
-    const R = 55;
-    this.eye = new Eye(this.root, this.mood, {
-      r: R,
+    const { alt, raw, glow } = this.skin;
+    this.addFlesh(
+      new THREE.TorusGeometry(58, 19, 22, 84).rotateX(Math.PI / 2).translate(0, 8, 0),
+      { color: alt, feel: 'hide', scale: 0.42, glow },
+      { ...MOUND, uniforms: { uClock: this.mood.uClock } },
+    );
+    this.addFlesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2).translate(0, 3, 0), {
+      color: raw.clone().multiplyScalar(0.55),
+      feel: 'glaze',
+    });
+  }
+
+  private makeEye(): Eye {
+    const { main, raw, pale, glow } = this.skin;
+    const look = {
+      radius: EYE_RADIUS,
       white: '#ffe2cb',
       iris: '#ff7a2f',
       heart: '#ffe06a',
-      lid: s.main,
-      fold: s.raw,
-      rim: s.pale,
+      lid: main,
+      fold: raw,
+      rim: pale,
       feel: 'hide',
       scale: 0.42,
-      glow: s.glow,
-    });
-    lump(
-      new THREE.TorusGeometry(58, 19, 22, 84).rotateX(Math.PI / 2).translate(0, 8, 0),
-      { color: s.alt, feel: 'hide', scale: 0.42, glow: s.glow },
-      this.mood,
-      this.root,
-      moundShape(),
-    );
-    lump(
-      new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2).translate(0, 3, 0),
-      { color: s.raw.clone().multiplyScalar(0.55), feel: 'glaze' },
-      this.mood,
-      this.root,
-    );
+      glow,
+    } as const;
+    return new Eye(this.root, look, this.mood);
   }
-  protected live(frame: Frame): void {
-    const { hold, dt, t } = this;
-    const organ = hold.organ;
-    hold.cells.forEach((cell, i) => this.arc(cell, i, cell.group ? 22 : 25));
-    const jolt = this.organJolt();
-    const E = this.eye;
+
+  protected pose(frame: Frame): void {
+    this.hold.cells.forEach((cell, i) =>
+      this.cells.drawArc(i, { height: cell.group ? OUTER_ARC_HEIGHT : INNER_ARC_HEIGHT }),
+    );
+    const { feelings, eye } = this;
+    const { dt } = feelings;
+    this.updateBlink();
+    this.updateFlush();
+    const look = this.lookAbout(frame);
+    if (feelings.freeFor) this.lookFree(look);
+    eye.pupil.value = clamp(this.pupil.pullTo(this.pupilSize(), dt), 0.07, 0.75);
+    look.lids = Math.max(0, this.lids.pullTo(look.lids, dt));
+    eye.pose(look);
+    eye.head.rotation.y = -this.heading.angle;
+    this.place(look);
+  }
+
+  /** What it does with itself while it holds on. */
+  private lookAbout(frame: Frame): Look {
+    const { hold, feelings } = this;
+    const { organ } = hold;
+    const { time, dt, asleep, flinch } = feelings;
     // Attention: its aim when it has one, else you; when idle it glances about.
-    const L = this.look;
-    L.in -= dt;
-    if (L.in <= 0) {
-      L.in = 0.5 + Math.abs(drift(t, 3)) * 2.2;
-      L.sa = organ.windUp > 0 ? 0 : drift(t * 7, 5) * 0.22;
-    }
-    const see = this.awake > 0.5 && !this.free;
-    const dizzy = organ.stunLeft > 0 ? ease(organ.stunLeft) : 0;
-    const yaw = this.yaw.to(
-      see ? organ.facing : Math.PI + drift(t * 0.3, 1) * 0.3,
+    const isAware = feelings.awake > 0.5 && !feelings.freeFor;
+    const yaw = this.heading.follow(
+      isAware ? organ.facing : Math.PI + wander(time * 0.3, 1) * 0.3,
       organ.windUp > 0 ? 18 : 9,
       dt,
     );
-    const off = see ? clamp(shortestTurn(yaw, this.toward(frame)), -0.6, 0.6) : 0;
-    const away = Math.cos(yaw);
-    L.a += (clamp(off * 0.6 + L.sa, -0.5, 0.5) - L.a) * follow(26, dt);
-    const seat = 0.5 - 0.2 * away;
-    this.blinkIn -= dt;
-    if (this.blinkIn <= 0) {
-      this.blinkIn = 1.6 + Math.abs(drift(t * 5, 9)) * 5;
-      if (organ.windUp === 0) this.blink = 1;
+    const offAim = isAware ? clamp(shortestTurn(yaw, this.bearingOfTop(frame)), -0.6, 0.6) : 0;
+    const dizzy = organ.stunLeft > 0 ? smoothstep(organ.stunLeft) : 0;
+    const seat = 0.5 - 0.2 * Math.cos(yaw);
+    return {
+      gaze: seat + dizzy * Math.cos(time * 7) * 0.4,
+      side: this.lookAside(offAim) + dizzy * Math.sin(time * 7) * 0.45,
+      lids: this.lidsWanted(),
+      seam: seat - 0.02 + asleep * 0.35,
+      squint: organ.windUp > 0 ? 0.35 * Math.sin(Math.min(1, organ.windUp * 3) * Math.PI) : 0,
+      x: flinch.x,
+      y: SEAT_HEIGHT,
+      z: flinch.z,
+      roll: 0,
+      nod: 0,
+    };
+  }
+
+  private lookAside(offAim: number): number {
+    const { glance, feelings } = this;
+    const { time, dt } = feelings;
+    glance.secondsToNext -= dt;
+    if (glance.secondsToNext <= 0) {
+      glance.secondsToNext = 0.5 + Math.abs(wander(time, 3)) * 2.2;
+      glance.aside = this.hold.organ.windUp > 0 ? 0 : wander(time * 7, 5) * 0.22;
     }
-    this.blink = Math.max(0, this.blink - dt * 6.5);
-    const shutter = Math.sin(Math.min(1, this.blink) * Math.PI);
-    // Heavy lids say whether it can be hurt: a slit is shut, wide is open. Fright and aim pull them up.
-    const asleep = 1 - ease(this.awake);
-    const aim = organ.act === 'aim' ? organ.windUp : 0;
+    glance.side = approach(glance.side, clamp(offAim * 0.6 + glance.aside, -0.5, 0.5), 26, dt);
+    return glance.side;
+  }
+
+  /** Heavy lids say whether it can be hurt: a slit is shut, wide is open. Fright and aim pull them up. */
+  private lidsWanted(): number {
+    const { organ } = this.hold;
+    const { asleep, fright } = this.feelings;
+    const isOpen = organ.open > 0.35;
     const tired = organ.hp / organ.maxHp < 0.3 ? 0.12 : 0;
-    let want = organ.open < 0.35 ? 0.13 + organ.open * 0.5 : 0.3 + (organ.open - 0.35) * 1.25;
-    want = Math.max(want, this.fright * 0.55 * Number(organ.open > 0.35));
-    want = want * (1 - asleep) + 0.02 * asleep - tired * organ.open;
-    want *= 1 - shutter * 0.96;
-    let squint = organ.windUp > 0 ? 0.35 * Math.sin(Math.min(1, organ.windUp * 3) * Math.PI) : 0;
-    let seam = seat - 0.02 + asleep * 0.35;
-    const p = dizzy
-      ? 0.44
-      : aim
-        ? 0.44 - 0.33 * ease(aim * 2.4)
-        : organ.mood === 'afraid'
-          ? 0.58 + this.trembling(1, 0.02)
-          : organ.mood === 'angry'
-            ? 0.24
-            : 0.36 + 0.08 * drift(t, 2) + 0.16 * this.fright;
-    E.u.uFlush.value +=
-      ((organ.mood === 'angry' || organ.windUp > 0 ? 0.8 : organ.phase * 0.35) - E.u.uFlush.value) *
-      follow(5, dt);
-    let gaze = seat + dizzy * Math.cos(t * 7) * 0.4;
-    let side = L.a + dizzy * Math.sin(t * 7) * 0.45;
-    let x = jolt.x;
-    let y = 27;
-    let z = jolt.z;
-    let roll = 0;
-    let nod = 0;
-    if (this.free) {
-      // it looks at you once, properly; its lids come down in a smile; it rolls out of its bed and stays there, rocking
-      const k = this.free;
-      E.u.uFlush.value *= 0.9;
-      squint = 0;
-      const wide = ease(k / 0.4) * (1 - ease((k - 0.9) / 1.1));
-      const peek = k > 6 ? Math.max(0, drift(t * 0.35, 4) - 0.45) * 1.1 : 0;
-      want = 0.62 * wide + peek * 0.55 * (1 - shutter);
-      seam = 0.5 + 0.6 * ease((k - 0.9) / 1.1);
-      gaze = 0.55;
-      side = peek ? drift(t * 0.5, 6) * 0.5 : 0;
-      this.yaw.to(Math.PI, 5, dt);
-      const go = ease((k - 1.9) / 1.6);
-      x = 126 * go;
-      z = 62 * go;
-      y = 27 + 24 * go + Math.sin(go * Math.PI) * 30;
-      roll = -go * Math.PI * 2 + (k > 3.5 ? 0.13 * Math.sin(t * 1.4) : 0);
-      nod = k > 3.5 ? 0.05 * Math.sin(t * 2.1) : 0;
-      x += k > 3.5 ? 5 * Math.sin(t * 1.4) : 0;
-    }
-    this.pupil.to(p, dt);
-    E.u.uPupil.value = clamp(this.pupil.v, 0.07, 0.75);
-    E.set(gaze, side, Math.max(0, this.lid.to(want, dt)), seam, squint);
-    const q = jolt.s;
-    const breathe = this.calm ? 0 : Math.sin(t * 1.7) * 0.008;
-    E.root.position.set(
-      x + this.trembling(0, organ.mood === 'afraid' ? 0.8 : 0),
-      y - Math.abs(q) * 5 - 8 * (1 - this.awake),
-      z + this.trembling(3, this.wind * 1.2),
+    const open = organ.open < 0.35 ? 0.13 + organ.open * 0.5 : 0.3 + (organ.open - 0.35) * 1.25;
+    const startled = isOpen ? fright * 0.55 : 0;
+    const wanted = Math.max(open, startled) * (1 - asleep) + 0.02 * asleep - tired * organ.open;
+    return wanted * (1 - this.blink.swing * 0.96);
+  }
+
+  private pupilSize(): number {
+    const { organ } = this.hold;
+    const { feelings } = this;
+    if (organ.stunLeft > 0) return 0.44;
+    if (organ.act === 'aim' && organ.windUp) return 0.44 - 0.33 * smoothstep(organ.windUp * 2.4);
+    if (organ.mood === 'afraid') return 0.58 + feelings.tremble(1, 0.02);
+    if (organ.mood === 'angry') return 0.24;
+    return 0.36 + 0.08 * wander(feelings.time, 2) + 0.16 * feelings.fright;
+  }
+
+  private updateBlink(): void {
+    const { time, dt } = this.feelings;
+    this.blink.update(time, dt, { wait: 1.6, spread: 5, fading: 6.5 }, this.hold.organ.windUp === 0);
+  }
+
+  private updateFlush(): void {
+    const { eye, feelings } = this;
+    const { organ } = this.hold;
+    const isAngry = organ.mood === 'angry' || organ.windUp > 0;
+    eye.flush.value = approach(eye.flush.value, isAngry ? 0.8 : organ.phase * 0.35, 5, feelings.dt);
+    if (feelings.freeFor) eye.flush.value *= 0.9;
+  }
+
+  /** It looks at you once, properly; its lids come down in a smile; it rolls out of its bed and stays there, rocking. */
+  private lookFree(look: Look): void {
+    const { time, dt, freeFor } = this.feelings;
+    const smiling = smoothstep((freeFor - 0.9) / 1.1);
+    const wide = smoothstep(freeFor / 0.4) * (1 - smiling);
+    const peek = freeFor > 6 ? Math.max(0, wander(time * 0.35, 4) - 0.45) * 1.1 : 0;
+    const rolled = smoothstep((freeFor - 1.9) / 1.6);
+    const isRocking = freeFor > 3.5;
+    this.heading.follow(Math.PI, 5, dt);
+    look.squint = 0;
+    look.lids = 0.62 * wide + peek * 0.55 * (1 - this.blink.swing);
+    look.seam = 0.5 + 0.6 * smiling;
+    look.gaze = 0.55;
+    look.side = peek ? wander(time * 0.5, 6) * 0.5 : 0;
+    look.x = RESTING_PLACE.x * rolled + (isRocking ? 5 * Math.sin(time * 1.4) : 0);
+    look.y = SEAT_HEIGHT + 24 * rolled + Math.sin(rolled * Math.PI) * 30;
+    look.z = RESTING_PLACE.z * rolled;
+    look.roll = -rolled * Math.PI * 2 + (isRocking ? 0.13 * Math.sin(time * 1.4) : 0);
+    look.nod = isRocking ? 0.05 * Math.sin(time * 2.1) : 0;
+  }
+
+  private place({ x, y, z, nod, roll }: Look): void {
+    const { feelings } = this;
+    const { root } = this.eye;
+    const { squash } = feelings.flinch;
+    const breath = feelings.isCalm ? 0 : Math.sin(feelings.time * 1.7) * 0.008;
+    root.position.set(
+      x + feelings.tremble(0, this.hold.organ.mood === 'afraid' ? 0.8 : 0),
+      y - Math.abs(squash) * 5 - 8 * (1 - feelings.awake),
+      z + feelings.tremble(3, feelings.windUp * 1.2),
     );
-    E.root.scale.set(1 + q * 0.12 + breathe, 1 - q * 0.16 - breathe, 1 + q * 0.12 + breathe);
-    E.root.rotation.set(nod, 0, roll);
-    E.head.rotation.y = -this.yaw.a;
+    const across = 1 + squash * 0.12 + breath;
+    root.scale.set(across, 1 - squash * 0.16 - breath, across);
+    root.rotation.set(nod, 0, roll);
   }
 }
