@@ -1,15 +1,14 @@
 {
-  "name": "tacet",
-  "version": "1.0.0",
+  "name": "folded-sky",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test \"test/*.test.ts\"",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "balance": "node scripts/balance.ts",
     "capture": "node scripts/capture.mjs",
     "check": "npm test && npm run build && npm run capture"
   },
