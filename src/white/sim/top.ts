@@ -1,0 +1,194 @@
+// How you move. The one rule above all others: whatever you are doing, pushing a way takes you that way at once.
+import { clamp, shortestTurn } from '../../math/index.ts';
+import type { Vec } from '../../math/index.ts';
+import type { Intent, Top, World } from '../model/index.ts';
+import { GROOVES, GROOVE_HALF, RESTS, outside } from '../model/index.ts';
+import { paintAt } from './paint.ts';
+import { tell } from './shared.ts';
+import { FIGHT, GROOVE, MOVE } from './tuning.ts';
+
+const DOWN_FOR = 1.4;
+
+export function makeTop({ x, y }: Vec): Top {
+  return {
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    aim: -Math.PI / 2,
+    turn: 0,
+    spin: 0.5,
+    blades: [true, true, true, true, true, true],
+    held: 0,
+    isOpen: false,
+    groove: -1,
+    dashing: 0,
+    dashRest: 0,
+    safe: 0,
+    shootRest: 0,
+    down: -1,
+    rest: 0,
+  };
+}
+
+export function updateTop(world: World, intent: Intent, dt: number): void {
+  const { top } = world;
+  for (const key of ['dashing', 'dashRest', 'safe', 'shootRest'] as const)
+    top[key] = Math.max(0, top[key] - dt);
+  if (top.down >= 0) {
+    top.down += dt;
+    if (top.down > DOWN_FOR) rise(world);
+    return;
+  }
+  const length = Math.hypot(intent.x, intent.y);
+  const isPushing = length > 0.15;
+  const push = isPushing ? { x: intent.x / length, y: intent.y / length } : { x: 0, y: 0 };
+
+  if (intent.dash && top.dashRest <= 0) dash(world, push, isPushing);
+  if (top.dashing <= 0) {
+    top.groove = findGroove(top, push);
+    if (top.groove >= 0) whirl(top, push, isPushing, dt);
+    else if (isPushing) steer(top, push, dt);
+    else coast(top, dt);
+  }
+  limit(top);
+  top.x += top.vx * dt;
+  top.y += top.vy * dt;
+  stayOnLand(world);
+  updateSpin(world, dt);
+  RESTS.forEach((rest, i) => {
+    if (Math.hypot(top.x - rest.x, top.y - rest.y) < 240) top.rest = i;
+  });
+}
+
+function steer(top: Top, push: Vec, dt: number): void {
+  const speed = Math.hypot(top.vx, top.vy);
+  const agree = speed > 1 ? (top.vx * push.x + top.vy * push.y) / speed : 1;
+  if (speed > MOVE.cruise && agree > -0.35) {
+    // Fast: turn the momentum and keep the speed.
+    const heading = Math.atan2(top.vy, top.vx);
+    const turn = shortestTurn(heading, Math.atan2(push.y, push.x));
+    const next = heading + clamp(turn, -MOVE.turn * dt, MOVE.turn * dt);
+    const left = MOVE.cruise + (speed - MOVE.cruise) * Math.exp(-MOVE.bleed * dt);
+    top.vx = Math.cos(next) * left;
+    top.vy = Math.sin(next) * left;
+    return;
+  }
+  const dx = push.x * MOVE.cruise - top.vx;
+  const dy = push.y * MOVE.cruise - top.vy;
+  const step = ((agree < 0 ? MOVE.reverse : MOVE.start) * dt) / (Math.hypot(dx, dy) || 1);
+  top.vx += dx * Math.min(1, step);
+  top.vy += dy * Math.min(1, step);
+}
+
+function coast(top: Top, dt: number): void {
+  const speed = Math.hypot(top.vx, top.vy);
+  if (speed < 1) {
+    top.vx = top.vy = 0;
+    return;
+  }
+  const left = Math.max(0, speed - MOVE.stop * dt) / speed;
+  top.vx *= left;
+  top.vy *= left;
+}
+
+/** Which groove has you: only if you are moving along it, and not pushing across it. */
+function findGroove(top: Top, push: Vec): number {
+  return GROOVES.findIndex((groove) => {
+    const dx = top.x - groove.x;
+    const dy = top.y - groove.y;
+    const away = Math.hypot(dx, dy) || 1;
+    if (Math.abs(away - groove.r) > GROOVE_HALF) return false;
+    const across = (push.x * dx + push.y * dy) / away;
+    if (Math.abs(across) > GROOVE.escape) return false;
+    return Math.abs(top.vy * dx - top.vx * dy) / away > 160;
+  });
+}
+
+/** Round and round: it follows the curve for you and works you up to speed. */
+function whirl(top: Top, push: Vec, isPushing: boolean, dt: number): void {
+  const groove = GROOVES[top.groove]!;
+  const dx = top.x - groove.x;
+  const dy = top.y - groove.y;
+  const away = Math.hypot(dx, dy) || 1;
+  const way = top.vy * dx - top.vx * dy > 0 ? 1 : -1;
+  const along = { x: (-dy / away) * way, y: (dx / away) * way };
+  if (isPushing && push.x * along.x + push.y * along.y < -0.3) {
+    steer(top, push, dt);
+    return;
+  }
+  let speed = Math.hypot(top.vx, top.vy);
+  if (speed < GROOVE.run) speed = Math.min(GROOVE.run, speed + GROOVE.gain * dt);
+  const heading = Math.atan2(top.vy, top.vx);
+  const turn = shortestTurn(heading, Math.atan2(along.y, along.x));
+  const next = heading + (speed / away) * way * dt + turn * (1 - Math.exp(-GROOVE.follow * dt));
+  top.vx = Math.cos(next) * speed;
+  top.vy = Math.sin(next) * speed;
+  const pull = clamp((groove.r - away) * 60, -GROOVE.centre, GROOVE.centre) * dt;
+  top.vx += (dx / away) * pull;
+  top.vy += (dy / away) * pull;
+}
+
+function dash(world: World, push: Vec, isPushing: boolean): void {
+  const { top } = world;
+  const speed = Math.hypot(top.vx, top.vy);
+  const way = isPushing
+    ? push
+    : speed > 30
+      ? { x: top.vx / speed, y: top.vy / speed }
+      : { x: Math.cos(top.aim), y: Math.sin(top.aim) };
+  const isSling = top.groove >= 0;
+  const fast = Math.max(MOVE.dash, isSling ? speed + GROOVE.sling : 0);
+  top.vx = way.x * fast;
+  top.vy = way.y * fast;
+  top.dashing = MOVE.dashTime;
+  top.dashRest = MOVE.dashRest;
+  top.safe = Math.max(top.safe, MOVE.dashTime + 0.05);
+  top.groove = -1;
+  tell(world, isSling ? 'slingshot' : 'dash', top.x, top.y, { angle: Math.atan2(way.y, way.x) });
+}
+
+function limit(top: Top): void {
+  const speed = Math.hypot(top.vx, top.vy);
+  if (speed <= MOVE.most) return;
+  top.vx *= MOVE.most / speed;
+  top.vy *= MOVE.most / speed;
+}
+
+/** The banks turn you along them and give a little back, so that you slide and never stick. */
+function stayOnLand(world: World): void {
+  const { top } = world;
+  const over = outside(top.x, top.y) + MOVE.r;
+  if (over <= 0) return;
+  const nx = outside(top.x + 1, top.y) - outside(top.x - 1, top.y);
+  const ny = outside(top.x, top.y + 1) - outside(top.x, top.y - 1);
+  const length = Math.hypot(nx, ny) || 1;
+  top.x -= (nx / length) * over;
+  top.y -= (ny / length) * over;
+  const into = (top.vx * nx + top.vy * ny) / length;
+  if (into <= 0) return;
+  top.vx -= (nx / length) * into * 1.35;
+  top.vy -= (ny / length) * into * 1.35;
+  if (into > 220) tell(world, 'wall', top.x, top.y, { size: Math.min(1, into / 700) });
+}
+
+/** Whirling and running over colour wind you up. Standing still costs nothing below half. */
+function updateSpin(world: World, dt: number): void {
+  const { top } = world;
+  const speed = Math.hypot(top.vx, top.vy);
+  if (top.groove >= 0) top.spin += 0.22 * dt;
+  if (speed > 120) top.spin += 0.05 * paintAt(world.paint, top.x, top.y) * dt;
+  if (top.spin > 0.5) top.spin -= 0.02 * dt;
+  top.spin = clamp(top.spin, 0.25, 1);
+  top.turn += (9 + 26 * top.spin) * dt;
+}
+
+/** Back at the last resting place, whole. The land keeps its colour and the boss its wounds. */
+function rise(world: World): void {
+  const { rest, spin } = world.top;
+  const at = RESTS[rest]!;
+  Object.assign(world.top, makeTop(at), { rest, spin: Math.max(0.4, spin), safe: FIGHT.safeAfterRise });
+  world.loose.length = 0;
+  world.shots = world.shots.filter((shot) => shot.kind === 'bolt' || shot.kind === 'thrown');
+  tell(world, 'rise', at.x, at.y);
+}

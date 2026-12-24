@@ -1,0 +1,108 @@
+// The first land, by itself: open white.html.
+//   ?qa=1  nothing moves by itself; window.__white moves it, for tests and pictures.
+import { Sound } from './audio/index.ts';
+import { STOPS } from './feel.ts';
+import type { Intent, World } from './model/index.ts';
+import { NO_INTENT } from './model/index.ts';
+import { Game, TICK } from './sim/index.ts';
+import { Hands, Words } from './ui/index.ts';
+import { View } from './view/index.ts';
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
+let game = new Game();
+let view = new View(canvas, game.world);
+const words = new Words(document.querySelector('#ui')!);
+const sound = new Sound();
+const hands = new Hands();
+let unspent = 0;
+/** Seconds left of standing still after a heavy blow. */
+let stopped = 0;
+let isPaused = false;
+
+function advance(dt: number, intent: Intent, isDrawn = true): void {
+  stopped -= dt;
+  if (stopped <= 0) unspent += dt;
+  let next = intent;
+  while (unspent >= TICK) {
+    game.tick(next);
+    unspent -= TICK;
+    if (next.dash) {
+      next = { ...next, dash: false };
+      hands.spent();
+    }
+  }
+  const events = game.takeEvents();
+  for (const { type } of events) stopped = Math.max(stopped, STOPS[type] ?? 0);
+  view.update(game.world, events, dt, calm.matches);
+  if (isDrawn) view.draw();
+  sound.update(game.world, events);
+  words.update(game.world);
+}
+
+hands.onPress = () => {
+  sound.unlock();
+  isPaused = false;
+  const { phase, phaseTime } = game.world;
+  if (phase === 'title') game.start();
+  else if (phase === 'won' && phaseTime > 3) location.reload();
+};
+hands.onKey = (code) => {
+  if (code === 'KeyM') sound.toggle();
+  if (code === 'KeyP' || code === 'Escape') isPaused = !isPaused;
+};
+addEventListener('resize', () => {
+  view.resize();
+  view.draw();
+});
+
+if (new URLSearchParams(location.search).get('qa') === '1') installHook();
+else {
+  let last = performance.now();
+  const frame = (now: number): void => {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    const intent = hands.read();
+    if (!isPaused) advance(dt, intent);
+  };
+  requestAnimationFrame(frame);
+}
+
+type Player = Partial<Intent> | ((world: World) => Partial<Intent>);
+declare global {
+  interface Window {
+    __white?: {
+      readonly world: World;
+      readonly view: View;
+      start(seed?: number): void;
+      step(seconds: number, player?: Player, isDrawn?: boolean): void;
+      draw(): void;
+    };
+  }
+}
+
+function installHook(): void {
+  window.__white = {
+    get world() {
+      return game.world;
+    },
+    get view() {
+      return view;
+    },
+    start(seed) {
+      view.renderer.dispose();
+      game = new Game(seed);
+      view = new View(canvas, game.world);
+      game.start();
+    },
+    step(seconds, player = {}, isDrawn = false) {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        const intent = typeof player === 'function' ? player(game.world) : player;
+        advance(1 / 60, { ...NO_INTENT, ...intent }, isDrawn);
+      }
+    },
+    draw: () => view.draw(),
+  };
+  advance(0, NO_INTENT);
+}

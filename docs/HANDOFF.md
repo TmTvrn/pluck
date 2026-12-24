@@ -4,6 +4,8 @@ Where things stand on 23 December 2026, for whoever picks this up next, person o
 
 ## State
 
+**24 December: a new direction is agreed and being built. See [`WHITE.md`](WHITE.md).** It replaces the proposal below; the rest of this page describes the old game.
+
 `main` holds everything. The game in it is **PLUCK** (called *Unstill* until 24 December), which replaced *TACET* and, before that, *Star Castle*. Both are still in the history (see the end of the README).
 
 PLUCK is finished, tested and freshly refactored, but **its direction is about to change**. Treat it as a base of good parts, not as the design to polish.

@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => ({
     // would only add requests, so the size warning starts just above it and still guards the game's own code.
     chunkSizeWarningLimit: 650,
     rolldownOptions: {
+      // The white world is a page of its own until it takes over from the old game.
+      ...(mode !== SINGLE_FILE && { input: ['index.html', 'white.html'] }),
       output: {
         // three.js changes far less often than the game, so returning players keep it in their cache.
         codeSplitting: mode !== SINGLE_FILE && {

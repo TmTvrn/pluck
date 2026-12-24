@@ -55,9 +55,18 @@ const ORDER = [
   'view/effects/reactions',
   'view/effects',
   'view',
+  'white/model',
+  'white/sim',
+  'white/audio',
+  'white/ui',
+  'white/view',
+  'white',
   'app',
   '.',
 ];
+
+const isWithin = (folder: string, layer: string): boolean =>
+  folder === layer || folder.startsWith(`${layer}/`);
 
 /** Neighbours that must not know each other, whatever the order says. */
 const STRANGERS: readonly (readonly [string, string])[] = [
@@ -69,20 +78,27 @@ const STRANGERS: readonly (readonly [string, string])[] = [
   ['view', 'audio'],
   ['view', 'ui'],
   ['view', 'input'],
+  ['white/sim', 'view'],
+  ['white/sim', 'white/audio'],
+  ['white/audio', 'white/ui'],
+  ['white/view', 'white/audio'],
+  ['white/view', 'white/ui'],
 ];
 
+/** Folders inside these belong to them: each part of the white world may be split up as its owner likes. */
+const ROOMY = ['white/sim', 'white/audio', 'white/ui', 'white/view'];
+const layerOf = (folder: string): string => ROOMY.find((layer) => isWithin(folder, layer)) ?? folder;
+
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts'));
-const isWithin = (folder: string, layer: string): boolean =>
-  folder === layer || folder.startsWith(`${layer}/`);
 const problems: string[] = [];
 
 for (const file of files) {
-  const from = dirname(file);
+  const from = layerOf(dirname(file));
   const own = ORDER.indexOf(from);
   if (own < 0) problems.push(`${file}: folder "${from}" is not in ORDER`);
   for (const [, path] of readFileSync(join(SRC, file), 'utf8').matchAll(/from '(\.[^']+\.ts)'/g)) {
-    const target = relative(SRC, resolve(SRC, from, path!));
-    const to = dirname(target);
+    const target = relative(SRC, resolve(SRC, dirname(file), path!));
+    const to = layerOf(dirname(target));
     if (to === from) continue;
     if (ORDER.indexOf(to) >= own) problems.push(`${file} reaches up to ${target}`);
     // Files directly in a parent folder (sim/game.ts, view/view.ts) are their own front door.
