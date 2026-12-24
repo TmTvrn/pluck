@@ -16,7 +16,7 @@ export const KEY_NAMES: Record<Device, Record<Exclude<Verb, 'move'>, string> & {
 export const MUTE_KEY = 'M';
 
 export const TITLE = {
-  name: 'Unstill',
+  name: 'Pluck',
   pitch: 'Something is holding everything still. It missed you.',
   begin: 'Begin',
   resume: 'Continue',

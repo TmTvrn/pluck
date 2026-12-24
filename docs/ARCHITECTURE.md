@@ -1,6 +1,6 @@
 # Architecture
 
-UNSTILL is a flat 2D game that happens to be drawn in 3D. One direction of dependency holds it together:
+PLUCK is a flat 2D game that happens to be drawn in 3D. One direction of dependency holds it together:
 
 ```
 math → model → sim → camera, audio, ui, view → app → main.ts

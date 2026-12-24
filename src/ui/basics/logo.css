@@ -20,15 +20,48 @@ h1 b {
   margin: 0 -0.01em;
 }
 
-h1 .un {
+h1 .plucked {
   color: var(--mint);
-  animation: alive 2.6s calc(var(--index) * -0.9s) infinite ease-in-out;
+  transform-origin: 50% 12%;
+  animation: plucked 3.2s infinite;
 }
 
 h1 .still {
   color: var(--ivory);
 }
 
+/* Drawn down slowly, let go, and ringing until it is quiet. */
+@keyframes plucked {
+  0%,
+  72%,
+  100% {
+    transform: none;
+  }
+  26% {
+    transform: translateY(5%) scale(0.9, 1.24);
+    animation-timing-function: ease-in;
+  }
+  30% {
+    transform: translateY(-13%) scale(1.09, 0.84);
+  }
+  35% {
+    transform: translateY(8%) scale(0.95, 1.12);
+  }
+  41% {
+    transform: translateY(-6%) scale(1.04, 0.93);
+  }
+  48% {
+    transform: translateY(3%) scale(0.98, 1.05);
+  }
+  56% {
+    transform: translateY(-1.5%) scale(1.01, 0.98);
+  }
+  64% {
+    transform: translateY(0.6%);
+  }
+}
+
+/* The ending: nothing holds still any more. */
 @keyframes alive {
   0%,
   100% {

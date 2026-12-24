@@ -1,4 +1,4 @@
-# UNSTILL
+# PLUCK
 
 *Something is holding everything still. It missed you.*
 
@@ -42,7 +42,7 @@ npm ci && npm run dev
 | `npm run check` | Formatting, folder layers and types |
 | `npm run build` | All of `check`, then bundle to `dist/` |
 | `npm run capture` | Plays every fight in a real browser and photographs it into `captures/` (needs Playwright) |
-| `npm run pack` | The whole game in one HTML file, `releases/unstill.html` |
+| `npm run pack` | The whole game in one HTML file, `releases/pluck.html` |
 | `npm run fingerprint` | A hash of everything that happens in play. The same before and after a change means the same game |
 | `npm run pictures` | Eight fixed moments, to compare before and after a change (needs Playwright) |
 
@@ -50,4 +50,4 @@ npm ci && npm run dev
 
 ## Where it came from
 
-This repository has held three earlier games, all in its history: *Star Castle*, a vector shooter (`06be02e`, notes in [`docs/archive`](docs/archive)); *TACET*, a cut-paper music game (`0694306`); and *The Folded Sky*, a papercraft journey (`7be7c4b`). UNSTILL keeps the shooter's rings and impact, the catch and throw, and the ride round the rail.
+This repository has held three earlier games, all in its history: *Star Castle*, a vector shooter (`06be02e`, notes in [`docs/archive`](docs/archive)); *TACET*, a cut-paper music game (`0694306`); and *The Folded Sky*, a papercraft journey (`7be7c4b`). PLUCK, first called *Unstill*, keeps the shooter's rings and impact, the catch and throw, and the ride round the rail.
