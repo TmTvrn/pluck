@@ -14,6 +14,8 @@ import { Plants } from './plants.ts';
 import { Shield } from './shield.ts';
 import { Shots } from './shots.ts';
 import { Still } from './still.ts';
+import { Streams } from './streams.ts';
+import { Warnings } from './warnings.ts';
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -40,6 +42,8 @@ export class View {
       new Critters(scene),
       new Hero(scene),
       new Shots(scene),
+      new Warnings(scene),
+      new Streams(scene),
       new Effects(scene),
     ];
     this.resize();

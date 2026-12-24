@@ -1,7 +1,7 @@
 // The first land, by itself: open white.html.
 //   ?qa=1  nothing moves by itself; window.__white moves it, for tests and pictures.
 import { Sound } from './audio/index.ts';
-import { STOPS } from './feel.ts';
+import { SLOWEST, SLOWS, STOPS } from './feel.ts';
 import type { Intent, World } from './model/index.ts';
 import { NO_INTENT } from './model/index.ts';
 import { Game, TICK } from './sim/index.ts';
@@ -18,11 +18,16 @@ const hands = new Hands();
 let unspent = 0;
 /** Seconds left of standing still after a heavy blow. */
 let stopped = 0;
+/** Seconds left of slow motion, and how long it was. */
+let slowed = 0;
+let slowedFor = 1;
 let isPaused = false;
 
 function advance(dt: number, intent: Intent, isDrawn = true): void {
   stopped -= dt;
-  if (stopped <= 0) unspent += dt;
+  slowed = Math.max(0, slowed - dt);
+  const pace = SLOWEST + (1 - SLOWEST) * (1 - slowed / slowedFor) ** 2;
+  if (stopped <= 0) unspent += dt * pace;
   let next = intent;
   while (unspent >= TICK) {
     game.tick(next);
@@ -33,7 +38,10 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
     }
   }
   const events = game.takeEvents();
-  for (const { type } of events) stopped = Math.max(stopped, STOPS[type] ?? 0);
+  for (const { type } of events) {
+    stopped = Math.max(stopped, STOPS[type] ?? 0);
+    if ((SLOWS[type] ?? 0) > slowed) slowed = slowedFor = SLOWS[type]!;
+  }
   view.update(game.world, events, dt, calm.matches);
   if (isDrawn) view.draw();
   sound.update(game.world, events);

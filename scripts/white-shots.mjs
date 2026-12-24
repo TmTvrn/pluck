@@ -23,18 +23,29 @@ if (!process.env.PLUCK_LOCKED && spawnSync('which', ['flock']).status === 0) {
 
 /** Each sets the stage with plain changes to the world, then plays on for a moment. Runs inside the page. */
 const SCENES = {
+  start: `w.step(0.1, {})`,
   shore: `w.step(0.4, { x: 1, y: -0.6 })`,
   slope: `put(180, 1850, 420, -260); paint(-200, 2250, 420); paint(0, 2020, 260); w.step(0.35, { x: 0.8, y: -0.6 })`,
   bowl: `paint(300, 1700, 380); paint(560, 1480, 260); put(760, 1560, 560, 0); w.step(0.9, {})`,
   duel: `paint(700, 1350, 330); put(900, 1420, 0, -300); w.step(0.75, { y: -1, shoot: true })`,
   meadow: `paint(-960, 1080, 520); put(-960, 1250, 100, -400); w.step(0.4, { y: -1 })`,
   reveal: `paint(200, 850, 460); put(80, 800, -60, -460); w.step(0.6, { y: -1 })`,
-  fight: `paint(0, 520, 300); foesOff(); put(0, 500, 600, 0); w.step(3.2, { shoot: true })`,
-  open: `paint(0, 500, 420); foesOff(); put(0, 500, 620, 0); breakTo(1); w.step(1.6, { shoot: true })`,
-  warned: `paint(0, 480, 460); foesOff(); put(0, 500, 0, 0); breakTo(0); w.step(1.25, {})`,
-  blast: `paint(0, 480, 460); foesOff(); put(330, 420, 0, 0); breakTo(0); w.step(1.72, {})`,
-  hurt: `paint(0, 500, 420); foesOff(); put(0, 520, 200, 0); breakTo(0); w.world.top.blades[1] = false; w.step(1.85, {})`,
-  freed: `foesOff(); put(0, 520, 0, 0); breakTo(1); free(); w.step(2.4, {})`,
+  asleep: `foesOff(); put(80, 790, 0, 0); w.step(0.3, {})`,
+  drink: `foesOff(); put(0, 560, 0, 0); w.step(1.25, {})`,
+  bare: `foesOff(); awake(0, 0); put(0, 500, 600, 0); w.step(0.62, {})`,
+  first: `foesOff(); awake(0, 1); put(0, 500, 600, 0); w.step(2.2, { shoot: true })`,
+  fight: `foesOff(); awake(1, 2); put(0, 500, 600, 0); w.step(2.6, { shoot: true })`,
+  fan: `foesOff(); awake(2, 3); put(0, 500, 200, 0); warn('fan', 0.8)`,
+  comet: `foesOff(); awake(1, 2); put(0, 520, 100, 0); warn('comet', 0.8)`,
+  loose: `foesOff(); awake(1, 2); put(0, 560, 300, 0); warn('comet', 1.7)`,
+  motes: `foesOff(); awake(2, 3); put(0, 520, 200, 0); warn('motes', 0.62)`,
+  turning: `foesOff(); awake(2, 3); put(0, 520, 500, 0); w.world.boss.turnIn = 0.95; w.step(0.5, {})`,
+  open: `foesOff(); awake(2, 3); put(0, 500, 620, 0); breakTo(1); w.step(1.6, { shoot: true })`,
+  warned: `paint(0, 480, 460); foesOff(); awake(1, 2); put(0, 500, 0, 0); breakTo(0); warn('blast', 1.05)`,
+  blast: `paint(0, 480, 460); foesOff(); awake(1, 2); put(330, 420, 0, 0); breakTo(0); warn('blast', 1.42)`,
+  hurt: `paint(0, 500, 420); foesOff(); awake(1, 2); put(0, 520, 0, 0); breakTo(0); w.world.top.blades[1] = false; warn('blast', 1.5)`,
+  wound: `foesOff(); awake(0, 1); put(0, 480, 500, 0); w.world.boss.life = 1; breakTo(0); w.step(0.8, { shoot: true })`,
+  freed: `foesOff(); awake(2, 3); put(0, 520, 0, 0); breakTo(1); free(); w.step(2.4, {})`,
   won: `foesOff(); put(0, 640, 0, 0); free(); w.step(9, {})`,
 };
 const options = process.argv.slice(2).filter((word) => word.startsWith('--'));
@@ -72,8 +83,15 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
   await page.evaluate(`(() => {
     const w = window.__white;
     w.world.phase = 'play';
-    const put = (x, y, vx, vy) => { Object.assign(w.world.top, { x, y, vx, vy }); w.step(1.2, (world) => { Object.assign(world.top, { x, y, vx: 0, vy: 0, safe: 0.1 }); world.boss.mood = 'asleep'; return {}; }); Object.assign(w.world.top, { x, y, vx, vy, safe: 0 }); };
+    const put = (x, y, vx, vy) => { const before = w.world.boss.mood; Object.assign(w.world.top, { x, y, vx, vy }); w.step(1.2, (world) => { Object.assign(world.top, { x, y, vx: 0, vy: 0, safe: 0.1 }); world.boss.mood = before === 'asleep' ? 'asleep' : 'awake'; world.boss.rest = 9; world.boss.bored = 0; world.boss.turnIn = 7; return {}; }); Object.assign(w.world.top, { x, y, vx, vy, safe: 0 }); w.world.boss.rest = 0; };
     const paint = (x, y, r) => { const p = w.world.paint; for (let i = 0; i < p.amount.length; i++) { const dx = -1504 + (i % p.columns + .5) * p.cell - x, dy = -1024 + (Math.floor(i / p.columns) + .5) * p.cell - y; p.amount[i] = Math.max(p.amount[i], Math.min(1, Math.max(0, (1 - Math.hypot(dx, dy) / r) * 2.2))); } };
+    const awake = (wounds, rings) => {
+      Object.assign(w.world.boss, { mood: 'awake', wounds, full: 1 - wounds / 3, life: wounds ? 30 : rings ? 12 : 22, rest: 9 });
+      w.world.paint.amount.fill(0); paint(0, 0, 300); paint(260, 520, 330);
+      Object.assign(w.world.top, { x: 0, y: 720 });
+      w.step(rings * 1.2 + 0.4, (world) => { Object.assign(world.top, { x: 0, y: 720, vx: 0, vy: 0, safe: 0.1 }); world.boss.rest = 9; world.boss.bored = 0; return {}; });
+    };
+    const warn = (act, seconds) => { Object.assign(w.world.boss, { mood: 'warning', act, since: 0, isLocked: false, bored: 0, isBare: act === 'blast', buds: act === 'motes' ? [2, 4, 6] : [] }); w.step(seconds, {}); };
     const foesOff = () => { w.world.foes.length = 0; };
     const breakTo = (left) => w.world.boss.rings.forEach((ring, place) => ring.arcs.forEach((arc, i) => { if (place >= left || i % 3 === 0) Object.assign(arc, { life: 0, sinceHit: 0 }); }));
     const free = () => { Object.assign(w.world.boss, { mood: 'freed', since: 0 }); };

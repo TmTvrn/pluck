@@ -2,17 +2,20 @@
 
 The first land of the new PLUCK, by itself, polished from top to bottom. Open `white.html` (`npm run dev`, then `/white.html`).
 
-**In one breath:** a blank porcelain land has fallen still. You are a spinning top. Where you spin, its colour comes back. In the middle sleeps the Still, behind three turning rings, and you wake the whole place by breaking through to its heart.
+**In one breath:** a blank porcelain land has fallen still. Thieves have sucked the colour out of it and carry it inside them. You are a spinning top. Break them and it bursts back out. In the middle sleeps the Still, who has most of it, and who builds a shield out of it, ring by ring, the more you hurt it.
 
 The picture to aim for is [`still-a`](art-exploration/results/still-a.png). What we love in the others is marked on [this board](art-exploration/favourites/board.jpg).
 
 ## What Steven has decided
 
+- **You never make colour.** Enemies suck it out of the land; it shows inside them; breaking them lets it out. Moving leaves no trail of it.
+- **The Still starts bare**, and grows its shield, a ring at a time, as it takes damage.
+- **Use a lot of Star Castle at its juiciest**: the circles, the warnings, how it attacks. See below.
 - **Fighting** is three things: shoot, as in Star Castle; catch what is thrown at you and throw it back; and whirl round in grooves and slingshot out of them.
 - **Never stuck.** Grooves help and never hold. Pushing a way takes you that way, at once, always. A test proves it: do not weaken it.
 - **This boss is the homage to Star Castle.** The thing in the middle attacks through its own shield, and once you open a way in, it has a way out for the big attack. Later bosses keep a shield and each get a gimmick of their own: petals that open and shut, an alien tarantula you tug at and unravel.
 - **Small creatures are set dressing**, up on the banks and around. They never get in the way.
-- **Joyful, saturated, tactile, whimsical.** Calm empty space so that you always see yourself; blazing colour where you have been.
+- **Joyful, saturated, tactile, whimsical.** Calm empty space so that you always see yourself; blazing colour where you have won it back.
 - **It breaks into little pieces**, blades of yours included. Lots of springs. Heavy juice, clear warnings, and a run of hits that climbs like a jackpot.
 - **Not wanted:** anything that reads as pinball (bumpers, flippers, rails, lit arrows, table furniture), train track, castles, moths or butterflies, sailboats, a paper look, glowing wire grids, annoying music, words in the world.
 
@@ -21,14 +24,37 @@ The picture to aim for is [`still-a`](art-exploration/results/still-a.png). What
 | Key | Does |
 |---|---|
 | Arrows | Move. Eight ways, full speed in under a third of a second |
-| **C** held | Shoot. It finds what you are facing; in a groove it aims inward by itself |
-| **X** held, let go | Catch, then throw. A throw does three times a bolt |
+| **C** held | Shoot. It finds what you are facing; in a groove it aims inward by itself. A bolt breaks in two on what it hits, and the halves count |
+| **X** held, let go | Catch, then throw. A throw does three times a bolt, and stops the Still if it meets it winding up |
 | **Z** | Dash. Out of a groove it is a slingshot |
 
-- **Six blades are your health.** A blow knocks one off; it lands nearby and you can fetch it back. With none left, the next blow topples you, and you rise at the last resting place with the land's colour kept.
-- **Spin is power, never health**: wider colour, harder clashes. Grooves and coloured ground wind you up.
-- **The Still** warns, then throws a fan or two chasing motes through its rings. A clear line to you for half a second and it winds up the blast: two blades, and it wipes the colour in its path. Its heart shows while it winds up, and takes double. Break the outer ring and the others move out while a new one grows inside, once for each wound. Three wounds free it, and colour floods the land.
+- **Six blades are your health.** A blow knocks one off; it lands nearby and you can fetch it back. With none left, the next blow topples you, and you rise at the last resting place.
+- **Spin is power, never health**: harder clashes. Grooves wind you up, and so does running on ground that has its colour back.
+- **Colour is a tug of war.** What is left when you arrive is the shore, a pool round each thief that it is still drinking, and the Still's bowl. A thief near coloured ground sucks it up and gets brighter. Break it and it all bursts out.
+- **The Still wakes with one great breath**: the colour of its whole bowl goes into it, and the fight begins on white. It is bare. Six hits and it grows its first ring; the first wound makes it two, the second three. A new ring is born round its heart, pushes the others out, and shoves you clear of it. Break the outermost and one more grows, once for each wound. Three wounds free it, and all the colour floods back.
+- **It attacks through its own shield**, and each attack has a colour and a mark on the ground:
+
+| Attack | Mark | What it does | From |
+|---|---|---|---|
+| **Shot** | One orange lane | One fast shot; two, then three in a row after wounds | the start |
+| **Fan** | Three orange lanes, later five | A spread | its first ring |
+| **Motes** | Pink buds swell on the outer ring | They drop off and hunt you, swinging round to your side if you aim at them | the first wound |
+| **Comet** | A wide violet lane, violet marks round its heart | Goes through everything. Shoot it and it shrinks and is shoved back; or catch it, and it is worth four. Stand still and you always get one | the first wound |
+| **The big one** | A wide red lane, the colour sucked out of it | Two blades. Only when you have a clear line to its heart, which shows, and takes double | its first ring |
+| **Turning** | Lime arrows round the rings | The whole shield goes the other way | the first wound |
+
 - **On the way** are blank tops that duel you, rooted pods that spit something to catch, and springy stems that fling you.
+
+### What comes from Star Castle
+
+The last of it is the tag `archive/star-castle` (`git show archive/star-castle:src/view/telegraphs.ts`). Read `src/threats.ts` and `src/config.ts` for the habits and the numbers, `src/view/telegraphs.ts` for the warnings, `src/view/fx.ts` for the bursts, and `src/audio.ts`. Take the thinking, not the neon.
+
+- **Aim, lock, act.** While it aims the rails are dashed and close in to the true width. When it locks they turn solid, never move again, and chevrons light one by one from its mouth toward you until the moment it comes. What the ground shows is exactly what will be hit: a test proves it.
+- **One threat, one colour**, used for nothing else. Yours is mint.
+- **A brave answer pays best.** There, shooting down a loaded barrel; here, throwing its own shot back while it winds up.
+- **It answers habits.** Stand still, or hang about in one line, and it sends the thing that goes through walls.
+- **Big moments stop, then crawl**: a few hundredths of a second dead still, then slow motion easing back (`feel.ts`).
+- Still to bring over: the kick against the way you fire, muzzle flash and trails, debris that keeps the ring's own turning speed, red at the edge of the screen in danger, the staggered explosions of the castle's end, the hum that rises as it charges.
 
 `npm test` includes bots that win it from the shore.
 
@@ -73,14 +99,14 @@ Only the owner edits a file. Anything else you need, ask for on your issue with 
 | **P2** | Shooting, catching, throwing; keys, pad, thumbs; all words | `sim/fight.ts`, `sim/shots.ts`, `ui/` |
 | **P3** | The Still and its rings, as rules | `sim/boss.ts`, `sim/rings.ts` |
 | **P4** | Rivals, pods, one more foe, what a blow does to you | `sim/foes.ts`, `sim/hurt.ts` |
-| **P5** | The land's shape, colour and what each colour does, opening, ending, bots | `model/land.ts`, `sim/paint.ts`, `test/white/support/` |
+| **P5** | The land's shape, how colour is stolen and won back, opening, ending, bots | `model/land.ts`, `sim/paint.ts`, `test/white/support/` |
 | **P6** | All sound, and the timing of impact | `audio/`, `feel.ts` |
 | **L1** | Light, air, materials, the final lens, speed | `view/light.ts`, `view/materials.ts`, `view/lens/` |
 | **L2** | You, and the rivals and pods | `view/hero.ts`, `view/foes.ts` |
 | **L3** | The Still and its shield, as things to look at | `view/still.ts`, `view/shield.ts` |
 | **L4** | Ground, banks, everything that grows | `view/ground.ts`, `view/plants.ts` |
 | **L5** | Creatures on the banks, landmarks, the distance | `view/critters.ts`, `view/far/` |
-| **L6** | Bursting, splashing, warnings, trails, shots | `view/effects.ts`, `view/shots.ts` |
+| **L6** | Bursting, warnings, colour on the move, trails, shots | `view/effects.ts`, `view/shots.ts`, `view/warnings.ts`, `view/streams.ts` |
 | **Director** | The rest: `model`, `sim/game.ts`, `view/view.ts`, `main.ts` | |
 
 Shared, and anyone may add to them: your own block in `sim/tuning.ts`, a new line in `EventType`, a new scene in `scripts/white-shots.mjs`, a new test file `test/white/<your id>.test.ts`.

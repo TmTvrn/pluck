@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Intent } from '../../src/white/model/index.ts';
 import { GROOVES, NO_INTENT, outside } from '../../src/white/model/index.ts';
-import { Game, MOVE, TICK } from '../../src/white/sim/index.ts';
+import { BOSS, Game, MOVE, TICK, ringsWanted } from '../../src/white/sim/index.ts';
 import { playThrough } from './support/bot.ts';
 
 const started = (): Game => {
@@ -97,4 +97,111 @@ test('nobody is ever stuck: random hands always get moving again, and never leav
     const moved = (top.x - from.x) * Math.cos(angle) + (top.y - from.y) * Math.sin(angle);
     assert.ok(moved > 15, `press ${press}: moved ${moved} at ${from.x},${from.y}`);
   }
+});
+
+/** You against the Still, awake, with nothing else about. */
+const facing = (x: number, y: number): Game => {
+  const game = started();
+  const { top, boss, foes, stalks } = game.world;
+  foes.length = stalks.length = 0;
+  Object.assign(boss, { mood: 'awake', rest: 99 });
+  Object.assign(top, { x, y });
+  return game;
+};
+
+test('you make no colour: running about blank land leaves it blank, and only breaking a thief brings it back', () => {
+  const game = started();
+  const { paint, top, foes, stalks } = game.world;
+  stalks.length = 0;
+  foes.length = 1;
+  paint.amount.fill(0);
+  Object.assign(top, { x: -200, y: 2250 });
+  for (const way of [1, -1, 1, -1]) run(game, 0.5, { x: way });
+  assert.equal(Math.max(...paint.amount), 0);
+  const [thief] = foes;
+  Object.assign(top, { x: thief!.x - 60, y: thief!.y + 260, safe: 99 });
+  run(game, 2, { shoot: true });
+  assert.equal(game.world.foes.length, 0, 'the thief should have broken');
+  assert.ok(Math.max(...paint.amount) > 0.9);
+});
+
+test('a thief sucks the colour out of the ground round it', () => {
+  const game = started();
+  const { foes, paint } = game.world;
+  const before = paint.share;
+  Object.assign(game.world.top, { x: foes[0]!.x, y: foes[0]!.y + 700 });
+  run(game, 6, {});
+  assert.ok(foes[0]!.isDrinking);
+  assert.ok(paint.share < before - 0.003, `${before} to ${paint.share}`);
+});
+
+test('the Still wakes bare, drinks its bowl white, and grows one more ring each time it is hurt enough', () => {
+  const game = started();
+  const { boss, paint, top } = game.world;
+  Object.assign(top, { x: 0, y: 740, safe: 99 });
+  const before = paint.share;
+  run(game, BOSS.drinkFor + 0.2, {});
+  assert.equal(boss.mood, 'awake');
+  assert.equal(boss.rings.length, 0);
+  assert.ok(paint.share < before * 0.6);
+  for (const [wounds, rings] of [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+  ] as const) {
+    Object.assign(boss, { mood: 'awake', wounds, life: 10, rest: 99, bored: 0 });
+    assert.equal(ringsWanted(boss), rings);
+    run(game, BOSS.ringWarn + 0.2, {});
+    assert.equal(boss.rings.length, rings);
+  }
+});
+
+test('a ring growing round you puts you outside it, wherever you stand', () => {
+  for (let step = 0; step < 8; step++) {
+    const angle = (step * Math.PI) / 4;
+    const game = facing(Math.cos(angle) * 140, Math.sin(angle) * 140);
+    const { boss, top } = game.world;
+    top.safe = 99;
+    boss.life = 10;
+    // Even pushing straight in at it.
+    run(game, BOSS.ringWarn + 1.6, { x: -Math.cos(angle), y: -Math.sin(angle) });
+    assert.equal(boss.rings.length, 1);
+    assert.ok(Math.hypot(top.x, top.y) > BOSS.ringRadii[0]!, `held inside at ${step}`);
+  }
+});
+
+test('what the ground shows is what comes: a locked lane never moves, and every shot flies down one', () => {
+  for (const act of ['shot', 'fan', 'comet'] as const) {
+    const game = facing(0, 560);
+    const { boss, top } = game.world;
+    Object.assign(boss, { mood: 'warning', act, since: 0, wounds: 2, life: 30 });
+    boss.growIn = 99;
+    top.safe = 99;
+    let locked: number[] | undefined;
+    for (let t = 0; t < BOSS.warn[act] + 0.6 && !game.world.shots.length; t += TICK) {
+      game.tick({ ...NO_INTENT, x: 1 });
+      if (!boss.isLocked) continue;
+      locked ??= [...boss.lanes];
+      if (boss.mood === 'warning') assert.deepEqual(boss.lanes, locked);
+    }
+    assert.ok(locked?.length, `${act} never locked`);
+    assert.ok(game.world.shots.length > 0);
+    for (const { vx, vy } of game.world.shots) {
+      const off = Math.min(...locked.map((lane) => Math.abs(Math.sin(Math.atan2(vy, vx) - lane))));
+      assert.ok(off < 0.03, `${act} went ${off} off its lane`);
+    }
+  }
+});
+
+test('a thrown shot that meets it winding up stops it, and hurts twice as much', () => {
+  const game = facing(0, 400);
+  const { boss, top } = game.world;
+  Object.assign(boss, { mood: 'warning', act: 'shot', since: 0 });
+  top.held = 1;
+  top.isOpen = true;
+  Object.assign(top, { aim: -Math.PI / 2 });
+  const before = boss.life;
+  run(game, 0.5, {});
+  assert.equal(boss.mood, 'reeling');
+  assert.equal(before - boss.life, 6);
 });

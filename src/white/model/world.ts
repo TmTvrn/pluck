@@ -47,8 +47,10 @@ export interface Shot extends Vec {
   vx: number;
   vy: number;
   r: number;
-  /** pellet and mote hurt you and can be caught. bolt and thrown are yours. */
-  kind: 'pellet' | 'mote' | 'bolt' | 'thrown';
+  /** pellet, mote and comet hurt you and can be caught. bolt, thrown and chip (what glances off a hit) are yours. */
+  kind: 'pellet' | 'mote' | 'comet' | 'bolt' | 'thrown' | 'chip';
+  /** Hits it takes to break. Only a comet takes more than one. */
+  life: number;
   age: number;
 }
 
@@ -77,12 +79,14 @@ export interface Ring {
   r: number;
   turn: number;
   speed: number;
+  /** The stolen colour it is made of: an index into TINTS. */
+  tint: number;
   arcs: Arc[];
 }
 
 export interface Boss extends Vec {
   r: number;
-  mood: 'asleep' | 'awake' | 'warning' | 'blasting' | 'reeling' | 'freed';
+  mood: 'asleep' | 'drinking' | 'awake' | 'warning' | 'blasting' | 'reeling' | 'freed';
   act: BossAct;
   /** Seconds in this mood. */
   since: number;
@@ -94,6 +98,28 @@ export interface Boss extends Vec {
   clear: number;
   rest: number;
   rings: Ring[];
+  /** Where the act it is winding up will go, as angles. Exactly what the ground must show. */
+  lanes: number[];
+  /** It has stopped aiming: the lanes will not move again. */
+  isLocked: boolean;
+  /** Arcs about to let a mote go, counted on the outermost ring. */
+  buds: number[];
+  /** Shots of a row still to come, and seconds to the next. */
+  shotsLeft: number;
+  shotRest: number;
+  /** 0..1. Stand still and it fills; full, it sends a comet. */
+  bored: number;
+  sinceBlast: number;
+  reelFor: number;
+  /** Rings it has ever grown. */
+  born: number;
+  /** Seconds to the next new ring, or -1. */
+  growIn: number;
+  /** Seconds until the rings turn the other way, and which way they go now. */
+  turnIn: number;
+  way: 1 | -1;
+  /** 0..1. How much stolen colour it is holding. */
+  full: number;
   /** Whether it can still grow a new ring to replace a lost one. Once for each wound. */
   hasSpare: boolean;
   /** Heart showing: it takes double. */
@@ -113,6 +139,10 @@ export interface Foe extends Vec {
   since: number;
   angle: number;
   turn: number;
+  /** 0..1. How much stolen colour it is holding. It bursts back out. */
+  full: number;
+  /** Sucking colour out of the ground right now. */
+  isDrinking: boolean;
 }
 
 /** A tall springy stem. Lean on it, it bends; let it go, it flings you. */
@@ -135,6 +165,8 @@ export interface Paint {
   version: number;
   /** 0..1 of all the land. */
   share: number;
+  /** The most whole tenths there have ever been. */
+  best: number;
 }
 
 export interface World {

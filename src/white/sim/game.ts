@@ -4,7 +4,7 @@ import { START } from '../model/index.ts';
 import { makeBoss, updateBoss } from './boss.ts';
 import { makeFoes, updateFoes } from './foes.ts';
 import { updateFight } from './fight.ts';
-import { makePaint, updatePaint } from './paint.ts';
+import { leaveSome, makePaint, updatePaint } from './paint.ts';
 import { updateRings } from './rings.ts';
 import { updateShots } from './shots.ts';
 import { makeStalks, updateStalks } from './stalks.ts';
@@ -33,6 +33,7 @@ export class Game {
       chainLeft: 0,
       events: [],
     };
+    leaveSome(this.world);
   }
 
   start(): void {

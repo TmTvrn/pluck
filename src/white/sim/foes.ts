@@ -33,6 +33,8 @@ export function makeFoes(): Foe[] {
     since: i * 0.4,
     angle: Math.PI / 2,
     turn: 0,
+    full: 0.7,
+    isDrinking: false,
   }));
 }
 
@@ -156,7 +158,7 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
   addToChain(world);
   tell(world, 'foe-hit', foe.x, foe.y, { n: Math.max(0, foe.life) });
   if (foe.life > 0) return;
-  splash(world, foe.x, foe.y, 230);
+  splash(world, foe.x, foe.y, FOES.release * (0.75 + 0.25 * foe.full));
   world.top.spin = Math.min(1, world.top.spin + 0.1);
   tell(world, 'foe-burst', foe.x, foe.y);
 }

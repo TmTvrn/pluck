@@ -26,6 +26,18 @@ export type EventType =
   | 'boss-hit' // n: how much it still takes
   | 'boss-wound' // n: wounds so far
   | 'boss-freed'
+  | 'boss-drink' // it wakes and sucks the colour out of the land round it
+  | 'boss-lock' // act: it has stopped aiming. What the ground shows is what will be hit
+  | 'boss-counter' // a thrown shot met it while it was winding up
+  | 'arc-shed' // an arc blown off when it is wounded. ring, slot
+  | 'ring-warn' // a new ring is about to grow. size: how wide
+  | 'ring-grow'
+  | 'rings-warn' // the rings are about to turn the other way
+  | 'rings-turn'
+  | 'comet-hit' // n: how much it still takes
+  | 'comet-burst'
+  | 'comet-through' // passing through an arc
+  | 'ricochet'
   // Others
   | 'foe-warn'
   | 'foe-spit'
@@ -49,6 +61,12 @@ export interface GameEvent {
   ring?: number;
   slot?: number;
   act?: BossAct;
+  /** Which stolen colour comes out: an index into TINTS. Without it, the colour of the ground there. */
+  tint?: number;
 }
 
-export type BossAct = 'motes' | 'fan' | 'blast';
+/**
+ * shot: straight down one lane, several in a row later on. fan: a spread of lanes. motes: buds that leave the shield and
+ * hunt you. comet: one big slow thing that goes through everything. blast: the big one, once you have opened a way in.
+ */
+export type BossAct = 'shot' | 'fan' | 'motes' | 'comet' | 'blast';

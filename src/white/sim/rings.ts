@@ -8,23 +8,37 @@ import { hurtTop } from './hurt.ts';
 import { BOSS, MOVE } from './tuning.ts';
 
 const ARC = TAU / BOSS.arcs;
+/** Blue, violet, green, red, gold, in the order rings are born. */
+const RING_TINTS = [3, 4, 2, 0, 1];
 
-export function makeRing(id: number, place: number, grown = 1): Ring {
-  const arc = (): Arc => ({ life: BOSS.arcLife, push: 0, pushSpeed: 0, grown, sinceHit: 99 });
-  const arcs = Array.from({ length: BOSS.arcs }, arc);
-  return { id, r: BOSS.ringRadii[place]!, turn: place * 0.4, speed: BOSS.ringSpeeds[place]!, arcs };
+/** A new ring rises arc by arc, all the way round. */
+function makeRing(id: number, tint: number): Ring {
+  const arcs = Array.from({ length: BOSS.arcs }, (_, slot): Arc => {
+    return { life: BOSS.arcLife, push: 0, pushSpeed: 0, grown: -0.07 * slot, sinceHit: 99 };
+  });
+  return { id, r: BOSS.r + BOSS.arcHalf, turn: 0, speed: 0, tint, arcs };
+}
+
+/** None to begin with. The more it is hurt, the more it hides. */
+export function ringsWanted({ wounds, life, mood }: Boss): number {
+  if (mood === 'asleep' || mood === 'drinking' || mood === 'reeling' || mood === 'freed') return 0;
+  return wounds ? wounds + 1 : life <= BOSS.lifePerWound[0]! - BOSS.firstRing ? 1 : 0;
 }
 
 export function updateRings(world: World, dt: number): void {
   const { boss } = world;
+  growRing(world, dt);
+  turnRings(world, dt);
   boss.rings.forEach((ring, place) => {
-    ring.turn = mod(ring.turn + ring.speed * (1 + 0.35 * boss.wounds) * dt, TAU);
-    ring.r += (BOSS.ringRadii[place]! - ring.r) * (1 - Math.exp(-2.5 * dt));
+    const speed = BOSS.ringSpeeds[place]! * boss.way * (1 + 0.35 * boss.wounds);
+    ring.speed += (speed - ring.speed) * (1 - Math.exp(-7 * dt));
+    ring.turn = mod(ring.turn + ring.speed * dt, TAU);
+    ring.r += (BOSS.ringRadii[place]! - ring.r) * (1 - Math.exp(-4 * dt));
     ring.arcs.forEach((arc, slot) => {
       arc.sinceHit += dt;
       arc.pushSpeed += (-arc.push * 420 - arc.pushSpeed * 9) * dt;
       arc.push += arc.pushSpeed * dt;
-      if (arc.life > 0) arc.grown = Math.min(1, arc.grown + dt * 1.6);
+      if (arc.life > 0) arc.grown = Math.min(1, arc.grown + dt * 1.9);
       else if (arc.sinceHit > BOSS.regrow && boss.mood !== 'freed') {
         Object.assign(arc, { life: BOSS.arcLife, grown: 0 });
         const at = arcMiddle(boss, ring, slot);
@@ -33,6 +47,48 @@ export function updateRings(world: World, dt: number): void {
     });
   });
   touchTop(world);
+}
+
+/** A new ring is born round its heart and pushes the others outward, after a warning. It shoves you out of its way. */
+function growRing(world: World, dt: number): void {
+  const { boss, top } = world;
+  if (boss.rings.length < ringsWanted(boss) && boss.growIn < 0) {
+    boss.growIn = BOSS.ringWarn;
+    tell(world, 'ring-warn', boss.x, boss.y, { size: BOSS.ringRadii[boss.rings.length]! });
+  }
+  const isYoung = boss.rings.some(({ arcs }) => arcs.some(({ life, grown }) => life > 0 && grown < 0.6));
+  if (boss.growIn < 0 && !isYoung) return;
+  const away = Math.hypot(top.x - boss.x, top.y - boss.y) || 1;
+  const least = BOSS.ringRadii[Math.max(0, boss.rings.length - (boss.growIn < 0 ? 1 : 0))] ?? 0;
+  if (top.down < 0 && away < least + BOSS.arcHalf + MOVE.r + 8 && isWholeOutside(boss, away)) {
+    const [nx, ny] = [(top.x - boss.x) / away, (top.y - boss.y) / away];
+    const slow = 640 - (top.vx * nx + top.vy * ny);
+    if (slow > 0) [top.vx, top.vy] = [top.vx + nx * slow, top.vy + ny * slow];
+  }
+  if (boss.growIn < 0) return;
+  boss.growIn -= dt;
+  if (boss.growIn > 0) return;
+  boss.growIn = -1;
+  // Each its own colour, never the same as its neighbour.
+  boss.rings.unshift(makeRing(world.nextId++, RING_TINTS[boss.born++ % RING_TINTS.length]!));
+  tell(world, 'ring-grow', boss.x, boss.y, { size: BOSS.ringRadii[0]! });
+}
+
+/** Nothing solid lies between a point this far out and the open. */
+const isWholeOutside = (boss: Boss, away: number): boolean =>
+  boss.rings.every((ring) => ring.r < away || ring.arcs.every(({ life, grown }) => life <= 0 || grown < 0.5));
+
+/** From its first wound on, every so often the whole shield stops and goes the other way. */
+function turnRings(world: World, dt: number): void {
+  const { boss } = world;
+  if (!boss.wounds || !boss.rings.length || boss.mood === 'freed') return;
+  const before = boss.turnIn;
+  boss.turnIn -= dt;
+  if (before > BOSS.turnWarn && boss.turnIn <= BOSS.turnWarn) tell(world, 'rings-warn', boss.x, boss.y);
+  if (boss.turnIn > 0) return;
+  boss.turnIn = BOSS.turnEvery;
+  boss.way = boss.way === 1 ? -1 : 1;
+  tell(world, 'rings-turn', boss.x, boss.y);
 }
 
 export function arcMiddle(boss: Boss, ring: Ring, slot: number): Vec {
@@ -69,13 +125,19 @@ export function hitArc(world: World, place: number, slot: number, damage: number
   arc.pushSpeed -= 130 * damage;
   arc.sinceHit = 0;
   addToChain(world);
-  const more = { ring: place, slot, n: arc.life, angle: Math.atan2(at.y - boss.y, at.x - boss.x) };
+  const more = {
+    ring: place,
+    slot,
+    n: arc.life,
+    tint: ring.tint,
+    angle: Math.atan2(at.y - boss.y, at.x - boss.x),
+  };
   if (arc.life > 0) {
     tell(world, arc.life === BOSS.arcLife - 1 ? 'arc-crack' : 'arc-hit', at.x, at.y, more);
     return;
   }
   tell(world, 'arc-burst', at.x, at.y, more);
-  splash(world, at.x, at.y, 120);
+  splash(world, at.x, at.y, 135, ring.tint);
   if (ring.arcs.every(({ life }) => life <= 0)) loseRing(world, place);
 }
 
@@ -87,11 +149,6 @@ function loseRing(world: World, place: number): void {
   if (place !== boss.rings.length - 1 || !boss.hasSpare) return;
   boss.hasSpare = false;
   boss.rings.pop();
-  boss.rings.unshift(makeRing(world.nextId++, 0, 0));
-  boss.rings.forEach((ring, i) => {
-    ring.speed = BOSS.ringSpeeds[i]!;
-  });
-  boss.rings[0]!.r = BOSS.r;
 }
 
 /** Nothing whole stands between it and a point. */

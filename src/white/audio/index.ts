@@ -30,7 +30,7 @@ export class Sound {
     if (!this.context || this.isMuted) return;
     const step = LADDER[Math.min(LADDER.length - 1, Math.max(0, chain - 1))]!;
     const hz = 392 * 2 ** (step / 12);
-    for (const { type, n = 0 } of events) {
+    for (const { type, n = 0, act } of events) {
       if (type === 'arc-hit' || type === 'arc-crack' || type === 'foe-hit') this.ding(hz, 0.22, 0.35);
       else if (type === 'arc-burst' || type === 'foe-burst') this.ding(hz, 0.5, 0.9).crash(0.3, 2600);
       else if (type === 'boss-hit') this.ding(hz / 2, 0.45, 0.5);
@@ -40,7 +40,21 @@ export class Sound {
       else if (type === 'dash' || type === 'slingshot') this.sweep(140, 560, 0.2, 0.35);
       else if (type === 'stalk') this.sweep(300, 90, 0.35, 0.4);
       else if (type === 'hurt' || type === 'topple') this.sweep(220, 50, 0.4, 0.7).crash(0.25, 700);
-      else if (type === 'boss-warn') this.sweep(90, 160, 0.6, 0.5);
+      else if (type === 'boss-warn')
+        act === 'comet'
+          ? this.sweep(70, 300, 0.95, 0.5)
+          : this.sweep(90, act === 'blast' ? 420 : 170, 0.6, 0.5);
+      else if (type === 'boss-lock') this.ding(1320, 0.18, 0.12);
+      else if (type === 'boss-spit') this.sweep(520, 130, 0.16, 0.45);
+      else if (type === 'boss-drink') this.sweep(60, 900, 1.7, 0.5);
+      else if (type === 'boss-counter') this.ding(1047, 0.5, 1.2).ding(1568, 0.4, 1.4).crash(0.3, 1800);
+      else if (type === 'ring-warn') this.sweep(110, 220, 0.8, 0.3);
+      else if (type === 'ring-grow') this.sweep(220, 660, 0.25, 0.4).crash(0.15, 1500);
+      else if (type === 'rings-warn') this.ding(660, 0.25, 0.2).ding(990, 0.2, 0.3);
+      else if (type === 'rings-turn') this.sweep(400, 160, 0.3, 0.4);
+      else if (type === 'comet-hit') this.ding(hz / 2, 0.3, 0.25);
+      else if (type === 'comet-burst') this.sweep(500, 60, 0.4, 0.6).crash(0.35, 1400);
+      else if (type === 'comet-through') this.ding(196, 0.25, 0.6);
       else if (type === 'boss-blast') this.crash(0.7, 1200);
       else if (type === 'blade-back' || type === 'milestone') this.ding(784, 0.4, 0.6).ding(1175, 0.4, 0.9);
       else if (type === 'boss-wound' || type === 'boss-freed') this.crash(0.8, 900).ding(262, 0.6, 2);

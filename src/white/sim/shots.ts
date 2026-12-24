@@ -4,10 +4,20 @@ import type { Shot, World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
 import { hitBoss } from './boss.ts';
 import { hitFoe } from './foes.ts';
+import { splash } from './paint.ts';
 import { arcAt, hitArc } from './rings.ts';
-import { addToChain, tell } from './shared.ts';
+import { addToChain, fire, isTheirs, tell } from './shared.ts';
 import { hurtTop } from './hurt.ts';
-import { FIGHT, MOVE } from './tuning.ts';
+import { BOSS, FIGHT, MOVE } from './tuning.ts';
+
+const LASTS: Record<Shot['kind'], number> = {
+  bolt: 5,
+  thrown: 5,
+  chip: FIGHT.chipLasts,
+  pellet: 5,
+  mote: 12,
+  comet: BOSS.comet.lasts,
+};
 
 export function updateShots(world: World, dt: number): void {
   const { top } = world;
@@ -16,11 +26,13 @@ export function updateShots(world: World, dt: number): void {
   for (const shot of [...world.shots]) {
     if (gone.has(shot)) continue;
     shot.age += dt;
-    if (shot.kind === 'mote') home(world, shot, dt);
+    if (shot.kind === 'mote') hunt(world, shot, dt);
+    else if (shot.kind === 'comet') loom(world, shot, dt);
     shot.x += shot.vx * dt;
     shot.y += shot.vy * dt;
-    if (outside(shot.x, shot.y) > 60 || shot.age > (shot.kind === 'mote' ? 12 : 5)) gone.add(shot);
-    else if (shot.kind === 'bolt' || shot.kind === 'thrown') {
+    if (shot.kind === 'comet' && shot.age > LASTS.comet) burstComet(world, shot, gone);
+    else if (outside(shot.x, shot.y) > 60 || shot.age > LASTS[shot.kind]) gone.add(shot);
+    else if (!isTheirs(shot)) {
       if (strike(world, shot, gone)) gone.add(shot);
     } else if (Math.hypot(shot.x - top.x, shot.y - top.y) < shot.r + MOVE.r - 5 && !top.isOpen) {
       if (hurtTop(world, shot.x - shot.vx, shot.y - shot.vy)) gone.add(shot);
@@ -29,14 +41,42 @@ export function updateShots(world: World, dt: number): void {
   if (gone.size) world.shots = world.shots.filter((shot) => !gone.has(shot));
 }
 
-/** Motes drift after you, slow to turn. */
-function home({ top }: World, shot: Shot, dt: number): void {
+/** Motes swing round to your side when you are aiming at them, and only then come in. From Star Castle's sparks. */
+function hunt({ top }: World, shot: Shot, dt: number): void {
+  const [dx, dy] = [top.x - shot.x, top.y - shot.y];
+  const inSights = Math.max(0, 1 - Math.abs(shortestTurn(top.aim, Math.atan2(-dy, -dx))) / 0.87);
+  const farOff = clamp((Math.hypot(dx, dy) - 170) / 90, 0, 1);
+  const side = shot.id % 2 ? 1 : -1;
+  turnTo(shot, Math.atan2(dy, dx) + side * 0.8 * inSights * farOff, 1.9, BOSS.moteSpeed, dt);
+}
+
+/** A comet comes on slower and slower, and shooting it shoves it back. It passes through the shield and shakes it. */
+function loom(world: World, shot: Shot, dt: number): void {
+  const { top, boss } = world;
+  const { speed, least, drag, turn } = BOSS.comet;
+  const wanted = Math.max(least, speed * Math.exp(-drag * shot.age));
+  const now = Math.hypot(shot.vx, shot.vy);
+  const eased = now + (wanted - now) * (1 - Math.exp(-2.5 * dt));
+  turnTo(shot, Math.atan2(top.y - shot.y, top.x - shot.x), turn, eased, dt);
+  const arc = arcAt(boss, shot.x, shot.y, 0);
+  if (!arc) return;
+  const struck = arc.ring.arcs[arc.slot]!;
+  if (struck.pushSpeed < 60)
+    tell(world, 'comet-through', shot.x, shot.y, { ring: arc.place, slot: arc.slot });
+  struck.pushSpeed = Math.max(struck.pushSpeed, 160);
+}
+
+function turnTo(shot: Shot, wanted: number, most: number, speed: number, dt: number): void {
   const heading = Math.atan2(shot.vy, shot.vx);
-  const wanted = Math.atan2(top.y - shot.y, top.x - shot.x);
-  const next = heading + clamp(shortestTurn(heading, wanted), -1.5 * dt, 1.5 * dt);
-  const speed = 170;
+  const next = heading + clamp(shortestTurn(heading, wanted), -most * dt, most * dt);
   shot.vx = Math.cos(next) * speed;
   shot.vy = Math.sin(next) * speed;
+}
+
+function burstComet(world: World, comet: Shot, gone: Set<Shot>): void {
+  gone.add(comet);
+  splash(world, comet.x, comet.y, 190, 4);
+  tell(world, 'comet-burst', comet.x, comet.y, { tint: 4 });
 }
 
 /** What one of yours meets. True if that is the end of it. */
@@ -44,25 +84,58 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
   const { boss } = world;
   const damage = shot.kind === 'thrown' ? FIGHT.thrownHit : FIGHT.boltHit;
   for (const other of world.shots) {
-    if (other.kind !== 'mote' || gone.has(other)) continue;
+    if ((other.kind !== 'mote' && other.kind !== 'comet') || gone.has(other)) continue;
     if (Math.hypot(other.x - shot.x, other.y - shot.y) > other.r + shot.r + 6) continue;
-    gone.add(other);
-    addToChain(world);
-    tell(world, 'mote-burst', other.x, other.y);
+    strikeTheirs(world, shot, other, damage, gone);
     return true;
   }
   for (const foe of world.foes)
     if (foe.life > 0 && Math.hypot(foe.x - shot.x, foe.y - shot.y) < foe.r + shot.r) {
       hitFoe(world, foe, damage);
+      glance(world, shot, foe.x, foe.y);
       return true;
     }
   if (boss.mood === 'freed') return false;
   const arc = arcAt(boss, shot.x, shot.y, shot.r);
   if (arc) {
+    // Off the outside of a ring it glances away; off the inside, back toward the middle.
+    const isOutside = Math.hypot(shot.x - boss.x, shot.y - boss.y) >= arc.ring.r;
     hitArc(world, arc.place, arc.slot, damage);
+    glance(world, shot, boss.x, boss.y, isOutside ? 1 : -1);
     return true;
   }
   if (Math.hypot(shot.x - boss.x, shot.y - boss.y) > boss.r + shot.r) return false;
-  hitBoss(world, damage);
+  hitBoss(world, damage, shot.kind === 'thrown');
+  glance(world, shot, boss.x, boss.y);
   return true;
+}
+
+function strikeTheirs(world: World, shot: Shot, other: Shot, damage: number, gone: Set<Shot>): void {
+  addToChain(world);
+  other.life -= damage;
+  if (other.kind === 'mote') {
+    gone.add(other);
+    tell(world, 'mote-burst', other.x, other.y);
+  } else if (other.life <= 0) burstComet(world, other, gone);
+  else {
+    const speed = Math.hypot(shot.vx, shot.vy) || 1;
+    other.vx += (shot.vx / speed) * 70 * damage;
+    other.vy += (shot.vy / speed) * 70 * damage;
+    other.r = 20 + 4 * other.life;
+    tell(world, 'comet-hit', other.x, other.y, { n: other.life });
+  }
+}
+
+/** A bolt breaks in two on whatever it hits, and the halves fly on for a moment and count as hits. They break no further. */
+function glance(world: World, shot: Shot, x: number, y: number, side = 1): void {
+  if (shot.kind !== 'bolt') return;
+  const out = Math.atan2((shot.y - y) * side, (shot.x - x) * side);
+  const mirrored = 2 * out - Math.atan2(shot.vy, shot.vx) + Math.PI;
+  for (let i = 0; i < FIGHT.chips; i++) {
+    const fan = ((i / (FIGHT.chips - 1)) * 2 - 1) * FIGHT.chipApart;
+    const angle = out + clamp(shortestTurn(out, mirrored + fan), -1.4, 1.4);
+    const [px, py] = [shot.x + Math.cos(out) * 16, shot.y + Math.sin(out) * 16];
+    fire(world, 'chip', px, py, angle, FIGHT.chipSpeed);
+  }
+  tell(world, 'ricochet', shot.x, shot.y, { angle: out });
 }

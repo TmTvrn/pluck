@@ -1,8 +1,9 @@
 // The Still. It cannot reach you, so it throws; and if you open a way in to its heart, you have opened a way out for it.
+// Its habits come from the last Star Castle: it follows you, locks, shows exactly what it will hit, and only then acts.
 import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Boss, BossAct, World } from '../model/index.ts';
 import { splash, spread } from './paint.ts';
-import { hasClearLine, makeRing, touchBoss } from './rings.ts';
+import { arcMiddle, hasClearLine, touchBoss } from './rings.ts';
 import { addToChain, chance, fire, tell } from './shared.ts';
 import { hurtTop } from './hurt.ts';
 import { BOSS, MOVE } from './tuning.ts';
@@ -13,14 +14,27 @@ export function makeBoss(): Boss {
     y: 0,
     r: BOSS.r,
     mood: 'asleep',
-    act: 'fan',
+    act: 'shot',
     since: 0,
     gaze: Math.PI / 2,
-    life: BOSS.lifePerWound,
+    life: BOSS.lifePerWound[0]!,
     wounds: 0,
     clear: 0,
     rest: 1,
-    rings: [makeRing(-1, 0), makeRing(-2, 1), makeRing(-3, 2)],
+    rings: [],
+    lanes: [],
+    isLocked: false,
+    buds: [],
+    shotsLeft: 0,
+    shotRest: 0,
+    bored: 0,
+    sinceBlast: 99,
+    reelFor: BOSS.reel,
+    born: 0,
+    growIn: -1,
+    turnIn: BOSS.turnEvery,
+    way: 1,
+    full: 0.3,
     hasSpare: true,
     isBare: false,
   };
@@ -29,12 +43,17 @@ export function makeBoss(): Boss {
 const become = (boss: Boss, mood: Boss['mood']): void => {
   boss.mood = mood;
   boss.since = 0;
-  boss.isBare = mood === 'reeling' || (mood === 'warning' && boss.act === 'blast');
+  boss.isBare = mood === 'warning' && boss.act === 'blast';
+  if (mood !== 'warning') {
+    boss.isLocked = false;
+    boss.lanes.length = boss.buds.length = 0;
+  }
 };
 
 export function updateBoss(world: World, dt: number): void {
   const { boss, top } = world;
   boss.since += dt;
+  boss.sinceBlast += dt;
   if (boss.mood === 'freed') {
     if (boss.since > 6 && world.phase === 'play') {
       world.phase = 'won';
@@ -43,76 +62,195 @@ export function updateBoss(world: World, dt: number): void {
     }
     return;
   }
-  const away = Math.hypot(top.x - boss.x, top.y - boss.y);
-  const toTop = Math.atan2(top.y - boss.y, top.x - boss.x);
+  const away = Math.hypot(top.x - boss.x, top.y - boss.y) || 1;
+  const isUp = top.down < 0;
   if (boss.mood === 'asleep') {
-    if (away < BOSS.wakeWithin && top.down < 0) {
-      become(boss, 'awake');
-      boss.rest = 1.4;
-      tell(world, 'boss-wake', boss.x, boss.y);
+    if (away < BOSS.wakeWithin && isUp) {
+      become(boss, 'drinking');
+      tell(world, 'boss-drink', boss.x, boss.y, { size: BOSS.drinkFrom });
     }
     return;
   }
-  // Its eye is always on you, except in the last moment of the big one: that is when to get out of the way.
-  const isSet =
-    boss.mood === 'blasting' || (boss.act === 'blast' && boss.mood === 'warning' && boss.since > 0.6);
-  const isLeading = boss.mood === 'warning' && boss.act === 'fan';
-  const wanted = isLeading ? toTop + leadOn(world, away) : toTop;
-  if (!isSet) boss.gaze += clamp(shortestTurn(boss.gaze, wanted), -4 * dt, 4 * dt);
+  if (boss.mood === 'drinking') return drink(world, away, dt);
+  look(world, away, dt);
   touchBoss(world);
-  const canSee = top.down < 0 && away < 1000;
-  boss.clear = canSee && hasClearLine(world, top) ? boss.clear + dt : 0;
+  const canSee = isUp && away < 1000;
+  const isOpen = boss.rings.length > 0 && hasClearLine(world, top);
+  boss.clear = canSee && isOpen ? boss.clear + dt : 0;
+  updateBoredom(world, away, canSee, dt);
+  fireRow(world, dt);
 
   if (boss.mood === 'awake') {
-    boss.rest -= dt;
-    if (!canSee) return;
-    if (boss.clear > BOSS.clearFor) warn(world, 'blast');
-    else if (boss.rest <= 0) warn(world, chance(world) < 0.4 && countMotes(world) < 3 ? 'motes' : 'fan');
+    if (boss.shotsLeft <= 0) boss.rest -= dt;
+    if (canSee && boss.shotsLeft <= 0) {
+      const next = choose(world);
+      if (next) warn(world, next);
+    }
   } else if (boss.mood === 'warning') {
+    if (!boss.isLocked) aimLanes(world);
+    if (!boss.isLocked && boss.since > BOSS.warn[boss.act] - BOSS.locked[boss.act]) {
+      boss.isLocked = true;
+      tell(world, 'boss-lock', boss.x, boss.y, { act: boss.act, angle: boss.gaze });
+    }
     if (boss.since > BOSS.warn[boss.act]) act(world);
   } else if (boss.mood === 'blasting') {
     blast(world, dt);
     if (boss.since > BOSS.blastFor) settle(boss);
-  } else if (boss.since > BOSS.reel) settle(boss);
+  } else if (boss.since > boss.reelFor) settle(boss);
 }
 
-/** How far round you will have gone by the time a pellet gets there. */
+/** Its first breath: the colour of the whole bowl goes into it, and you are drawn a little way too. */
+function drink(world: World, away: number, dt: number): void {
+  const { boss, top } = world;
+  boss.gaze += clamp(shortestTurn(boss.gaze, Math.atan2(top.y, top.x)), -3 * dt, 3 * dt);
+  if (away > 320) {
+    top.vx -= (top.x / away) * BOSS.drinkPull * dt;
+    top.vy -= (top.y / away) * BOSS.drinkPull * dt;
+  }
+  if (boss.since < BOSS.drinkFor) return;
+  become(boss, 'awake');
+  boss.rest = 0.7;
+  tell(world, 'boss-wake', boss.x, boss.y);
+}
+
+/** Its eye is always on you, a little ahead of you for shots, until it locks. */
+function look(world: World, away: number, dt: number): void {
+  const { boss, top } = world;
+  if (boss.isLocked || boss.mood === 'blasting' || boss.shotsLeft > 0) return;
+  const toTop = Math.atan2(top.y - boss.y, top.x - boss.x);
+  const isLeading = boss.mood === 'warning' && (boss.act === 'shot' || boss.act === 'fan');
+  const wanted = isLeading ? toTop + leadOn(world, away) : toTop;
+  boss.gaze += clamp(shortestTurn(boss.gaze, wanted), -4 * dt, 4 * dt);
+}
+
+/** How far round you will have gone by the time its shot gets there. */
 function leadOn({ boss, top }: World, away: number): number {
-  const round = ((top.x - boss.x) * top.vy - (top.y - boss.y) * top.vx) / (away * away || 1);
-  return round * (Math.max(0, away - boss.r) / BOSS.fanSpeed) * BOSS.lead;
+  const round = ((top.x - boss.x) * top.vy - (top.y - boss.y) * top.vx) / (away * away);
+  const speed = boss.act === 'shot' ? BOSS.shotSpeed : BOSS.fanSpeed;
+  const wait = Math.max(0, BOSS.warn[boss.act] - boss.since);
+  return round * (wait + Math.max(0, away - boss.r) / speed) * BOSS.lead;
 }
 
-const countMotes = ({ shots }: World): number => shots.filter(({ kind }) => kind === 'mote').length;
+/** Going nowhere, or only in and out, bores it. */
+function updateBoredom({ boss, top }: World, away: number, canSee: boolean, dt: number): void {
+  const round = Math.abs(top.x * top.vy - top.y * top.vx) / away;
+  const isStill = canSee && round < 150;
+  boss.bored = clamp(boss.bored + (isStill ? dt / BOSS.boredom : -dt), 0, 1);
+}
+
+const count = ({ shots }: World, kind: 'mote' | 'comet'): number =>
+  shots.filter((shot) => shot.kind === kind).length;
+
+/** What it does next. Never the same twice running, if it has a choice. */
+function choose(world: World): BossAct | undefined {
+  const { boss } = world;
+  const hasComet = count(world, 'comet') > 0;
+  if (boss.clear > BOSS.clearFor && boss.sinceBlast > BOSS.blastEvery) return 'blast';
+  if (boss.bored >= 1 && !hasComet) return 'comet';
+  if (boss.rest > 0) return undefined;
+  const can: BossAct[] = ['shot'];
+  if (boss.rings.length) can.push('fan');
+  if (boss.wounds > 0 && count(world, 'mote') < 3) can.push('motes');
+  if (boss.wounds > 0 && !hasComet) can.push('comet');
+  const fresh = can.filter((each) => each !== boss.act);
+  const from = fresh.length ? fresh : can;
+  return from[Math.floor(chance(world) * from.length)];
+}
 
 function warn(world: World, act: BossAct): void {
   const { boss } = world;
   boss.act = act;
   become(boss, 'warning');
+  if (act === 'comet') boss.bored = 0;
+  if (act === 'motes') boss.buds = pickBuds(world);
+  aimLanes(world);
   tell(world, 'boss-warn', boss.x, boss.y, { act, angle: boss.gaze });
+}
+
+function aimLanes({ boss }: World): void {
+  if (boss.act === 'motes') return;
+  const prongs = boss.act !== 'fan' ? 1 : boss.wounds > 1 ? 5 : 3;
+  boss.lanes = Array.from({ length: prongs }, (_, i) => boss.gaze + (i - (prongs - 1) / 2) * BOSS.fanApart);
+}
+
+/** Motes let go of the outermost ring, from the arcs on your side. */
+function pickBuds({ boss, top }: World): number[] {
+  const ring = boss.rings.at(-1);
+  if (!ring) return [];
+  const toTop = Math.atan2(top.y - boss.y, top.x - boss.x);
+  const off = (slot: number): number =>
+    Math.abs(shortestTurn(toTop, ring.turn + ((slot + 0.5) * Math.PI * 2) / BOSS.arcs));
+  const whole = ring.arcs.flatMap(({ life }, slot) => (life > 0 ? [slot] : []));
+  return whole
+    .sort((a, b) => off(a) - off(b))
+    .filter((_, i) => i % 2 === 0)
+    .slice(0, 1 + boss.wounds);
 }
 
 function settle(boss: Boss): void {
   become(boss, 'awake');
-  boss.rest = BOSS.rest - 0.25 * boss.wounds;
+  boss.rest = BOSS.rest - 0.3 * boss.wounds;
   boss.clear = 0;
 }
 
 /** What it throws passes between its own arcs as if they were not there. */
 function act(world: World): void {
   const { boss } = world;
-  const [x, y] = [boss.x + Math.cos(boss.gaze) * boss.r, boss.y + Math.sin(boss.gaze) * boss.r];
+  const from = (angle: number): [number, number] => [
+    boss.x + Math.cos(angle) * boss.r,
+    boss.y + Math.sin(angle) * boss.r,
+  ];
+  const [x, y] = from(boss.gaze);
+  tell(world, boss.act === 'blast' ? 'boss-blast' : 'boss-spit', x, y, { act: boss.act, angle: boss.gaze });
   if (boss.act === 'blast') {
+    boss.sinceBlast = 0;
     become(boss, 'blasting');
-    tell(world, 'boss-blast', boss.x, boss.y, { angle: boss.gaze });
     return;
   }
-  if (boss.act === 'fan') {
-    const count = 3 + boss.wounds;
-    for (let i = 0; i < count; i++)
-      fire(world, 'pellet', x, y, boss.gaze + (i - (count - 1) / 2) * 0.2, BOSS.fanSpeed);
-  } else for (const side of [-0.5, 0.5]) fire(world, 'mote', x, y, boss.gaze + side, 170);
-  tell(world, 'boss-spit', x, y, { act: boss.act, angle: boss.gaze });
+  if (boss.act === 'fan')
+    for (const lane of boss.lanes) fire(world, 'pellet', ...from(lane), lane, BOSS.fanSpeed);
+  else if (boss.act === 'comet')
+    fire(world, 'comet', x, y, boss.gaze, BOSS.comet.speed).life = BOSS.comet.life;
+  else if (boss.act === 'motes') dropMotes(world);
+  const isRow = boss.act === 'shot';
   settle(boss);
+  if (!isRow) return;
+  // Down one line, no aiming again: the lane stays until the last of them is out.
+  boss.lanes = [boss.gaze];
+  boss.isLocked = true;
+  boss.shotsLeft = 1 + boss.wounds;
+  boss.shotRest = 0;
+}
+
+function fireRow(world: World, dt: number): void {
+  const { boss } = world;
+  if (boss.shotsLeft <= 0) return;
+  boss.shotRest -= dt;
+  if (boss.shotRest > 0) return;
+  const lane = boss.lanes[0] ?? boss.gaze;
+  const [x, y] = [boss.x + Math.cos(lane) * boss.r, boss.y + Math.sin(lane) * boss.r];
+  fire(world, 'pellet', x, y, lane, BOSS.shotSpeed);
+  boss.shotRest = BOSS.shotGap;
+  if (--boss.shotsLeft > 0) {
+    tell(world, 'boss-spit', x, y, { act: 'shot', angle: lane });
+    return;
+  }
+  boss.isLocked = false;
+  boss.lanes.length = 0;
+}
+
+function dropMotes(world: World): void {
+  const { boss } = world;
+  const ring = boss.rings.at(-1);
+  if (!ring || !boss.buds.length) {
+    for (const side of [-0.6, 0.6]) fire(world, 'mote', boss.x, boss.y, boss.gaze + side, BOSS.moteSpeed);
+    return;
+  }
+  for (const slot of boss.buds) {
+    const at = arcMiddle(boss, ring, slot);
+    fire(world, 'mote', at.x, at.y, Math.atan2(at.y - boss.y, at.x - boss.x), BOSS.moteSpeed);
+    ring.arcs[slot]!.pushSpeed -= 120;
+  }
 }
 
 /** A wall of blank straight down its gaze. It takes two blades, and the colour with them. */
@@ -127,33 +265,57 @@ function blast(world: World, dt: number): void {
   if (along > 0 && along < reach && across < BOSS.blastHalf + MOVE.r) hurtTop(world, boss.x, boss.y, 2);
 }
 
-export function hitBoss(world: World, damage: number): void {
+export function hitBoss(world: World, damage: number, isThrown = false): void {
   const { boss } = world;
-  if (boss.mood === 'freed' || boss.mood === 'asleep') return;
-  boss.life -= damage * (boss.isBare ? 2 : 1);
+  if (boss.mood === 'freed' || boss.mood === 'asleep' || boss.mood === 'drinking') return;
+  const isCounter = isThrown && boss.mood === 'warning';
+  boss.life -= damage * (boss.isBare || isCounter ? 2 : 1);
+  // Fresh from a wound it cannot be wounded again until it has its breath back.
+  if (boss.mood === 'reeling' && boss.reelFor === BOSS.reel)
+    boss.life = Math.max(boss.life, BOSS.lifePerWound[boss.wounds]! * 0.6);
   addToChain(world);
   tell(world, 'boss-hit', boss.x, boss.y, { n: Math.max(0, boss.life), angle: boss.gaze });
-  if (boss.life > 0) return;
+  if (boss.life <= 0) wound(world);
+  else if (isCounter) {
+    tell(world, 'boss-counter', boss.x, boss.y, { act: boss.act });
+    splash(world, boss.x, boss.y, 260);
+    boss.reelFor = BOSS.counterReel;
+    become(boss, 'reeling');
+  }
+}
+
+/** Everything it was hiding behind flies off, and with it a third of the colour it stole. */
+function wound(world: World): void {
+  const { boss, top } = world;
   boss.wounds++;
+  boss.shotsLeft = 0;
+  boss.full = 1 - boss.wounds / BOSS.wounds;
+  boss.rings.forEach((ring, place) =>
+    ring.arcs.forEach((arc, slot) => {
+      if (arc.life <= 0) return;
+      const at = arcMiddle(boss, ring, slot);
+      const angle = Math.atan2(at.y - boss.y, at.x - boss.x);
+      tell(world, 'arc-shed', at.x, at.y, { ring: place, slot, angle, tint: ring.tint });
+    }),
+  );
+  boss.rings.length = 0;
+  boss.growIn = -1;
   if (boss.wounds >= BOSS.wounds) {
     become(boss, 'freed');
     world.shots.length = 0;
     tell(world, 'boss-freed', boss.x, boss.y);
     return;
   }
-  boss.life = BOSS.lifePerWound;
+  boss.life = BOSS.lifePerWound[boss.wounds]!;
   boss.hasSpare = true;
-  splash(world, boss.x, boss.y, 300 + 160 * boss.wounds);
+  boss.turnIn = BOSS.turnEvery;
+  splash(world, boss.x, boss.y, 420 + 140 * boss.wounds);
   tell(world, 'boss-wound', boss.x, boss.y, { n: boss.wounds });
-  // Its shield closes again, and you are thrown clear of it.
-  for (const ring of boss.rings)
-    for (const arc of ring.arcs) if (arc.life <= 0) Object.assign(arc, { life: BOSS.arcLife, grown: 0 });
-  const { top } = world;
   const away = Math.hypot(top.x, top.y) || 1;
   if (away < 440) {
-    [top.x, top.y] = [(top.x / away) * 440, (top.y / away) * 440];
-    [top.vx, top.vy] = [(top.x / 440) * 700, (top.y / 440) * 700];
+    [top.vx, top.vy] = [(top.x / away) * 900, (top.y / away) * 900];
     top.safe = Math.max(top.safe, 1);
   }
+  boss.reelFor = BOSS.reel;
   become(boss, 'reeling');
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Foe } from '../model/index.ts';
 import { INK, glow, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
+import { tintColor } from './plants.ts';
 
 export class Foes implements Part {
   private readonly shown = new Map<number, THREE.Group>();
@@ -30,6 +31,14 @@ export class Foes implements Part {
   }
 
   private pose(group: THREE.Group, foe: Foe, time: number): void {
+    // Its belly is as bright as what it has drunk.
+    const belly = group.getObjectByName('belly') as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshPhysicalMaterial
+    >;
+    belly.material.color.set('#ece6ee').lerp(tintColor(foe.home.x, foe.home.y), foe.full * 0.95);
+    const gulp = foe.isDrinking ? 0.05 * Math.sin(time * 9 + foe.id) : 0;
+    belly.scale.set(1 + gulp, 1 - gulp, 1 + gulp);
     const wind = foe.mood === 'warning' ? Math.min(1, foe.since / 0.55) : 0;
     group.position.set(foe.x, 0, foe.y);
     if (foe.kind === 'rival') {
@@ -55,7 +64,9 @@ function buildRival(): THREE.Group {
     [6, 42],
     [0, 43],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  spinning.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 48), porcelain('#e6dfe8')));
+  const belly = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), porcelain());
+  belly.name = 'belly';
+  spinning.add(belly);
   for (let i = 0; i < 4; i++) {
     const spike = new THREE.Mesh(new THREE.ConeGeometry(7, 24, 5), porcelain('#cfc4d6'));
     const angle = (i * Math.PI) / 2;
@@ -68,6 +79,7 @@ function buildRival(): THREE.Group {
 
 function buildPod(): THREE.Group {
   const pod = new THREE.Mesh(new THREE.SphereGeometry(30, 36, 24), porcelain('#e6dfe8'));
+  pod.name = 'belly';
   pod.position.y = 24;
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(12, 5, 12, 28), porcelain(INK));
   mouth.rotation.y = Math.PI / 2;

@@ -2,8 +2,8 @@
 import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Intent, World } from '../model/index.ts';
-import { addToChain, fire, tell } from './shared.ts';
-import { FIGHT, MOVE } from './tuning.ts';
+import { addToChain, fire, isTheirs, tell } from './shared.ts';
+import { BOSS, FIGHT, MOVE } from './tuning.ts';
 
 export function updateFight(world: World, intent: Intent, dt: number): void {
   const { top } = world;
@@ -55,10 +55,10 @@ function* targets({ boss, foes }: World): Generator<Vec> {
 function catchShots(world: World): void {
   const { top } = world;
   world.shots = world.shots.filter((shot) => {
-    if (shot.kind !== 'pellet' && shot.kind !== 'mote') return true;
+    if (!isTheirs(shot)) return true;
     if (top.held >= FIGHT.mostHeld) return true;
     if (Math.hypot(shot.x - top.x, shot.y - top.y) > FIGHT.catchReach) return true;
-    top.held++;
+    top.held = Math.min(FIGHT.mostHeld, top.held + (shot.kind === 'comet' ? BOSS.comet.worth : 1));
     top.spin = Math.min(1, top.spin + 0.03);
     addToChain(world);
     tell(world, 'catch', shot.x, shot.y, { n: top.held });

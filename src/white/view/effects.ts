@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import type { GameEvent } from '../model/index.ts';
 import { BOSS } from '../sim/index.ts';
-import { MINT, porcelain } from './materials.ts';
+import { TINTS } from '../model/index.ts';
+import { MINT, TINT_COLORS, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 import { tintColor } from './plants.ts';
 
@@ -61,9 +62,13 @@ export class Effects implements Part {
     this.showBeam(frame);
   }
 
-  private react({ type, x, y, size = 0.5, angle }: GameEvent): void {
-    const tint = tintColor(x, y);
+  private react({ type, x, y, size = 0.5, angle, tint: own }: GameEvent): void {
+    const tint = own === undefined ? tintColor(x, y) : new THREE.Color(TINT_COLORS[TINTS[own]!]);
     if (type === 'arc-burst') this.burst(x, y, 26, 11, tint, angle);
+    else if (type === 'arc-shed') this.burst(x, y, 9, 15, tint, angle);
+    else if (type === 'comet-burst') this.burst(x, y, 46, 10, tint);
+    else if (type === 'comet-hit') this.burst(x, y, 5, 6, new THREE.Color(TINT_COLORS.violet));
+    else if (type === 'boss-counter') this.burst(x, y, 60, 10, new THREE.Color('#ffd23e'));
     else if (type === 'arc-crack' || type === 'arc-hit') this.burst(x, y, 6, 5, tint, angle);
     else if (type === 'foe-burst') this.burst(x, y, 40, 9, tint);
     else if (type === 'foe-hit' || type === 'mote-burst') this.burst(x, y, 8, 5, tint);
@@ -71,10 +76,12 @@ export class Effects implements Part {
     else if (type === 'boss-wound' || type === 'boss-freed') this.burst(x, y, 90, 14, tint);
     else if (type === 'clash') this.burst(x, y, 10, 4, new THREE.Color('#ffd76a'));
     if (type === 'bloom') this.wave(x, y, size, 0.7, tint);
+    else if (type === 'boss-counter') this.wave(x, y, 420, 0.5, new THREE.Color('#ffd23e'));
+    else if (type === 'ring-grow') this.wave(x, y, size + 90, 0.45, new THREE.Color('#ffae00'));
+    else if (type === 'rings-turn') this.wave(x, y, 460, 0.45, new THREE.Color('#6fd400'));
     else if (type === 'hurt') this.wave(x, y, 150, 0.4, new THREE.Color('#ff3d3d'));
     else if (type === 'throw' || type === 'slingshot') this.wave(x, y, 120, 0.35, new THREE.Color(MINT));
-    else if (type === 'boss-warn' || type === 'foe-warn')
-      this.wave(x, y, 170, 0.5, new THREE.Color('#ff8a2a'));
+    else if (type === 'foe-warn') this.wave(x, y, 170, 0.5, new THREE.Color('#ff8a2a'));
   }
 
   private burst(x: number, y: number, count: number, size: number, color: THREE.Color, away?: number): void {
@@ -134,18 +141,13 @@ export class Effects implements Part {
     }
   }
 
-  /** Before the blast, a thin line that widens to exactly what will be hit. Then the blast. */
+  /** The big one. warnings.ts has shown where it will go. */
   private showBeam({ world: { boss }, time }: Frame): void {
-    const isWarning = boss.mood === 'warning' && boss.act === 'blast';
-    const isBlasting = boss.mood === 'blasting';
-    this.beam.visible = isWarning || isBlasting;
+    this.beam.visible = boss.mood === 'blasting';
     if (!this.beam.visible) return;
-    this.beam.position.set(boss.x, isBlasting ? 34 : 7, boss.y);
+    this.beam.position.set(boss.x, 34, boss.y);
     this.beam.rotation.y = -boss.gaze;
-    const grown = Math.min(1, boss.since / BOSS.warn.blast);
-    const reach = isBlasting ? Math.min(1, 0.2 + boss.since * 5) : 1;
-    this.beam.scale.set(reach, 1, isBlasting ? 1 + 0.08 * Math.sin(time * 60) : 0.15 + 0.85 * grown);
-    this.beam.material.color.set(isBlasting ? '#ffffff' : '#ff7a3a');
-    this.beam.material.opacity = isBlasting ? 0.95 : 0.25 + 0.35 * grown;
+    this.beam.scale.set(Math.min(1, 0.2 + boss.since * 5), 1, 1 + 0.08 * Math.sin(time * 60));
+    this.beam.material.opacity = 0.95 * Math.min(1, (BOSS.blastFor - boss.since) * 8);
   }
 }

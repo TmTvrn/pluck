@@ -1,8 +1,10 @@
-// Colour coming back. Where you spin it spreads; a thing that bursts splashes it; the boss's blast wipes it away.
+// The colour of the land. Thieves suck it up and carry it inside them; break one and it bursts back out. You make none yourself.
 import { clamp } from '../../math/index.ts';
+import type { Vec } from '../../math/index.ts';
 import type { Paint, World } from '../model/index.ts';
-import { BOUNDS, outside } from '../model/index.ts';
+import { BOUNDS, START, outside } from '../model/index.ts';
 import { tell } from './shared.ts';
+import { BOSS, FOES } from './tuning.ts';
 
 const CELL = 32;
 /** Colour climbs this far up the banks. */
@@ -25,7 +27,7 @@ export function makePaint(): Paint {
   const columns = Math.round((BOUNDS.x1 - BOUNDS.x0) / CELL);
   const rows = Math.round((BOUNDS.y1 - BOUNDS.y0) / CELL);
   const amount = new Float32Array(columns * rows);
-  return { columns, rows, cell: CELL, amount, version: 0, share: 0 };
+  return { columns, rows, cell: CELL, amount, version: 0, share: 0, best: 0 };
 }
 
 export function paintAt(paint: Paint, x: number, y: number): number {
@@ -34,8 +36,8 @@ export function paintAt(paint: Paint, x: number, y: number): number {
   return paint.amount[row * paint.columns + column]!;
 }
 
-/** Adds `strength` of colour in a soft circle, or takes it away if below 0. */
-export function spread(world: World, x: number, y: number, r: number, strength: number): void {
+/** Adds `strength` of colour in a soft circle, or takes it away if below 0. Leaves alone what is nearer than `inner`. */
+export function spread(world: World, x: number, y: number, r: number, strength: number, inner = 0): void {
   const { paint } = world;
   const squares = floorSquares(paint.columns, paint.rows);
   const column0 = Math.max(0, Math.floor((x - r - BOUNDS.x0) / CELL));
@@ -47,8 +49,9 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
     for (let column = column0; column <= column1; column++) {
       const dx = BOUNDS.x0 + (column + 0.5) * CELL - x;
       const dy = BOUNDS.y0 + (row + 0.5) * CELL - y;
-      const near = 1 - Math.hypot(dx, dy) / r;
-      if (near <= 0) continue;
+      const away = Math.hypot(dx, dy);
+      const near = 1 - away / r;
+      if (near <= 0 || away < inner) continue;
       const i = row * paint.columns + column;
       const before = paint.amount[i]!;
       const after = clamp(before + strength * Math.min(1, near * 2.2), 0, 1);
@@ -57,28 +60,58 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
     }
   if (!gained) return;
   floorCount ??= squares.reduce((sum, square) => sum + square, 0);
-  const tenths = Math.floor(paint.share * 10);
   paint.share += gained / floorCount;
   paint.version++;
-  const now = Math.floor(paint.share * 10 + 1e-6);
-  if (now > tenths) tell(world, 'milestone', x, y, { n: now });
+  const tenths = Math.floor(paint.share * 10 + 1e-6);
+  if (tenths <= paint.best) return;
+  paint.best = tenths;
+  tell(world, 'milestone', x, y, { n: tenths });
 }
 let floorCount: number | undefined;
 
-/** A big splash, and the news of it. */
-export function splash(world: World, x: number, y: number, r: number): void {
+/** Colour bursting back out, and the news of it. */
+export function splash(world: World, x: number, y: number, r: number, tint?: number): void {
   spread(world, x, y, r, 1);
-  tell(world, 'bloom', x, y, { size: r });
+  tell(world, 'bloom', x, y, { size: r, ...(tint === undefined ? {} : { tint }) });
 }
 
 export function updatePaint(world: World, dt: number): void {
-  const { top, boss } = world;
+  const { top, boss, foes, paint } = world;
   if (boss.mood === 'freed') {
     const reach = (boss.since / FLOOD) * 3200;
     if (boss.since < FLOOD) spread(world, boss.x, boss.y, reach + BANK, 1.6 * dt * (1 + reach / 500));
     return;
   }
-  if (top.down >= 0) return;
-  const speed = Math.hypot(top.vx, top.vy);
-  if (speed > 40) spread(world, top.x, top.y, 74 + 62 * top.spin, (2.5 + speed / 90) * dt);
+  if (boss.mood === 'drinking') {
+    // One great breath, from the far side of its bowl inward.
+    const edge = BOSS.drinkFrom * (1 - (boss.since / BOSS.drinkFor) ** 1.6);
+    spread(world, boss.x, boss.y, BOSS.drinkFrom * 1.5, -6 * dt, edge);
+    boss.full = Math.min(1, boss.full + dt / BOSS.drinkFor);
+  } else if (boss.mood !== 'asleep') spread(world, boss.x, boss.y, BOSS.drinkFrom, -0.012 * dt);
+  for (const foe of foes) {
+    foe.isDrinking = false;
+    if (Math.hypot(foe.x - top.x, foe.y - top.y) > 1100 || !hasColour(paint, foe)) continue;
+    foe.isDrinking = true;
+    foe.full = Math.min(1, foe.full + 0.06 * dt);
+    spread(world, foe.x, foe.y, FOES.drinks, -FOES.drinkRate * dt);
+  }
+}
+
+/** Whether there is anything left to drink within reach. */
+function hasColour(paint: Paint, { x, y }: Vec): boolean {
+  for (const reach of [0.3, 0.65])
+    for (let i = 0; i < 6; i++) {
+      const [dx, dy] = [Math.cos(i * 1.047), Math.sin(i * 1.047)];
+      if (paintAt(paint, x + dx * reach * FOES.drinks, y + dy * reach * FOES.drinks) > 0.08) return true;
+    }
+  return false;
+}
+
+/** What is left when you arrive: the shore, a pool round each thief that it is still drinking, and the Still's own bowl. */
+export function leaveSome(world: World): void {
+  spread(world, START.x, START.y, 400, 1);
+  for (const { x, y } of world.foes) spread(world, x, y, FOES.drinks - 70, 0.8);
+  spread(world, world.boss.x, world.boss.y, 860, 1);
+  world.paint.best = Math.floor(world.paint.share * 10);
+  world.events.length = 0;
 }

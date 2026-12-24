@@ -4,7 +4,7 @@ import type { Vec } from '../../math/index.ts';
 import type { Intent, Top, World } from '../model/index.ts';
 import { GROOVES, GROOVE_HALF, RESTS, outside } from '../model/index.ts';
 import { paintAt } from './paint.ts';
-import { tell } from './shared.ts';
+import { isTheirs, tell } from './shared.ts';
 import { FIGHT, GROOVE, MOVE } from './tuning.ts';
 
 const DOWN_FOR = 1.4;
@@ -183,12 +183,12 @@ function updateSpin(world: World, dt: number): void {
   top.turn += (9 + 26 * top.spin) * dt;
 }
 
-/** Back at the last resting place, whole. The land keeps its colour and the boss its wounds. */
+/** Back at the last resting place, whole. The boss keeps its wounds. */
 function rise(world: World): void {
   const { rest, spin } = world.top;
   const at = RESTS[rest]!;
   Object.assign(world.top, makeTop(at), { rest, spin: Math.max(0.4, spin), safe: FIGHT.safeAfterRise });
   world.loose.length = 0;
-  world.shots = world.shots.filter((shot) => shot.kind === 'bolt' || shot.kind === 'thrown');
+  world.shots = world.shots.filter((shot) => !isTheirs(shot));
   tell(world, 'rise', at.x, at.y);
 }
