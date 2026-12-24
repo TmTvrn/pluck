@@ -62,7 +62,7 @@ function crazingAt(u: number, v: number, cells: number, seed: number): number {
     }
   }
   const edge = second - nearest;
-  return clamp(1 - edge / 0.055, 0, 1);
+  return clamp(1 - edge / 0.032, 0, 1);
 }
 
 function makeDataTexture(pixels: Uint8Array, size: number): THREE.DataTexture {
@@ -92,22 +92,22 @@ function glazeTextures(): GlazeTextures {
       const idx = y * size + x;
       const swell = 0.62 * tilingNoise(u, v, 4, 4, 1) + 0.28 * tilingNoise(u, v, 11, 11, 2);
       const fine = 0.1 * tilingNoise(u, v, 36, 36, 5);
-      // Crazing is slightly warped by the glaze swell so hairlines feel fired, not geometric.
-      const wu = u + (swell - 0.5) * 0.025;
-      const wv = v + (fine - 0.05) * 0.03;
-      const crack = Math.max(crazingAt(wu, wv, 7, 13), crazingAt(wu, wv, 13, 29) * 0.55);
+      // Warp crazing organically so hairlines read as fine kiln crackle rather than geometric tiles.
+      const wu = u + (swell - 0.5) * 0.055 + (tilingNoise(u, v, 7, 7, 11) - 0.5) * 0.03;
+      const wv = v + (tilingNoise(u, v, 6, 6, 19) - 0.5) * 0.055 + (fine - 0.05) * 0.03;
+      const crack = Math.max(crazingAt(wu, wv, 9, 13), crazingAt(wu, wv, 18, 29) * 0.55);
       const lowArea = clamp((0.56 - swell) * 2.2, 0, 1);
       const scuff = Math.max(0, tilingNoise(u, v, 68, 12, 3) - 0.72) * 2.4 * (0.45 + 0.55 * lowArea);
       crackle[idx] = crack;
       scuffMap[idx] = scuff;
-      height[idx] = swell + fine - crack * 0.14 - scuff * 0.09;
+      height[idx] = swell + fine - crack * 0.09 - scuff * 0.08;
     }
   }
 
   const normalPixels = new Uint8Array(size * size * 4);
   const detailPixels = new Uint8Array(size * size * 4);
   const heightAt = (x: number, y: number): number => height[(y & wrap) * size + (x & wrap)]!;
-  const steep = 2.6;
+  const steep = 2.4;
 
   for (let y = 0; y < size; y++) {
     const v = (y + 0.5) / size;
@@ -127,10 +127,10 @@ function glazeTextures(): GlazeTextures {
       // Local openness: hollows and crazing grooves sit lower than their neighbours.
       const around =
         (heightAt(x + 4, y) + heightAt(x - 4, y) + heightAt(x, y + 4) + heightAt(x, y - 4)) * 0.25;
-      const open = clamp(0.76 + (h - around) * 2.4 - crackle[idx]! * 0.28, 0, 1);
+      const open = clamp(0.76 + (h - around) * 2.4 - crackle[idx]! * 0.22, 0, 1);
       // Hand-sized uneven polish patches + rougher scuffs and hairline cracks.
       const polishPatch = tilingNoise(u, v, 5, 5, 8);
-      const rough = clamp(0.56 + 0.26 * polishPatch + 0.34 * scuffMap[idx]! + 0.22 * crackle[idx]!, 0.25, 1);
+      const rough = clamp(0.54 + 0.28 * polishPatch + 0.34 * scuffMap[idx]! + 0.2 * crackle[idx]!, 0.25, 1);
 
       detailPixels[off] = clamp(crackle[idx]! * 255, 0, 255);
       detailPixels[off + 1] = clamp(rough * 255, 0, 255);
@@ -203,10 +203,10 @@ const PORCELAIN_PATCH_ROUGHNESS = /* glsl */ `
 #ifdef USE_ROUGHNESSMAP
   float glazeCrack = texelRoughness.r;
   float glazeOpen = texelRoughness.b;
-  // Subtle crazing hairlines and glaze pooling in hollows give white-on-white tactile grain.
-  float glazePool = mix(0.93, 1.02, glazeOpen);
+  // Delicate crazing hairlines and glaze pooling in hollows give white-on-white tactile grain.
+  float glazePool = mix(0.92, 1.02, glazeOpen);
   diffuseColor.rgb *= glazePool;
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.82, 0.92), glazeCrack * 0.38);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.83, 0.93), glazeCrack * 0.22);
 #endif
 `;
 
@@ -215,27 +215,28 @@ const PORCELAIN_PATCH_LIGHTS = /* glsl */ `
   vec3 glazeSun = normalize((viewMatrix * vec4(uGlazeSunDir, 0.0)).xyz);
   float glazeNdotL = dot(geometryNormal, glazeSun);
   float glazeNdotV = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
-  float glazeFresnel = pow(1.0 - glazeNdotV, 2.8);
+  float glazeFresnel = pow(1.0 - glazeNdotV, 3.0);
+  float glazeChroma = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+  float glazeRich = clamp(max(uGlazeDepth, smoothstep(0.08, 0.35, glazeChroma)), 0.0, 1.0);
 
   // Warm light soaking through thin porcelain edges and the shadow terminator.
-  float glazeWrap = smoothstep(-0.38, 0.42, glazeNdotL) * (1.0 - smoothstep(0.08, 0.72, glazeNdotL));
-  float glazeBack = pow(clamp(dot(geometryViewDir, -glazeSun + geometryNormal * 0.45), 0.0, 1.0), 3.0);
-  vec3 glazeSubsurface = mix(vec3(1.0, 0.76, 0.58), diffuseColor.rgb * 1.15 + vec3(0.18, 0.08, 0.02), uGlazeDepth);
-  reflectedLight.directDiffuse += glazeSubsurface * (glazeWrap * 0.14 + glazeBack * 0.24) * uGlazeWarmth;
+  float glazeWrap = smoothstep(-0.35, 0.38, glazeNdotL) * (1.0 - smoothstep(0.05, 0.65, glazeNdotL));
+  float glazeBack = pow(clamp(dot(geometryViewDir, -glazeSun + geometryNormal * 0.45), 0.0, 1.0), 3.2);
+  vec3 glazeSubsurface = mix(vec3(1.0, 0.74, 0.52), diffuseColor.rgb * 1.25, glazeRich);
+  reflectedLight.directDiffuse += glazeSubsurface * (glazeWrap * 0.09 + glazeBack * 0.2) * uGlazeWarmth;
 
-  // Cool lilac shade on the unlit side separates white forms from white ground.
-  float glazeShade = 1.0 - smoothstep(-0.2, 0.45, glazeNdotL);
-  reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.86, 0.85, 1.02), glazeShade * 0.48);
+  // Cool lilac shade on the unlit side gives white-on-white clear sculptural depth.
+  float glazeShade = 1.0 - smoothstep(-0.15, 0.48, glazeNdotL);
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.76, 0.77, 1.04), glazeShade * (0.62 - 0.22 * glazeRich));
 
-  // Thick underglaze deepens saturation at oblique angles; blank porcelain catches a pearly sheen.
-  if (uGlazeDepth > 0.5) {
-    float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 rich = mix(vec3(luma), diffuseColor.rgb, 1.24);
-    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, reflectedLight.indirectDiffuse * (rich / max(diffuseColor.rgb, vec3(0.04))), glazeFresnel * 0.35);
-    reflectedLight.indirectSpecular += vec3(0.95, 0.96, 1.0) * glazeFresnel * 0.16;
+  // Rich underglaze deepens saturation; blank porcelain catches a pearly sheen without washing out colour.
+  if (glazeRich > 0.25) {
+    float luma = dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114));
+    reflectedLight.directDiffuse = mix(vec3(luma), reflectedLight.directDiffuse, 1.0 + 0.18 * glazeRich);
+    reflectedLight.indirectSpecular += vec3(0.95, 0.97, 1.0) * glazeFresnel * 0.14;
   } else {
-    vec3 pearl = mix(vec3(0.94, 0.92, 1.02), vec3(1.02, 0.97, 0.91), smoothstep(-0.2, 0.6, glazeNdotL));
-    reflectedLight.indirectSpecular += pearl * glazeFresnel * 0.14;
+    vec3 pearl = mix(vec3(0.92, 0.91, 1.04), vec3(1.02, 0.96, 0.89), smoothstep(-0.2, 0.6, glazeNdotL));
+    reflectedLight.indirectSpecular += pearl * glazeFresnel * 0.12;
   }
 }
 `;
@@ -268,17 +269,14 @@ export function porcelain(color: THREE.ColorRepresentation = PORCELAIN): THREE.M
   const { normal, detail } = glazeTextures();
   const material = new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.36,
+    roughness: 0.34,
     roughnessMap: detail,
     normalMap: normal,
-    normalScale: new THREE.Vector2(0.32, 0.32),
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.11,
+    normalScale: new THREE.Vector2(0.24, 0.24),
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.1,
     ior: 1.52,
-    reflectivity: 0.65,
-    sheen: 0.18,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color('#eef0ff'),
+    reflectivity: 0.7,
   });
   return applyGlazeShader(material, 'white-porcelain', 0, 1);
 }
