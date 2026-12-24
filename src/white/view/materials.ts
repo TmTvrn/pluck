@@ -1,66 +1,316 @@
 // Every surface in the white world, made from numbers: no image files. Ask for a material here, never build one elsewhere.
 import * as THREE from 'three';
-import { tilingNoise } from '../../math/index.ts';
+import { clamp, tilingNoise } from '../../math/index.ts';
+import { patchShader } from '../../view/materials/index.ts';
 import type { Tint } from '../model/index.ts';
 
-/** The five sleeping colours. */
+/** The five sleeping colours: rich underglaze pigments, never chalky or neon. */
 export const TINT_COLORS: Record<Tint, string> = {
-  red: '#ff2f3d',
-  gold: '#ffab0f',
-  green: '#1fc75a',
-  blue: '#1496f5',
-  violet: '#8f4bf0',
+  red: '#e81c2c',
+  gold: '#f59200',
+  green: '#0fa84c',
+  blue: '#0d7ae8',
+  violet: '#7234e0',
 };
-export const PORCELAIN = '#f4eff2';
-export const MINT = '#22c997';
-export const INK = '#2a1a3a';
+export const PORCELAIN = '#f7f3ec';
+export const MINT = '#1ec492';
+export const INK = '#241638';
 
 /** Seconds, shared by every shader that moves by itself. */
 export const TIME = { value: 0 };
 
-let glaze: { bump: THREE.Texture; rough: THREE.Texture } | undefined;
-/** Fired glaze: a slow swell, a few pits, and polish worn uneven by handling. */
-function glazeTextures(): { bump: THREE.Texture; rough: THREE.Texture } {
-  if (glaze) return glaze;
-  const size = 256;
-  const make = (level: (u: number, v: number) => number): THREE.Texture => {
-    const pixels = new Uint8Array(size * size * 4);
-    for (let i = 0; i < size * size; i++) {
-      const value = Math.max(0, Math.min(255, 255 * level((i % size) / size, Math.floor(i / size) / size)));
-      pixels.set([value, value, value, 255], i * 4);
-    }
-    const texture = new THREE.DataTexture(pixels, size, size);
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    texture.generateMipmaps = true;
-    texture.anisotropy = 4;
-    texture.needsUpdate = true;
-    return texture;
-  };
-  const scuff = (u: number, v: number): number => Math.max(0, tilingNoise(u, v, 90, 14, 3) - 0.72) * 2.4;
-  glaze = {
-    bump: make(
-      (u, v) => 0.6 * tilingNoise(u, v, 6, 6, 1) + 0.3 * tilingNoise(u, v, 40, 40, 2) - 0.2 * scuff(u, v),
-    ),
-    rough: make((u, v) => 0.45 + 0.3 * tilingNoise(u, v, 9, 9, 4) + 0.5 * scuff(u, v)),
-  };
-  return glaze;
+/** World-space unit vector toward the sun, kept in step by Light so translucency follows it. */
+export const SUN_DIR = { value: new THREE.Vector3(-760, 420, -480).normalize() };
+
+interface GlazeTextures {
+  normal: THREE.DataTexture;
+  /** R = crazing hairline, G = roughness (read by Three), B = cavity openness. */
+  detail: THREE.DataTexture;
 }
 
-/** Blank glazed porcelain, or any colour of it. */
+interface BisqueTextures {
+  normal: THREE.DataTexture;
+  rough: THREE.DataTexture;
+}
+
+let glazeCache: GlazeTextures | undefined;
+let bisqueCache: BisqueTextures | undefined;
+
+/** Tileable Worley edge distance: returns 0..1 where 1 is the centre of a crazing hairline. */
+function crazingAt(u: number, v: number, cells: number, seed: number): number {
+  const gx = u * cells;
+  const gy = v * cells;
+  const ix = Math.floor(gx);
+  const iy = Math.floor(gy);
+  let nearest = 9;
+  let second = 9;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = (((ix + dx) % cells) + cells) % cells;
+      const cy = (((iy + dy) % cells) + cells) % cells;
+      const h1 = Math.sin(cx * 127.1 + cy * 311.7 + seed * 74.7) * 43758.5453;
+      const h2 = Math.sin(cx * 269.5 + cy * 183.3 + seed * 41.3) * 43758.5453;
+      const px = ix + dx + 0.15 + 0.7 * (h1 - Math.floor(h1));
+      const py = iy + dy + 0.15 + 0.7 * (h2 - Math.floor(h2));
+      const d = Math.hypot(px - gx, py - gy);
+      if (d < nearest) {
+        second = nearest;
+        nearest = d;
+      } else if (d < second) {
+        second = d;
+      }
+    }
+  }
+  const edge = second - nearest;
+  return clamp(1 - edge / 0.055, 0, 1);
+}
+
+function makeDataTexture(pixels: Uint8Array, size: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(pixels, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Fired glaze: kiln swell, crazing hairlines, hand-sized polish patches and directional scuffs that agree across normal, roughness and cavity. */
+function glazeTextures(): GlazeTextures {
+  if (glazeCache) return glazeCache;
+  const size = 256;
+  const wrap = size - 1;
+  const height = new Float32Array(size * size);
+  const crackle = new Float32Array(size * size);
+  const scuffMap = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = (y + 0.5) / size;
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
+      const idx = y * size + x;
+      const swell = 0.62 * tilingNoise(u, v, 4, 4, 1) + 0.28 * tilingNoise(u, v, 11, 11, 2);
+      const fine = 0.1 * tilingNoise(u, v, 36, 36, 5);
+      // Crazing is slightly warped by the glaze swell so hairlines feel fired, not geometric.
+      const wu = u + (swell - 0.5) * 0.025;
+      const wv = v + (fine - 0.05) * 0.03;
+      const crack = Math.max(crazingAt(wu, wv, 7, 13), crazingAt(wu, wv, 13, 29) * 0.55);
+      const lowArea = clamp((0.56 - swell) * 2.2, 0, 1);
+      const scuff = Math.max(0, tilingNoise(u, v, 68, 12, 3) - 0.72) * 2.4 * (0.45 + 0.55 * lowArea);
+      crackle[idx] = crack;
+      scuffMap[idx] = scuff;
+      height[idx] = swell + fine - crack * 0.14 - scuff * 0.09;
+    }
+  }
+
+  const normalPixels = new Uint8Array(size * size * 4);
+  const detailPixels = new Uint8Array(size * size * 4);
+  const heightAt = (x: number, y: number): number => height[(y & wrap) * size + (x & wrap)]!;
+  const steep = 2.6;
+
+  for (let y = 0; y < size; y++) {
+    const v = (y + 0.5) / size;
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
+      const idx = y * size + x;
+      const h = height[idx]!;
+      const dx = (heightAt(x + 1, y) - heightAt(x - 1, y)) * steep;
+      const dy = (heightAt(x, y + 1) - heightAt(x, y - 1)) * steep;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      const off = idx * 4;
+      normalPixels[off] = clamp((0.5 - dx * inv * 0.5) * 255, 0, 255);
+      normalPixels[off + 1] = clamp((0.5 - dy * inv * 0.5) * 255, 0, 255);
+      normalPixels[off + 2] = clamp((0.5 + inv * 0.5) * 255, 0, 255);
+      normalPixels[off + 3] = 255;
+
+      // Local openness: hollows and crazing grooves sit lower than their neighbours.
+      const around =
+        (heightAt(x + 4, y) + heightAt(x - 4, y) + heightAt(x, y + 4) + heightAt(x, y - 4)) * 0.25;
+      const open = clamp(0.76 + (h - around) * 2.4 - crackle[idx]! * 0.28, 0, 1);
+      // Hand-sized uneven polish patches + rougher scuffs and hairline cracks.
+      const polishPatch = tilingNoise(u, v, 5, 5, 8);
+      const rough = clamp(0.56 + 0.26 * polishPatch + 0.34 * scuffMap[idx]! + 0.22 * crackle[idx]!, 0.25, 1);
+
+      detailPixels[off] = clamp(crackle[idx]! * 255, 0, 255);
+      detailPixels[off + 1] = clamp(rough * 255, 0, 255);
+      detailPixels[off + 2] = clamp(open * 255, 0, 255);
+      detailPixels[off + 3] = 255;
+    }
+  }
+
+  glazeCache = {
+    normal: makeDataTexture(normalPixels, size),
+    detail: makeDataTexture(detailPixels, size),
+  };
+  return glazeCache;
+}
+
+/** Freshly snapped unglazed bisque: fine crystalline grain and bright chalky micro-fracture. */
+function bisqueTextures(): BisqueTextures {
+  if (bisqueCache) return bisqueCache;
+  const size = 128;
+  const wrap = size - 1;
+  const height = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const v = (y + 0.5) / size;
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
+      height[y * size + x] =
+        0.55 * tilingNoise(u, v, 10, 10, 17) +
+        0.3 * tilingNoise(u, v, 28, 28, 23) +
+        0.15 * tilingNoise(u, v, 56, 56, 31);
+    }
+  }
+  const normalPixels = new Uint8Array(size * size * 4);
+  const roughPixels = new Uint8Array(size * size * 4);
+  const heightAt = (x: number, y: number): number => height[(y & wrap) * size + (x & wrap)]!;
+  const steep = 4.2;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = y * size + x;
+      const dx = (heightAt(x + 1, y) - heightAt(x - 1, y)) * steep;
+      const dy = (heightAt(x, y + 1) - heightAt(x, y - 1)) * steep;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      const off = idx * 4;
+      normalPixels[off] = clamp((0.5 - dx * inv * 0.5) * 255, 0, 255);
+      normalPixels[off + 1] = clamp((0.5 - dy * inv * 0.5) * 255, 0, 255);
+      normalPixels[off + 2] = clamp((0.5 + inv * 0.5) * 255, 0, 255);
+      normalPixels[off + 3] = 255;
+
+      const grain = clamp(0.74 + 0.26 * height[idx]!, 0, 1) * 255;
+      roughPixels[off] = grain;
+      roughPixels[off + 1] = grain;
+      roughPixels[off + 2] = grain;
+      roughPixels[off + 3] = 255;
+    }
+  }
+  bisqueCache = {
+    normal: makeDataTexture(normalPixels, size),
+    rough: makeDataTexture(roughPixels, size),
+  };
+  return bisqueCache;
+}
+
+const PORCELAIN_PATCH_COMMON = /* glsl */ `
+uniform vec3 uGlazeSunDir;
+uniform float uGlazeDepth;
+uniform float uGlazeWarmth;
+`;
+
+const PORCELAIN_PATCH_ROUGHNESS = /* glsl */ `
+#ifdef USE_ROUGHNESSMAP
+  float glazeCrack = texelRoughness.r;
+  float glazeOpen = texelRoughness.b;
+  // Subtle crazing hairlines and glaze pooling in hollows give white-on-white tactile grain.
+  float glazePool = mix(0.93, 1.02, glazeOpen);
+  diffuseColor.rgb *= glazePool;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.82, 0.92), glazeCrack * 0.38);
+#endif
+`;
+
+const PORCELAIN_PATCH_LIGHTS = /* glsl */ `
+{
+  vec3 glazeSun = normalize((viewMatrix * vec4(uGlazeSunDir, 0.0)).xyz);
+  float glazeNdotL = dot(geometryNormal, glazeSun);
+  float glazeNdotV = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
+  float glazeFresnel = pow(1.0 - glazeNdotV, 2.8);
+
+  // Warm light soaking through thin porcelain edges and the shadow terminator.
+  float glazeWrap = smoothstep(-0.38, 0.42, glazeNdotL) * (1.0 - smoothstep(0.08, 0.72, glazeNdotL));
+  float glazeBack = pow(clamp(dot(geometryViewDir, -glazeSun + geometryNormal * 0.45), 0.0, 1.0), 3.0);
+  vec3 glazeSubsurface = mix(vec3(1.0, 0.76, 0.58), diffuseColor.rgb * 1.15 + vec3(0.18, 0.08, 0.02), uGlazeDepth);
+  reflectedLight.directDiffuse += glazeSubsurface * (glazeWrap * 0.14 + glazeBack * 0.24) * uGlazeWarmth;
+
+  // Cool lilac shade on the unlit side separates white forms from white ground.
+  float glazeShade = 1.0 - smoothstep(-0.2, 0.45, glazeNdotL);
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.86, 0.85, 1.02), glazeShade * 0.48);
+
+  // Thick underglaze deepens saturation at oblique angles; blank porcelain catches a pearly sheen.
+  if (uGlazeDepth > 0.5) {
+    float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 rich = mix(vec3(luma), diffuseColor.rgb, 1.24);
+    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, reflectedLight.indirectDiffuse * (rich / max(diffuseColor.rgb, vec3(0.04))), glazeFresnel * 0.35);
+    reflectedLight.indirectSpecular += vec3(0.95, 0.96, 1.0) * glazeFresnel * 0.16;
+  } else {
+    vec3 pearl = mix(vec3(0.94, 0.92, 1.02), vec3(1.02, 0.97, 0.91), smoothstep(-0.2, 0.6, glazeNdotL));
+    reflectedLight.indirectSpecular += pearl * glazeFresnel * 0.14;
+  }
+}
+`;
+
+function applyGlazeShader(
+  material: THREE.MeshPhysicalMaterial,
+  name: string,
+  depth: number,
+  warmth: number,
+): THREE.MeshPhysicalMaterial {
+  return patchShader(material, {
+    name,
+    uniforms: {
+      uGlazeSunDir: SUN_DIR,
+      uGlazeDepth: { value: depth },
+      uGlazeWarmth: { value: warmth },
+    },
+    fragment: {
+      after: {
+        common: PORCELAIN_PATCH_COMMON,
+        roughnessmap_fragment: PORCELAIN_PATCH_ROUGHNESS,
+        lights_fragment_end: PORCELAIN_PATCH_LIGHTS,
+      },
+    },
+  });
+}
+
+/** Blank glazed porcelain, or any colour of it: rounded, crazed with hairlines, uneven polish, warm through thin parts. */
 export function porcelain(color: THREE.ColorRepresentation = PORCELAIN): THREE.MeshPhysicalMaterial {
-  const { bump, rough } = glazeTextures();
-  return new THREE.MeshPhysicalMaterial({
+  const { normal, detail } = glazeTextures();
+  const material = new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.62,
+    roughness: 0.36,
+    roughnessMap: detail,
+    normalMap: normal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.11,
+    ior: 1.52,
+    reflectivity: 0.65,
+    sheen: 0.18,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color('#eef0ff'),
+  });
+  return applyGlazeShader(material, 'white-porcelain', 0, 1);
+}
+
+/** Awake porcelain: vivid, jewel-like colour sealed under thick, wet, crystal-clear glaze. */
+export function awake(color: THREE.ColorRepresentation): THREE.MeshPhysicalMaterial {
+  const { normal, detail } = glazeTextures();
+  const material = new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: 0.24,
+    roughnessMap: detail,
+    normalMap: normal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    clearcoat: 1,
+    clearcoatRoughness: 0.06,
+    ior: 1.56,
+    reflectivity: 0.85,
+  });
+  return applyGlazeShader(material, 'white-awake', 1, 0.85);
+}
+
+/** Fresh, bright unglazed bisque porcelain for broken faces and snapped edges. */
+export function broken(color: THREE.ColorRepresentation = '#fffaf0'): THREE.MeshStandardMaterial {
+  const { normal, rough } = bisqueTextures();
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.84,
     roughnessMap: rough,
-    bumpMap: bump,
-    bumpScale: 0.6,
-    clearcoat: 0.7,
-    clearcoatRoughness: 0.18,
-    sheen: 0.3,
-    sheenColor: new THREE.Color('#ffd9e6'),
+    normalMap: normal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    emissive: new THREE.Color('#fff4e2'),
+    emissiveIntensity: 0.08,
   });
 }
 
