@@ -1,30 +1,44 @@
 // Every number that decides how it feels. Units: ground units and seconds.
 export const MOVE = {
   /** Running speed, and how fast you get there, turn round, and stop. */
-  cruise: 480,
-  start: 2200,
-  reverse: 3000,
-  stop: 1500,
+  cruise: 510,
+  start: 2350,
+  reverse: 3400,
+  stop: 1700,
   /** Above cruising speed you steer the momentum instead: radians a second, and how fast the extra bleeds off. */
-  turn: 8,
-  bleed: 1.1,
-  most: 1050,
-  dash: 800,
-  dashTime: 0.18,
-  dashRest: 0.55,
+  turn: 7.4,
+  bleed: 0.95,
+  most: 1200,
+  dash: 860,
+  dashTime: 0.16,
+  dashRest: 0.52,
   r: 24,
 };
 export const GROOVE = {
   /** Speed it works you up to, and how fast. */
-  run: 680,
-  gain: 520,
+  run: 760,
+  gain: 420,
+  /** Extra build-up when you actively lean forward along the curve. */
+  leanGain: 140,
   /** How fast it turns you along itself, and the most it may push you toward its middle line. */
-  follow: 11,
-  centre: 900,
+  follow: 12,
+  centre: 950,
   /** Pushing this squarely across it always lets you out. */
-  escape: 0.62,
-  /** Extra speed for a dash out of it. */
-  sling: 260,
+  escape: 0.55,
+  /** Extra speed for a dash out of it, at full whirl. */
+  sling: 340,
+};
+export const STALK = {
+  r: 20,
+  /** Spring stiffness and damping for the stem's bend and after-wobble. */
+  stiff: 240,
+  damp: 4.2,
+  /** Deepest bend before progressive stiffening holds the stem firm. */
+  maxBend: 88,
+  /** Minimum bend needed to trigger a tension-loaded fling on release. */
+  minFling: 16,
+  /** How much livelier a stem is once its ground has colour. */
+  colourKick: 0.45,
 };
 export const FIGHT = {
   boltEvery: 0.13,

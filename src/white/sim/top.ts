@@ -45,7 +45,9 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
   const push = isPushing ? { x: intent.x / length, y: intent.y / length } : { x: 0, y: 0 };
 
   if (intent.dash && top.dashRest <= 0) dash(world, push, isPushing);
-  if (top.dashing <= 0) {
+  if (top.dashing > 0) {
+    if (isPushing) carveDash(top, push, dt);
+  } else {
     top.groove = findGroove(top, push);
     if (top.groove >= 0) whirl(top, push, isPushing, dt);
     else if (isPushing) steer(top, push, dt);
@@ -59,6 +61,17 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
   RESTS.forEach((rest, i) => {
     if (Math.hypot(top.x - rest.x, top.y - rest.y) < 240) top.rest = i;
   });
+}
+
+function carveDash(top: Top, push: Vec, dt: number): void {
+  const speed = Math.hypot(top.vx, top.vy);
+  if (speed < 1) return;
+  const heading = Math.atan2(top.vy, top.vx);
+  const turn = shortestTurn(heading, Math.atan2(push.y, push.x));
+  // Subtle lean during a dash keeps it alive without stealing its commitment.
+  const next = heading + clamp(turn, -MOVE.turn * 0.3 * dt, MOVE.turn * 0.3 * dt);
+  top.vx = Math.cos(next) * speed;
+  top.vy = Math.sin(next) * speed;
 }
 
 function steer(top: Top, push: Vec, dt: number): void {
@@ -87,7 +100,12 @@ function coast(top: Top, dt: number): void {
     top.vx = top.vy = 0;
     return;
   }
-  const left = Math.max(0, speed - MOVE.stop * dt) / speed;
+  // Above cruise, glide across the glaze instead of braking hard; below cruise, settle crisply.
+  const drop =
+    speed > MOVE.cruise
+      ? (speed - MOVE.cruise) * (1 - Math.exp(-MOVE.bleed * 1.35 * dt)) + MOVE.stop * 0.55 * dt
+      : MOVE.stop * dt;
+  const left = Math.max(0, speed - drop) / speed;
   top.vx *= left;
   top.vy *= left;
 }
@@ -113,18 +131,26 @@ function whirl(top: Top, push: Vec, isPushing: boolean, dt: number): void {
   const away = Math.hypot(dx, dy) || 1;
   const way = top.vy * dx - top.vx * dy > 0 ? 1 : -1;
   const along = { x: (-dy / away) * way, y: (dx / away) * way };
-  if (isPushing && push.x * along.x + push.y * along.y < -0.3) {
+  const pushAlong = push.x * along.x + push.y * along.y;
+  if (isPushing && pushAlong < -0.3) {
     steer(top, push, dt);
     return;
   }
   let speed = Math.hypot(top.vx, top.vy);
-  if (speed < GROOVE.run) speed = Math.min(GROOVE.run, speed + GROOVE.gain * dt);
+  if (speed < GROOVE.run) {
+    const gain = GROOVE.gain + (isPushing && pushAlong > 0.2 ? GROOVE.leanGain * pushAlong : 0);
+    speed = Math.min(GROOVE.run, speed + gain * dt);
+  } else {
+    speed = GROOVE.run + (speed - GROOVE.run) * Math.exp(-MOVE.bleed * 0.7 * dt);
+  }
   const heading = Math.atan2(top.vy, top.vx);
   const turn = shortestTurn(heading, Math.atan2(along.y, along.x));
   const next = heading + (speed / away) * way * dt + turn * (1 - Math.exp(-GROOVE.follow * dt));
   top.vx = Math.cos(next) * speed;
   top.vy = Math.sin(next) * speed;
-  const pull = clamp((groove.r - away) * 60, -GROOVE.centre, GROOVE.centre) * dt;
+  // Damped centring seats the top smoothly into the trough of the groove.
+  const radial = (top.vx * dx + top.vy * dy) / away;
+  const pull = clamp((groove.r - away) * 55 - radial * 6, -GROOVE.centre, GROOVE.centre) * dt;
   top.vx += (dx / away) * pull;
   top.vy += (dy / away) * pull;
 }
@@ -138,14 +164,20 @@ function dash(world: World, push: Vec, isPushing: boolean): void {
       ? { x: top.vx / speed, y: top.vy / speed }
       : { x: Math.cos(top.aim), y: Math.sin(top.aim) };
   const isSling = top.groove >= 0;
-  const fast = Math.max(MOVE.dash, isSling ? speed + GROOVE.sling : 0);
+  // Slingshot rewards the speed you built while whirling round.
+  const charge = isSling ? clamp((speed - MOVE.cruise * 0.7) / (GROOVE.run - MOVE.cruise * 0.7), 0.25, 1) : 0;
+  const fast = Math.max(MOVE.dash, isSling ? speed + GROOVE.sling * (0.45 + 0.55 * charge) : 0);
   top.vx = way.x * fast;
   top.vy = way.y * fast;
-  top.dashing = MOVE.dashTime;
+  top.dashing = isSling ? MOVE.dashTime * 1.25 : MOVE.dashTime;
   top.dashRest = MOVE.dashRest;
-  top.safe = Math.max(top.safe, MOVE.dashTime + 0.05);
+  top.safe = Math.max(top.safe, top.dashing + 0.05);
+  if (isSling) top.spin = Math.min(1, top.spin + 0.14 * charge);
   top.groove = -1;
-  tell(world, isSling ? 'slingshot' : 'dash', top.x, top.y, { angle: Math.atan2(way.y, way.x) });
+  tell(world, isSling ? 'slingshot' : 'dash', top.x, top.y, {
+    angle: Math.atan2(way.y, way.x),
+    size: isSling ? charge : 0.6,
+  });
 }
 
 function limit(top: Top): void {
@@ -176,7 +208,7 @@ function stayOnLand(world: World): void {
 function updateSpin(world: World, dt: number): void {
   const { top } = world;
   const speed = Math.hypot(top.vx, top.vy);
-  if (top.groove >= 0) top.spin += 0.22 * dt;
+  if (top.groove >= 0) top.spin += (0.18 + 0.16 * clamp(speed / GROOVE.run, 0, 1)) * dt;
   if (speed > 120) top.spin += 0.05 * paintAt(world.paint, top.x, top.y) * dt;
   if (top.spin > 0.5) top.spin -= 0.02 * dt;
   top.spin = clamp(top.spin, 0.25, 1);
