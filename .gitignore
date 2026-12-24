@@ -7,3 +7,5 @@ releases/
 !.env.example
 /gauntlet/
 /captures/
+/kits/agent-kit/
+/kits/design-kit/

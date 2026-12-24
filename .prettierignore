@@ -4,3 +4,5 @@ gauntlet
 docs
 *.md
 package-lock.json
+# Copied as is from agent-kit, so it can be compared with the original.
+tools/refresh-kits.mjs
