@@ -53,7 +53,7 @@ async function photograph(scene) {
   page.on('console', (line) => line.type() === 'error' && problems.push(`${scene.name}: ${line.text()}`));
   await page.addInitScript(fixChance);
   await page.goto(address);
-  await page.waitForFunction(() => window.__un && document.fonts.status === 'loaded');
+  await page.waitForFunction(() => window.__pluck && document.fonts.status === 'loaded');
   const picture = Buffer.from(await page.evaluate(playAndDraw, scene), 'base64');
   await browser.close();
   writeFileSync(join(out, `${scene.name}.png`), picture);
@@ -79,7 +79,7 @@ function fixChance() {
 /** Runs in the page. Returns the picture as base64 PNG. */
 async function playAndDraw({ freed, hold: id, until }) {
   const { Bot, SKILLS, sit } = await import('/test/support/bot.ts');
-  const game = window.__un;
+  const game = window.__pluck;
   game.load({ freed, score: 0 });
   sit(game.world, id);
   const bot = new Bot(SKILLS[1], 3);

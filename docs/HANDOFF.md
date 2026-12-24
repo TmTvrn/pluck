@@ -4,15 +4,24 @@ Where things stand on 23 December 2026, for whoever picks this up next, person o
 
 ## State
 
-`main` holds everything. The game in it is **UNSTILL**, which replaced *TACET* and, before that, *Star Castle*. Both are still in the history (see the end of the README).
+`main` holds everything. The game in it is **PLUCK** (called *Unstill* until 24 December), which replaced *TACET* and, before that, *Star Castle*. Both are still in the history (see the end of the README).
 
-UNSTILL is finished, tested and freshly refactored, but **its direction is about to change**. Treat it as a base of good parts, not as the design to polish.
+PLUCK is finished, tested and freshly refactored, but **its direction is about to change**. Treat it as a base of good parts, not as the design to polish.
 
 Read [`ARCHITECTURE.md`](ARCHITECTURE.md) first: how the code is laid out, and where to go to change something. [`DESIGN.md`](DESIGN.md) describes the pinball version, so its look and rules are partly out of date.
 
 ## Before you push to main
 
-**Every push to `main` publishes to the public**: GitHub Pages, and the itch.io page `stevencasteel/tacet`. Both still showed TACET when this was written, because the merge was made with `[skip ci]`. The next ordinary push to `main` replaces TACET with UNSTILL in both places. Work on a branch until Steven says to publish. Publishing by hand: run *Deploy GitHub Pages* and *Publish to itch.io* from the Actions tab.
+**Every push to `main` publishes to the public**: GitHub Pages, and the itch.io page `stevencasteel/tacet`. Both still showed TACET when this was written, because the merge was made with `[skip ci]`. The next ordinary push to `main` replaces TACET with PLUCK in both places. Work on a branch until Steven says to publish. Publishing by hand: run *Deploy GitHub Pages* and *Publish to itch.io* from the Actions tab.
+
+## The move
+
+The repository is to be renamed `pluck` and moved to `TmTvrn`. Until then it is `stevencasteel/star-castle`. Afterwards:
+
+- Point local copies at the new address: `git remote set-url origin https://github.com/TmTvrn/pluck.git`
+- Check that the secret `ITCH_API_KEY` came along, and that Pages is set to deploy from GitHub Actions.
+- The old Pages address does not redirect. Update the repository's website link and description, which still describe TACET.
+- The itch.io page is separate, and stays at `stevencasteel/tacet` until it is renamed there and in `.github/workflows/itch.yml`.
 
 ## Running it
 
@@ -30,7 +39,7 @@ npm run dev
 | `npm run build` | All of `check`, then the bundle in `dist/` |
 | `npm run fingerprint` | A change left the play exactly as it was |
 | `npm run pictures` | A change left the picture exactly as it was |
-| `npm run pack` | Writes the whole game as one file, `releases/unstill.html` |
+| `npm run pack` | Writes the whole game as one file, `releases/pluck.html` |
 
 `npm run capture` and `npm run pictures` also need Playwright, which is not in `package.json`. How to use the last three is at the top of each script.
 
@@ -52,7 +61,7 @@ npm run dev
 - Dash from a drawn string and you are the arrow.
 - A string left standing bats shots back, stops walkers, sags when leaned on, and whips when cut. Its note comes from its length.
 
-The gap in UNSTILL: its bounces happen *to* you. You never load the tension yourself.
+The gap in PLUCK: its bounces happen *to* you. You never load the tension yourself.
 
 ## What the theme park guide means here
 

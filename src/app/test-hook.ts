@@ -24,12 +24,12 @@ export interface TestHook {
 
 declare global {
   interface Window {
-    __un?: TestHook;
+    __pluck?: TestHook;
   }
 }
 
 export function installTestHook(app: App): void {
-  window.__un = {
+  window.__pluck = {
     get world() {
       return app.game.world;
     },

@@ -1,6 +1,6 @@
 import type { Progress } from '../sim/world/index.ts';
 
-/** Never change this: it is where every existing save is. */
+/** The name the game had first. Never change this: it is where every existing save is. */
 const KEY = 'unstill';
 
 /** The journey so far, or undefined if there is none that can be read. */

@@ -104,7 +104,7 @@ async function captureHold(holdId) {
 /** Runs in the page: sets the pilot down before a Hold, and gives it a way to play on. */
 async function preparePilot([holdId, freed]) {
   const { Bot, SKILLS, sit } = await import('/test/support/bot.ts');
-  const game = window.__un;
+  const game = window.__pluck;
   game.load({ freed, score: 0 });
   sit(game.world, holdId);
   const bot = new Bot(SKILLS[1], 3);
@@ -128,9 +128,9 @@ async function preparePilot([holdId, freed]) {
 async function capturePhone() {
   const page = await openPage('?qa=1', PHONE);
   await page.evaluate(() => {
-    window.__un.load();
-    window.__un.step(3, { x: 1 }, false);
-    window.__un.step(0.1);
+    window.__pluck.load();
+    window.__pluck.step(3, { x: 1 }, false);
+    window.__pluck.step(0.1);
   });
   await page.waitForTimeout(2500);
   await photograph(page, 'phone');
