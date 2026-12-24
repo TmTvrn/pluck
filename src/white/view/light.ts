@@ -9,14 +9,18 @@ const TOWARD_RIM = new THREE.Vector3(640, 260, 560).normalize();
 
 const AIR_BLANK = new THREE.Color('#e6e4f5');
 const AIR_AWAKE = new THREE.Color('#f3e7e0');
-const BOUNCE_BLANK = new THREE.Color('#a6a0cc');
-const BOUNCE_AWAKE = new THREE.Color('#cfc4d8');
+const BOUNCE_BLANK = new THREE.Color('#9c96c2');
+const BOUNCE_AWAKE = new THREE.Color('#c8bdd4');
+
+/** Sub-parts smaller than this (eyes, gems, thin ears) never cast a readable shadow, so skip them in the shadow pass. */
+const MIN_SHADOW_RADIUS = 9;
 
 export class Light implements Part {
-  private readonly sun = new THREE.DirectionalLight('#ffebd0', 2.05);
-  private readonly rim = new THREE.DirectionalLight('#cad6ff', 0.28);
-  private readonly sky = new THREE.HemisphereLight('#b6b8ff', '#8e88ba', 0.48);
+  private readonly sun = new THREE.DirectionalLight('#ffebd0', 1.78);
+  private readonly rim = new THREE.DirectionalLight('#cad6ff', 0.22);
+  private readonly sky = new THREE.HemisphereLight('#b6b8ff', '#9c96c2', 0.42);
   private readonly scene: THREE.Scene;
+  private readonly checked = new WeakSet<THREE.Object3D>();
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.scene = scene;
@@ -24,19 +28,21 @@ export class Light implements Part {
     const { sun, rim } = this;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.radius = 3.5;
+    sun.shadow.radius = 3.2;
     sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 1.8;
+    sun.shadow.normalBias = 1.6;
     const box = sun.shadow.camera;
-    [box.left, box.right, box.top, box.bottom, box.near, box.far] = [-1200, 1200, 1050, -1050, 100, 4800];
+    // Tight around the camera focus so shadows stay crisp and off-screen bank props are culled from the shadow pass.
+    [box.left, box.right, box.top, box.bottom, box.near, box.far] = [-820, 820, 740, -740, 100, 4600];
 
     rim.position.copy(TOWARD_RIM).multiplyScalar(1800);
     scene.add(sun, sun.target, rim, rim.target, this.sky);
 
     scene.background = AIR_BLANK.clone();
-    scene.fog = new THREE.Fog(AIR_BLANK, 1650, 4000);
+    // Keep fog well beyond the play bowl so colours in the upper half of the screen never wash pale.
+    scene.fog = new THREE.Fog(AIR_BLANK, 2600, 5800);
     scene.environment = studio(renderer);
-    scene.environmentIntensity = 0.52;
+    scene.environmentIntensity = 0.44;
   }
 
   /** Lets adaptive quality trade shadow map resolution on slow machines. */
@@ -48,27 +54,46 @@ export class Light implements Part {
   }
 
   update({ world, focus }: Frame): void {
+    this.pruneShadowCasters();
     const share = world.paint.share;
     this.sun.target.position.set(focus.x, 0, focus.y - 120);
     this.sun.position.copy(this.sun.target.position).addScaledVector(TOWARD_SUN, 2400);
-    this.sun.intensity = 2.05 + share * 0.2;
+    this.sun.intensity = 1.78 + share * 0.14;
 
     this.rim.target.position.copy(this.sun.target.position);
     this.rim.position.copy(this.sun.target.position).addScaledVector(TOWARD_RIM, 1800);
 
     // The air and bounce warm gently as colour returns, staying airy and never turning flat pink.
     const air = this.scene.background as THREE.Color;
-    air.copy(AIR_BLANK).lerp(AIR_AWAKE, share * 0.65);
+    air.copy(AIR_BLANK).lerp(AIR_AWAKE, share * 0.6);
     this.scene.fog!.color.copy(air);
     this.sky.groundColor.copy(BOUNCE_BLANK).lerp(BOUNCE_AWAKE, share * 0.55);
-    this.scene.environmentIntensity = 0.52 + share * 0.08;
+    this.scene.environmentIntensity = 0.44 + share * 0.06;
+  }
+
+  /** Strips shadow casting from glowing pieces and tiny decorative sub-parts to keep draw calls within budget. */
+  private pruneShadowCasters(): void {
+    this.scene.traverse((obj) => {
+      if (this.checked.has(obj)) return;
+      this.checked.add(obj);
+      if (!(obj instanceof THREE.Mesh) || !obj.castShadow) return;
+      const mat = obj.material;
+      if (!Array.isArray(mat) && mat.toneMapped === false) {
+        obj.castShadow = false;
+        return;
+      }
+      if (obj instanceof THREE.InstancedMesh) return;
+      if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+      const radius = obj.geometry.boundingSphere?.radius ?? 0;
+      if (radius > 0 && radius < MIN_SHADOW_RADIUS) obj.castShadow = false;
+    });
   }
 }
 
 /** What shines in the glaze: a bright warm sun window, a pearly overhead ribbon, and cool lilac walls. */
 function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
   const room = new THREE.Scene();
-  room.background = new THREE.Color('#aba8c4');
+  room.background = new THREE.Color('#a8a5c2');
   const panel = (w: number, h: number, at: [number, number, number], color: string, bright: number): void => {
     const material = new THREE.MeshBasicMaterial({
       color: new THREE.Color(color).multiplyScalar(bright),
@@ -79,10 +104,10 @@ function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
     mesh.lookAt(0, 0, 0);
     room.add(mesh);
   };
-  panel(9, 5, [-6, 7, -5], '#fff6e5', 7.5);
-  panel(12, 3.5, [0, 10, 0], '#f4f6ff', 3.2);
-  panel(5, 8, [8, 3, 4], '#b8c6ff', 2.4);
-  panel(6, 3, [-8, 1.8, 5], '#ffe4cc', 1.6);
+  panel(9, 5, [-6, 7, -5], '#fff5e2', 6.4);
+  panel(12, 3.5, [0, 10, 0], '#f4f6ff', 2.8);
+  panel(5, 8, [8, 3, 4], '#b8c4ff', 2.0);
+  panel(6, 3, [-8, 1.8, 5], '#ffe4cc', 1.4);
   const filter = new THREE.PMREMGenerator(renderer);
   const { texture } = filter.fromScene(room, 0.04);
   filter.dispose();

@@ -50,8 +50,8 @@ uniform float uTime;
 
 vec3 filmAt(vec2 at, float blur) {
   if (blur < 0.01) return textureLod(tFilm, at, 0.0).rgb;
-  float level = blur * 1.65;
-  vec2 ring = uPixel * exp2(level) * 0.72;
+  float level = blur * 1.15;
+  vec2 ring = uPixel * exp2(level) * 0.65;
   return (
     textureLod(tFilm, at, level).rgb * 2.0
     + textureLod(tFilm, at + ring * vec2(1.0, 0.4), level).rgb
@@ -62,28 +62,25 @@ vec3 filmAt(vec2 at, float blur) {
 }
 
 void main() {
-  // Subtle depth softness at the far horizon and a whisper at the very bottom foreground.
-  float farEdge = smoothstep(0.76, 1.04, vScreen.y);
-  float nearEdge = smoothstep(0.06, -0.04, vScreen.y) * 0.4;
+  // Subtle depth softness only at the very far horizon and a whisper at the bottom edge.
+  float farEdge = smoothstep(0.88, 1.05, vScreen.y);
+  float nearEdge = smoothstep(0.04, -0.04, vScreen.y) * 0.35;
   vec3 color = filmAt(vScreen, farEdge + nearEdge);
 
   if (uBloomStrength > 0.0) {
     color += texture2D(tBloom, vScreen).rgb * uBloomStrength;
   }
 
-  // Gentle porcelain grade: a touch of cool lilac in shadows, warm cream in highlights, never heavy or muddy.
+  // Clean porcelain grade: keep all five hues distinct and true without washing shadows or highlights.
   float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  vec3 shadowLift = mix(vec3(0.97, 0.96, 1.03), vec3(1.02, 1.0, 0.97), smoothstep(0.15, 0.95, luma));
-  color *= shadowLift;
-  // Mild saturation harmony so awake colours stay rich without clipping.
-  color = mix(vec3(luma), color, 1.06);
+  color = mix(vec3(luma), color, 1.08);
 
   gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 
   float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  gl_FragColor.rgb += grain * 0.006;
+  gl_FragColor.rgb += grain * 0.005;
 }`;
 
 const MANY_PIXELS = 3.2e6;
@@ -126,8 +123,8 @@ export class FinalLens {
       depthWrite: false,
       uniforms: {
         tFilm: { value: null },
-        uThreshold: { value: 1.06 },
-        uKnee: { value: 0.36 },
+        uThreshold: { value: 1.32 },
+        uKnee: { value: 0.28 },
       },
       vertexShader: SCREEN_VERTEX,
       fragmentShader: BLOOM_EXTRACT_FRAGMENT,
