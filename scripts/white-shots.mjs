@@ -74,13 +74,15 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
     'console',
     (line) => line.type() === 'error' && (failures++, console.error(`${name}: ${line.text()}`)),
   );
+  const loadStart = Date.now();
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1`);
   await page.waitForFunction(() => window.__white);
+  const loadMs = Date.now() - loadStart;
   await page.addStyleTag({
     content: `#ui * { transition: none !important } ${options.includes('--bare') ? '#ui { display: none }' : ''}`,
   });
   const started = Date.now();
-  await page.evaluate(`(() => {
+  const stats = await page.evaluate(`(() => {
     const w = window.__white;
     w.world.phase = 'play';
     const put = (x, y, vx, vy) => { const before = w.world.boss.mood; Object.assign(w.world.top, { x, y, vx, vy }); w.step(1.2, (world) => { Object.assign(world.top, { x, y, vx: 0, vy: 0, safe: 0.1 }); world.boss.mood = before === 'asleep' ? 'asleep' : 'awake'; world.boss.rest = 9; world.boss.bored = 0; world.boss.turnIn = 7; return {}; }); Object.assign(w.world.top, { x, y, vx, vy, safe: 0 }); w.world.boss.rest = 0; };
@@ -97,9 +99,13 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
     const free = () => { Object.assign(w.world.boss, { mood: 'freed', since: 0 }); };
     ${SCENES[name]};
     w.draw();
+    const { calls, triangles } = w.view.renderer.info.render;
+    return { calls, triangles };
   })()`);
   await page.screenshot({ path: join(out, `${name}.png`) });
-  console.log(`${name}  ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  console.log(
+    `${name.padEnd(8)} ${((Date.now() - started) / 1000).toFixed(1)}s  load=${loadMs}ms  calls=${stats.calls}  tris=${stats.triangles}`,
+  );
   await page.close();
 }
 await browser.close();
