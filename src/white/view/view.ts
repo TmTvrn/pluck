@@ -7,6 +7,7 @@ import { Effects } from './effects.ts';
 import { Foes } from './foes.ts';
 import { Ground, PaintTexture } from './ground.ts';
 import { Hero } from './hero.ts';
+import { FinalLens } from './lens/index.ts';
 import { Light } from './light.ts';
 import { TIME } from './materials.ts';
 import type { Frame, Part } from './part.ts';
@@ -22,6 +23,7 @@ export class View {
   readonly scene = new THREE.Scene();
   readonly rig = new CameraRig();
   private readonly parts: Part[];
+  private readonly lens: FinalLens;
   private time = 0;
 
   constructor(canvas: HTMLCanvasElement, world: World) {
@@ -29,6 +31,7 @@ export class View {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
+    this.lens = new FinalLens(this.renderer);
     const { scene } = this;
     const paint = new PaintTexture(world);
     this.parts = [
@@ -60,12 +63,13 @@ export class View {
   }
 
   draw(): void {
-    this.renderer.render(this.scene, this.rig.lens);
+    this.lens.draw(this.scene, this.rig.lens);
   }
 
   resize(): void {
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     this.renderer.setSize(innerWidth, innerHeight, false);
+    this.lens.resize();
     this.rig.resize(innerWidth / Math.max(1, innerHeight));
   }
 }
