@@ -12,14 +12,19 @@ export const MOVE = {
   dash: 860,
   dashTime: 0.16,
   dashRest: 0.52,
+  /** Small backward nudge on each bolt fired (agreed with P2). */
+  shootRecoil: 18,
   r: 24,
 };
 export const GROOVE = {
-  /** Speed it works you up to, and how fast. */
-  run: 760,
-  gain: 420,
-  /** Extra build-up when you actively lean forward along the curve. */
-  leanGain: 140,
+  /** Hands-off orbit speed, and top speed when you lean forward along the curve. */
+  cruise: 640,
+  run: 800,
+  gain: 380,
+  /** Extra acceleration when you actively lean forward along the curve. */
+  leanGain: 280,
+  /** Crisp braking along the curve when you push back to whip-reverse out of a locked lane. */
+  whipBrake: 3900,
   /** How fast it turns you along itself, and the most it may push you toward its middle line. */
   follow: 12,
   centre: 950,

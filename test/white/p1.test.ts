@@ -104,31 +104,58 @@ test('a stem on coloured ground flings harder than one on blank porcelain', () =
   );
 });
 
-test('whirling in a groove builds speed and spin, and slingshot launches clearly faster than a bare dash', () => {
+test('grooves hold a steady hands-off cruise, surge when leaning in, whip-reverse cleanly, and slingshot hard', () => {
   const game = started();
   const { top, boss, foes, stalks } = game.world;
   boss.mood = 'freed';
   foes.length = stalks.length = 0;
   Object.assign(top, { x: 0, y: 500, vx: MOVE.cruise, vy: 0, spin: 0.4 });
 
+  // Hands-off builds to steady cruise and winds up spin.
   run(game, 0.8, {});
-  const whirlSpeed = Math.hypot(top.vx, top.vy);
+  const cruiseSpeed = Math.hypot(top.vx, top.vy);
   assert.equal(top.groove, 1);
   assert.ok(
-    whirlSpeed > GROOVE.run * 0.95,
-    `expected build-up near ${GROOVE.run}, got ${whirlSpeed.toFixed(1)}`,
+    cruiseSpeed > GROOVE.cruise * 0.95 && cruiseSpeed < GROOVE.run * 0.92,
+    `expected steady hands-off cruise near ${GROOVE.cruise}, got ${cruiseSpeed.toFixed(1)}`,
   );
   assert.ok(top.spin > 0.55, `expected spin to climb, got ${top.spin.toFixed(2)}`);
 
+  // Leaning forward along the tangent surges up toward GROOVE.run.
+  for (let t = 0; t < 0.5; t += TICK) {
+    const away = Math.hypot(top.x, top.y) || 1;
+    const way = top.vy * top.x - top.vx * top.y > 0 ? 1 : -1;
+    game.tick({ ...NO_INTENT, x: (-top.y / away) * way, y: (top.x / away) * way });
+  }
+  const surgeSpeed = Math.hypot(top.vx, top.vy);
+  assert.ok(
+    surgeSpeed > GROOVE.run * 0.94,
+    `expected surge near ${GROOVE.run}, got ${surgeSpeed.toFixed(1)}`,
+  );
+
+  // Slingshot out of a surged groove launches clearly faster than a bare dash.
   game.takeEvents();
   game.tick({ ...NO_INTENT, dash: true });
   const events = game.takeEvents();
   assert.ok(events.some((event) => event.type === 'slingshot'));
   const slingSpeed = Math.hypot(top.vx, top.vy);
   assert.ok(
-    slingSpeed > MOVE.dash + 120,
+    slingSpeed > MOVE.dash + 180,
     `expected slingshot (${slingSpeed.toFixed(1)}) >> dash (${MOVE.dash})`,
   );
+
+  // Pushing backward along the curve whip-reverses direction within the groove quickly.
+  Object.assign(top, { x: 0, y: 500, vx: GROOVE.cruise, vy: 0, dashing: 0, dashRest: 0 });
+  run(game, 0.05, {});
+  assert.equal(top.groove, 1);
+  const startWay = Math.sign(top.vy * top.x - top.vx * top.y);
+  for (let t = 0; t < 0.35; t += TICK) {
+    const away = Math.hypot(top.x, top.y) || 1;
+    game.tick({ ...NO_INTENT, x: (top.y / away) * startWay, y: (-top.x / away) * startWay });
+  }
+  const endWay = Math.sign(top.vy * top.x - top.vx * top.y);
+  assert.equal(endWay, -startWay, 'expected whip-reverse to flip orbit direction');
+  assert.equal(top.groove, 1, 'expected whip-reverse to stay cleanly in the groove');
 });
 
 test('camera keeps the player comfortably in frame at 16:9 and on a tall phone', () => {
@@ -165,7 +192,35 @@ test('camera keeps the player comfortably in frame at 16:9 and on a tall phone',
   }
 });
 
-test('camera squeezes through the pass and opens wide into the boss hollow, and honours calm', () => {
+test('camera frames both the Still and the player well inside drink and comet scenes', () => {
+  for (const scene of ['drink', 'comet'] as const) {
+    const game = started();
+    const rig = new CameraRig();
+    rig.resize(16 / 9);
+    game.world.foes.length = 0;
+    if (scene === 'drink') {
+      Object.assign(game.world.top, { x: 0, y: 560, vx: 0, vy: 0 });
+      game.world.boss.mood = 'drinking';
+    } else {
+      Object.assign(game.world.top, { x: 0, y: 520, vx: 100, vy: 0 });
+      Object.assign(game.world.boss, { mood: 'warning', act: 'comet', since: 0.8 });
+    }
+    for (let i = 0; i < 90; i++) rig.update(game.world, [], 1 / 60, i / 60, false);
+
+    const topNdc = new THREE.Vector3(game.world.top.x, 0, game.world.top.y).project(rig.lens);
+    const bossNdc = new THREE.Vector3(game.world.boss.x, 0, game.world.boss.y).project(rig.lens);
+    assert.ok(
+      Math.abs(topNdc.x) < 0.72 && Math.abs(topNdc.y) < 0.72,
+      `${scene}: top too close to edge (${topNdc.x.toFixed(2)}, ${topNdc.y.toFixed(2)})`,
+    );
+    assert.ok(
+      Math.abs(bossNdc.x) < 0.72 && Math.abs(bossNdc.y) < 0.72,
+      `${scene}: Still too close to edge (${bossNdc.x.toFixed(2)}, ${bossNdc.y.toFixed(2)})`,
+    );
+  }
+});
+
+test('camera squeezes through the pass, opens wide in the hollow, kicks away from heavy blows, and honours calm', () => {
   const game = started();
   const rig = new CameraRig();
   rig.resize(16 / 9);
@@ -190,10 +245,24 @@ test('camera squeezes through the pass and opens wide into the boss hollow, and 
     `expected wide reveal in hollow (${hollowDist.toFixed(0)} > ${bowlDist.toFixed(0)})`,
   );
 
-  // Calm mode suppresses camera shake completely.
+  // Heavy blow from the left kicks camera to the right (away from the blow) and adds a zoom punch.
+  const kickRig = new CameraRig();
+  kickRig.resize(16 / 9);
+  Object.assign(game.world.top, { x: 500, y: 0, vx: 0, vy: 0 });
+  game.world.boss.mood = 'awake';
+  kickRig.update(game.world, [], 1 / 60, 0, false);
+  const beforeDist = kickRig.lens.position.distanceTo(new THREE.Vector3(kickRig.focus.x, 0, kickRig.focus.y));
+  kickRig.update(game.world, [{ type: 'boss-wound', x: 0, y: 0 }], 1 / 60, 0, false);
+  assert.ok(kickRig.lens.position.x > kickRig.focus.x + 8, 'expected directional kick away from boss-wound');
+  // One beat later the zoom curve subtly pulls distance in.
+  kickRig.update(game.world, [], 0.15, 0.15, false);
+  const zoomedDist = kickRig.lens.position.distanceTo(new THREE.Vector3(kickRig.focus.x, 0, kickRig.focus.y));
+  assert.ok(zoomedDist < beforeDist - 20, 'expected subtle zoom punch on boss-wound');
+
+  // Calm mode suppresses shake, kick, and zoom completely.
   const calmRig = new CameraRig();
   calmRig.resize(16 / 9);
-  Object.assign(game.world.top, { x: 0, y: 500, vx: 0, vy: 0 });
-  calmRig.update(game.world, [{ type: 'boss-blast', x: 0, y: 0 }], 1 / 60, 1.23, true);
-  assert.equal(calmRig.lens.position.x, calmRig.focus.x, 'calm mode must not shake camera');
+  Object.assign(game.world.top, { x: 500, y: 0, vx: 0, vy: 0 });
+  calmRig.update(game.world, [{ type: 'boss-wound', x: 0, y: 0 }], 1 / 60, 1.23, true);
+  assert.equal(calmRig.lens.position.x, calmRig.focus.x, 'calm mode must not shake or kick camera');
 });
