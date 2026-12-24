@@ -48,6 +48,9 @@ npm ci && npm run dev
 
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) shows how the code is laid out and where to go to change something. [`docs/DESIGN.md`](docs/DESIGN.md) holds the world, the material and colour laws and the rules. [`docs/PLAYTEST.md`](docs/PLAYTEST.md) is what to look for when playing. The materials can be seen on their own at `/lookdev/` while the dev server runs; that page is not part of the build.
 
-## Where it came from
+## Archive tags
 
-This repository has held three earlier games, all in its history: *Star Castle*, a vector shooter (`06be02e`, notes in [`docs/archive`](docs/archive)); *TACET*, a cut-paper music game (`0694306`); and *The Folded Sky*, a papercraft journey (`7be7c4b`). PLUCK, first called *Unstill*, keeps the shooter's rings and impact, the catch and throw, and the ride round the rail.
+- [Star Castle](https://github.com/TmTvrn/pluck/tree/archive/star-castle) — `archive/star-castle`
+- [TACET](https://github.com/TmTvrn/pluck/tree/archive/tacet) — `archive/tacet`
+- [The Folded Sky](https://github.com/TmTvrn/pluck/tree/archive/folded-sky) — `archive/folded-sky`
+- [Pluck pinball](https://github.com/TmTvrn/pluck/tree/archive/pluck-pinball) — `archive/pluck-pinball`

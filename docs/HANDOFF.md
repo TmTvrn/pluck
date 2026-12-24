@@ -10,18 +10,7 @@ PLUCK is finished, tested and freshly refactored, but **its direction is about t
 
 Read [`ARCHITECTURE.md`](ARCHITECTURE.md) first: how the code is laid out, and where to go to change something. [`DESIGN.md`](DESIGN.md) describes the pinball version, so its look and rules are partly out of date.
 
-## Before you push to main
-
-**Every push to `main` publishes to the public**: GitHub Pages, and the itch.io page `stevencasteel/tacet`. Both still showed TACET when this was written, because the merge was made with `[skip ci]`. The next ordinary push to `main` replaces TACET with PLUCK in both places. Work on a branch until Steven says to publish. Publishing by hand: run *Deploy GitHub Pages* and *Publish to itch.io* from the Actions tab.
-
-## The move
-
-The repository is to be renamed `pluck` and moved to `TmTvrn`. Until then it is `stevencasteel/star-castle`. Afterwards:
-
-- Point local copies at the new address: `git remote set-url origin https://github.com/TmTvrn/pluck.git`
-- Check that the secret `ITCH_API_KEY` came along, and that Pages is set to deploy from GitHub Actions.
-- The old Pages address does not redirect. Update the repository's website link and description, which still describe TACET.
-- The itch.io page is separate, and stays at `stevencasteel/tacet` until it is renamed there and in `.github/workflows/itch.yml`.
+The pinball version is tagged `archive/pluck-pinball`. Keep its code, models and materials as the starting point for the next version.
 
 ## Running it
 
