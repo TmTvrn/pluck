@@ -4,14 +4,22 @@ import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { GameEvent } from '../model/index.ts';
-import { TINTS } from '../model/index.ts';
+import { TINTS, tintAt } from '../model/index.ts';
 import { BOSS } from '../sim/index.ts';
 import { MINT, TIME, TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
-import { tintColor } from './plants.ts';
 
 const PIECES = 700;
 const RINGS = 16;
+
+/** Pick a pure, clean glaze pigment at (x, y) — never a muddy RGB blend across the gold/green border. */
+function pureGlazeAt(x: number, y: number): THREE.Color {
+  const raw = tintAt(x, y);
+  const low = Math.floor(raw);
+  const high = Math.min(TINTS.length - 1, low + 1);
+  const pick = Math.random() < raw - low ? high : low;
+  return new THREE.Color(TINT_COLORS[TINTS[pick]!]);
+}
 
 /** Thick curved porcelain shard geometry: jagged broken ceramic wedge with a glazed outer face and raw broken edges. */
 function shardGeometry(): THREE.BufferGeometry {
@@ -46,7 +54,7 @@ function shardGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-/** Glazed outer face (instance colour) with fresh, bright, rough raw bisque along the broken side edges. */
+/** Glazed outer face (clean bright instance colour) with fresh, bright, rough raw bisque along the broken side edges. */
 function shardMaterial(): THREE.MeshPhysicalMaterial {
   return patchShader(awake('#ffffff'), {
     name: 'white-porcelain-shard',
@@ -64,6 +72,10 @@ function shardMaterial(): THREE.MeshPhysicalMaterial {
   float rawEdge = 1.0 - smoothstep(0.32, 0.68, abs(vShardNorm.y));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.99, 0.97, 0.92), rawEdge * 0.88);
   roughnessFactor = mix(roughnessFactor, 0.86, rawEdge * 0.9);`,
+        lights_fragment_end: `
+  // Keep shadowed glazed faces luminous and clean so gold and green shards never turn muddy brown or olive.
+  float glazeFace = smoothstep(0.32, 0.68, abs(vShardNorm.y));
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * glazeFace * 0.34;`,
       },
     },
   });
@@ -109,7 +121,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-/** Magnificent roaring blast beam: blazing golden-white core, stolen blue/violet/crimson colour pouring out, and torn plasma edges. */
+/** Magnificent roaring blast beam: deep warning-red torn outer jacket, stolen royal blue & violet pouring inside, white-hot core. */
 const BEAM_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform float uTime;
@@ -124,27 +136,31 @@ void main() {
 
   // Torn, roaring plasma edge distortion so the beam never looks like a straight strip.
   float tear =
-    0.11 * sin(along * 26.0 - uTime * speed * 1.3 + vUv.y * 9.0) +
-    0.06 * cos(along * 47.0 - uTime * speed * 1.9 - vUv.y * 14.0);
+    0.12 * sin(along * 26.0 - uTime * speed * 1.3 + vUv.y * 9.0) +
+    0.065 * cos(along * 47.0 - uTime * speed * 1.9 - vUv.y * 14.0);
   float tornAcross = across + tear * smoothstep(0.15, 0.85, across);
 
   float wave = 0.5 + 0.5 * sin(flow + sin(across * 9.0 + uTime * 8.0) * 1.5);
-  float core = 1.0 - smoothstep(0.0, 0.3 + 0.06 * wave, tornAcross);
-  float mid = 1.0 - smoothstep(0.18, 0.68, tornAcross);
-  float edge = 1.0 - smoothstep(0.58, 0.96, tornAcross);
+  float core = 1.0 - smoothstep(0.0, 0.23 + 0.05 * wave, tornAcross);
+  float innerBand = (1.0 - smoothstep(0.18, 0.62, tornAcross)) * smoothstep(0.08, 0.24, tornAcross);
+  float edge = 1.0 - smoothstep(0.62, 0.97, tornAcross);
 
-  // Stolen colour ribbons (violet, cerulean, blazing gold-crimson) surging outward inside the torrent.
-  float ribbon = 0.5 + 0.5 * sin(along * 18.0 - uTime * speed * 0.85 + vUv.y * 16.0);
-  vec3 stolenSwirl = mix(vec3(0.45, 0.2, 1.0), vec3(0.08, 0.62, 1.0), ribbon);
-  vec3 fireEdge = mix(vec3(1.0, 0.08, 0.24), stolenSwirl, smoothstep(0.35, 0.88, tornAcross) * 0.65);
+  // Outside: deep warning crimson-red matching the blast warning (#ff1533), never orange or pastel pink.
+  vec3 outerRed = mix(vec3(0.95, 0.025, 0.11), vec3(0.58, 0.008, 0.07), smoothstep(0.58, 0.94, tornAcross));
+
+  // Inside: vivid stolen royal blue and electric violet ribbons surging outward from Still's mouth.
+  float swirlA = 0.5 + 0.5 * sin(along * 19.0 - uTime * speed * 0.9 + vUv.y * 15.0);
+  float swirlB = 0.5 + 0.5 * cos(along * 29.0 - uTime * speed * 1.35 - vUv.y * 11.0);
+  vec3 stolenCore = mix(vec3(0.04, 0.36, 1.0), vec3(0.46, 0.07, 1.0), swirlA);
+  stolenCore = mix(stolenCore, vec3(0.12, 0.62, 1.0), swirlB * 0.42);
 
   float muzzle = exp(-along * 6.5) * (1.0 - across * 0.55);
-  vec3 col = mix(fireEdge, vec3(1.0, 0.52, 0.12), mid);
-  col = mix(col, vec3(1.0, 0.98, 0.9), clamp(core + muzzle * 0.9, 0.0, 1.0));
-  col *= 1.05 + (core * 0.95 + muzzle * 1.0 + wave * 0.28);
+  vec3 col = mix(outerRed, stolenCore, clamp(innerBand * 1.25, 0.0, 1.0));
+  col = mix(col, vec3(1.0, 0.98, 1.0), clamp(core + muzzle * 0.88, 0.0, 1.0));
+  col *= 1.06 + (core * 0.85 + muzzle * 0.95 + wave * 0.22);
 
   float endFade = smoothstep(1.0, 0.84, along) * smoothstep(0.0, 0.025, along);
-  float alpha = clamp((edge * 0.94 + muzzle * 0.45) * endFade * uFade, 0.0, 1.0);
+  float alpha = clamp((edge * 0.96 + muzzle * 0.45) * endFade * uFade, 0.0, 1.0);
   if (alpha < 0.01) discard;
   gl_FragColor = vec4(col, alpha);
   #include <colorspace_fragment>
@@ -259,7 +275,7 @@ export class Effects implements Part {
     calm: boolean,
   ): void {
     const scale = calm ? 0.5 : 1;
-    const tint = own === undefined ? tintColor(x, y) : new THREE.Color(TINT_COLORS[TINTS[own]!]);
+    const tint = own === undefined ? pureGlazeAt(x, y) : new THREE.Color(TINT_COLORS[TINTS[own]!]);
 
     if (type === 'arc-burst' || type === 'foe-burst' || type === 'boss-hit' || type === 'boss-wound') {
       this.chain = Math.min(8, this.chain + 1);
