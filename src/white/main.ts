@@ -43,7 +43,7 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
   if (isDrawn) view.draw();
   sound.update(game.world, events);
   pulseRumble(events);
-  words.update(game.world);
+  words.update(game.world, events, intent);
 }
 
 hands.onPress = () => {

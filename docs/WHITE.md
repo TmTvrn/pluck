@@ -124,3 +124,7 @@ cd ../pluck-p1 && npm ci
 1. **Make it true.** Your part does what its issue asks, on its own.
 2. **Make it one thing.** After the first merge: fix what clashes, answer the review.
 3. **Make it sing.** Small motions, second glances, the last tenth.
+
+## Seeing it in real play
+
+`node scripts/white-run.mjs` lets the honest bot play a whole run and photographs it every few seconds, into `captures/white-run`. Posed scenes flatter us; look at this before you call a piece finished. `--skill=newcomer`, `--seed=3` and `--every=2` change the run.

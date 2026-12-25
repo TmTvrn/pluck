@@ -52,7 +52,6 @@ export function preferences(root: HTMLElement, sound: Mixer, release: () => void
   const pause = document.createElement('button');
   pause.className = 'pause';
   pause.ariaLabel = 'Pause and settings';
-  pause.textContent = 'Ⅱ';
   const panel = document.createElement('dialog');
   panel.ariaLabel = 'Paused';
   panel.innerHTML = `<h2>Pause</h2>

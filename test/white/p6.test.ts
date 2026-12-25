@@ -150,3 +150,65 @@ test('warnBlast climbs then drops into a breath of silence, and freed blooms acr
   assert.ok(freed.length >= rate * 2.5, 'freed chord should sustain across ~2.6 s');
   assert.ok(rmsSlice(freed, 0.35, 0.65) > 0.05, 'freed chord should bloom warmly through its middle');
 });
+
+test('Sound.setVolume scales master gain cleanly before and after attach and cooperates with mute', () => {
+  const gains: { gain: { value: number } }[] = [];
+  const node = () => ({ connect: (next: unknown) => next });
+  const mockCtx = {
+    sampleRate: 16000,
+    currentTime: 0,
+    destination: node(),
+    createDynamicsCompressor: () => ({
+      ...node(),
+      threshold: { value: 0 },
+      knee: { value: 0 },
+      ratio: { value: 0 },
+    }),
+    createGain: () => {
+      const g = {
+        ...node(),
+        gain: {
+          value: 1,
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          setTargetAtTime() {},
+          cancelScheduledValues() {},
+        },
+      };
+      gains.push(g);
+      return g;
+    },
+    createOscillator: () => ({
+      ...node(),
+      type: 'sine',
+      frequency: { value: 0, setTargetAtTime() {} },
+      start() {},
+    }),
+    createBuffer: (_c: number, length: number, sampleRate: number) => ({
+      duration: length / sampleRate,
+      getChannelData: () => new Float32Array(length),
+    }),
+    createBufferSource: () => ({ ...node(), buffer: null, start() {}, stop() {} }),
+  } as unknown as BaseAudioContext;
+
+  const sound = new Sound();
+  // Set before unlock/attach: should be remembered when attach() creates the master gain.
+  sound.setVolume(0.5);
+  sound.attach(mockCtx);
+  const master = gains[1]!; // gains[0] = duck, gains[1] = out (master)
+  assert.ok(Math.abs(master.gain.value - 0.17) < 1e-6, `expected 0.17, got ${master.gain.value}`);
+
+  // Update after attach and verify clamping.
+  sound.setVolume(2);
+  assert.ok(Math.abs(master.gain.value - 0.34) < 1e-6, `expected 0.34, got ${master.gain.value}`);
+  sound.setVolume(-1);
+  assert.equal(master.gain.value, 0);
+
+  // Mute overrides non-zero volume; unmuting restores it.
+  sound.setVolume(0.25);
+  assert.ok(Math.abs(master.gain.value - 0.085) < 1e-6);
+  sound.toggle();
+  assert.equal(master.gain.value, 0);
+  sound.toggle();
+  assert.ok(Math.abs(master.gain.value - 0.085) < 1e-6);
+});
