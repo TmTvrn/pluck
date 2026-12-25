@@ -470,6 +470,10 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
       return warnVoiceFor(event.act);
     case 'boss-lock':
       return 'lock';
+    case 'charged':
+      return 'catch';
+    case 'ram':
+      return 'counter';
     case 'boss-drink':
       return 'drink';
     case 'boss-blast':

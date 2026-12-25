@@ -5,6 +5,7 @@ import type { Arc, Boss, Ring, World } from '../model/index.ts';
 import { splash } from './paint.ts';
 import { addToChain, tell } from './shared.ts';
 import { hurtTop } from './hurt.ts';
+import { drill, ramDamage, rebound } from './top.ts';
 import { BOSS, MOVE } from './tuning.ts';
 
 const ARC = TAU / BOSS.arcs;
@@ -65,7 +66,12 @@ function growRing(world: World, dt: number): void {
   if (boss.growIn < 0 && !isYoung) return;
   const away = Math.hypot(top.x - boss.x, top.y - boss.y) || 1;
   const least = BOSS.ringRadii[Math.max(0, boss.rings.length - (boss.growIn < 0 ? 1 : 0))] ?? 0;
-  if (top.down < 0 && away < least + BOSS.arcHalf + MOVE.r + 8 && isWholeOutside(boss, away)) {
+  if (
+    top.down < 0 &&
+    top.ram <= 0 &&
+    away < least + BOSS.arcHalf + MOVE.r + 8 &&
+    isWholeOutside(boss, away)
+  ) {
     const [nx, ny] = [(top.x - boss.x) / away, (top.y - boss.y) / away];
     const slow = 640 - (top.vx * nx + top.vy * ny);
     if (slow > 0) [top.vx, top.vy] = [top.vx + nx * slow, top.vy + ny * slow];
@@ -188,7 +194,8 @@ function touchTop(world: World): void {
   // A charged slingshot drills through the piece it breaks. A plain dash still rebounds.
   if (into > 0 && top.dashing > 0) {
     hitArc(world, hit.place, hit.slot, 2);
-    if (Math.hypot(top.vx, top.vy) > MOVE.dash + 50) return;
+    if (drill(top)) return;
+    if (top.ram > 0) top.ram = top.dashing = 0;
   }
   const clear = hit.ring.r + side * (BOSS.arcHalf + MOVE.r + 1);
   top.x = boss.x + (dx / away) * clear;
@@ -199,14 +206,21 @@ function touchTop(world: World): void {
   if (top.dashing <= 0 && into > 200) tell(world, 'wall', top.x, top.y, { size: Math.min(1, into / 700) });
 }
 
-/** The organ itself is hard and hot. */
-export function touchBoss(world: World): void {
+/** The organ itself is hard and hot, unless you come in loaded. Says how hard you struck it. */
+export function touchBoss(world: World): number {
   const { top, boss } = world;
-  if (boss.mood === 'freed' || top.down >= 0) return;
+  if (boss.mood === 'freed' || top.down >= 0) return 0;
   const away = Math.hypot(top.x - boss.x, top.y - boss.y) || 1;
   const over = boss.r + MOVE.r - away;
-  if (over <= 0) return;
+  if (over <= 0) return 0;
+  const isRam = top.ram > 0 && (top.x - boss.x) * top.vx + (top.y - boss.y) * top.vy < 0;
   top.x += ((top.x - boss.x) / away) * over;
   top.y += ((top.y - boss.y) / away) * over;
-  hurtTop(world, boss.x, boss.y);
+  if (!isRam) {
+    hurtTop(world, boss.x, boss.y);
+    return 0;
+  }
+  const damage = ramDamage(top);
+  rebound(world, damage);
+  return damage;
 }

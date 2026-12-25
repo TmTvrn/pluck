@@ -225,6 +225,10 @@ export class Bot {
       (top.x / away) * way + (top.y / away) * out,
     );
     const dash = isBlast && boss.since > (isSkilled ? 0.65 : 0.85) && hasClearLine(world, top);
+    // Loaded, and the way in is open: ram the heart.
+    const canRam = isSkilled && top.charge > 1 && !hold && hasClearLine(world, top);
+    if (canRam && boss.mood !== 'drinking' && boss.mood !== 'freed')
+      return { ...NO_INTENT, ...toward(-top.x, -top.y), dash: true };
     return { ...go, shoot: !hold, hold, dash };
   }
 }

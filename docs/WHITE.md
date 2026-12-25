@@ -26,7 +26,7 @@ The picture to aim for is [`still-a`](art-exploration/results/still-a.png). What
 | Arrows | Move. Eight ways, full speed in under a third of a second |
 | **C** held | Shoot. It finds what you are facing; in a groove it aims inward by itself. A bolt breaks in two on what it hits, and the halves count |
 | **X** held, let go | Catch, then throw. A throw does three times a bolt, and stops the Still if it meets it winding up |
-| **Z** | Dash. Out of a groove it is a slingshot |
+| **Z** | Dash. Out of a groove it is a slingshot. After about a second of whirling you glow: then it is a ram, which goes through thieves and shields and strikes the heart itself. Each piece of shield on the way weakens it |
 
 - **Six blades are your health.** A blow knocks one off; it lands nearby and you can fetch it back. With none left, the next blow topples you, and you rise at the last resting place.
 - **Spin is power, never health**: harder clashes. Grooves wind you up, and so does running on ground that has its colour back.

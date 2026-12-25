@@ -369,6 +369,7 @@ export class Effects implements Part {
       this.burst(x, y, Math.round(3 * scale), 6, new THREE.Color(TINT_COLORS.violet));
     else if (type === 'boss-counter')
       this.burst(x, y, Math.round(12 * scale), 13, new THREE.Color('#ffd23e'), undefined, 0, false, true);
+    else if (type === 'ram') this.burst(x, y, Math.round(14 * scale), 9, new THREE.Color('#fff3b0'));
     else if (type === 'arc-crack' || type === 'arc-hit')
       this.burst(x, y, Math.round(3 * scale), 6.2, tint, angle, ringWay * 70);
     else if (type === 'foe-burst')
@@ -402,6 +403,10 @@ export class Effects implements Part {
       this.wave(x, y, 155 + count * 9, 0.56, new THREE.Color('#2ee8b0'), true);
       this.wave(x, y, 105 + count * 4, 0.42, new THREE.Color('#ffe670'), false, false, -0.09);
     } else if (type === 'boss-counter') this.wave(x, y, 420, 0.52, new THREE.Color('#ffd23e'));
+    else if (type === 'ram') {
+      this.wave(x, y, 330, 0.4, new THREE.Color('#fff3b0'));
+      this.wave(x, y, 210, 0.5, new THREE.Color(MINT), false, false, -0.07);
+    } else if (type === 'charged') this.wave(x, y, 120, 0.32, new THREE.Color('#00c98a'));
     else if (type === 'ring-grow') this.wave(x, y, size + 90, 0.48, new THREE.Color('#ffae00'));
     else if (type === 'rings-turn') this.wave(x, y, 460, 0.45, new THREE.Color('#6fd400'));
     else if (type === 'hurt') this.wave(x, y, 155, 0.42, new THREE.Color('#ff3d3d'));

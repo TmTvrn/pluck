@@ -1,7 +1,7 @@
 // The petals. Shut, they are a wall that throws your shots back. Open, they lie flat, and a dash tears them off.
 import { TAU, mod } from '../../math/index.ts';
 import type { World } from '../../white/model/index.ts';
-import { MOVE, addToChain, fire, hurtTop, splash, tell } from '../../white/sim/index.ts';
+import { MOVE, addToChain, drill, fire, hurtTop, splash, tell } from '../../white/sim/index.ts';
 import { BUD } from './tuning.ts';
 
 export interface Petal {
@@ -166,6 +166,12 @@ export function touchPetals(world: World, layers: readonly Layer[], dt: number):
   const hit = wallAt(layers, top.x, top.y, MOVE.r);
   const into = -(top.vx * nx + top.vy * ny);
   if (!hit || away < hit.layer.r - 6 || into <= 0) return;
+  // Loaded, you go through a shut one too.
+  if (top.ram > 0) {
+    tear(world, hit.layer, hit.slot);
+    if (drill(top)) return;
+    top.ram = top.dashing = 0;
+  }
   const clear = hit.layer.r + BUD.half + MOVE.r + 1;
   [top.x, top.y] = [nx * clear, ny * clear];
   top.vx += nx * into * 1.8;

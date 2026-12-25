@@ -33,6 +33,24 @@ export const GROOVE = {
   /** Extra speed for a dash out of it, at full whirl. */
   sling: 340,
 };
+/** The loaded slingshot: whirl until you glow, then dash. The more shield it has to break, the less is left for the heart. */
+export const RAM = {
+  /** Seconds of whirling to load it, and how long it stays loaded once you leave the groove. */
+  wind: 1.15,
+  keep: 0.5,
+  speed: 1200,
+  lasts: 0.52,
+  /** Speed lost with every piece of shield. Below `through` it bounces off. */
+  perArc: 110,
+  through: 910,
+  /** What the heart and the thieves feel at full speed. */
+  hit: 12,
+  foeHit: 6,
+  /** It finds the heart by itself when you push within this angle of it. */
+  help: 0.65,
+  /** How it throws you back out. */
+  rebound: 1000,
+};
 export const STALK = {
   r: 20,
   /** Spring stiffness and damping for the stem's bend and after-wobble. */

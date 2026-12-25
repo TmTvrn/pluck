@@ -189,6 +189,12 @@ function wings(uniforms: Uniforms): THREE.Object3D {
         shade.push(ink.r + (1 - ink.r) * own, ink.g + (1 - ink.g) * own, ink.b + (1 - ink.b) * own);
       }
     }
+  // A slim body, kept off the hinge line so that it does not flap: see `isBody` in the shader.
+  const body = new THREE.OctahedronGeometry(1, 0).toNonIndexed().getAttribute('position');
+  for (let i = 0; i < body.count; i++) {
+    place.push(body.getX(i) * 1.7, body.getY(i) * 1.8 + 1.5, body.getZ(i) * 10 - 1);
+    shade.push(ink.r, ink.g, ink.b);
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(place, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
@@ -214,6 +220,7 @@ function wings(uniforms: Uniforms): THREE.Object3D {
         common: `${DRIFT_GLSL}
 attribute vec4 aPhase;
 varying float vStir;
+varying vec3 vWing;
 mat3 facing;
 float flap;
 /* A lazy loop that never quite repeats. */
@@ -223,6 +230,8 @@ vec3 wander(float t) {
 }`,
         beginnormal_vertex: `
   vStir = stirred(instanceMatrix[3].xz);
+  float isBody = step(.01, abs(position.y));
+  vWing = vec3(position.xz, isBody);
   vec3 ahead = wander(uClock + .05) - wander(uClock);
   float heading = mix(aPhase.z * 6.3, atan(-ahead.x, -ahead.z), step(.02, vStir));
   facing = turned(vec3(0., 1., 0.), heading);
@@ -232,18 +241,29 @@ vec3 wander(float t) {
   flap = mix(1.42, mix(.35 + .85 * beat, .3, glide), vStir);
   objectNormal = facing * normalize(vec3(-sign(position.x) * sin(flap) * .5, 1., -.2));`,
         begin_vertex: `
-  transformed = vec3(position.x * cos(flap), abs(position.x) * sin(flap) + 2., position.z);
-  transformed = facing * transformed * (.95 + .6 * aPhase.w);
+  transformed = mix(vec3(position.x * cos(flap), abs(position.x) * sin(flap) + 2., position.z), position, isBody);
+  transformed = facing * transformed * (.95 + .6 * aPhase.w) * mix(.62, 1., vStir);
   vec3 way = wander(uClock) * vStir;
   transformed += way + blown(instanceMatrix[3].xyz + way) * vStir;`,
       },
     },
     fragment: {
       after: {
-        common: 'varying float vStir;',
-        color_fragment: '  diffuseColor.rgb = mix(vec3(.96, .93, .9), diffuseColor.rgb, vStir);',
+        common: 'varying float vStir;\nvarying vec3 vWing;',
+        color_fragment: `
+  // Veins that fan out from the hinge, a dark hem and a pale eye. Asleep, the same wing in grey stone.
+  float out1 = length(vWing.xy);
+  float fan = atan(vWing.y, abs(vWing.x)) * 5.;
+  float veins = smoothstep(.32, .5, abs(fract(fan) - .5)) * smoothstep(3., 9., out1);
+  float hem = smoothstep(13.5, 18., out1);
+  float eye = 1. - smoothstep(1.8, 2.8, distance(vec2(abs(vWing.x), vWing.y), vec2(12.5, -8.5)));
+  vec3 own = diffuseColor.rgb * (1. - .3 * veins);
+  own = mix(own, vec3(.1, .04, .2), hem * .75);
+  own = mix(own, vec3(1., .95, .8), eye);
+  vec3 stone = vec3(.66, .62, .71) * (1. - .28 * veins - .22 * hem + .2 * eye);
+  diffuseColor.rgb = mix(mix(stone, own, vStir), vec3(.1, .05, .17), vWing.z * (.35 + .65 * vStir));`,
         normal_fragment_begin: THIN_FACE,
-        lights_fragment_end: THIN,
+        lights_fragment_end: '  reflectedLight.indirectDiffuse += diffuseColor.rgb * mix(.05, .42, vStir);',
       },
     },
   });

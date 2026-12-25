@@ -182,6 +182,11 @@ export class CameraRig {
         this.shake = Math.max(this.shake, 16);
         kickAway(x, y, 18);
         this.zoom = 1;
+      } else if (type === 'ram') {
+        this.shake = Math.max(this.shake, 16);
+        this.kickX += Math.cos(angle) * 16;
+        this.kickY += Math.sin(angle) * 16;
+        this.zoom = Math.max(this.zoom, 0.85);
       } else if (type === 'boss-counter') {
         this.shake = Math.max(this.shake, 10);
         kickAway(x, y, 14);

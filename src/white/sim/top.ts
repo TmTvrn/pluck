@@ -5,7 +5,7 @@ import type { Intent, Top, World } from '../model/index.ts';
 import { GROOVES, GROOVE_HALF, RESTS, outside } from '../model/index.ts';
 import { paintAt } from './paint.ts';
 import { isTheirs, tell } from './shared.ts';
-import { FIGHT, GROOVE, MOVE } from './tuning.ts';
+import { FIGHT, GROOVE, MOVE, RAM } from './tuning.ts';
 
 const DOWN_FOR = 1.4;
 
@@ -23,6 +23,8 @@ export function makeTop({ x, y }: Vec): Top {
     isOpen: false,
     groove: -1,
     dashing: 0,
+    charge: 0,
+    ram: 0,
     dashRest: 0,
     safe: 0,
     shootRest: 0,
@@ -33,7 +35,7 @@ export function makeTop({ x, y }: Vec): Top {
 
 export function updateTop(world: World, intent: Intent, dt: number): void {
   const { top } = world;
-  for (const key of ['dashing', 'dashRest', 'safe', 'shootRest'] as const)
+  for (const key of ['dashing', 'ram', 'dashRest', 'safe', 'shootRest'] as const)
     top[key] = Math.max(0, top[key] - dt);
   if (top.down >= 0) {
     top.down += dt;
@@ -61,6 +63,7 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
     else if (isPushing) steer(top, push, dt);
     else coast(top, dt);
   }
+  windUp(world, dt);
   limit(top);
   top.x += top.vx * dt;
   top.y += top.vy * dt;
@@ -70,6 +73,30 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
   RESTS.forEach((rest, i) => {
     if (Math.hypot(top.x - rest.x, top.y - rest.y) < 240) top.rest = i;
   });
+}
+
+/** Whirling loads you. It holds for a moment after you leave the groove, so that turning inward first costs nothing. */
+function windUp(world: World, dt: number): void {
+  const { top } = world;
+  if (top.groove < 0) {
+    top.charge = top.charge > 1 ? top.charge - dt / RAM.keep : Math.max(0, top.charge - 3 * dt);
+    return;
+  }
+  const isLoaded = top.charge > 1;
+  top.charge += dt / RAM.wind;
+  if (top.charge < 1 && !isLoaded) return;
+  top.charge = 2;
+  if (!isLoaded) tell(world, 'charged', top.x, top.y);
+}
+
+/** Where a loaded slingshot goes: the heart, when that is roughly where you push, or when you push nowhere. */
+function findHeart({ top, boss }: World, push: Vec, isPushing: boolean): Vec | undefined {
+  if (boss.mood === 'asleep' || boss.mood === 'drinking' || boss.mood === 'freed') return undefined;
+  const [dx, dy] = [boss.x - top.x, boss.y - top.y];
+  const away = Math.hypot(dx, dy) || 1;
+  if (away > 800) return undefined;
+  const off = isPushing ? Math.abs(shortestTurn(Math.atan2(push.y, push.x), Math.atan2(dy, dx))) : 0;
+  return off < RAM.help ? { x: dx / away, y: dy / away } : undefined;
 }
 
 function carveDash(top: Top, push: Vec, dt: number): void {
@@ -176,26 +203,62 @@ function whirl(top: Top, push: Vec, isPushing: boolean, dt: number): void {
 function dash(world: World, push: Vec, isPushing: boolean): void {
   const { top } = world;
   const speed = Math.hypot(top.vx, top.vy);
-  const way = isPushing
-    ? push
-    : speed > 30
-      ? { x: top.vx / speed, y: top.vy / speed }
-      : { x: Math.cos(top.aim), y: Math.sin(top.aim) };
-  const isSling = top.groove >= 0;
+  const isRam = top.charge > 1;
+  const heart = isRam ? findHeart(world, push, isPushing) : undefined;
+  const way = heart
+    ? heart
+    : isPushing
+      ? push
+      : speed > 30
+        ? { x: top.vx / speed, y: top.vy / speed }
+        : { x: Math.cos(top.aim), y: Math.sin(top.aim) };
+  const isSling = isRam || top.groove >= 0;
   // Slingshot rewards the speed you built while whirling round.
   const charge = isSling ? clamp((speed - MOVE.cruise * 0.7) / (GROOVE.run - MOVE.cruise * 0.7), 0.25, 1) : 0;
-  const fast = Math.max(MOVE.dash, isSling ? speed + GROOVE.sling * (0.45 + 0.55 * charge) : 0);
+  const fast = Math.max(
+    isRam ? RAM.speed : MOVE.dash,
+    isSling ? speed + GROOVE.sling * (0.45 + 0.55 * charge) : 0,
+  );
   top.vx = way.x * fast;
   top.vy = way.y * fast;
-  top.dashing = isSling ? MOVE.dashTime * 1.25 : MOVE.dashTime;
+  top.dashing = isRam ? RAM.lasts : isSling ? MOVE.dashTime * 1.25 : MOVE.dashTime;
+  top.ram = isRam ? RAM.lasts : 0;
+  top.charge = 0;
   top.dashRest = MOVE.dashRest;
   top.safe = Math.max(top.safe, top.dashing + 0.05);
   if (isSling) top.spin = Math.min(1, top.spin + 0.14 * charge);
   top.groove = -1;
   tell(world, isSling ? 'slingshot' : 'dash', top.x, top.y, {
     angle: Math.atan2(way.y, way.x),
-    size: isSling ? charge : 0.6,
+    size: isRam ? 1 : isSling ? charge : 0.6,
   });
+}
+
+/** What is left for the heart, by how fast you still are. */
+export const ramDamage = (top: Top): number =>
+  Math.max(2, Math.round((RAM.hit * (Math.hypot(top.vx, top.vy) - 760)) / (RAM.speed - 760)));
+
+/** Back out the way you came, still fast enough to break what has turned into your path. */
+export function rebound(world: World, damage: number): void {
+  const { top, boss } = world;
+  const away = Math.hypot(top.x - boss.x, top.y - boss.y) || 1;
+  const [nx, ny] = [(top.x - boss.x) / away, (top.y - boss.y) / away];
+  [top.vx, top.vy] = [nx * RAM.rebound, ny * RAM.rebound];
+  top.dashing = top.ram = 0.25;
+  top.dashRest = 0.1;
+  top.safe = Math.max(top.safe, 0.8);
+  tell(world, 'ram', top.x, top.y, { n: damage, angle: Math.atan2(-ny, -nx) });
+}
+
+/** A piece of shield broken on the way costs some of it. True while there is enough left to go on. */
+export function drill(top: Top): boolean {
+  const speed = Math.hypot(top.vx, top.vy);
+  if (speed <= RAM.through) return false;
+  if (top.ram > 0) {
+    top.vx *= 1 - RAM.perArc / speed;
+    top.vy *= 1 - RAM.perArc / speed;
+  }
+  return true;
 }
 
 function limit(top: Top): void {

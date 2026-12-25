@@ -77,7 +77,9 @@ export function updateBoss(world: World, dt: number): void {
   }
   if (boss.mood === 'drinking') return drink(world, away, dt);
   look(world, away, dt);
-  touchBoss(world);
+  const rammed = touchBoss(world);
+  // Met while it winds up, it loses its aim, as with a shot thrown back.
+  if (rammed) hitBoss(world, rammed, true);
   const canSee = isUp && away < 920;
   const isOpen = boss.rings.length > 0 && hasClearLine(world, top);
   boss.clear = canSee && isOpen ? boss.clear + dt : 0;

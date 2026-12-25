@@ -4,7 +4,7 @@ import { outside } from '../model/index.ts';
 import { splash } from './paint.ts';
 import { addToChain, fire, tell } from './shared.ts';
 import { hurtTop } from './hurt.ts';
-import { FOES, MOVE } from './tuning.ts';
+import { FOES, MOVE, RAM } from './tuning.ts';
 
 const COURIER = -109;
 
@@ -223,6 +223,12 @@ function touch(world: World, foe: Foe): void {
   const over = foe.r + MOVE.r - away;
   if (over <= 0) return;
   const [nx, ny] = [dx / away, dy / away];
+  if (top.ram > 0) {
+    // Straight through, one after the other.
+    tell(world, 'clash', foe.x + nx * foe.r, foe.y + ny * foe.r, { angle: Math.atan2(ny, nx), size: 1 });
+    hitFoe(world, foe, RAM.foeHit);
+    return;
+  }
   top.x += nx * over;
   top.y += ny * over;
   const mine = Math.max(0, -(top.vx * nx + top.vy * ny)) + top.spin * 110;

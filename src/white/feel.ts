@@ -7,6 +7,7 @@ export const STOPS: Partial<Record<GameEvent['type'], number>> = {
   'comet-burst': 0.05,
   'ring-gone': 0.07,
   'boss-counter': 0.12,
+  ram: 0.12,
   hurt: 0.085,
   'boss-wound': 0.16,
   'boss-freed': 0.28,
@@ -16,6 +17,7 @@ export const STOPS: Partial<Record<GameEvent['type'], number>> = {
 export const SLOWS: Partial<Record<GameEvent['type'], number>> = {
   'ring-gone': 0.22,
   'boss-counter': 0.35,
+  ram: 0.3,
   'boss-wound': 0.68,
   'boss-freed': 1.2,
 };
@@ -25,6 +27,8 @@ export const SLOWEST = 0.25;
 /** Brief, non-intrusive gamepad haptic bursts: [durationMs, weak, strong]. */
 export const RUMBLE: Partial<Record<GameEvent['type'], readonly [number, number, number]>> = {
   'groove-in': [35, 0.12, 0.05],
+  charged: [40, 0.3, 0],
+  ram: [160, 0.7, 0.8],
   slingshot: [90, 0.45, 0.3],
   stalk: [75, 0.35, 0.2],
   throw: [65, 0.3, 0.18],

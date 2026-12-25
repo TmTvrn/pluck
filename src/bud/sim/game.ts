@@ -10,6 +10,8 @@ import {
   BOSS,
   Game,
   MOVE,
+  ramDamage,
+  rebound,
   TICK,
   addToChain,
   chance,
@@ -210,7 +212,11 @@ export class BudGame {
     if (top.down >= 0 || away > boss.r + MOVE.r) return;
     const clear = boss.r + MOVE.r + 1;
     [top.x, top.y] = [(top.x / away) * clear, (top.y / away) * clear];
-    hurtTop(this.world, 0, 0);
+    if (top.ram > 0 && top.x * top.vx + top.y * top.vy < 0) {
+      const damage = ramDamage(top);
+      rebound(this.world, damage);
+      this.hitHeart(damage, false);
+    } else hurtTop(this.world, 0, 0);
   }
 
   /** Yours against the petals and the heart, before anything else gets to move them. */
@@ -224,7 +230,7 @@ export class BudGame {
         const wall = isInward ? wallAt(flower.layers, shot.x, shot.y, shot.r) : undefined;
         if (wall) strikePetal(world, wall.layer, wall.slot, shot.x, shot.y, shot.kind === 'thrown');
         else if (Math.hypot(shot.x, shot.y) < world.boss.r + shot.r + 14)
-          this.hitHeart(shot.kind === 'thrown');
+          this.hitHeart(shot.kind === 'thrown' ? 3 : 1, shot.kind === 'thrown');
         else return false;
         return true;
       }),
@@ -232,12 +238,12 @@ export class BudGame {
     if (spent.size) world.shots = world.shots.filter((shot) => !spent.has(shot));
   }
 
-  private hitHeart(isThrown: boolean): void {
+  private hitHeart(damage: number, isThrown: boolean): void {
     const { world, flower } = this;
     const { boss } = world;
     if (flower.mood === 'asleep' || flower.mood === 'freed' || !flower.layers.length) return;
     const isCounter = isThrown && boss.mood === 'warning';
-    boss.life -= (isThrown ? 3 : 1) * (isCounter ? 2 : 1);
+    boss.life -= damage * (isCounter ? 2 : 1);
     addToChain(world);
     tell(world, 'boss-hit', 0, 0, { n: Math.max(0, boss.life), angle: boss.gaze });
     if (boss.life <= 0) this.wound();

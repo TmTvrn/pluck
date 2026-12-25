@@ -7,4 +7,4 @@ export { hurtTop } from './hurt.ts';
 export { paintAt, splash, spread, updatePaint } from './paint.ts';
 export { addToChain, chance, fire, tell } from './shared.ts';
 export { updateShots } from './shots.ts';
-export { makeTop, updateTop } from './top.ts';
+export { drill, makeTop, ramDamage, rebound, updateTop } from './top.ts';

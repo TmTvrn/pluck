@@ -5,6 +5,7 @@ import { clamp } from '../../math/index.ts';
 import { GROOVES, heightAt } from '../model/index.ts';
 import { GROOVE, MOVE } from '../sim/index.ts';
 import { INK, MINT, awake, broken, glow, porcelain } from './materials.ts';
+import { Charge } from './charge.ts';
 import type { Frame, Part } from './part.ts';
 
 export function bladeGeometry(): THREE.BufferGeometry {
@@ -107,7 +108,10 @@ export class Hero implements Part {
   private grooveDip = 0;
   private snapPop = 0;
 
+  private readonly charge: Charge;
+
   constructor(scene: THREE.Scene) {
+    this.charge = new Charge(scene);
     const profile = [
       [0, 1],
       [4.5, 5],
@@ -203,6 +207,7 @@ export class Hero implements Part {
 
   update({ world, events, time, dt, calm }: Frame): void {
     const { top } = world;
+    this.charge.update(top, time, dt, calm);
     for (const { type, size } of events) {
       if (type === 'groove-in') this.grooveDip = Math.max(this.grooveDip, 0.7 + 0.5 * (size ?? 0.5));
       if (type === 'rise') this.spring = 1;

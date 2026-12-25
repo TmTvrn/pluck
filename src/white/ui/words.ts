@@ -10,7 +10,7 @@ const HOLLOWS = [
   { name: 'Fern Lake', entrance: 4364, colour: '#0cb576' },
 ] as const;
 
-type HintKey = 'move' | 'shoot' | 'hold' | 'dash';
+type HintKey = 'move' | 'shoot' | 'hold' | 'dash' | 'ram';
 
 function hintText(hint: HintKey): string {
   if (document.body.classList.contains('touch'))
@@ -19,6 +19,7 @@ function hintText(hint: HintKey): string {
       hold: 'Hold Catch, release to throw',
       shoot: 'Tap Shoot',
       dash: 'Tap Dash',
+      ram: 'Tap Dash to ram',
     }[hint];
   if (document.body.classList.contains('pad'))
     return {
@@ -26,12 +27,14 @@ function hintText(hint: HintKey): string {
       hold: 'X  Catch · release to throw',
       shoot: 'B  Shoot',
       dash: 'A  Dash',
+      ram: 'A  Ram',
     }[hint];
   return {
     move: ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].map(keyName).join(' ') + '  Move',
     hold: keyName('KeyX') + '  Catch · release to throw',
     shoot: keyName('KeyC') + '  Shoot',
     dash: keyName('KeyZ') + '  Dash',
+    ram: keyName('KeyZ') + '  Ram',
   }[hint];
 }
 
@@ -90,6 +93,7 @@ export class Words {
       if (intent.shoot || top.shootRest > 0) this.used.add('shoot');
       if (intent.hold || top.isOpen) this.used.add('hold');
       if (intent.dash || top.dashing > 0) this.used.add('dash');
+      if (top.ram > 0) this.used.add('ram');
       if (top.down < 0 && world.boss.mood !== 'freed') {
         let here: typeof this.hollow;
         if (top.y >= 2680) for (const area of HOLLOWS) if (top.y <= area.entrance) here = area;
@@ -188,6 +192,7 @@ export class Words {
   private pickHint({ top, boss, foes, shots, phaseTime }: World): HintKey | null {
     const needsMove = !this.used.has('move') || (phaseTime - this.lastMove > 10 && boss.mood === 'asleep');
     if (needsMove) return this.canShow('move', phaseTime) ? 'move' : null;
+    if (!this.used.has('ram') && top.charge > 1) return 'ram';
     const incoming = shots.some(
       (shot) =>
         (shot.kind === 'pellet' || shot.kind === 'mote' || shot.kind === 'comet') &&

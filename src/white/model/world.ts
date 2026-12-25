@@ -33,6 +33,10 @@ export interface Top extends Vec {
   groove: number;
   /** Seconds left of each. */
   dashing: number;
+  /** How far whirling has wound you up, 0 to 1. Above 1 you are loaded: the next dash is a ram. */
+  charge: number;
+  /** Seconds left of a ram: you go through shields and foes, and the heart feels it instead of you. */
+  ram: number;
   dashRest: number;
   safe: number;
   shootRest: number;
