@@ -56,3 +56,21 @@ test('green draws a distant blade back after the skid while red never grants gol
   updatePaint(w, TICK);
   assert.equal(w.top.spin, 0.5);
 });
+
+test('break the courier beside the twin ribs to recover blades, but not back at its home', () => {
+  for (const nearRibs of [true, false]) {
+    const game = new Game();
+    game.start();
+    const w = game.world;
+    const courier = w.foes.find((f) => f.id === -109)!;
+    if (nearRibs) courier.y = 1730;
+    w.top.spin = 0;
+    w.top.blades[4] = false;
+    w.loose.push({ id: 999, x: 640, y: 960, vx: 0, vy: 0, turn: 0, age: 0.5 });
+    hitFoe(w, courier, courier.life);
+    assert.equal(w.top.blades.every(Boolean), nearRibs);
+    assert.equal(w.top.spin === 1, nearRibs);
+    assert.equal(w.loose.length, nearRibs ? 0 : 1);
+    assert.equal(w.events.filter((e) => e.type === 'blade-back').length, nearRibs ? 1 : 0);
+  }
+});
