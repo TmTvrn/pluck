@@ -1,6 +1,6 @@
 // Words and minimal world-toned cues: title, one-at-a-time contextual hints, porcelain colour ring, ending, and edge rim.
 import { keyName, save, saved } from './options.ts';
-import type { World } from '../model/index.ts';
+import { tintAt, type World, type GameEvent, type Intent } from '../model/index.ts';
 import { computeDanger } from './danger.ts';
 
 type HintKey = 'move' | 'shoot' | 'hold' | 'dash';
@@ -43,7 +43,8 @@ export class Words {
   private colour = 0;
   private blades = 6;
   private last = '';
-  private lastShare = -1;
+  private readonly countries = new Set<number>();
+  private lastMove = 0;
 
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML(
@@ -62,7 +63,7 @@ export class Words {
     this.ending = root.querySelector<HTMLElement>('.ending')!;
   }
 
-  update(world: World): void {
+  update(world: World, events: readonly GameEvent[], intent: Intent): void {
     const { phase, paint, top } = world;
     if (phase === 'play') {
       if (world.boss.mood !== 'freed') {
@@ -70,20 +71,30 @@ export class Words {
         this.colour = Math.round(100 * paint.share);
         this.blades = top.blades.filter(Boolean).length;
       }
-      if (Math.hypot(top.vx, top.vy) > 120) this.used.add('move');
-      if (top.shootRest > 0) this.used.add('shoot');
-      if (top.isOpen) this.used.add('hold');
-      if (top.dashing > 0) this.used.add('dash');
-      // Gentle pulse when a burst of colour returns to the land; quiet otherwise.
-      if (this.lastShare >= 0 && paint.share > this.lastShare + 0.015) {
+      if (intent.x || intent.y || Math.hypot(top.vx, top.vy) > 120) {
+        this.used.add('move');
+        this.lastMove = world.phaseTime;
+      }
+      if (intent.shoot || top.shootRest > 0) this.used.add('shoot');
+      if (intent.hold || top.isOpen) this.used.add('hold');
+      if (intent.dash || top.dashing > 0) this.used.add('dash');
+      for (const event of events) {
+        if (event.type !== 'bloom' || world.boss.mood === 'freed') continue;
+        const country = Math.round(tintAt(event.x, event.y));
+        if (this.countries.has(country)) continue;
+        this.countries.add(country);
+        this.drop.style.setProperty(
+          '--country',
+          ['#ff3b48', '#ffab0f', '#1fc75a', '#1496f5', '#8f4bf0'][country]!,
+        );
         this.drop.classList.remove('pulse');
         void this.drop.offsetWidth;
         this.drop.classList.add('pulse');
       }
-      this.lastShare = paint.share;
     }
 
-    const hint = phase === 'play' ? this.pickHint(world) : null;
+    const hint =
+      phase === 'play' && world.boss.mood !== 'freed' && top.down < 0 ? this.pickHint(world) : null;
     if (hint) {
       const text = hintText(hint);
       if (this.hints.textContent !== text) this.hints.textContent = text;
@@ -123,7 +134,7 @@ export class Words {
 
   /** Show one hint at a time, only when it is useful. */
   private pickHint({ top, boss, foes, shots, phaseTime }: World): HintKey | null {
-    if (!this.used.has('move')) return 'move';
+    if (!this.used.has('move') || (phaseTime - this.lastMove > 10 && boss.mood === 'asleep')) return 'move';
     const incoming = shots.some(
       (shot) =>
         (shot.kind === 'pellet' || shot.kind === 'mote' || shot.kind === 'comet') &&
