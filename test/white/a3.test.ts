@@ -125,3 +125,28 @@ test('the long land draws only nearby thieves and restores every eye and spike o
   foes.update(frame);
   assert.equal(scene.children.length, 2);
 });
+
+test('launch rolls around the belt, shrinks the ground shadow and springs back from the landing', () => {
+  const { frame, body, scene, hero } = setup();
+  const shadow = scene.getObjectByName('flight shadow')!;
+  frame.world.thrown = 0;
+  hero.update(frame);
+  const start = body.position.y;
+  frame.world.thrown = 1.3;
+  hero.update(frame);
+  assert.equal(body.position.y - start, 300);
+  assert.ok(Math.cos(body.rotation.x) < -0.99);
+  assert.ok(shadow.visible && shadow.scale.x < 0.6);
+  assert.equal(shadow.position.z, frame.world.top.y);
+  frame.calm = true;
+  hero.update(frame);
+  assert.ok(Math.abs(body.rotation.x) < 0.2);
+  frame.calm = false;
+  frame.world.thrown = -1;
+  hero.update(frame);
+  assert.equal(shadow.visible, false);
+  assert.ok(body.scale.y < 0.8 && body.scale.x > 1);
+  for (let i = 0; i < 65; i++) hero.update(frame);
+  assert.equal(body.scale.y, 1);
+  assert.equal(body.position.y, 2);
+});
