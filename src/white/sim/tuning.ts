@@ -46,12 +46,16 @@ export const STALK = {
   colourKick: 0.45,
 };
 export const FIGHT = {
-  boltEvery: 0.13,
+  boltEvery: 0.14,
   boltSpeed: 1150,
   boltHit: 1,
   thrownHit: 3,
   thrownSpeed: 1250,
+  /** Distance at which opening your catch field curves shots in, and where they snap into orbit. */
+  catchPull: 225,
   catchReach: 135,
+  /** Catching a shot within this distance of your body counts as a brave late catch. */
+  lateCatch: 72,
   mostHeld: 8,
   safeAfterHurt: 1.6,
   safeAfterRise: 2,

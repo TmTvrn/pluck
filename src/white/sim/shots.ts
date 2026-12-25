@@ -102,6 +102,11 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
     const isOutside = Math.hypot(shot.x - boss.x, shot.y - boss.y) >= arc.ring.r;
     hitArc(world, arc.place, arc.slot, damage);
     glance(world, shot, boss.x, boss.y, isOutside ? 1 : -1);
+    // A full-catch piercing throw punches straight through the gap it just broke.
+    if (shot.kind === 'thrown' && shot.life > 1 && arc.ring.arcs[arc.slot]!.life <= 0) {
+      shot.life--;
+      return false;
+    }
     return true;
   }
   if (Math.hypot(shot.x - boss.x, shot.y - boss.y) > boss.r + shot.r) return false;

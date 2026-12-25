@@ -15,8 +15,15 @@ export function updateFight(world: World, intent: Intent, dt: number): void {
 
   const wasOpen = top.isOpen;
   top.isOpen = intent.hold;
-  if (top.isOpen) catchShots(world);
+  if (top.isOpen) catchShots(world, dt);
   else if (wasOpen && top.held) throwAll(world);
+
+  // Carrying caught shots adds subtle orbital weight you can feel.
+  if (top.held > 0 && top.groove < 0 && top.dashing <= 0) {
+    const drag = Math.exp(-0.22 * top.held * dt);
+    top.vx *= drag;
+    top.vy *= drag;
+  }
 
   if (intent.shoot && !top.isOpen && top.shootRest <= 0) {
     top.shootRest = FIGHT.boltEvery;
@@ -28,11 +35,21 @@ export function updateFight(world: World, intent: Intent, dt: number): void {
   }
 }
 
-/** You face the way you push. Near something worth hitting, you face that instead: whirl round it and it stays in your sights. */
+/** You face the way you push. In a groove you aim inward; in the open, aim help stays ahead of you so running away never spins you round. */
 function aim(world: World, intent: Intent, dt: number): void {
   const { top } = world;
   const isPushing = Math.hypot(intent.x, intent.y) > 0.15;
   const facing = isPushing ? Math.atan2(intent.y, intent.x) : top.aim;
+  const inGroove = top.groove >= 0;
+  // In a groove or standing still while firing/catching, acquire the nearest threat; when pushing, stay ahead of you.
+  const cone =
+    inGroove || (!isPushing && (intent.shoot || top.isOpen))
+      ? Math.PI
+      : isPushing
+        ? intent.shoot || top.isOpen
+          ? 1.15
+          : FIGHT.aimHelp
+        : 1.3;
   let best = facing;
   let bestCost = Infinity;
   for (const target of targets(world)) {
@@ -40,45 +57,71 @@ function aim(world: World, intent: Intent, dt: number): void {
     const away = Math.hypot(dx, dy);
     if (away > FIGHT.aimReach) continue;
     const off = Math.abs(shortestTurn(facing, Math.atan2(dy, dx)));
-    // Running round a groove, or holding fire on something close: look inward whichever way you push.
-    const isRound = top.groove >= 0 || intent.shoot || top.isOpen;
-    if (off > FIGHT.aimHelp && !isRound) continue;
-    const cost = away + off * (isRound ? 60 : 300);
+    if (off > cone) continue;
+    const cost = away + off * (inGroove ? 60 : 380);
     if (cost < bestCost) [best, bestCost] = [Math.atan2(dy, dx), cost];
   }
   top.aim += clamp(shortestTurn(top.aim, best), -16 * dt, 16 * dt);
 }
 
-function* targets({ boss, foes }: World): Generator<Vec> {
+function* targets({ boss, foes, shots, top }: World): Generator<Vec> {
   if (boss.mood !== 'freed' && boss.mood !== 'asleep') yield boss;
   for (const foe of foes) yield foe;
+  for (const shot of shots)
+    if ((shot.kind === 'comet' || shot.kind === 'mote') && Math.hypot(shot.x - top.x, shot.y - top.y) < 480)
+      yield shot;
 }
 
-function catchShots(world: World): void {
+/** Opening your field curves nearby shots into orbit; catching late pays extra spin and a bonus orb. */
+function catchShots(world: World, dt: number): void {
   const { top } = world;
   world.shots = world.shots.filter((shot) => {
     if (!isTheirs(shot)) return true;
     if (top.held >= FIGHT.mostHeld) return true;
-    if (Math.hypot(shot.x - top.x, shot.y - top.y) > FIGHT.catchReach) return true;
-    top.held = Math.min(FIGHT.mostHeld, top.held + (shot.kind === 'comet' ? BOSS.comet.worth : 1));
-    top.spin = Math.min(1, top.spin + 0.03);
+    const dx = top.x - shot.x;
+    const dy = top.y - shot.y;
+    const away = Math.hypot(dx, dy) || 1;
+    if (away > FIGHT.catchPull) return true;
+    if (away > FIGHT.catchReach) {
+      // Spiral pull-in: bend the shot smoothly toward orbit before snatching it.
+      const pull = (1 - (away - FIGHT.catchReach) / (FIGHT.catchPull - FIGHT.catchReach)) * 1800 * dt;
+      const nx = dx / away;
+      const ny = dy / away;
+      shot.vx += (nx * 0.85 - ny * 0.45) * pull;
+      shot.vy += (ny * 0.85 + nx * 0.45) * pull;
+      return true;
+    }
+    const isLate = away < FIGHT.lateCatch + shot.r;
+    const gain = (shot.kind === 'comet' ? BOSS.comet.worth : 1) + (isLate ? 1 : 0);
+    top.held = Math.min(FIGHT.mostHeld, top.held + gain);
+    top.spin = Math.min(1, top.spin + (isLate ? 0.08 : 0.03));
     addToChain(world);
-    tell(world, 'catch', shot.x, shot.y, { n: top.held });
+    tell(world, 'catch', shot.x, shot.y, { n: top.held, size: isLate ? 1 : 0.5 });
     return false;
   });
 }
 
 function throwAll(world: World): void {
   const { top } = world;
+  const isFull = top.held >= FIGHT.mostHeld;
+  const spread = isFull ? 0.022 : 0.035;
+  const speed = isFull ? FIGHT.thrownSpeed * 1.18 : FIGHT.thrownSpeed;
   for (let i = 0; i < top.held; i++) {
     const across = i - (top.held - 1) / 2;
     const side = top.aim + Math.PI / 2;
-    const [x, y] = [top.x + Math.cos(side) * across * 15, top.y + Math.sin(side) * across * 15];
-    fire(world, 'thrown', x, y, top.aim + across * 0.035, FIGHT.thrownSpeed);
+    const [x, y] = [top.x + Math.cos(side) * across * 14, top.y + Math.sin(side) * across * 14];
+    const shot = fire(world, 'thrown', x, y, top.aim + across * spread, speed);
+    // A full catch sends a focused piercing volley that punches right through a broken arc.
+    if (isFull && Math.abs(across) <= 1.5) shot.life = 2;
   }
-  top.vx -= Math.cos(top.aim) * 26 * top.held;
-  top.vy -= Math.sin(top.aim) * 26 * top.held;
-  tell(world, 'throw', top.x, top.y, { angle: top.aim, n: top.held });
+  if (isFull) top.spin = Math.min(1, top.spin + 0.14);
+  top.vx -= Math.cos(top.aim) * (26 * top.held + (isFull ? 60 : 0));
+  top.vy -= Math.sin(top.aim) * (26 * top.held + (isFull ? 60 : 0));
+  tell(world, 'throw', top.x, top.y, {
+    angle: top.aim,
+    n: top.held,
+    size: isFull ? 1 : top.held / FIGHT.mostHeld,
+  });
   top.held = 0;
 }
 
