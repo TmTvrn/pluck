@@ -176,6 +176,8 @@ export interface World {
   seed: number;
   nextId: number;
   top: Top;
+  /** Seconds since you were flung from the title toward the shore, or -1. Nobody can do anything meanwhile. */
+  thrown: number;
   boss: Boss;
   foes: Foe[];
   stalks: Stalk[];

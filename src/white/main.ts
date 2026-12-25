@@ -50,7 +50,7 @@ hands.onPress = () => {
   sound.unlock();
   if (settings.panel.open) return;
   const { phase, phaseTime } = game.world;
-  if (phase === 'title') game.start();
+  if (phase === 'title') game.launch();
   else if (phase === 'won' && phaseTime > 3) location.reload();
 };
 hands.onKey = (code) => {
@@ -82,6 +82,7 @@ declare global {
       readonly world: World;
       readonly view: View;
       start(seed?: number): void;
+      launch(): void;
       step(seconds: number, player?: Player, isDrawn?: boolean): void;
       read(): Intent;
       draw(): void;
@@ -103,6 +104,7 @@ function installHook(): void {
       view = new View(canvas, game.world);
       game.start();
     },
+    launch: () => game.launch(),
     step(seconds, player = {}, isDrawn = false) {
       for (let t = 0; t < seconds; t += 1 / 60) {
         const intent = typeof player === 'function' ? player(game.world) : player;

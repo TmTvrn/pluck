@@ -90,7 +90,7 @@ export function splash(world: World, x: number, y: number, r: number, tint?: num
 export function updatePaint(world: World, dt: number): void {
   const { top, boss, foes, paint } = world;
   if (boss.mood === 'freed') {
-    const reach = (boss.since / FLOOD) * 3200;
+    const reach = (boss.since / FLOOD) * (BOUNDS.y1 + BANK);
     if (boss.since < FLOOD) spread(world, boss.x, boss.y, reach + BANK, 1.6 * dt * (1 + reach / 500));
     return;
   }
@@ -167,7 +167,9 @@ function hasColour(paint: Paint, { x, y }: Vec): boolean {
 /** What is left when you arrive: the shore, a pool round each thief that it is still drinking, and the Still's own bowl. */
 export function leaveSome(world: World): void {
   spread(world, START.x, START.y, 400, 1);
-  for (const { x, y } of world.foes) spread(world, x, y, FOES.drinks - 70, 0.8);
+  // The new hollows are almost drained already. Leave a glint at every thief.
+  for (const { x, y } of world.foes) spread(world, x, y, y > 2400 ? 100 : FOES.drinks - 70, 0.8);
+  spread(world, -200, 2280, 400, 1);
   spread(world, world.boss.x, world.boss.y, 860, 1);
   world.paint.best = Math.floor(world.paint.share * 10);
   world.events.length = 0;

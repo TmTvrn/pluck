@@ -34,14 +34,14 @@ export class Plants implements Part {
 
     // Instance all springy stem segments (1 InstancedMesh) and all buds (1 InstancedMesh) -> 2 meshes total instead of 84!
     const count = Math.max(1, world.stalks.length);
-    const segGeo = new THREE.CapsuleGeometry(10.5, STEM_HEIGHT / STEM_SEGMENTS, 6, 14);
+    const segGeo = new THREE.CapsuleGeometry(10.5, STEM_HEIGHT / STEM_SEGMENTS, 3, 9);
     segGeo.translate(0, STEM_HEIGHT / (STEM_SEGMENTS * 2), 0);
     this.stemSegments = new THREE.InstancedMesh(segGeo, porcelain('#ffffff'), count * STEM_SEGMENTS);
     this.stemSegments.castShadow = true;
     this.stemSegments.receiveShadow = true;
     this.stemSegments.frustumCulled = false;
 
-    const budGeo = new THREE.SphereGeometry(23, 24, 16);
+    const budGeo = new THREE.SphereGeometry(23, 14, 10);
     this.stemBuds = new THREE.InstancedMesh(budGeo, awake('#ffffff'), count);
     this.stemBuds.castShadow = true;
     this.stemBuds.receiveShadow = true;

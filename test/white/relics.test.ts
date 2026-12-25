@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { heightAt, outside } from '../../src/white/model/index.ts';
 import { Game } from '../../src/white/sim/index.ts';
 import { PaintTexture } from '../../src/white/view/ground.ts';
+import { Mounds } from '../../src/white/view/mounds.ts';
 import { Relics } from '../../src/white/view/relics.ts';
 
 const scene = new THREE.Scene();
@@ -25,14 +26,30 @@ test('Stone and crystal never stand on the play floor', () => {
 });
 
 test('Stone faces outward: its tops look up', () => {
-  const stone = scene.children[0] as THREE.Mesh<THREE.BufferGeometry>;
-  const place = stone.geometry.getAttribute('position');
-  const normal = stone.geometry.getAttribute('normal');
   let [up, down] = [0, 0];
-  for (let i = 0; i < place.count; i++) {
-    if (place.getY(i) < heightAt(place.getX(i), place.getZ(i)) + 20) continue;
-    if (normal.getY(i) > 0.7) up++;
-    if (normal.getY(i) < -0.7) down++;
+  for (const stone of scene.children as THREE.Mesh<THREE.BufferGeometry>[]) {
+    if (!stone.geometry.hasAttribute('aInlay')) continue;
+    const place = stone.geometry.getAttribute('position');
+    const normal = stone.geometry.getAttribute('normal');
+    for (let i = 0; i < place.count; i++) {
+      if (place.getY(i) < heightAt(place.getX(i), place.getZ(i)) + 20) continue;
+      if (normal.getY(i) > 0.7) up++;
+      if (normal.getY(i) < -0.7) down++;
+    }
   }
   assert.ok(up > 100 && down === 0, `${up} up, ${down} down`);
+});
+
+test('A puffball at its fullest stays off the play floor', () => {
+  const hills = new THREE.Scene();
+  new Mounds(hills, new PaintTexture(new Game().world));
+  const at = new THREE.Matrix4();
+  let count = 0;
+  for (const mesh of hills.children as THREE.InstancedMesh[])
+    for (let i = 0; i < mesh.count; i++, count++) {
+      mesh.getMatrixAt(i, at);
+      const wide = Math.hypot(at.elements[0]!, at.elements[2]!);
+      assert.ok(outside(at.elements[12]!, at.elements[14]!) > wide * 1.05);
+    }
+  assert.ok(count > 40, `${count} hills`);
 });
