@@ -74,15 +74,17 @@ export function updateBoss(world: World, dt: number): void {
   if (boss.mood === 'drinking') return drink(world, away, dt);
   look(world, away, dt);
   touchBoss(world);
-  const canSee = isUp && away < 1000;
+  const canSee = isUp && away < 920;
   const isOpen = boss.rings.length > 0 && hasClearLine(world, top);
   boss.clear = canSee && isOpen ? boss.clear + dt : 0;
   updateBoredom(world, away, canSee, dt);
   fireRow(world, dt);
 
+  // Hold back briefly right after you rise so you always get your bearings.
+  const justRisen = top.safe > 0.5 && top.safe <= 2.1;
   if (boss.mood === 'awake') {
-    if (boss.shotsLeft <= 0) boss.rest -= dt;
-    if (canSee && boss.shotsLeft <= 0) {
+    if (boss.shotsLeft <= 0 && !justRisen) boss.rest -= dt;
+    if (canSee && !justRisen && boss.shotsLeft <= 0) {
       const next = choose(world);
       if (next) warn(world, next);
     }
@@ -131,25 +133,32 @@ function leadOn({ boss, top }: World, away: number): number {
   return round * (wait + Math.max(0, away - boss.r) / speed) * BOSS.lead;
 }
 
-/** Going nowhere, or only in and out, bores it. */
+/** Going nowhere, or firing from one spot, wakes its impatience faster. */
 function updateBoredom({ boss, top }: World, away: number, canSee: boolean, dt: number): void {
   const round = Math.abs(top.x * top.vy - top.y * top.vx) / away;
   const isStill = canSee && round < 150;
-  boss.bored = clamp(boss.bored + (isStill ? dt / BOSS.boredom : -dt), 0, 1);
+  const firingStill = isStill && top.shootRest > 0;
+  const gain = firingStill ? (dt * 1.75) / BOSS.boredom : dt / BOSS.boredom;
+  boss.bored = clamp(boss.bored + (isStill ? gain : -dt), 0, 1);
 }
 
 const count = ({ shots }: World, kind: 'mote' | 'comet'): number =>
   shots.filter((shot) => shot.kind === kind).length;
 
-/** What it does next. Never the same twice running, if it has a choice. */
+/** What it does next. Never the same twice running, and never stacks two un-escapable threats at once. */
 function choose(world: World): BossAct | undefined {
-  const { boss } = world;
+  const { boss, top } = world;
   const hasComet = count(world, 'comet') > 0;
-  if (boss.clear > BOSS.clearFor && boss.sinceBlast > BOSS.blastEvery) return 'blast';
+  const cometClose = world.shots.some(
+    (shot) => shot.kind === 'comet' && Math.hypot(shot.x - top.x, shot.y - top.y) < 300,
+  );
+  // Never fire the big blast while a ring is growing and shoving you, or while a comet is on top of you.
+  if (boss.clear > BOSS.clearFor && boss.sinceBlast > BOSS.blastEvery && boss.growIn < 0 && !cometClose)
+    return 'blast';
   if (boss.bored >= 1 && !hasComet) return 'comet';
   if (boss.rest > 0) return undefined;
   const can: BossAct[] = ['shot'];
-  if (boss.rings.length) can.push('fan');
+  if (boss.rings.length && !cometClose) can.push('fan');
   if (boss.wounds > 0 && count(world, 'mote') < 3) can.push('motes');
   if (boss.wounds > 0 && !hasComet) can.push('comet');
   const fresh = can.filter((each) => each !== boss.act);
@@ -189,7 +198,7 @@ function pickBuds({ boss, top }: World): number[] {
 
 function settle(boss: Boss): void {
   become(boss, 'awake');
-  boss.rest = BOSS.rest - 0.3 * boss.wounds;
+  boss.rest = BOSS.restByWound[boss.wounds] ?? BOSS.rest;
   boss.clear = 0;
 }
 

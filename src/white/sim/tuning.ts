@@ -104,8 +104,10 @@ export const BOSS = {
   /** How well it guesses where you will be: 0 not at all, 1 perfectly. */
   lead: 0.85,
   /** Winding up, from the first sign to the act; for the last part of it the aim is locked. */
-  warn: { shot: 0.75, fan: 0.9, motes: 0.75, comet: 1, blast: 1.25 },
-  locked: { shot: 0.3, fan: 0.38, motes: 0.3, comet: 0.4, blast: 0.5 },
+  warn: { shot: 0.78, fan: 0.92, motes: 0.78, comet: 1.05, blast: 1.35 },
+  locked: { shot: 0.34, fan: 0.42, motes: 0.32, comet: 0.44, blast: 0.58 },
+  /** Rest between acts for each of the three characters: drowsy, curious, frightened. */
+  restByWound: [1.55, 1.2, 0.95] as readonly number[],
   rest: 1.35,
   /** How long it must see you through its shield before the big one, how wide that is, and how long it lasts. */
   clearFor: 0.45,
