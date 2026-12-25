@@ -4,7 +4,7 @@ import { SUN_DIR } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
 /** Low raking sun (~25 deg elevation) so white-on-white ridges, grooves and rings cast long sculptural shadows. */
-const TOWARD_SUN = new THREE.Vector3(-760, 420, -480).normalize();
+const TOWARD_SUN = new THREE.Vector3(-640, 405, -640).normalize();
 const TOWARD_RIM = new THREE.Vector3(640, 260, 560).normalize();
 
 const AIR_BLANK = new THREE.Color('#e6e4f5');
@@ -16,9 +16,9 @@ const BOUNCE_AWAKE = new THREE.Color('#c8bdd4');
 const MIN_SHADOW_RADIUS = 9;
 
 export class Light implements Part {
-  private readonly sun = new THREE.DirectionalLight('#fff0d4', 1.94);
+  private readonly sun = new THREE.DirectionalLight('#ffe9c8', 2.06);
   private readonly rim = new THREE.DirectionalLight('#fff2e0', 0.24);
-  private readonly sky = new THREE.HemisphereLight('#d6daff', '#a29ac6', 0.46);
+  private readonly sky = new THREE.HemisphereLight('#cdd1ff', '#a29ac6', 0.46);
   private readonly scene: THREE.Scene;
   private readonly checked = new WeakSet<THREE.Object3D>();
 
@@ -40,7 +40,7 @@ export class Light implements Part {
 
     scene.background = AIR_BLANK.clone();
     // Keep fog well beyond the play bowl so colours in the upper half of the screen never wash pale.
-    scene.fog = new THREE.Fog(AIR_BLANK, 2600, 5800);
+    scene.fog = new THREE.Fog(AIR_BLANK, 2200, 4900);
     scene.environment = studio(renderer);
     scene.environmentIntensity = 0.49;
   }
@@ -62,7 +62,7 @@ export class Light implements Part {
     const tz = Math.round((focus.y - 120) / texel) * texel;
     this.sun.target.position.set(tx, 0, tz);
     this.sun.position.copy(this.sun.target.position).addScaledVector(TOWARD_SUN, 2400);
-    this.sun.intensity = 1.94 + share * 0.14;
+    this.sun.intensity = 2.06 + share * 0.14;
 
     this.rim.target.position.copy(this.sun.target.position);
     this.rim.position.copy(this.sun.target.position).addScaledVector(TOWARD_RIM, 1800);
@@ -108,6 +108,8 @@ function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
     mesh.lookAt(0, 0, 0);
     room.add(mesh);
   };
+  // Low strip of sunset reflected in the floor behind the player.
+  panel(8, 1.3, [-2.6, 5, -9], '#ffe3b6', 3.8);
   panel(9, 5, [-6, 7, -5], '#fff5e2', 6.4);
   panel(12, 3.5, [0, 10, 0], '#f4f6ff', 2.8);
   panel(5, 8, [8, 3, 4], '#b8c4ff', 2.0);

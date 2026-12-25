@@ -182,7 +182,9 @@ vec2 grooveEval(vec2 p, out float inGroove) {
 
   // Polished carved grooves catch a subtle luminous ceramic sheen and crisp trough depth without looking like rails.
   diffuseColor.rgb = mix(diffuseColor.rgb, tint, gColour);
-  diffuseColor.rgb *= 1. - gGroove * (1. - gColour) * .038;
+  // Deep pigment settles in the trough, while the lip stays bright.
+  diffuseColor.rgb *= 1. - gGroove * mix(.038, .18, gColour);
+  diffuseColor.rgb *= 1. + (ragged - .5) * mix(.04, .18, gColour);
   float edge = gColour * (1. - gColour) * 4.;`,
         normal_fragment_begin: `
   // Replace coarse triangle-interpolated groove normal with exact per-pixel analytical normal (zero saw-tooth!).

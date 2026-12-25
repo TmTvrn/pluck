@@ -4,11 +4,12 @@ import { clamp } from '../../math/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
 
-const TILT = 0.76;
-const TITLE = 1150;
-const SQUEEZE = 1290;
-const NEAR = 1520;
-const FAR = 2140;
+// Elevation above the floor, in degrees. Stay high enough to see over a bank in portrait.
+const TRAVEL = 33;
+const TITLE = 780;
+const SQUEEZE = 1140;
+const NEAR = 1360;
+const FAR = 1870;
 
 const smooth = (edge0: number, edge1: number, x: number): number => {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
@@ -18,6 +19,7 @@ const smooth = (edge0: number, edge1: number, x: number): number => {
 export class CameraRig {
   readonly lens = new THREE.PerspectiveCamera(30, 1, 60, 9000);
   readonly focus = { x: 0, y: 0 };
+  private elevation = TRAVEL;
   private distance = NEAR;
   private leadX = 0;
   private leadY = 0;
@@ -35,9 +37,11 @@ export class CameraRig {
 
     // Smoothly transition from narrow pass (squeeze) to the open hollow (reveal).
     const isFighting = boss.mood !== 'asleep' && boss.mood !== 'freed';
+    const title = world.phase === 'title';
+    const ending = boss.mood === 'freed' ? smooth(0, 5.5, boss.since) : 0;
     const fight = isFighting ? smooth(1120, 740, away) : 0;
-    const reveal = boss.mood === 'asleep' ? smooth(860, 700, away) * 0.65 : 0;
-    const freed = boss.mood === 'freed' ? smooth(1150, 760, away) * 0.65 : 0;
+    const reveal = boss.mood === 'asleep' ? smooth(910, 790, away) : 0;
+    const freed = boss.mood === 'freed' ? smooth(1150, 760, away) : 0;
     const hollow = Math.max(fight, reveal, freed);
 
     const inPass = smooth(1280, 1080, away) * (1 - smooth(860, 740, away));
@@ -61,7 +65,7 @@ export class CameraRig {
     // Gently frame the nearest active foe when outside the boss fight so threats never blindside you.
     let threatX = 0;
     let threatY = 0;
-    if (fight < 0.8) {
+    if (hollow < 0.8) {
       let bestCost = 680;
       for (const foe of world.foes) {
         const dx = foe.x - top.x;
@@ -70,7 +74,7 @@ export class CameraRig {
         const urgent = foe.mood === 'warning' || foe.mood === 'charging' ? 0.78 : 1;
         if (dist * urgent < bestCost) {
           bestCost = dist * urgent;
-          const pull = (1 - dist / 680) * 0.22 * (1 - fight);
+          const pull = (1 - dist / 680) * 0.22 * (1 - hollow);
           threatX = clamp(dx * pull, -130, 130);
           threatY = clamp(dy * pull, -130, 130);
         }
@@ -78,28 +82,40 @@ export class CameraRig {
     }
 
     // Center cleanly between you and the Still during drink and fight so both stay well inside the frame.
-    const bossLean = fight * 0.5 + reveal * 0.22 + squeeze * 0.1;
-    const leadWeight = 1 - fight * 0.8;
+    const bossLean =
+      fight * 0.5 + reveal * 0.62 + squeeze * (1 - reveal) * 0.1 + freed * (0.64 - ending * 0.03);
+    const leadWeight = 1 - hollow * 0.8;
     const targetX = top.x + (boss.x - top.x) * bossLean + this.leadX * leadWeight + threatX;
-    const targetY =
-      top.y + (boss.y - top.y) * bossLean + this.leadY * leadWeight + threatY - 40 * (1 - fight * 0.65);
+    // Leave the lower third to the wordmark. Hold on the freed face as colour spreads.
+    const targetY = title
+      ? top.y + 72
+      : top.y + (boss.y - top.y) * bossLean + this.leadY * leadWeight + threatY - 40 * (1 - fight * 0.65);
 
     // Rising sense of speed in a groove: subtly breathe wider as your whirl builds up.
     const speed = Math.hypot(top.vx, top.vy);
     const targetBreath = calm || top.groove < 0 ? 0 : smooth(500, 800, speed) * 55;
     this.speedBreath += (targetBreath - this.speedBreath) * (1 - Math.exp(-3.5 * dt));
 
-    const baseDistance =
-      world.phase === 'title'
-        ? TITLE
-        : NEAR + (FAR - NEAR) * hollow - (NEAR - SQUEEZE) * squeeze * (1 - hollow) + this.speedBreath;
+    const baseDistance = title
+      ? TITLE
+      : NEAR +
+        (FAR - NEAR) * hollow +
+        210 * reveal +
+        (240 - 145 * ending) * freed -
+        (NEAR - SQUEEZE) * squeeze * (1 - hollow) +
+        this.speedBreath;
     // Tall screens pull back slightly so the arena and nearby threats still fit across.
-    const narrowBoost = this.lens.aspect < 1 ? 1 + (1 - this.lens.aspect) * 0.45 : 1;
+    const narrowBoost = this.lens.aspect < 1 ? 1 + (1 - this.lens.aspect) * (0.45 + 0.44 * hollow) : 1;
     const desiredDistance = baseDistance * narrowBoost;
 
     const rate = calm ? 2.6 : 3.6;
     const share = this.isPlaced ? 1 - Math.exp(-rate * dt) : 1;
     const distShare = this.isPlaced ? share * 0.75 : 1;
+    // Drop at the lip of the hollow, then rise to read the attack lanes.
+    const degrees = title ? 23 : TRAVEL + 4 * fight - 7 * reveal - 9 * ending;
+    const floor = 16 + this.lens.fov * 0.4;
+    this.elevation += (Math.max(degrees, floor - (title ? 5 : 0)) - this.elevation) * distShare;
+    const elevation = THREE.MathUtils.degToRad(this.elevation);
     this.isPlaced = true;
     this.focus.x += (targetX - this.focus.x) * share;
     this.focus.y += (targetY - this.focus.y) * share;
@@ -108,11 +124,13 @@ export class CameraRig {
     // Keep the player comfortably inside the safe inner frame at every aspect ratio.
     const halfH = this.distance * Math.tan((this.lens.fov * Math.PI) / 360);
     const halfW = halfH * this.lens.aspect;
-    const halfD = halfH / Math.cos(TILT);
-    const maxOffX = halfW * 0.58;
-    const maxOffY = halfD * 0.55;
-    this.focus.x = clamp(this.focus.x, top.x - maxOffX, top.x + maxOffX);
+    const halfD = halfH / Math.sin(elevation);
+    // A top closer than the focal plane projects larger along both axes.
+    const maxOffY = (halfD * 0.62) / (1 + (halfD / this.distance) * 0.62 * Math.cos(elevation));
     this.focus.y = clamp(this.focus.y, top.y - maxOffY, top.y + maxOffY);
+    const topDepth = this.distance - (top.y - this.focus.y) * Math.cos(elevation);
+    const maxOffX = (halfW * 0.62 * topDepth) / this.distance;
+    this.focus.x = clamp(this.focus.x, top.x - maxOffX, top.x + maxOffX);
 
     const kickAway = (fromX: number, fromY: number, amount: number): void => {
       const dx = top.x - fromX;
@@ -195,7 +213,7 @@ export class CameraRig {
 
     const sx = this.focus.x + Math.sin(time * 71) * shaken + kx;
     const sy = this.focus.y + Math.sin(time * 89 + 1) * shaken + ky;
-    this.lens.position.set(sx, Math.cos(TILT) * dist, sy + Math.sin(TILT) * dist);
+    this.lens.position.set(sx, Math.sin(elevation) * dist, sy + Math.cos(elevation) * dist);
     this.lens.lookAt(sx, 0, sy);
     this.lens.updateMatrixWorld();
   }
