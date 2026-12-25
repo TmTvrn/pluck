@@ -110,9 +110,10 @@ test('catching curves shots in, rewards late catches, and full catches pierce th
   assert.ok(boss.life < 30, 'full-catch piercing volley should punch through the broken arc into the Still');
 });
 
-test('screen-edge danger marks the exact side and colour of imminent threats', () => {
+test('screen-edge danger stays quiet for on-screen lanes and marks off-screen threats in their own colour', () => {
   const game = started();
   const { top, boss } = game.world;
+  // On-screen boss blast lane at y=500 should NOT wash the screen edge.
   Object.assign(top, { x: 0, y: 500, vx: 0, vy: 0 });
   Object.assign(boss, {
     mood: 'warning',
@@ -121,17 +122,22 @@ test('screen-edge danger marks the exact side and colour of imminent threats', (
     gaze: Math.PI / 2,
     lanes: [Math.PI / 2],
   });
+  const onScreen = computeDanger(game.world);
+  assert.equal(Math.max(onScreen.left, onScreen.right, onScreen.top, onScreen.bottom), 0);
+
+  // Off-screen boss blast lane from the north lights up the top rim in red.
+  Object.assign(top, { x: 0, y: 650 });
   const blastDanger = computeDanger(game.world);
-  assert.ok(blastDanger.top > 0.7, `expected top edge danger from northern blast, got ${blastDanger.top}`);
+  assert.ok(blastDanger.top > 0.7, `expected top edge danger from off-screen blast, got ${blastDanger.top}`);
   assert.equal(blastDanger.color, '#ff3545');
 
-  // Approaching violet comet from the left lights up the left edge in violet.
+  // Approaching off-screen violet comet from the left lights up the left rim in violet.
   boss.mood = 'awake';
   boss.lanes.length = 0;
   game.world.shots.push({
     id: 600,
-    x: -140,
-    y: 500,
+    x: -760,
+    y: 650,
     vx: 260,
     vy: 0,
     r: 28,
@@ -140,7 +146,10 @@ test('screen-edge danger marks the exact side and colour of imminent threats', (
     life: 4,
   });
   const cometDanger = computeDanger(game.world);
-  assert.ok(cometDanger.left > 0.4, `expected left edge danger from comet, got ${cometDanger.left}`);
+  assert.ok(
+    cometDanger.left > 0.3,
+    `expected left edge danger from off-screen comet, got ${cometDanger.left}`,
+  );
   assert.equal(cometDanger.color, '#9b5cff');
 
   // Shot flying away produces no edge danger.
