@@ -1,6 +1,7 @@
 // Broken porcelain ring arches perched right on the northern bank crests so you really see them in the fight,
 // never on the play floor and never hiding a threat. They wake with the land, last of all.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp } from '../../../math/index.ts';
 import { TINTS, heightAt } from '../../model/index.ts';
 import { PORCELAIN, TINT_COLORS, porcelain } from '../materials.ts';
@@ -16,7 +17,9 @@ export class Far implements Part {
   constructor(scene: THREE.Scene) {
     const tints = TINTS.map((t) => new THREE.Color(TINT_COLORS[t]));
     // Sweeping broken porcelain ring segments resting atop the upper northern banks of the Still's hollow.
-    const archGeo = new THREE.TorusGeometry(1, 0.095, 14, 32, Math.PI * 0.68);
+    // The last stones taper down to a short snapped tooth. Joints stay open to the sky.
+    const joints = [-0.54, -0.18, 0.13, 0.39, 0.74, 1.05, 1.33, 1.6, 1.87, 2.05, 2.16];
+    const archGeo = new RoundedBoxGeometry(1, 1, 1, 1, 0.075);
     const archMat = porcelain('#ffffff');
 
     const specs = [
@@ -31,11 +34,12 @@ export class Far implements Part {
       { x: -1120, z: 540, r: 175, rx: 0.18, ry: 1.15, rz: -0.24, tint: 2 },
     ];
 
-    this.arches = new THREE.InstancedMesh(archGeo, archMat, specs.length);
+    this.arches = new THREE.InstancedMesh(archGeo, archMat, specs.length * (joints.length - 1));
     this.arches.castShadow = true;
     this.arches.receiveShadow = true;
     this.arches.frustumCulled = false;
 
+    const local = new THREE.Matrix4();
     const pos = new THREE.Vector3();
     const quat = new THREE.Quaternion();
     const scale = new THREE.Vector3();
@@ -48,9 +52,22 @@ export class Far implements Part {
       quat.setFromEuler(new THREE.Euler(s.rx, s.ry, s.rz));
       scale.setScalar(s.r);
       mat.compose(pos, quat, scale);
-      this.arches.setMatrixAt(i, mat);
-      this.arches.setColorAt(i, this.blank);
-      this.archTints.push(tints[s.tint]!.clone().lerp(new THREE.Color('#fffaf2'), 0.45));
+      for (let j = 1; j < joints.length; j++) {
+        const a = joints[j - 1]!;
+        const b = joints[j]!;
+        const mid = (a + b) * 0.5;
+        const chip = j === joints.length - 1;
+        const wear = Math.sin(j * 7.3 + i);
+        const radius = 1 + wear * 0.012;
+        pos.set(Math.cos(mid) * radius, Math.sin(mid) * radius, 0.024 * wear);
+        quat.setFromEuler(new THREE.Euler(0.04 * wear, chip ? 0.21 : 0, mid + wear * 0.026));
+        scale.set(chip ? 0.15 : 0.235 + wear * 0.027, (b - a) * 0.91, chip ? 0.12 : 0.24);
+        local.compose(pos, quat, scale).premultiply(mat);
+        const index = this.archTints.length;
+        this.arches.setMatrixAt(index, local);
+        this.arches.setColorAt(index, this.blank);
+        this.archTints.push(tints[s.tint]!.clone().lerp(new THREE.Color('#fffaf2'), 0.33 + wear * 0.12));
+      }
     });
     this.arches.instanceMatrix.needsUpdate = true;
     scene.add(this.arches);
