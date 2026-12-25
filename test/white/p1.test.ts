@@ -266,3 +266,42 @@ test('camera squeezes through the pass, opens wide in the hollow, kicks away fro
   calmRig.update(game.world, [{ type: 'boss-wound', x: 0, y: 0 }], 1 / 60, 1.23, true);
   assert.equal(calmRig.lens.position.x, calmRig.focus.x, 'calm mode must not shake or kick camera');
 });
+
+test('dropping into a groove fires groove-in once, dips the camera briefly, and breathes wider with speed', () => {
+  const game = started();
+  const { top, boss, foes, stalks } = game.world;
+  boss.mood = 'freed';
+  foes.length = stalks.length = 0;
+  Object.assign(top, { x: 0, y: 500, vx: MOVE.cruise, vy: 0 });
+
+  let entries = 0;
+  for (let i = 0; i < 30; i++) {
+    game.tick(NO_INTENT);
+    entries += game.takeEvents().filter((event) => event.type === 'groove-in').length;
+  }
+  assert.equal(entries, 1, 'groove-in should fire once on entry, not every tick');
+
+  const rig = new CameraRig();
+  rig.resize(16 / 9);
+  boss.mood = 'asleep';
+  Object.assign(top, { x: 760, y: 1560, vx: MOVE.cruise, vy: 0, groove: -1 });
+  for (let i = 0; i < 60; i++) rig.update(game.world, [], 1 / 60, i / 60, false);
+  const steadyDist = rig.lens.position.distanceTo(new THREE.Vector3(rig.focus.x, 0, rig.focus.y));
+
+  // Groove-in event dips camera inward briefly.
+  rig.update(game.world, [{ type: 'groove-in', x: top.x, y: top.y, angle: 0, size: 1 }], 0.08, 1.1, false);
+  const dippedDist = rig.lens.position.distanceTo(new THREE.Vector3(rig.focus.x, 0, rig.focus.y));
+  assert.ok(
+    dippedDist < steadyDist - 12,
+    `expected groove-in dip (${dippedDist.toFixed(1)} < ${steadyDist.toFixed(1)})`,
+  );
+
+  // Surging in a groove breathes camera wider for a rising sense of speed.
+  Object.assign(top, { vx: GROOVE.run, vy: 0, groove: 0 });
+  for (let i = 0; i < 90; i++) rig.update(game.world, [], 1 / 60, 2 + i / 60, false);
+  const fastDist = rig.lens.position.distanceTo(new THREE.Vector3(rig.focus.x, 0, rig.focus.y));
+  assert.ok(
+    fastDist > steadyDist + 50,
+    `expected speed breath (${fastDist.toFixed(1)} > ${steadyDist.toFixed(1)})`,
+  );
+});

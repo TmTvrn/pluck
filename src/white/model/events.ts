@@ -3,6 +3,7 @@ export type EventType =
   // You
   | 'dash'
   | 'slingshot' // a dash that left a groove
+  | 'groove-in' // dropped into a groove. angle: tangent, size: entry speed 0..1
   | 'shoot'
   | 'catch' // n: how many you now hold
   | 'throw' // n: how many flew
