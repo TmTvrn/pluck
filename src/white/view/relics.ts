@@ -76,8 +76,13 @@ export class Relics implements Part {
   update(_frame: Frame): void {}
 }
 
+/** Between the title's view from the south and the sleeping Still. */
+export const isInTitle = (x: number, y: number): boolean =>
+  y > 250 && y < 2100 && Math.abs(x + y * 0.086) < 210;
+
 /** Toward the player the picture stays open: nothing stands where it would hide the floor behind it. */
 const isInFront = (x: number, y: number): boolean =>
+  isInTitle(x, y) ||
   [90, 190, 300].some((back) => outside(x, y - back) < 0 || outside(x * 0.96, y - back) < 0);
 
 function buildStones(

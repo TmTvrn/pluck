@@ -7,6 +7,7 @@ import { PaintTexture } from '../../src/white/view/ground.ts';
 import { Mounds } from '../../src/white/view/mounds.ts';
 import { Relics } from '../../src/white/view/relics.ts';
 import { Water } from '../../src/white/view/water.ts';
+import { Drift } from '../../src/white/view/drift.ts';
 
 const scene = new THREE.Scene();
 new Relics(scene, new PaintTexture(new Game().world));
@@ -67,4 +68,27 @@ test('Every hollow by itself has running water beside it, never on the floor and
         assert.ok(outside(place.getX(i), place.getZ(i)) > 0);
     }
   }
+});
+
+test('The air holds still over the arena until the Still is free, and stirs nothing while the top is thrown', () => {
+  const { world } = new Game();
+  const scene = new THREE.Scene();
+  const air = new Drift(scene, new PaintTexture(world));
+  assert.equal(scene.children.length, 3);
+  for (const part of scene.children as THREE.InstancedMesh[]) {
+    const place = part.geometry.getAttribute('position');
+    for (let i = 0; i < place.count; i++) assert.ok(Number.isFinite(place.getX(i) + place.getY(i)));
+  }
+  const frame = { world, events: [], dt: 0.5, time: 0, focus: { x: 0, y: 0 }, calm: false };
+  const lens = new THREE.PerspectiveCamera();
+  const { uFreed, uTop } = (air as unknown as { uniforms: Record<string, { value: never }> }).uniforms;
+  world.top.vx = 900;
+  world.thrown = 1;
+  air.update({ ...frame, lens });
+  assert.deepEqual([uFreed!.value, (uTop!.value as THREE.Vector3).y], [0, 0]);
+  world.thrown = -1;
+  world.boss.mood = 'freed';
+  for (let i = 0; i < 12; i++) air.update({ ...frame, lens });
+  assert.ok(uFreed!.value > 0.95);
+  assert.equal((uTop!.value as THREE.Vector3).y, 1);
 });
