@@ -1,4 +1,6 @@
 // Every number that decides how it feels. Units: ground units and seconds.
+import type { EventType } from '../model/index.ts';
+
 export const MOVE = {
   /** Running speed, and how fast you get there, turn round, and stop. */
   cruise: 510,
@@ -51,6 +53,8 @@ export const RAM = {
   /** How it throws you back out. */
   rebound: 1000,
 };
+/** After a fall: seconds until you are up, how far from the Still at least, and how far off thieves are swept aside. */
+export const RISE = { after: 1.2, clear: 620, sweeps: 420 };
 export const STALK = {
   r: 20,
   /** Spring stiffness and damping for the stem's bend and after-wobble. */
@@ -78,7 +82,7 @@ export const FIGHT = {
   safeAfterHurt: 1.6,
   safeAfterRise: 2,
   bladeLasts: 10,
-  chainLasts: 2.2,
+  chainLasts: 2.8,
   /** What glances off a hit: how many, how far apart, how fast, for how long. */
   chips: 2,
   chipApart: 0.56,
@@ -175,4 +179,54 @@ export const DROPS = {
   last: 340,
   spin: 0.035,
   push: 26,
+};
+
+/** What good play pays. Points go into a pot, and the combo multiplies it: a blow spills the pot, a pause pays it out. */
+export const SCORE = {
+  /** Points in the pot, and how far each good thing drives the combo. Bolts drive it little, daring a lot. */
+  worth: {
+    'foe-hit': [10, 0.25],
+    'foe-burst': [150, 2],
+    'arc-hit': [10, 0.1],
+    'arc-crack': [10, 0.1],
+    'arc-burst': [30, 0.4],
+    'ring-gone': [300, 3],
+    'comet-hit': [10, 0.2],
+    'comet-burst': [200, 3],
+    'mote-burst': [40, 0.7],
+    'boss-hit': [10, 0.12],
+    'boss-counter': [300, 5],
+    ram: [400, 6],
+    drop: [10, 0.4],
+    'drops-all': [200, 3],
+    near: [50, 3],
+    catch: [30, 1],
+  } as Partial<Record<EventType, readonly [number, number]>>,
+  /** A catch at the last moment. */
+  brave: [100, 3],
+  /** Paid at once, times the combo, with everything in the pot. Wounds one, two, three. */
+  hollow: 3000,
+  wounds: [1500, 2000, 3000],
+  /** How far it must be driven for twice, three times and so on. */
+  steps: [4, 10, 20, 34, 52, 76, 110],
+  /** How close a shot or a charging thief must pass to count as a near miss, edge to edge. */
+  near: 34,
+  /** Share of the points a fall costs. */
+  fall: 0.1,
+  /** Counting a payout in: how many coins at most, and seconds between two. */
+  coins: 16,
+  coinEvery: 0.055,
+  /** At the end: a point rate for every second under `par`, and for each blade, trail and hollow. */
+  par: 240,
+  second: 25,
+  blade: 400,
+  trail: 250,
+  allHollows: 5000,
+  /** What the medals ask for. */
+  ranks: [
+    ['Bud', 0],
+    ['Bloom', 40000],
+    ['Garland', 80000],
+    ['Rainbow', 150000],
+  ] as readonly (readonly [string, number])[],
 };

@@ -5,9 +5,7 @@ import type { Intent, Top, World } from '../model/index.ts';
 import { GROOVES, GROOVE_HALF, RESTS, outside } from '../model/index.ts';
 import { paintAt } from './paint.ts';
 import { isTheirs, tell } from './shared.ts';
-import { FIGHT, GROOVE, MOVE, RAM } from './tuning.ts';
-
-const DOWN_FOR = 1.4;
+import { FIGHT, GROOVE, MOVE, RAM, RISE } from './tuning.ts';
 
 export function makeTop({ x, y }: Vec): Top {
   return {
@@ -39,7 +37,7 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
     top[key] = Math.max(0, top[key] - dt);
   if (top.down >= 0) {
     top.down += dt;
-    if (top.down > DOWN_FOR) rise(world);
+    if (top.down > RISE.after) rise(world);
     return;
   }
   const length = Math.hypot(intent.x, intent.y);
@@ -296,14 +294,27 @@ function updateSpin(world: World, dt: number): void {
   top.turn += (9 + 26 * top.spin) * dt;
 }
 
-/** Back at the last resting place, whole. The boss keeps its wounds. */
+/** Up again, whole, where you fell: clear of the shield, and with a wave that sweeps the shots away. The boss keeps its wounds. */
 function rise(world: World): void {
-  const { rest, spin } = world.top;
-  const at = RESTS[rest]!;
+  const { x, y, rest, spin } = world.top;
+  const away = Math.hypot(x, y) || 1;
+  const out = away < RISE.clear ? RISE.clear / away : 1;
+  const at = { x: away > 1 ? x * out : 0, y: away > 1 ? y * out : RISE.clear };
   Object.assign(world.top, makeTop(at), { rest, spin: Math.max(0.4, spin), safe: FIGHT.safeAfterRise });
   world.loose.length = 0;
   world.shots = world.shots.filter((shot) => !isTheirs(shot));
+  // Whoever stood over you is thrown back, and has to start again.
+  for (const foe of world.foes) {
+    const [dx, dy] = [foe.x - at.x, foe.y - at.y];
+    const far = Math.hypot(dx, dy) || 1;
+    if (far > RISE.sweeps) continue;
+    if (foe.kind === 'rival')
+      Object.assign(foe, { vx: (dx / far) * 520, vy: (dy / far) * 520, mood: 'dizzy' });
+    else foe.mood = 'idle';
+    foe.since = 0;
+  }
   tell(world, 'rise', at.x, at.y);
+  tell(world, 'bloom', at.x, at.y, { size: 300 });
 }
 
 /** The first pod inhales before it spits. Opening the catch field or riding the lip resists it.

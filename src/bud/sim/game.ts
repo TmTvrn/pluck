@@ -23,6 +23,7 @@ import {
   tell,
   updateFight,
   updatePaint,
+  updateScore,
   updateShots,
   updateTop,
 } from '../../white/sim/index.ts';
@@ -77,6 +78,7 @@ export class BudGame {
     world.time += TICK;
     world.phaseTime += TICK;
     if (world.phase === 'title') return;
+    const before = world.events.length;
     updateTop(world, intent, TICK);
     updateFight(world, intent, TICK);
     flower.since += TICK;
@@ -93,6 +95,7 @@ export class BudGame {
     }
     updateShots(world, TICK);
     updatePaint(world, TICK);
+    updateScore(world, before, TICK);
   }
 
   private become(mood: Flower['mood']): void {

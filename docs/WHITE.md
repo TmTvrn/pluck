@@ -29,7 +29,8 @@ The picture to aim for is [`still-a`](art-exploration/results/still-a.png). What
 | **X** held, let go | Catch, then throw. A throw does three times a bolt, and stops the Still if it meets it winding up |
 | **Z** | Dash. Out of a groove it is a slingshot. After about a second of whirling you glow: then it is a ram, which goes through thieves and shields and strikes the heart itself. Each piece of shield on the way weakens it |
 
-- **Six blades are your health.** A blow knocks one off; it lands nearby and you can fetch it back. With none left, the next blow topples you, and you rise at the last resting place.
+- **Six blades are your health.** A blow knocks one off; it lands nearby and you can fetch it back. With none left, the next blow topples you: you rise 1.2 seconds later where you fell, whole, for a tenth of your points.
+- **Points** (`sim/score.ts`, `ui/purse.ts`): good things fill a pot and drive a combo that multiplies it up to eight times. A pause of 2.8 seconds pays it out, a blow spills it. Winning a hollow or wounding the Still pays at once, with a prize on top: the jackpot. Bolts are worth little; near misses, brave catches, returns and rams a lot.
 - **Spin is power, never health**: harder clashes. Grooves wind you up, and so does running on ground that has its colour back.
 - **Colour is a tug of war.** What is left when you arrive is the shore, a pool round each thief that it is still drinking, and the Still's bowl. A thief near coloured ground sucks it up and gets brighter. Break it and it all bursts out.
 - **The Still wakes with one great breath**: the colour of its whole bowl goes into it, and the fight begins on white. It is bare. Six hits and it grows its first ring; the first wound makes it two, the second three. A new ring is born round its heart, pushes the others out, and shoves you clear of it. Break the outermost and one more grows, once for each wound. Three wounds free it, and all the colour floods back.

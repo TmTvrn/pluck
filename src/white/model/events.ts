@@ -55,6 +55,12 @@ export type EventType =
   | 'blanch' // colour taken away. size: radius
   | 'hollow' // the last thief of a hollow has burst and it is yours. n: which
   | 'spring' // the spring of a hollow throws you to the next. n: which, angle: where to
+  // Points
+  | 'near' // something dangerous passed you by a hair
+  | 'payout' // the run ended well and its pot is yours. n: points
+  | 'jackpot' // the same, for a hollow or a wound. n: points
+  | 'coin' // one coin of it counted in. n: how many so far
+  | 'spill' // a blow, and the pot is gone. n: points lost
   | 'milestone' // n: tenths of the land in colour
   | 'won';
 

@@ -442,6 +442,8 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'comet-through':
     case 'rings-warn':
     case 'drop':
+    case 'coin':
+    case 'near':
       return 'ding';
     case 'catch':
       return 'catch';

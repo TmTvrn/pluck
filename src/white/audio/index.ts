@@ -186,7 +186,7 @@ export class Sound {
       const chain =
         event.type === 'arc-shed'
           ? 3 - (event.ring ?? 0)
-          : event.type === 'catch' || event.type === 'drop'
+          : event.type === 'catch' || event.type === 'drop' || event.type === 'coin'
             ? (event.n ?? 1)
             : world.chain;
       this.playVoice(kind, chain, gainForEvent(event), now, event.size, event.type === 'boss-blast');
