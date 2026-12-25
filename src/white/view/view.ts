@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { GameEvent, World } from '../model/index.ts';
 import { CameraRig } from './camera.ts';
 import { Critters } from './critters.ts';
+import { Drift } from './drift.ts';
 import { Effects } from './effects.ts';
 import { Foes } from './foes.ts';
 import { Ground, PaintTexture } from './ground.ts';
@@ -10,6 +11,7 @@ import { Hero } from './hero.ts';
 import { FinalLens } from './lens/index.ts';
 import { Light } from './light.ts';
 import { TIME } from './materials.ts';
+import { Mounds } from './mounds.ts';
 import type { Frame, Part } from './part.ts';
 import { Plants } from './plants.ts';
 import { Shield } from './shield.ts';
@@ -17,6 +19,7 @@ import { Shots } from './shots.ts';
 import { Still } from './still.ts';
 import { Streams } from './streams.ts';
 import { Warnings } from './warnings.ts';
+import { Water } from './water.ts';
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -39,6 +42,9 @@ export class View {
       paint,
       new Ground(scene, paint),
       new Plants(scene, paint, world),
+      new Mounds(scene, paint),
+      new Water(scene, paint),
+      new Drift(scene, paint),
       new Still(scene),
       new Shield(scene),
       new Foes(scene),
