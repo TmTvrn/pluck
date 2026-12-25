@@ -1,4 +1,4 @@
-// Two broken porcelain ring arches perched right on the northern bank crests so you really see them in the fight,
+// Broken porcelain ring arches perched right on the northern bank crests so you really see them in the fight,
 // never on the play floor and never hiding a threat. They wake with the land, last of all.
 import * as THREE from 'three';
 import { clamp } from '../../../math/index.ts';
@@ -24,6 +24,9 @@ export class Far implements Part {
       { x: -860, z: -420, r: 220, rx: 0.24, ry: 0.65, rz: -0.26, tint: 4 },
       // Right upper bank crest, broken at a complementary tilt.
       { x: 880, z: -400, r: 210, rx: 0.28, ry: -0.68, rz: 0.32, tint: 3 },
+      // Nested hoops on the outside bank mark the hidden route from the shore.
+      { x: -1360, z: 1780, r: 196, rx: 0.25, ry: 1.06, rz: -0.44, tint: 0 },
+      { x: -1380, z: 1750, r: 139, rx: 0.07, ry: 1.15, rz: 0.48, tint: 1 },
       // Leaning porcelain rib on the western bank of the pass.
       { x: -1120, z: 540, r: 175, rx: 0.18, ry: 1.15, rz: -0.24, tint: 2 },
     ];
