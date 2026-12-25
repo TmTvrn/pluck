@@ -112,6 +112,15 @@ export class Ground implements Part {
       tints[i] = tintAt(x, z);
     }
     roundBanks(base, columns);
+    // Broaden the blend at the crests where two capsule walls meet. Keep
+    // the shallows and plant roots at their original height.
+    const crests = base.slice();
+    roundBanks(crests, columns);
+    roundBanks(crests, columns);
+    for (let i = 0; i < base.length; i++) {
+      const weight = THREE.MathUtils.smoothstep(base[i]!, 24, 102);
+      base[i] = THREE.MathUtils.lerp(base[i]!, crests[i]!, weight);
+    }
     const dx = width / (columns - 1);
     const dz = depth / geometry.parameters.heightSegments;
     for (let i = 0; i < base.length; i++) {

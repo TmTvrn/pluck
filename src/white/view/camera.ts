@@ -42,7 +42,7 @@ export class CameraRig {
     const flying = world.thrown >= 0;
     const progress = flying ? clamp(world.thrown / 2.6, 0, 1) : 0;
     const flight = 4 * progress * (1 - progress);
-    const liftOff = smooth(0, calm ? 0.96 : 0.62, world.thrown);
+    const liftOff = smooth(0.17, calm ? 1.02 : 0.78, world.thrown);
     const climb = flight * flight;
     const ending = boss.mood === 'freed' ? smooth(0, 5.5, boss.since) : 0;
     const fight = isFighting ? smooth(1120, 740, away) : 0;
@@ -100,9 +100,18 @@ export class CameraRig {
     const targetBreath = calm || top.groove < 0 ? 0 : smooth(500, 800, speed) * 55;
     this.speedBreath += (targetBreath - this.speedBreath) * (1 - Math.exp(-3.5 * dt));
 
+    // Move in at the shield, then give the whole volley room as soon as its
+    // warning starts. Keep the wider composition through the last fan shot.
+    const volley =
+      boss.mood === 'blasting' || (boss.act !== 'shot' && (boss.mood === 'warning' || boss.shotsLeft > 0));
+    const close = smooth(660, 370, away);
+    const framing =
+      !isFighting || calm || boss.mood === 'drinking' ? 0 : fight * (volley ? 70 : -220 * close);
+
     const baseDistance =
       NEAR +
       (FAR - NEAR) * hollow +
+      framing +
       210 * reveal +
       (240 - 145 * ending) * freed -
       (NEAR - SQUEEZE) * squeeze * (1 - hollow) +
@@ -117,12 +126,15 @@ export class CameraRig {
     // Drop at the lip of the hollow, then rise to read the attack lanes.
     const degrees = TRAVEL + 4 * fight - 7 * reveal - 9 * ending;
     const floor = 16 + this.lens.fov * 0.4;
-    this.elevation += (Math.max(degrees, floor) + climb * (calm ? 12 : 29) - this.elevation) * distShare;
+    // Keep the far side visible as each hollow rushes past.
+    const pitch = Math.max(degrees, floor);
+    const cruise = calm ? 41 : 45;
+    this.elevation += (pitch + climb * (cruise - pitch) - this.elevation) * distShare;
     const elevation = THREE.MathUtils.degToRad(this.elevation);
     this.isPlaced = true;
     this.focus.x += (targetX - this.focus.x) * share;
     this.focus.y += (targetY - this.focus.y) * share;
-    this.distance += (desiredDistance + climb * (calm ? 790 : 1280) - this.distance) * distShare;
+    this.distance += (desiredDistance + climb * (calm ? 880 : 1780) - this.distance) * distShare;
 
     // Keep the player comfortably inside the safe inner frame at every aspect ratio.
     const halfH = this.distance * Math.tan((this.lens.fov * Math.PI) / 360);
