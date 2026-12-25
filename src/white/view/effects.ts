@@ -211,10 +211,15 @@ void main() {
 interface Piece {
   at: THREE.Vector3;
   speed: THREE.Vector3;
+  rot: THREE.Vector3;
   turn: THREE.Vector3;
   scale: THREE.Vector3;
+  color: THREE.Color;
   left: number;
   maxLeft: number;
+  hold: number;
+  bounces: number;
+  ringOnLand: boolean;
   heavy: boolean;
   born: number;
 }
@@ -248,10 +253,15 @@ export class Effects implements Part {
       this.pieces.push({
         at: new THREE.Vector3(),
         speed: new THREE.Vector3(),
+        rot: new THREE.Vector3(),
         turn: new THREE.Vector3(),
         scale: new THREE.Vector3(1, 1, 1),
+        color: new THREE.Color('#fff'),
         left: 0,
         maxLeft: 1,
+        hold: 0,
+        bounces: 0,
+        ringOnLand: false,
         heavy: false,
         born: 0,
       });
@@ -338,25 +348,26 @@ export class Effects implements Part {
     const tint = own === undefined ? pureGlazeAt(x, y) : new THREE.Color(TINT_COLORS[TINTS[own]!]);
     const awayHero = Math.atan2(y - top.y, x - top.x);
 
-    // Hard-capped, clean counts: 10 big own-colour shards for a broken arc (white only on snapped faces).
+    // Ten big, heavy own-colour stoneware chunks for a broken arc (crack, beat, tip outward, bounce once & ring).
     if (type === 'arc-burst')
-      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 13.5, tint, angle, ringWay * 150, false, true);
+      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 18.5, tint, angle, ringWay * 115, false, true);
     else if (type === 'arc-shed')
-      this.burst(x, y, Math.max(2, Math.round(3 * scale)), 14, tint, angle, ringWay * 180, false, true);
-    else if (type === 'comet-burst') this.burst(x, y, Math.round(12 * scale), 10.5, tint);
+      this.burst(x, y, Math.max(2, Math.round(3 * scale)), 18, tint, angle, ringWay * 145, false, true);
+    else if (type === 'comet-burst') this.burst(x, y, Math.round(10 * scale), 12, tint);
     else if (type === 'comet-hit')
       this.burst(x, y, Math.round(3 * scale), 6, new THREE.Color(TINT_COLORS.violet));
     else if (type === 'boss-counter')
-      this.burst(x, y, Math.round(14 * scale), 11.5, new THREE.Color('#ffd23e'));
+      this.burst(x, y, Math.round(12 * scale), 13, new THREE.Color('#ffd23e'), undefined, 0, false, true);
     else if (type === 'arc-crack' || type === 'arc-hit')
-      this.burst(x, y, Math.round(3 * scale), 5.5, tint, angle, ringWay * 80);
+      this.burst(x, y, Math.round(3 * scale), 6.2, tint, angle, ringWay * 70);
     else if (type === 'foe-burst')
-      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 10, tint, awayHero, 0, true, true);
+      // Same weighty stoneware care for a thief that bursts: crack, beat, tip outward & low away from hero, bounce once & ring.
+      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 13.5, tint, awayHero, 0, true, true);
     else if (type === 'foe-hit' || type === 'mote-burst')
-      this.burst(x, y, Math.round(3 * scale), 5, tint, awayHero, 0, true);
-    else if (type === 'boss-hit') this.burst(x, y, Math.round(4 * scale), 6.5, tint);
+      this.burst(x, y, Math.round(3 * scale), 5.5, tint, awayHero, 0, true);
+    else if (type === 'boss-hit') this.burst(x, y, Math.round(4 * scale), 7, tint);
     else if (type === 'boss-wound' || type === 'boss-freed')
-      this.burst(x, y, Math.round(18 * scale), 14, tint, undefined, 0, false, true);
+      this.burst(x, y, Math.round(16 * scale), 16.5, tint, undefined, 0, false, true);
     else if (type === 'clash') this.burst(x, y, Math.round(4 * scale), 4.8, new THREE.Color('#ffd76a'));
     else if (type === 'shoot') this.burst(x, y, Math.round(2 * scale), 3.6, new THREE.Color(MINT), angle);
     else if (type === 'slingshot' || type === 'groove-in')
@@ -380,34 +391,61 @@ export class Effects implements Part {
     away?: number,
     tangentSpeed = 0,
     lowAway = false,
-    allBig = false,
+    weighty = false,
   ): void {
     const tangX = away === undefined ? 0 : -Math.sin(away) * tangentSpeed;
     const tangZ = away === undefined ? 0 : Math.cos(away) * tangentSpeed;
     for (let i = 0; i < count; i++) {
       const index = this.allocPiece();
       const piece = this.pieces[index]!;
-      const spread = lowAway ? 3.4 : 2.1;
-      const angle = away === undefined ? Math.random() * 6.28 : away + (Math.random() - 0.5) * spread;
-      const speed = lowAway ? 130 + Math.random() * 240 : 110 + Math.random() * 260;
-      const sz = size * (allBig ? 0.82 + Math.random() * 0.42 : 0.45 + Math.random() * 0.45);
+      const spread = lowAway ? 3.2 : 1.95;
+      const angle =
+        away === undefined
+          ? (i / Math.max(1, count)) * 6.28 + (Math.random() - 0.5) * 0.4
+          : away + (Math.random() - 0.5) * spread;
+      const speed = weighty
+        ? lowAway
+          ? 115 + Math.random() * 140
+          : 110 + Math.random() * 135
+        : 100 + Math.random() * 210;
+      const sz = size * (weighty ? 0.86 + Math.random() * 0.38 : 0.45 + Math.random() * 0.42);
 
-      const spawnOut = lowAway ? 20 + Math.random() * 24 : 8 + Math.random() * 14;
+      const spawnOut = weighty
+        ? lowAway
+          ? 16 + Math.random() * 18
+          : 10 + Math.random() * 16
+        : 6 + Math.random() * 12;
       piece.at.set(
-        x + Math.cos(angle) * spawnOut + (Math.random() - 0.5) * 18,
-        lowAway ? 7 + Math.random() * 12 : 12 + Math.random() * 18,
-        y + Math.sin(angle) * spawnOut + (Math.random() - 0.5) * 18,
+        x + Math.cos(angle) * spawnOut + (Math.random() - 0.5) * 14,
+        weighty ? (lowAway ? 12 + Math.random() * 12 : 18 + Math.random() * 16) : 12 + Math.random() * 16,
+        y + Math.sin(angle) * spawnOut + (Math.random() - 0.5) * 14,
       );
       piece.speed.set(
         Math.cos(angle) * speed + tangX,
-        lowAway ? 60 + Math.random() * 85 : 115 + Math.random() * 155,
+        weighty ? (lowAway ? 55 + Math.random() * 48 : 88 + Math.random() * 68) : 105 + Math.random() * 135,
         Math.sin(angle) * speed + tangZ,
       );
-      piece.turn.set(3.5 + Math.random() * 5.5, 3.5 + Math.random() * 5.5, Math.random() * 6);
-      piece.scale.set(sz * (0.9 + Math.random() * 0.45), sz, sz * (0.85 + Math.random() * 0.42));
-      piece.heavy = allBig || lowAway;
+      // Initial outward tip orientation + slow weighty stoneware tumble.
+      piece.rot.set((Math.random() - 0.5) * 0.6, angle, (Math.random() - 0.5) * 0.6);
+      const tumble = weighty ? 1.5 + Math.random() * 1.9 : 3.5 + Math.random() * 4.5;
+      piece.turn.set(
+        Math.sin(angle) * tumble,
+        (Math.random() - 0.5) * tumble * 0.7,
+        -Math.cos(angle) * tumble,
+      );
+      piece.scale.set(
+        sz * (0.95 + Math.random() * 0.42),
+        sz * (weighty ? 1.15 : 1),
+        sz * (0.88 + Math.random() * 0.38),
+      );
+      piece.color.copy(color);
+      piece.heavy = weighty || lowAway;
+      // Crack-beat: heavy chunks hang & fracture apart for a brief beat before tipping and falling.
+      piece.hold = weighty ? 0.055 + Math.random() * 0.04 : 0;
+      piece.bounces = 0;
+      piece.ringOnLand = weighty && i < 2;
       // All shards settle quickly and melt cleanly away within 2 seconds.
-      piece.maxLeft = allBig ? 1.25 + Math.random() * 0.55 : 0.65 + Math.random() * 0.45;
+      piece.maxLeft = weighty ? 1.35 + Math.random() * 0.48 : 0.65 + Math.random() * 0.4;
       piece.left = piece.maxLeft;
       piece.born = ++this.seq;
       // Every shard carries its own glaze colour; raw bisque white appears only on the snapped vertical edges.
@@ -451,9 +489,19 @@ export class Effects implements Part {
 
       const shrink = piece.left > 0 ? clamp(piece.left / 0.45, 0, 1) : 0;
       if (shrink > 0) {
-        const grav = piece.heavy ? 2250 : 1750;
-        piece.speed.y -= grav * dt;
-        piece.at.addScaledVector(piece.speed, dt);
+        if (piece.hold > 0) {
+          // Brief fracture beat: chunk cracks outward slightly and begins tipping before gravity takes it.
+          piece.hold -= dt;
+          piece.at.x += piece.speed.x * dt * 0.18;
+          piece.at.z += piece.speed.z * dt * 0.18;
+          piece.rot.addScaledVector(piece.turn, dt * 0.45);
+        } else {
+          const grav = piece.heavy ? 2900 : 1850;
+          piece.speed.y -= grav * dt;
+          piece.at.addScaledVector(piece.speed, dt);
+          piece.rot.addScaledVector(piece.turn, dt);
+        }
+
         // Always keep a clean clear halo around the hero so shards never hide the spinning top.
         const hx = piece.at.x - top.x;
         const hz = piece.at.z - top.y;
@@ -467,14 +515,33 @@ export class Effects implements Part {
             piece.at.z += (hz / hDist) * push;
           }
         }
-        const floorY = piece.scale.y * 0.35;
+
+        const floorY = piece.scale.y * 0.32;
         if (piece.at.y < floorY) {
           piece.at.y = floorY;
-          const bounce = piece.heavy ? 0.14 : 0.24;
-          const drag = piece.heavy ? 0.45 : 0.56;
-          piece.speed.set(piece.speed.x * drag, Math.abs(piece.speed.y) * bounce, piece.speed.z * drag);
+          if (piece.bounces === 0 && Math.abs(piece.speed.y) > 90) {
+            // Single weighty stoneware bounce + subtle ceramic impact ring ripple.
+            piece.bounces = 1;
+            piece.speed.set(
+              piece.speed.x * 0.56,
+              Math.abs(piece.speed.y) * (piece.heavy ? 0.25 : 0.28),
+              piece.speed.z * 0.56,
+            );
+            piece.turn.multiplyScalar(0.42);
+            if (piece.ringOnLand) {
+              piece.ringOnLand = false;
+              this.wave(piece.at.x, piece.at.z, 46, 0.28, piece.color);
+            }
+          } else {
+            // Dead settle flat on the porcelain floor.
+            piece.bounces = 2;
+            piece.speed.set(piece.speed.x * 0.22, 0, piece.speed.z * 0.22);
+            piece.turn.multiplyScalar(0.1);
+            piece.rot.x *= 0.72;
+            piece.rot.z *= 0.72;
+          }
         }
-        euler.set(piece.turn.x * piece.left, piece.turn.y * piece.left, piece.turn.z);
+        euler.set(piece.rot.x, piece.rot.y, piece.rot.z);
         quat.setFromEuler(euler);
         scaleVec.copy(piece.scale).multiplyScalar(shrink);
         place.compose(piece.at, quat, scaleVec);
