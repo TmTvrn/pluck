@@ -56,7 +56,8 @@ You take these files over from the Gemini agents who built the first version. On
 | **A6** | The game around the game | `ui/`, `main.ts`, `white.html`, `public/white/`, `scripts/pack-page.mjs` |
 | Gemini **P1** | Sound, impact, bots | `audio/`, `feel.ts`, `test/white/support/` |
 | Gemini **L1** | Bursts, shots, warnings, streams of colour | `view/effects.ts`, `view/shots.ts`, `view/warnings.ts`, `view/streams.ts` |
-| Director | The contract between them | the rest of `model/`, `sim/game.ts`, `view/view.ts` |
+| Gemini **G1** to **G10** | Water, hills, air, music, testing, speed, the next creatures | new files only, listed in [`JOBS.md`](JOBS.md) |
+| Director | The contract between them; crystals and broken stone | the rest of `model/`, `sim/game.ts`, `view/view.ts`, `view/relics.ts` |
 
 In `sim/tuning.ts`, A4 has `MOVE`, `GROOVE`, `FIGHT` and `BOSS`, and A5 has the rest. Anyone may add an event type, a scene in `scripts/white-shots.mjs`, or a test file named after themselves.
 
