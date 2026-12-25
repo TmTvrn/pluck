@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import { TINTS } from '../model/index.ts';
+import { START, TINTS } from '../model/index.ts';
 import { BOSS } from '../sim/index.ts';
 import { INK, TIME, TINT_COLORS, awake, glow, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
@@ -316,7 +316,10 @@ export class Still implements Part {
     // together as the camera climbs, even when replaying from a saved frame.
     const settle =
       phase === 'title' ? 0 : phase === 'play' ? THREE.MathUtils.smoothstep(phaseTime, 0, 0.5) : 1;
-    this.figure.position.y = 105 * (1 - settle);
+    // Stage the poster relative to the shore. Restore arena coordinates
+    // immediately on play so the figure never sweeps across the land.
+    const title = phase === 'title';
+    this.figure.position.set(title ? START.x + 200 : 0, 105 * (1 - settle), title ? START.y - 2330 : 0);
     this.impactAge += dt;
     for (const { type } of events) {
       if (type === 'boss-hit') this.impactAge = 0;

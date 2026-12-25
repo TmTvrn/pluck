@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { START } from '../../src/white/model/index.ts';
 import { Game } from '../../src/white/sim/index.ts';
 import { Still } from '../../src/white/view/still.ts';
 
@@ -49,12 +50,12 @@ test('the sleeping eye and independently aimed mouth settle together after the t
     lens: new THREE.PerspectiveCamera(),
     focus: { x: 0, y: 0 },
   };
-  const height = (name: string) => scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).y;
+  const position = (name: string) => scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
   world.phase = 'title';
   world.phaseTime = 8;
   still.update(frame);
-  const eye = height('Still eye');
-  const mouth = height('Still mouth');
+  const parts = ['Still eye', 'Still mouth'];
+  const poster = parts.map(position);
   world.phase = 'play';
   for (const [seconds, drop] of [
     [0, 0],
@@ -64,7 +65,9 @@ test('the sleeping eye and independently aimed mouth settle together after the t
   ] as const) {
     world.phaseTime = seconds;
     still.update(frame);
-    assert.ok(Math.abs(eye - height('Still eye') - drop) < 1e-6);
-    assert.ok(Math.abs(mouth - height('Still mouth') - drop) < 1e-6);
+    const shift = new THREE.Vector3(START.x + 200, drop, START.y - 2330);
+    parts.forEach((name, i) => {
+      assert.ok(position(name).add(shift).distanceTo(poster[i]!) < 1e-6, name);
+    });
   }
 });
