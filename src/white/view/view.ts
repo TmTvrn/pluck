@@ -14,6 +14,7 @@ import { TIME } from './materials.ts';
 import { Mounds } from './mounds.ts';
 import type { Frame, Part } from './part.ts';
 import { Plants } from './plants.ts';
+import { Relics } from './relics.ts';
 import { Shield } from './shield.ts';
 import { Shots } from './shots.ts';
 import { Still } from './still.ts';
@@ -42,6 +43,7 @@ export class View {
       paint,
       new Ground(scene, paint),
       new Plants(scene, paint, world),
+      new Relics(scene, paint),
       new Mounds(scene, paint),
       new Water(scene, paint),
       new Drift(scene, paint),
