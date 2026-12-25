@@ -152,6 +152,7 @@ export class Still implements Part {
   private readonly gaze = new THREE.Group();
   private readonly ear: THREE.Group;
   private readonly hand: THREE.Group;
+  private readonly elbow: THREE.Mesh;
   private readonly upperLid: THREE.Mesh;
   private readonly lowerLid: THREE.Mesh;
   private readonly irisMesh: THREE.Mesh;
@@ -171,6 +172,7 @@ export class Still implements Part {
   private readonly cometTint = new THREE.Color(TINT_COLORS.violet);
   private flinch = 0;
   private worry = 0;
+  private fear = 0;
   private facing = 0;
   private impactAge = 1;
   private open = 0;
@@ -271,6 +273,10 @@ export class Still implements Part {
     const earInner = porcelain('#f7a686');
     this.ear = buildEar(skin, earInner, r);
     this.hand = buildHand(skin, r);
+    // A second section of the arm emerges from the bank below the wrist.
+    this.elbow = new THREE.Mesh(new THREE.SphereGeometry(r * 0.51, 18, 14), skin);
+    this.elbow.castShadow = this.elbow.receiveShadow = true;
+    this.body.add(this.elbow);
 
     // A smile wraps the cheeks in depth as well as turning up at each end.
     const smilePath = new THREE.CatmullRomCurve3(
@@ -318,6 +324,7 @@ export class Still implements Part {
     const peek = ramp(thrown, 0, 0.07) * (1 - ramp(thrown, 0.19, 0.39));
     const cock = ramp(thrown, 0, 0.055) * (1 - ramp(thrown, 0.055, 0.11));
     const flick = ramp(thrown, 0.055, 0.135) * (1 - ramp(thrown, 0.16, 0.4));
+    const lift = ramp(thrown, 0, 0.135) * (1 - ramp(thrown, 0.17, 0.4)) * (calm ? 0.45 : 1);
     const wrist = (flick - 0.38 * cock) * (calm ? 0.45 : 1);
     const snore = phase === 'title' ? Math.max(0, Math.sin(time * 1.85)) ** 3 : 0;
     const flutter = calm ? 0 : snore * Math.sin(time * 34);
@@ -388,7 +395,12 @@ export class Still implements Part {
     this.body.rotation.set(-0.09 * stretch, -Math.PI / 2 + this.facing + sway, 0);
     this.socket.rotation.y = clamp(look - this.facing, -0.36, 0.36);
     this.socket.rotation.z = 0.23 * back;
-    const curiosity = !isWarning && !isReeling ? tracking * (1 - this.worry) : 0;
+    // Read the mood even in silhouette: a drooping ear, a questioning tilt,
+    // then a low crouch with the hand drawn up to guard the cheek.
+    const alarm = isReeling || isBlast || (boss.isBare && !isAsleep && !isFreed) ? 1 : this.worry;
+    this.fear += (alarm - this.fear) * ease;
+    const drowsy = isAsleep ? 1 - peek : 0;
+    const curiosity = !isWarning && !isReeling ? tracking * (1 - this.fear) : 0;
     this.gaze.rotation.set(0, 0.29 * side - 0.14 * peek, 0.54 * back + 0.1 * curiosity - 0.16 * peek);
 
     const lid = this.open + 0.87 * peek;
@@ -404,7 +416,7 @@ export class Still implements Part {
         ? 1.18
         : isAimShot && boss.isLocked
           ? 0.72
-          : 0.95 + 0.12 * curiosity - 0.19 * this.worry;
+          : 0.95 + 0.12 * curiosity - 0.19 * this.fear;
     this.pupilMesh.scale.setScalar(pupilScale);
 
     // Stolen colours swirl in the iris and through the body's porcelain cracks, brightening as it fills up.
@@ -441,9 +453,11 @@ export class Still implements Part {
     this.head.scale.x *= spread;
     this.head.scale.z *= spread;
     this.head.scale.y *= 1 - wobble;
-    this.head.rotation.x = relief * 0.13 - this.worry * 0.16 + 0.12 * curiosity + 0.55 * wobble;
+    this.head.rotation.x = relief * 0.13 - this.fear * 0.21 + 0.24 * curiosity + 0.55 * wobble;
     this.head.rotation.z =
-      0.14 * stretch +
+      0.14 * stretch -
+      0.1 * drowsy +
+      0.1 * this.fear +
       (isBlast ? 0.16 * wind : 0) -
       (isAimShot ? 0.08 * wind : 0) -
       (isComet ? 0.11 * wind : 0) +
@@ -483,32 +497,44 @@ export class Still implements Part {
     }
 
     // Ear perks up in wonder/listening, pins back on wince/worry.
+    this.ear.position.y = BOSS.r * (0.72 - 0.22 * drowsy + 0.19 * curiosity - 0.33 * this.fear);
     this.ear.rotation.z = -0.18 + (isFreed || isDrinking ? 0.18 : 0) - this.flinch * 0.35 - this.worry * 0.16;
     this.ear.rotation.x =
-      -0.14 + 0.06 * flutter - 0.24 * peek - 0.28 * stretch + 0.18 * curiosity - 0.32 * this.worry + wobble;
+      -0.14 + 0.06 * flutter - 0.24 * peek - 0.28 * stretch + 0.18 * curiosity - 0.51 * this.fear + wobble;
     this.ear.rotation.y = 0.22 + this.socket.rotation.y + Math.sin(time * (isAsleep ? 1.05 : 2.5)) * 0.06;
 
     // Folded hand rests on the floor when bare, and leans warmly on top of the inner ring rim when rings are up.
     const curl = this.worry + (isGrowingSoon ? 1 - boss.growIn : 0);
     this.hand.scale.setScalar(1.29 + stretch * 0.96 - curl * 0.13);
-    const restY = 12 + this.handLift * 20 + curl * 14;
+    const restY = 12 + this.handLift * 20 + curl * 14 + 39 * this.fear;
     const restZ = BOSS.r * (1.02 + stretch * 0.64);
     this.hand.position.set(
       BOSS.r * (0.16 + stretch * 0.29 + wrist * 0.58),
       restY +
-        39 * wrist +
+        197 * lift +
         (isAsleep ? 3 * Math.sin(time * 1.05) : 0) +
         (boss.isLocked ? 5 : 0) +
         this.flinch * 12,
-      restZ - BOSS.r * 0.33 * wrist,
+      restZ - BOSS.r * (0.16 * wrist + 0.09 * this.fear),
     );
     this.hand.rotation.set(
       this.handLift * 0.12,
       0.15 - stretch * 0.58 + 0.78 * wrist,
-      0.71 * wrist +
+      1.36 * lift +
+        0.38 * this.fear +
         this.flinch * 0.22 -
         (boss.isLocked ? 0.08 : 0) +
         (isFreed ? 0.06 * Math.sin(time * 2.1) : 0),
     );
+
+    // Follow the bent wrist with a planted elbow. Its lower end remains
+    // inside the bank even at the high point of the launch.
+    this.elbow.visible = lift > 0;
+    if (this.elbow.visible) {
+      const height = this.hand.position.y;
+      this.elbow.position.set(this.hand.position.x - 0.27 * height, height * 0.47, this.hand.position.z);
+      this.elbow.rotation.z = -0.28;
+      this.elbow.scale.set(1, (1.27 * height) / BOSS.r, 1);
+    }
   }
 }
