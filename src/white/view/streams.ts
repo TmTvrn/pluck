@@ -1,14 +1,16 @@
-// Colour on the move: up out of the ground and into whatever is drinking it, and back out again when that breaks.
+// Colour on the move: glossy liquid drops lifting off the land and bursting back out — always parting clear of the player.
 import * as THREE from 'three';
 import { TAU } from '../../math/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
 import { TINTS } from '../model/index.ts';
 import { BOSS, FOES, paintAt } from '../sim/index.ts';
-import { TINT_COLORS, porcelain } from './materials.ts';
+import { TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 import { tintColor } from './plants.ts';
 
 const DROPS = 520;
+/** Radius around the spinning top that flying colour streams part around so the player is never hidden. */
+const PLAYER_CLEAR = 96;
 
 interface Drop {
   from: THREE.Vector3;
@@ -29,10 +31,11 @@ export class Streams implements Part {
   private next = 0;
 
   constructor(scene: THREE.Scene) {
-    const drop = new THREE.SphereGeometry(1, 12, 8);
-    this.mesh = new THREE.InstancedMesh(drop, porcelain('#fff'), DROPS);
+    const drop = new THREE.SphereGeometry(1, 10, 8);
+    // Wet high-gloss awake glaze so moving colour reads as liquid paint drops.
+    this.mesh = new THREE.InstancedMesh(drop, awake('#fff'), DROPS);
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = true;
+    this.mesh.castShadow = false;
     for (let i = 0; i < DROPS; i++) {
       this.mesh.setColorAt(i, new THREE.Color('#fff'));
       const [from, to] = [new THREE.Vector3(), new THREE.Vector3()];
@@ -48,11 +51,11 @@ export class Streams implements Part {
       if (foe.isDrinking && Math.hypot(foe.x - focus.x, foe.y - focus.y) < 1300)
         this.steal(world, foe.id, foe, 26, FOES.drinks, 20 * share * dt);
     const { boss } = world;
-    if (boss.mood === 'drinking') this.steal(world, 0, boss, 60, BOSS.drinkFrom, 420 * share * dt);
+    if (boss.mood === 'drinking') this.steal(world, 0, boss, 52, BOSS.drinkFrom, 420 * share * dt);
     else if (boss.mood === 'warning' && boss.act === 'blast')
-      this.steal(world, 0, boss, 60, 800, 150 * share * dt, boss.gaze);
-    else if (boss.mood === 'awake') this.steal(world, 0, boss, 60, 700, 26 * share * dt);
-    this.move(dt);
+      this.steal(world, 0, boss, 52, 800, 120 * share * dt, boss.gaze);
+    else if (boss.mood === 'awake') this.steal(world, 0, boss, 52, 700, 26 * share * dt);
+    this.move(dt, world.top.x, world.top.y);
   }
 
   /** Lifts drops off coloured ground near a thief and sends them into it. */
@@ -67,7 +70,8 @@ export class Streams implements Part {
   ): void {
     let owed = (this.owed.get(id) ?? 0) + count;
     for (; owed >= 1; owed--) {
-      const angle = lane === undefined ? Math.random() * TAU : lane + (Math.random() - 0.5) * 0.16;
+      const sideBias = lane === undefined ? 0 : (Math.random() > 0.5 ? 1 : -1) * (0.06 + Math.random() * 0.1);
+      const angle = lane === undefined ? Math.random() * TAU : lane + sideBias;
       const away = reach * (0.3 + 0.7 * Math.sqrt(Math.random()));
       const x = thief.x + Math.cos(angle) * away;
       const y = thief.y + Math.sin(angle) * away;
@@ -76,9 +80,10 @@ export class Streams implements Part {
       drop.from.set(x, 4, y);
       drop.to.set(thief.x, height, thief.y);
       drop.lasts = 0.45 + away / 900 + Math.random() * 0.3;
-      drop.size = 6 + Math.random() * 9;
-      drop.rise = 40 + Math.random() * 60;
-      drop.swing = lane === undefined ? away * 0.35 : 0;
+      drop.size = 5.5 + Math.random() * 8;
+      // Keep blast-lane suction lower and hugging the lane edges so it never obscures the player.
+      drop.rise = lane === undefined ? 40 + Math.random() * 55 : 14 + Math.random() * 20;
+      drop.swing = lane === undefined ? away * 0.35 : (sideBias > 0 ? 1 : -1) * (35 + Math.random() * 35);
       drop.isStolen = true;
     }
     this.owed.set(id, owed);
@@ -97,8 +102,8 @@ export class Streams implements Part {
       drop.from.set(x, 30, y);
       drop.to.set(toX, 2, toY);
       drop.lasts = 0.35 + Math.random() * 0.45;
-      drop.size = 5 + Math.random() * 11;
-      drop.rise = 70 + Math.random() * 170;
+      drop.size = 5 + Math.random() * 10;
+      drop.rise = 70 + Math.random() * 160;
       drop.swing = 0;
       drop.isStolen = false;
     }
@@ -121,7 +126,7 @@ export class Streams implements Part {
   private readonly turn = new THREE.Quaternion();
   private readonly long = new THREE.Vector3(1, 0, 0);
 
-  private move(dt: number): void {
+  private move(dt: number, topX: number, topY: number): void {
     const { at, last, size, place, turn, long } = this;
     this.drops.forEach((drop, i) => {
       drop.age += dt;
@@ -130,8 +135,8 @@ export class Streams implements Part {
         this.mesh.setMatrixAt(i, place.makeScale(0, 0, 0));
         return;
       }
-      where(drop, Math.max(0, t - 0.02), last);
-      where(drop, t, at);
+      where(drop, Math.max(0, t - 0.02), last, topX, topY);
+      where(drop, t, at, topX, topY);
       last.subVectors(at, last);
       const speed = last.length();
       if (speed > 0.01) turn.setFromUnitVectors(long, last.divideScalar(speed));
@@ -145,8 +150,14 @@ export class Streams implements Part {
   }
 }
 
-/** Where a drop is, `t` of the way through its flight. */
-function where({ from, to, rise, swing, isStolen }: Drop, t: number, out: THREE.Vector3): void {
+/** Where a drop is, `t` of the way through its flight, smoothly parting around the player so they are never hidden. */
+function where(
+  { from, to, rise, swing, isStolen }: Drop,
+  t: number,
+  out: THREE.Vector3,
+  topX: number,
+  topY: number,
+): void {
   const far = isStolen ? t * t * (1.4 - 0.4 * t) : 1 - (1 - t) ** 1.7;
   out.lerpVectors(from, to, far);
   const arch = Math.sin(Math.PI * Math.min(1, isStolen ? t ** 0.7 : t));
@@ -155,4 +166,20 @@ function where({ from, to, rise, swing, isStolen }: Drop, t: number, out: THREE.
   const away = Math.hypot(dx, dz) || 1;
   out.x += (-dz / away) * swing * arch;
   out.z += (dx / away) * swing * arch;
+
+  // Part drops smoothly outside PLAYER_CLEAR so the spinning top always stays completely readable.
+  const px = out.x - topX;
+  const pz = out.z - topY;
+  const pDist = Math.hypot(px, pz);
+  if (pDist < PLAYER_CLEAR) {
+    const push = (PLAYER_CLEAR - pDist) * 1.05;
+    if (pDist > 0.1) {
+      out.x += (px / pDist) * push;
+      out.z += (pz / pDist) * push;
+    } else {
+      out.x += (-dz / away) * push;
+      out.z += (dx / away) * push;
+    }
+    out.y = Math.min(out.y, 16);
+  }
 }
