@@ -9,12 +9,12 @@ test('Critters and Far stay well within L5 draw-call budget using InstancedMesh'
   const critters = new Critters(scene);
   const instanced = scene.children.filter((c) => c instanceof THREE.InstancedMesh);
   assert.ok(
-    instanced.length >= 6 && instanced.length <= 10,
-    `expected 6..10 instanced meshes, got ${instanced.length}`,
+    instanced.length >= 5 && instanced.length <= 10,
+    `expected 5..10 instanced meshes, got ${instanced.length}`,
   );
   assert.ok(
-    scene.children.length <= 12,
-    `expected <= 12 total meshes for critters + far, got ${scene.children.length}`,
+    scene.children.length <= 10,
+    `expected <= 10 total meshes for critters + far, got ${scene.children.length}`,
   );
 
   const game = new Game(3);
@@ -29,7 +29,7 @@ test('Critters and Far stay well within L5 draw-call budget using InstancedMesh'
     calm: false,
   });
 
-  // Freed state wakes creatures and distance without errors.
+  // Freed state wakes creatures and bank arches without errors.
   game.world.boss.mood = 'freed';
   critters.update({
     world: game.world,

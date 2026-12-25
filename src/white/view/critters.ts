@@ -76,11 +76,15 @@ export class Critters implements Part {
     this.tails = new THREE.InstancedMesh(tailGeo, skinMat, COUNT);
     this.tails.frustumCulled = false;
 
-    while (this.all.length < COUNT) {
+    const MIN_SPACING = 72;
+    let attempts = 0;
+    while (this.all.length < COUNT && attempts < 6000) {
+      attempts++;
       const x = BOUNDS.x0 + rand() * (BOUNDS.x1 - BOUNDS.x0);
       const z = BOUNDS.y0 + rand() * (BOUNDS.y1 - BOUNDS.y0);
       const out = outside(x, z);
       if (out < 95 || out > 265) continue;
+      if (this.all.some((other) => Math.hypot(other.homeX - x, other.homeZ - z) < MIN_SPACING)) continue;
       const kind = (this.all.length % 3) as Kind;
       const tint = tintColor(x, z).lerp(new THREE.Color('#ffffff'), 0.35);
       this.all.push({
@@ -95,7 +99,7 @@ export class Critters implements Part {
         scale: 0.85 + rand() * 0.35,
         frozenTilt: (rand() - 0.5) * 0.45,
         frozenHop: 4 + rand() * 9,
-        chaseRadius: 18 + rand() * 26,
+        chaseRadius: 12 + rand() * 10,
         chaseSpeed: (rand() > 0.5 ? 1 : -1) * (0.65 + rand() * 0.7),
       });
     }
