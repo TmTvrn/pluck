@@ -89,3 +89,56 @@ test('the first lane sends one slow pellet into a hands-off orbit, ready to retu
   assert.ok(caught);
   assert.ok(countered);
 });
+
+function encounter(...ids: number[]) {
+  const game = new Game();
+  game.start();
+  const w = game.world;
+  w.foes = w.foes.filter((f) => ids.includes(f.id));
+  w.stalks.length = 0;
+  return game;
+}
+
+test('the Poppy draw bends a run sideways without slowing it and holding catch resists it', () => {
+  const travel = (hold: boolean) => {
+    const game = encounter(-110);
+    const { top, foes } = game.world;
+    const pod = foes[0]!;
+    Object.assign(top, { x: pod.x + 230, y: pod.y + 120 });
+    Object.assign(pod, { mood: 'warning', since: 0.25 });
+    for (let i = 0; i < 20; i++) game.tick({ ...NO_INTENT, y: -1, hold });
+    return top;
+  };
+  const free = travel(false),
+    braced = travel(true);
+  assert.ok(free.x < braced.x - 12);
+  assert.equal(free.y, braced.y);
+  assert.ok(free.vy < 0);
+});
+
+test('a single return opens the honey guard and charges a fresh dash', () => {
+  const game = encounter(-116);
+  const { top, foes, shots } = game.world;
+  const pod = foes[0]!;
+  Object.assign(top, { x: pod.x, y: pod.y + 100, dashRest: 0.4, spin: 0.45 });
+  shots.push({ id: 999, kind: 'thrown', x: pod.x, y: pod.y + 36, vx: 0, vy: -1000, r: 13, life: 1, age: 0 });
+  game.tick(NO_INTENT);
+  assert.equal(pod.life, 0);
+  assert.equal(top.dashRest, 0);
+  assert.equal(top.spin, 1);
+});
+
+test('the Fern pod calls its skater from beyond ordinary sight with a separate warning', () => {
+  for (const paired of [false, true]) {
+    const game = encounter(-123, -125);
+    const { top, foes } = game.world;
+    const [skater, pod] = foes;
+    Object.assign(top, { x: pod!.x + 80, y: pod!.y });
+    if (!paired) foes.pop();
+    for (let i = 0; i < 48; i++) game.tick(NO_INTENT);
+    const warns = game.takeEvents().filter((e) => e.type === 'foe-warn');
+    assert.equal(warns.length, paired ? 2 : 0);
+    assert.equal(skater!.mood, paired ? 'warning' : 'idle');
+    if (paired) assert.ok(skater!.since < 0.1);
+  }
+});
