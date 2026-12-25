@@ -6,7 +6,7 @@ import type { Intent, World } from '../white/model/index.ts';
 import { NO_INTENT } from '../white/model/index.ts';
 import { TICK } from '../white/sim/index.ts';
 import { BudGame } from './sim/index.ts';
-import { Hands, Words, preferences } from '../white/ui/index.ts';
+import { Hands, Words, placeFor, preferences } from '../white/ui/index.ts';
 import { View } from '../white/view/index.ts';
 import { budParts } from './view/index.ts';
 
@@ -22,7 +22,12 @@ let stopped = 0;
 /** Seconds left of slow motion, and how long it was. */
 let slowed = 0;
 let slowedFor = 1;
-const settings = preferences(document.querySelector('#ui')!, sound, () => hands.release());
+const settings = preferences(
+  document.querySelector('#ui')!,
+  sound,
+  () => hands.release(),
+  () => location.reload(),
+);
 
 function advance(dt: number, intent: Intent, isDrawn = true): void {
   stopped -= dt;
@@ -45,7 +50,7 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
   if (isDrawn) view.draw();
   sound.update(game.world, events);
   pulseRumble(events);
-  words.update(game.world, events, intent);
+  words.update(game.world, events, placeFor(view.rig.lens));
 }
 
 hands.onPress = () => {

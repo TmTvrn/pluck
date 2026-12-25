@@ -16,12 +16,13 @@ const ARROWS: Record<string, readonly [number, number]> = {
 export class Hands {
   onPress: () => void = () => {};
   onKey: (code: string) => void = () => {};
+  /** A gamepad button has just gone down. The stick counts as 12 to 15 too. */
+  onPad: (button: number) => void = () => {};
   private readonly held = new Set<string>();
   private isDashing = false;
   private tappedShoot = false;
   private tappedHold = false;
-  private wasPadPause = false;
-  private wasPadDash = false;
+  private padHeld = new Set<number>();
   private stickId = -1;
   private stickOrigin = { x: 0, y: 0 };
   private touchMove = { x: 0, y: 0 };
@@ -35,7 +36,8 @@ export class Hands {
       document.body.classList.remove('touch', 'pad');
       const code = mapped(event.code);
       if (!code) return;
-      if (code in ARROWS || code === 'Space') event.preventDefault();
+      // Left to itself, the browser would shut the panel with the same Escape that opens it.
+      if (code in ARROWS || code === 'Space' || code === 'Escape') event.preventDefault();
       if (event.repeat) return;
       this.held.add(code);
       if (code === 'KeyZ' || code === 'Space') this.isDashing = true;
@@ -154,8 +156,6 @@ export class Hands {
         document.body.classList.remove('touch');
         document.body.classList.add('pad');
       }
-      if (pressed(9) && !this.wasPadPause) this.onKey('KeyP');
-      this.wasPadPause = pressed(9);
       if (!x && !y) {
         if (Math.hypot(px, py) > 0.22) [x, y] = [px, py];
         else {
@@ -165,11 +165,13 @@ export class Hands {
           if (pressed(13)) y += 1;
         }
       }
-      if (pressed(0) && !this.wasPadDash) {
-        this.isDashing = true;
-        this.onPress();
-      }
-      this.wasPadDash = pressed(0);
+      const held = new Set(pad.buttons.flatMap(({ pressed }, i) => (pressed ? [i] : [])));
+      if (Math.abs(py) > 0.6) held.add(py < 0 ? 12 : 13);
+      else if (Math.abs(px) > 0.6) held.add(px < 0 ? 14 : 15);
+      const fresh = [...held].filter((button) => !this.padHeld.has(button));
+      this.padHeld = held;
+      if (fresh.includes(0)) this.isDashing = true;
+      for (const button of fresh) this.onPad(button);
       hold ||= pressed(2) || pressed(6);
       shoot ||= pressed(1) || pressed(7);
     }

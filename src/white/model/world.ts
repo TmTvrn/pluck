@@ -56,6 +56,8 @@ export interface Shot extends Vec {
   /** Hits it takes to break. Only a comet takes more than one. */
   life: number;
   age: number;
+  /** It has already been counted as a near miss. */
+  isDodged?: boolean;
 }
 
 /** A blade knocked off, waiting to be picked up. */
@@ -156,6 +158,30 @@ export interface Foe extends Vec {
   full: number;
   /** Sucking colour out of the ground right now. */
   isDrinking: boolean;
+  /** This charge has already been counted as a near miss. */
+  isDodged?: boolean;
+}
+
+/** What good play has earned. */
+export interface Score {
+  /** Counted in, and yours. */
+  points: number;
+  /** Paid out, and still being counted in coin by coin. */
+  owed: number;
+  /** Won in this combo and not yet yours. */
+  pot: number;
+  /** How far the combo has been driven, and what it multiplies the pot by: 1 and up. */
+  drive: number;
+  times: number;
+  /** The highest it has multiplied. */
+  best: number;
+  /** Seconds played, until the Still is free. */
+  time: number;
+  falls: number;
+  /** The payout being counted: points in one coin, coins so far, seconds to the next. */
+  coin: number;
+  coins: number;
+  coinIn: number;
 }
 
 /** A bead of spilled colour, one of a trail. */
@@ -214,5 +240,6 @@ export interface World {
   /** Hits in a row without being hurt: drives the climbing ding. Falls to 0 after a pause. */
   chain: number;
   chainLeft: number;
+  score: Score;
   events: GameEvent[];
 }

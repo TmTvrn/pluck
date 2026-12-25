@@ -1,8 +1,12 @@
-// Words and minimal world-toned cues: title, one-at-a-time contextual hints, porcelain colour ring, ending, and edge rim.
-import { keyName, save, saved } from './options.ts';
-import { tintAt, type World, type GameEvent, type Intent } from '../model/index.ts';
-import { DROP_TRAILS, thievesIn } from '../sim/index.ts';
+// Words and minimal world-toned cues: title, one hint at a time, porcelain colour ring, place names, and edge rim.
+// The points and the ending have files of their own.
+import { keyName } from './options.ts';
+import { tintAt, type World, type GameEvent } from '../model/index.ts';
+import { thievesIn } from '../sim/index.ts';
 import { computeDanger } from './danger.ts';
+import { Ending } from './ending.ts';
+import { Purse, type Place } from './purse.ts';
+import { Teacher, type Lesson } from './teach.ts';
 
 // The entrances span the main path and both side routes.
 const HOLLOWS = [
@@ -11,55 +15,60 @@ const HOLLOWS = [
   { name: 'Fern Lake', entrance: 4364, colour: '#0cb576' },
 ] as const;
 
-type HintKey = 'move' | 'shoot' | 'hold' | 'dash' | 'ram';
+const WOUNDS = ['It cracked!', 'It cracked again!'];
 
-function hintText(hint: HintKey): string {
-  if (document.body.classList.contains('touch'))
-    return {
-      move: 'Drag left side to move',
-      hold: 'Hold Catch, release to throw',
-      shoot: 'Tap Shoot',
-      dash: 'Tap Dash',
-      ram: 'Tap Dash to ram',
-    }[hint];
-  if (document.body.classList.contains('pad'))
-    return {
-      move: 'Left stick to move',
-      hold: 'X  Catch · release to throw',
-      shoot: 'B  Shoot',
-      dash: 'A  Dash',
-      ram: 'A  Ram',
-    }[hint];
-  return {
+const SAME: Partial<Record<Lesson, string>> = {
+  whirl: 'Whirl round the groove till you glow',
+  fetch: 'Fetch your blade: six keep you up',
+  spring: 'Roll onto the spring',
+};
+const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, string>>> = {
+  touch: () => ({
+    move: 'Drag on the left to move',
+    shoot: 'Hold Shoot',
+    catch: 'Hold Catch near a shot',
+    throw: 'Let go to throw it back',
+    dash: 'Tap Dash to knock a thief over',
+    ram: 'Glowing! Tap Dash to ram',
+  }),
+  pad: () => ({
+    move: 'Left stick to move',
+    shoot: 'B  Hold to shoot',
+    catch: 'X  Hold to catch',
+    throw: 'Let go to throw it back',
+    dash: 'A  Dash into a thief',
+    ram: 'Glowing!  A  Ram',
+  }),
+  keys: () => ({
     move: ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].map(keyName).join(' ') + '  Move',
-    hold: keyName('KeyX') + '  Catch · release to throw',
-    shoot: keyName('KeyC') + '  Shoot',
-    dash: keyName('KeyZ') + '  Dash',
-    ram: keyName('KeyZ') + '  Ram',
-  }[hint];
-}
+    shoot: keyName('KeyC') + '  Hold to shoot',
+    catch: keyName('KeyX') + '  Hold to catch',
+    throw: 'Let go to throw it back',
+    dash: keyName('KeyZ') + '  Dash into a thief',
+    ram: 'Glowing!  ' + keyName('KeyZ') + '  Ram',
+  }),
+};
 
-function clock(seconds: number): string {
-  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+function lineFor(lesson: Lesson): string {
+  const { classList } = document.body;
+  const hands = classList.contains('touch') ? 'touch' : classList.contains('pad') ? 'pad' : 'keys';
+  return SAME[lesson] ?? LINES[hands]()[lesson]!;
 }
 
 export class Words {
   private readonly title: HTMLElement;
   private readonly hints: HTMLElement;
   private readonly drop: HTMLElement;
-  private readonly ending: HTMLElement;
+  private readonly ending: Ending;
+  private readonly purse: Purse;
+  private readonly teacher = new Teacher();
   private readonly danger: HTMLElement;
-  private readonly used = new Set<HintKey>();
-  private readonly hintedAt = new Map<HintKey, number>();
-  private time = 0;
-  private blades = 6;
   private last = '';
   private readonly place: HTMLElement;
   private readonly entered = new Set<string>();
   private placeUntil = 0;
   private hollow: (typeof HOLLOWS)[number] | undefined;
   private readonly countries = new Set<number>();
-  private lastMove = 0;
 
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML(
@@ -68,8 +77,7 @@ export class Words {
       <div class="danger" aria-hidden="true"></div>
       <div class="hints" aria-hidden="true"></div>
       <div class="place" role="status"></div>
-      <div class="drop" aria-label="Land colour"></div>
-      <div class="ending"><h2>Awake!</h2><p></p><small></small></div>`,
+      <div class="drop" aria-label="Land colour"></div>`,
     );
     this.danger = root.querySelector<HTMLElement>('.danger')!;
     this.title = root.querySelector<HTMLElement>('.title')!;
@@ -77,24 +85,33 @@ export class Words {
     this.hints = root.querySelector<HTMLElement>('.hints')!;
     this.place = root.querySelector<HTMLElement>('.place')!;
     this.drop = root.querySelector<HTMLElement>('.drop')!;
-    this.ending = root.querySelector<HTMLElement>('.ending')!;
+    this.purse = new Purse(root);
+    this.ending = new Ending(root);
   }
 
-  update(world: World, events: readonly GameEvent[], intent: Intent): void {
+  /** A new run: the names of the places come again, but what you have learnt you keep. */
+  again(): void {
+    this.purse.again();
+    this.entered.clear();
+    this.countries.clear();
+    this.hollow = undefined;
+    this.placeUntil = 0;
+  }
+
+  update(world: World, events: readonly GameEvent[], place: Place): void {
     const { phase, paint, top } = world;
+    for (const { type, n } of events) {
+      if (type === 'hollow') {
+        this.purse.title(HOLLOWS[n!]!.name + ' is yours!', HOLLOWS[n!]!.colour);
+        this.placeUntil = 0;
+      }
+      if (type === 'boss-wound') this.purse.title(WOUNDS[n! - 1]!, '#8f4bf0');
+      if (type === 'boss-freed') this.purse.title('The Still is free!', '#8f4bf0');
+    }
+    this.purse.update(world, events, place);
+    this.ending.update(world);
+    const lesson = this.teacher.update(world, events);
     if (phase === 'play' && world.thrown < 0) {
-      if (world.boss.mood !== 'freed') {
-        this.time = world.phaseTime;
-        this.blades = top.blades.filter(Boolean).length;
-      }
-      if (intent.x || intent.y || Math.hypot(top.vx, top.vy) > 120) {
-        this.used.add('move');
-        this.lastMove = world.phaseTime;
-      }
-      if (intent.shoot || top.shootRest > 0) this.used.add('shoot');
-      if (intent.hold || top.isOpen) this.used.add('hold');
-      if (intent.dash || top.dashing > 0) this.used.add('dash');
-      if (top.ram > 0) this.used.add('ram');
       if (top.down < 0 && world.boss.mood !== 'freed') {
         let here: typeof this.hollow;
         if (top.y >= 2680) for (const area of HOLLOWS) if (top.y <= area.entrance) here = area;
@@ -117,12 +134,6 @@ export class Words {
             this.placeUntil = world.phaseTime + 2.5;
           }
         }
-        if (event.type === 'hollow') {
-          const { name, colour } = HOLLOWS[event.n!]!;
-          this.place.textContent = name + ' is awake!';
-          this.place.style.setProperty('--fill', colour);
-          this.placeUntil = world.phaseTime + 3.5;
-        }
         if (event.type !== 'bloom' || world.boss.mood === 'freed') continue;
         const country = Math.round(tintAt(event.x, event.y));
         if (this.countries.has(country)) continue;
@@ -144,37 +155,22 @@ export class Words {
         world.boss.mood !== 'freed' &&
         world.phaseTime < this.placeUntil,
     );
-    const hint =
-      phase === 'play' && world.thrown < 0 && world.boss.mood !== 'freed' && top.down < 0
-        ? this.pickHint(world)
-        : null;
-    if (hint) {
-      const text = hintText(hint);
+    if (lesson) {
+      const text = lineFor(lesson);
       if (this.hints.textContent !== text) this.hints.textContent = text;
     }
-    const replay = phase === 'won' && world.phaseTime > 3;
     const edge = computeDanger(world);
     const dangerKey = `${edge.color}:${edge.left.toFixed(2)}:${edge.right.toFixed(2)}:${edge.top.toFixed(2)}:${edge.bottom.toFixed(2)}`;
-    const now = `${replay} ${phase} ${Math.floor(paint.share * 100)} ${hint ?? ''} ${dangerKey}`;
+    const now = `${phase} ${Math.floor(paint.share * 100)} ${lesson ?? ''} ${dangerKey}`;
     if (now === this.last) return;
     this.last = now;
 
     this.title.classList.toggle('on', phase === 'title');
     this.drop.classList.toggle('on', phase === 'play');
     document.body.classList.toggle('playing', phase === 'play');
-    if (phase === 'won' && !this.ending.classList.contains('on')) {
-      const best = Number(saved('fastest'));
-      const record = this.time > 0 && (!best || this.time < best);
-      if (record) save('fastest', String(this.time));
-      this.ending.querySelector('p')!.textContent =
-        clock(this.time) + '  ·  ' + this.blades + '/6 blades  ·  ' + this.trails(world) + ' trails';
-      this.ending.querySelector('small')!.textContent = record ? 'New best!' : 'Best ' + clock(best);
-    }
-    if (replay) this.ending.querySelector('small')!.textContent = 'Tap or press Enter to replay';
-    this.ending.classList.toggle('on', phase === 'won');
     this.drop.style.setProperty('--share', String(Math.round(paint.share * 360)));
 
-    this.hints.classList.toggle('on', hint !== null);
+    this.hints.classList.toggle('on', lesson !== null);
 
     const hasDanger = Math.max(edge.left, edge.right, edge.top, edge.bottom) > 0.05;
     this.danger.classList.toggle('on', hasDanger);
@@ -183,43 +179,5 @@ export class Words {
     this.danger.style.setProperty('--d-right', edge.right.toFixed(3));
     this.danger.style.setProperty('--d-top', edge.top.toFixed(3));
     this.danger.style.setProperty('--d-bottom', edge.bottom.toFixed(3));
-  }
-
-  /** Trails of spilled colour followed to the end, of all there are. */
-  private trails({ drops }: World): string {
-    const seen = new Set(drops.map(({ trail }) => trail));
-    const open = new Set(drops.filter(({ takenAt }) => takenAt < 0).map(({ trail }) => trail));
-    // With the lap of honour in each hollow, also those you never saw.
-    return `${seen.size - open.size}/${DROP_TRAILS + HOLLOWS.length}`;
-  }
-
-  /** Give each hint a six-second window followed by thirty quiet seconds. */
-  private canShow(hint: HintKey, now: number): boolean {
-    const first = this.hintedAt.get(hint);
-    if (first === undefined || now < first || now - first >= 36) {
-      this.hintedAt.set(hint, now);
-      return true;
-    }
-    return now - first < 6;
-  }
-
-  /** Show one hint at a time, only when it is useful. */
-  private pickHint({ top, boss, foes, shots, phaseTime }: World): HintKey | null {
-    const needsMove = !this.used.has('move') || (phaseTime - this.lastMove > 10 && boss.mood === 'asleep');
-    if (needsMove) return this.canShow('move', phaseTime) ? 'move' : null;
-    if (!this.used.has('ram') && top.charge > 1) return 'ram';
-    const incoming = shots.some(
-      (shot) =>
-        (shot.kind === 'pellet' || shot.kind === 'mote' || shot.kind === 'comet') &&
-        Math.hypot(shot.x - top.x, shot.y - top.y) < 360,
-    );
-    if (!this.used.has('hold') && incoming && this.canShow('hold', phaseTime)) return 'hold';
-    const targetNear =
-      (boss.mood !== 'asleep' && boss.mood !== 'freed' && Math.hypot(boss.x - top.x, boss.y - top.y) < 760) ||
-      foes.some((foe) => Math.hypot(foe.x - top.x, foe.y - top.y) < 620);
-    if (!this.used.has('shoot') && targetNear && this.canShow('shoot', phaseTime)) return 'shoot';
-    if (!this.used.has('dash') && (top.groove >= 0 || phaseTime > 6) && this.canShow('dash', phaseTime))
-      return 'dash';
-    return null;
   }
 }

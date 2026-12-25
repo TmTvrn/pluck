@@ -191,7 +191,7 @@ export class Sound {
       const chain =
         event.type === 'arc-shed'
           ? 3 - (event.ring ?? 0)
-          : event.type === 'catch' || event.type === 'drop'
+          : event.type === 'catch' || event.type === 'drop' || event.type === 'coin'
             ? (event.n ?? 1)
             : world.chain;
       // The heart answers a ram as loudly as you struck it.

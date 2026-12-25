@@ -8,6 +8,7 @@ import { updateFight } from './fight.ts';
 import { makeDrops, updateDrops } from './drops.ts';
 import { leaveSome, makePaint, splash, updatePaint } from './paint.ts';
 import { updateRings } from './rings.ts';
+import { makeScore, updateScore } from './score.ts';
 import { tell } from './shared.ts';
 import { updateShots } from './shots.ts';
 import { makeStalks, updateStalks } from './stalks.ts';
@@ -45,6 +46,7 @@ export class Game {
       paint: makePaint(),
       chain: 0,
       chainLeft: 0,
+      score: makeScore(),
       events: [],
     };
     leaveSome(this.world);
@@ -56,6 +58,13 @@ export class Game {
     this.world.phaseTime = 0;
     this.world.thrown = -1;
     Object.assign(this.world.top, makeTop(START));
+  }
+
+  /** Another go: straight to the shore, with a splash. */
+  again(): void {
+    this.start();
+    tell(this.world, 'wall', START.x, START.y, { size: 1 });
+    tell(this.world, 'bloom', START.x, START.y, { size: 400 });
   }
 
   /** From the title: flung to the shore first. */
@@ -97,6 +106,13 @@ export class Game {
     world.time += TICK;
     world.phaseTime += TICK;
     if (world.phase === 'title') return;
+    const before = world.events.length;
+    this.play(intent);
+    updateScore(world, before, TICK);
+  }
+
+  private play(intent: Intent): void {
+    const { world } = this;
     if (world.thrown >= 0) {
       this.fly();
       if (world.flight.from === OVERLOOK) return;
