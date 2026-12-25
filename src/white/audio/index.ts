@@ -140,26 +140,30 @@ export class Sound {
     return built;
   }
 
-  private updateBeds({ top, paint, phase }: World, now: number): void {
+  private updateBeds({ top, boss, paint, phase }: World, now: number): void {
+    // Breath of silence right before the big blast hits.
+    const preBlastHush =
+      boss.mood === 'warning' && boss.act === 'blast' && boss.isLocked && boss.since > 1.12;
     if (this.humOsc && this.humGain) {
       const speed = Math.hypot(top.vx, top.vy);
       const inGroove = top.groove >= 0;
       const grooveShare = inGroove ? clamp(speed / 800, 0, 1) : 0;
       const targetHz = 120 + top.spin * 110 + (inGroove ? 120 + grooveShare * 210 : speed * 0.08);
       const targetLevel =
-        phase === 'play' && top.down < 0
-          ? inGroove
+        preBlastHush || phase !== 'play' || top.down >= 0
+          ? 0
+          : inGroove
             ? 0.075 + grooveShare * 0.08
-            : clamp(speed / 1200, 0, 0.04)
-          : 0;
-      this.humOsc.frequency.setTargetAtTime(targetHz, now, 0.06);
-      this.humGain.gain.setTargetAtTime(targetLevel, now, 0.08);
+            : clamp(speed / 1200, 0, 0.04);
+      this.humOsc.frequency.setTargetAtTime(targetHz, now, 0.05);
+      this.humGain.gain.setTargetAtTime(targetLevel, now, 0.05);
     }
     if (this.bedGain) {
-      // Silence on blank porcelain; soft living chord grows as colour returns.
+      // Silence on blank porcelain; soft living chord grows as colour returns, blooming wide on win.
       const awake = clamp((paint.share - 0.1) / 0.85, 0, 1);
-      const level = phase === 'title' ? 0 : awake * awake * 0.22;
-      this.bedGain.gain.setTargetAtTime(level, now, 0.25);
+      const moodBoost = boss.mood === 'freed' || phase === 'won' ? 1.45 : 1 + 0.12 * boss.wounds;
+      const level = preBlastHush || phase === 'title' ? 0 : awake * awake * 0.22 * moodBoost;
+      this.bedGain.gain.setTargetAtTime(level, now, preBlastHush ? 0.04 : 0.25);
     }
   }
 

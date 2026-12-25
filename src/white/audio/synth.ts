@@ -176,10 +176,19 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
       phase1 += (TAU * f) / rate;
       s = (Math.sin(phase1) + 0.35 * Math.sin(phase1 * 1.5)) * env(t, dur, 0.03) * 0.55;
     } else if (kind === 'warnBlast') {
-      const f = 78 * 2 ** (u * 2.2);
-      phase1 += (TAU * f) / rate;
-      phase2 += (TAU * 52) / rate;
-      s = (Math.sin(phase1) * 0.55 + Math.sin(phase2) * 0.45) * env(t, dur, 0.04) * 0.65;
+      // Rising charge hum over the first 86%, then a hushed breath of silence right before the blast hits.
+      if (u < 0.86) {
+        const p = u / 0.86;
+        const f = 68 * 2 ** (p * 2.4);
+        phase1 += (TAU * f) / rate;
+        phase2 += (TAU * f * 1.5) / rate;
+        phase3 += (TAU * 48) / rate;
+        const rise = Math.min(1, p * 4) * (0.35 + 0.65 * p * p);
+        const hush = p > 0.92 ? Math.max(0, (1 - p) / 0.08) : 1;
+        s = (Math.sin(phase1) * 0.5 + Math.sin(phase2) * 0.25 + Math.sin(phase3) * 0.45) * rise * hush;
+      } else {
+        s = 0;
+      }
     } else if (kind === 'drink') {
       // Great inhale drawing everything in, then a hushed beat of stillness at the end.
       const inhale = u < 0.84 ? Math.sin((u / 0.84) * Math.PI) : 0;
@@ -200,16 +209,28 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
         if (dt > 0) cascade += Math.sin(TAU * (780 + k * 190) * dt) * env(dt, 0.22, 0.003) * 0.22;
       }
       s = cascade;
-    } else if (kind === 'counter' || kind === 'wound' || kind === 'freed') {
-      const root = kind === 'counter' ? 523.25 : kind === 'wound' ? 293.66 : 261.63;
-      const ratios = kind === 'freed' ? [1, 1.25, 1.5, 2, 2.25] : [1, 1.5, 2];
+    } else if (kind === 'freed') {
+      // The whole land's chord opening up: G major-9th porcelain bloom with detuned warmth and glass droplets.
+      const notes = [196, 293.66, 392, 493.88, 587.33, 880, 1568] as const;
+      let chord = 0;
+      for (let k = 0; k < notes.length; k++) {
+        const start = k * 0.14;
+        if (t < start) continue;
+        const dt = t - start;
+        const f = notes[k]!;
+        const w = k < 2 ? 0.32 : k < 5 ? 0.22 : 0.12;
+        const bloom = Math.min(1, dt / 0.18) * Math.exp(-dt * (0.85 + k * 0.15));
+        chord += (Math.sin(TAU * f * dt) + 0.5 * Math.sin(TAU * f * 1.004 * dt)) * w * bloom;
+      }
+      const tail = t > dur - 0.12 ? Math.max(0, (dur - t) / 0.12) : 1;
+      s = chord * tail;
+    } else if (kind === 'counter' || kind === 'wound') {
+      const root = kind === 'counter' ? 523.25 : 293.66;
       phase1 += (TAU * root) / rate;
-      phase2 += (TAU * root * ratios[1]!) / rate;
-      phase3 += (TAU * root * ratios[2]!) / rate;
-      let chord = Math.sin(phase1) + 0.6 * Math.sin(phase2) + 0.45 * Math.sin(phase3);
-      if (kind === 'freed')
-        chord += 0.35 * Math.sin(TAU * root * 2 * t) + 0.25 * Math.sin(TAU * root * 2.25 * t);
-      s = chord * 0.36 * env(t, dur, 0.01);
+      phase2 += (TAU * root * 1.5) / rate;
+      phase3 += (TAU * root * 2) / rate;
+      const chord = Math.sin(phase1) + 0.6 * Math.sin(phase2) + 0.45 * Math.sin(phase3);
+      s = chord * 0.38 * env(t, dur, 0.01);
     }
 
     out[i] = Math.tanh(s * 0.95);
@@ -249,13 +270,14 @@ export function durationOf(kind: VoiceKind): number {
     case 'counter':
       return 0.68;
     case 'warnComet':
-    case 'warnBlast':
     case 'wound':
       return 0.92;
+    case 'warnBlast':
+      return 1.32;
     case 'drink':
       return 1.65;
     case 'freed':
-      return 1.8;
+      return 2.6;
   }
 }
 
