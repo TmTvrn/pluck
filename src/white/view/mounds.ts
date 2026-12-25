@@ -56,7 +56,7 @@ export class Mounds implements Part {
 
 /** Unit dome, a little more than half a ball: full at the shoulders and tucked in at the foot, like bread. */
 function dome(): THREE.BufferGeometry {
-  const geometry = new THREE.SphereGeometry(1, 20, 10, 0, TAU, 0, Math.PI * 0.62);
+  const geometry = new THREE.SphereGeometry(1, 28, 13, 0, TAU, 0, Math.PI * 0.62);
   const place = geometry.getAttribute('position');
   for (let i = 0; i < place.count; i++) {
     const [x, y, z] = [place.getX(i), place.getY(i), place.getZ(i)];
@@ -70,7 +70,10 @@ function dome(): THREE.BufferGeometry {
 }
 
 function mossy(paint: PaintTexture, uCalm: { value: number }): THREE.MeshPhysicalMaterial {
-  return patchShader(porcelain('#ffffff'), {
+  const material = porcelain('#ffffff');
+  // A clear coat takes light away at the rim and must give a reflection back. Unglazed hills have none.
+  material.clearcoat = 0;
+  return patchShader(material, {
     name: 'white-mounds',
     uniforms: { ...paint.uniforms, uTime: TIME, uCalm },
     vertex: {
@@ -124,11 +127,7 @@ float moundNoise(vec3 p) {
   reflectedLight.indirectDiffuse += vec3(0.1, 0.085, 0.07) * velvet * (1.0 - climb);
   reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.16 + (diffuseColor.rgb * 0.7 + vec3(0.18, 0.13, 0.16)) * velvet * 0.55) * climb;
   reflectedLight.directSpecular *= 0.3 - 0.2 * climb;
-  reflectedLight.indirectSpecular *= 0.35 - 0.2 * climb;
-  #ifdef USE_CLEARCOAT
-    clearcoatSpecularDirect *= 0.06;
-    clearcoatSpecularIndirect *= 0.12;
-  #endif`,
+  reflectedLight.indirectSpecular *= 0.35 - 0.2 * climb;`,
       },
     },
   });

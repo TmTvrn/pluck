@@ -44,7 +44,7 @@ test('reclaimed colours gently bless the player on awake ground and stay quiet o
   const measureSpinOnGold = (painted: boolean): number => {
     const game = new Game(5);
     game.start();
-    game.world.foes.length = game.world.stalks.length = 0;
+    game.world.foes.length = game.world.stalks.length = game.world.drops.length = 0;
     game.world.paint.amount.fill(painted ? 1 : 0);
     // Around y=1600 is gold tint (~1.0).
     Object.assign(game.world.top, { x: 400, y: 1600, vx: 0, vy: 0, spin: 0.4 });
@@ -59,7 +59,7 @@ test('reclaimed colours gently bless the player on awake ground and stay quiet o
   const measureDashRestOnGreen = (painted: boolean): number => {
     const game = new Game(5);
     game.start();
-    game.world.foes.length = game.world.stalks.length = 0;
+    game.world.foes.length = game.world.stalks.length = game.world.drops.length = 0;
     game.world.paint.amount.fill(painted ? 1 : 0);
     // Around y=960 is green tint (~2.0).
     Object.assign(game.world.top, { x: 400, y: 960, vx: 0, vy: 0, dashRest: 0.5 });

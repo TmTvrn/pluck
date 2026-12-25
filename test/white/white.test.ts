@@ -112,7 +112,8 @@ const facing = (x: number, y: number): Game => {
 test('you make no colour: running about blank land leaves it blank, and only breaking a thief brings it back', () => {
   const game = started();
   const { paint, top, foes, stalks } = game.world;
-  stalks.length = 0;
+  // Without the drops that thieves spilled: those hold colour too.
+  stalks.length = game.world.drops.length = 0;
   foes.length = 1;
   paint.amount.fill(0);
   Object.assign(top, { x: -200, y: 2250 });

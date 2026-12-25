@@ -145,6 +145,13 @@ export interface Foe extends Vec {
   isDrinking: boolean;
 }
 
+/** A bead of spilled colour, one of a trail. */
+export interface Drop extends Vec {
+  trail: number;
+  /** world.time when it was taken, or -1. */
+  takenAt: number;
+}
+
 /** A tall springy stem. Lean on it, it bends; let it go, it flings you. */
 export interface Stalk extends Vec {
   bendX: number;
@@ -181,6 +188,7 @@ export interface World {
   boss: Boss;
   foes: Foe[];
   stalks: Stalk[];
+  drops: Drop[];
   shots: Shot[];
   loose: LooseBlade[];
   paint: Paint;

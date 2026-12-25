@@ -132,3 +132,18 @@ export const FOES = {
   drinkRate: 0.05,
   release: 400,
 };
+
+/** Trails of spilled colour between the hollows. */
+export const DROPS = {
+  apart: 105,
+  /** Round the first groove. */
+  ring: 12,
+  pulls: 150,
+  pullSpeed: 330,
+  reach: MOVE.r + 26,
+  /** How far each one spreads its colour, and the last of a trail. */
+  spill: 105,
+  last: 340,
+  spin: 0.035,
+  push: 26,
+};

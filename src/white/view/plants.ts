@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { World } from '../model/index.ts';
-import { BOUNDS, GROOVES, GROOVE_HALF, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
+import { BOUNDS, GROOVES, GROOVE_HALF, LAKE, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { PORCELAIN, TIME, TINT_COLORS, awake, porcelain } from './materials.ts';
@@ -269,7 +269,7 @@ function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THR
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
     const out = outside(x, y);
-    if (out > 340) continue;
+    if (out > 340 || Math.hypot(x - LAKE.x, y - LAKE.y) < LAKE.r * 1.14) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 4)) continue;
     if (Math.hypot(x, y) < 430) continue;
     // Gather in organic meadow drifts so the play floor stays readable and joyful.
@@ -410,7 +410,7 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
     const inPool = count < BLOSSOMS * 0.48;
     if (inPool ? out >= -25 || Math.hypot(x, y) < 820 : out < 15 || out > 315) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 20)) continue;
-    if (Math.hypot(x, y) < 460) continue;
+    if (Math.hypot(x, y) < 460 || Math.hypot(x - LAKE.x, y - LAKE.y) < LAKE.r * 1.2) continue;
     const drift = driftAt(x, y, 0.0055, 3.4);
     if (!inPool && (drift < 0.56 || random() > (drift - 0.45) * 1.8)) continue;
 

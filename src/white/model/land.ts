@@ -49,6 +49,8 @@ export const LAND: readonly Stretch[] = [
   { ax: -1080, ay: 1940, bx: -1030, by: 1240, r: 160 },
   { ax: -960, ay: 1080, bx: -420, by: 520, r: 230 },
 ];
+/** The water in the middle of Fern Lake. You skate across it. */
+export const LAKE = { x: -370, y: 3540, r: 350 };
 export const START: Vec = { x: 180, y: 8800 };
 /** You come back at the last of these you touched. */
 export const RESTS: readonly Vec[] = [

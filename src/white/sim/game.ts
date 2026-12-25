@@ -4,6 +4,7 @@ import { START } from '../model/index.ts';
 import { makeBoss, updateBoss } from './boss.ts';
 import { makeFoes, updateFoes } from './foes.ts';
 import { updateFight } from './fight.ts';
+import { makeDrops, updateDrops } from './drops.ts';
 import { leaveSome, makePaint, updatePaint } from './paint.ts';
 import { updateRings } from './rings.ts';
 import { tell } from './shared.ts';
@@ -33,6 +34,7 @@ export class Game {
       boss: makeBoss(),
       foes: makeFoes(),
       stalks: makeStalks(),
+      drops: makeDrops(),
       shots: [],
       loose: [],
       paint: makePaint(),
@@ -83,6 +85,7 @@ export class Game {
     if (world.thrown >= 0) return this.fly();
     updateTop(world, intent, TICK);
     updateStalks(world, TICK);
+    updateDrops(world, TICK);
     updateFight(world, intent, TICK);
     updateRings(world, TICK);
     updateBoss(world, TICK);

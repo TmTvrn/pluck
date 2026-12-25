@@ -347,3 +347,20 @@ body.touch .hints {
     padding: 10px 4px;
   }
 }
+
+/* The way back to the settings belongs to playing. The poster and the ending stay clean. */
+body:not(.playing) .pause {
+  opacity: 0;
+  pointer-events: none;
+}
+.ending {
+  bottom: max(18px, 3dvh);
+}
+.ending h2 {
+  font-size: clamp(38px, min(9vw, 11vh), 96px);
+}
+.ending p,
+.ending small {
+  display: inline-block;
+  margin: 8px 5px 0;
+}

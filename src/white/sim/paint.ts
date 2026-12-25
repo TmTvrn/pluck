@@ -2,7 +2,7 @@
 import { clamp } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Paint, World } from '../model/index.ts';
-import { BOUNDS, GROOVES, GROOVE_HALF, START, outside, tintAt } from '../model/index.ts';
+import { BOUNDS, GROOVES, GROOVE_HALF, LAKE, START, outside, tintAt } from '../model/index.ts';
 import { tell } from './shared.ts';
 import { BOSS, FOES, MOVE } from './tuning.ts';
 
@@ -116,7 +116,7 @@ function blessTop(world: World, dt: number): void {
   if (world.phase !== 'play' || top.down >= 0) return;
   // Whirling around Poppy Cup winds the flower. Across Fern Lake a fast top skates farther.
   if (top.groove >= 0 && GROOVES[top.groove]!.y === 7410) top.spin = Math.min(1, top.spin + 0.48 * dt);
-  if (Math.hypot(top.x + 370, top.y - 3540) < 350) {
+  if (Math.hypot(top.x - LAKE.x, top.y - LAKE.y) < LAKE.r) {
     const speed = Math.hypot(top.vx, top.vy);
     if (speed > MOVE.cruise * 0.8 && speed < MOVE.most) {
       const carry = Math.min(MOVE.most - speed, 470 * dt);

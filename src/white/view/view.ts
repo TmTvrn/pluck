@@ -4,6 +4,7 @@ import type { GameEvent, World } from '../model/index.ts';
 import { CameraRig } from './camera.ts';
 import { Critters } from './critters.ts';
 import { Drift } from './drift.ts';
+import { Drops } from './drops.ts';
 import { Effects } from './effects.ts';
 import { Foes } from './foes.ts';
 import { Ground, PaintTexture } from './ground.ts';
@@ -56,6 +57,7 @@ export class View {
       new Mounds(scene, paint),
       new Water(scene, paint),
       new Drift(scene, paint),
+      new Drops(scene),
       ...creature(scene),
       new Critters(scene),
       new Hero(scene),

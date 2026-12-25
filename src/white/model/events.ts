@@ -47,6 +47,8 @@ export type EventType =
   | 'foe-burst'
   | 'mote-burst'
   // The land
+  | 'drop' // a spilled bead of colour taken. n: how many of its trail so far
+  | 'drops-all' // the last of a trail. n: how many there were
   | 'bloom' // a big splash of colour. size: radius
   | 'blanch' // colour taken away. size: radius
   | 'milestone' // n: tenths of the land in colour

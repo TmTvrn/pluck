@@ -6,6 +6,7 @@ import { clamp } from '../../../math/index.ts';
 import { BOUNDS, TINTS, heightAt } from '../../model/index.ts';
 import { awake, PORCELAIN, TINT_COLORS, porcelain } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
+import { Lake } from './lake.ts';
 
 export class Far implements Part {
   private readonly arches: THREE.InstancedMesh;
@@ -15,13 +16,11 @@ export class Far implements Part {
   private lastWake = -1;
   private readonly flower = new THREE.Group();
   private readonly comb = new THREE.Group();
-  private readonly lake = new THREE.Group();
+  private readonly lake: Lake;
   private readonly petal = awake(PORCELAIN);
   private readonly wax = awake(PORCELAIN);
-  private readonly water = awake(PORCELAIN);
   private readonly honey = new THREE.Color('#ffac14');
   private readonly red = new THREE.Color('#eb1741');
-  private readonly jade = new THREE.Color('#00af91');
   private open = 0;
 
   constructor(scene: THREE.Scene) {
@@ -102,20 +101,13 @@ export class Far implements Part {
       if (i) tile.position.set(130 * Math.cos(a), 0, 130 * Math.sin(a));
       this.comb.add(tile);
     }
-    this.lake.position.set(-370, 3, 3540);
-    this.water.roughness = 0.06;
-    const pool = new THREE.Mesh(petal, this.water);
-    pool.scale.set(350, 5, 350);
-    this.lake.add(pool);
-    for (let i = 0; i < 3; i++) {
-      const ripple = new THREE.Mesh(new THREE.TorusGeometry(1, 0.018, 5, 52), porcelain(PORCELAIN));
-      ripple.rotation.x = Math.PI / 2;
-      this.lake.add(ripple);
-    }
-    scene.add(this.arches, this.flower, this.comb, this.lake);
+    scene.add(this.arches, this.flower, this.comb);
+    this.lake = new Lake(scene);
   }
 
-  update({ world, dt, time, calm }: Frame): void {
+  update(frame: Frame): void {
+    this.lake.update(frame);
+    const { world, dt, calm } = frame;
     const { top, paint } = world;
     const colour = (group: THREE.Group) => {
       const { x, z } = group.position;
@@ -124,7 +116,6 @@ export class Far implements Part {
       return paint.amount[row * paint.columns + col]!;
     };
     this.petal.color.copy(this.blank).lerp(this.red, colour(this.flower));
-    this.water.color.copy(this.blank).lerp(this.jade, colour(this.lake));
     this.wax.color.copy(this.blank).lerp(this.honey, colour(this.comb));
     if (!calm && top.groove >= 0 && Math.abs(top.y - 7410) < 550)
       this.flower.rotation.y += dt * (0.5 + top.spin);
@@ -136,12 +127,6 @@ export class Far implements Part {
       const reach = 130 + this.open * 145;
       tile.position.set(reach * Math.cos(angle), 0, reach * Math.sin(angle));
       tile.rotation.y = this.open * i;
-    });
-    this.lake.children.forEach((rim, i) => {
-      if (!i) return;
-      const radius = 70 + ((i / 3 + (calm ? 0 : time * 0.2)) % 1) * 255;
-      rim.scale.set(radius, radius, 54);
-      rim.position.y = 5 * Math.sqrt(1 - (radius / 350) ** 2);
     });
     const wake = world.boss.mood === 'freed' ? 1 : clamp((world.paint.share - 0.5) / 0.5, 0, 1);
     if (Math.abs(wake - this.lastWake) > 0.01) {

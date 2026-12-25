@@ -95,7 +95,7 @@ function encounter(...ids: number[]) {
   game.start();
   const w = game.world;
   w.foes = w.foes.filter((f) => ids.includes(f.id));
-  w.stalks.length = 0;
+  w.stalks.length = w.drops.length = 0;
   return game;
 }
 

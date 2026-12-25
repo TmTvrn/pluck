@@ -441,6 +441,7 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'milestone':
     case 'comet-through':
     case 'rings-warn':
+    case 'drop':
       return 'ding';
     case 'catch':
       return 'catch';
@@ -499,6 +500,7 @@ export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
     case 'ricochet':
       return 0.22;
     case 'groove-in':
+    case 'drop':
       return 0.34;
     case 'catch':
       return event.size && event.size >= 0.95 ? 0.54 : 0.44;

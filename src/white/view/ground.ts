@@ -215,6 +215,7 @@ float noise(vec2 p) {
 float gColour;
 float gGroove;
 vec2 gGrad;
+vec2 gRise;
 vec3 gTint;
 vec2 grooveEval(vec2 p, out float inGroove) {
   vec2 grad = vec2(0.0);
@@ -250,7 +251,12 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   shore = max(shore, smoothstep(1870., 2090., vPlace.z) * (1. - smoothstep(2700., 2900., vPlace.z)));
   // The shore starts with a generous soft falloff. Concentrate that gradient
   // in a narrow rim here, leaving the steeper edges of earned pools untouched.
-  gColour = smoothstep(.065 + .20 * shore, .60 - .20 * shore, wet);
+  gColour = smoothstep(.22 + .05 * shore, .46 - .06 * shore, wet);
+  // Pigment gathers just inside the rim, as it does when a glaze runs and stops.
+  float gather = smoothstep(.34, .5, wet) * (1. - smoothstep(.5, .84, wet)) * (1. - shore);
+  vec2 at = vPlace.xz + warp * 18.;
+  gRise = vec2(paintAt(at + vec2(16., 0.)), paintAt(at + vec2(0., 16.))) - raw;
+  gRise *= smoothstep(.16, .3, wet) * (1. - smoothstep(.38, .6, wet));
 
   gGrad = grooveEval(vPlace.xz, gGroove);
 
@@ -270,10 +276,11 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   // Deep pigment settles in the trough, while the lip stays bright.
   diffuseColor.rgb *= 1. - gGroove * mix(.038, .18, gColour);
   diffuseColor.rgb *= 1. + (ragged - .5) * mix(.04, .18, gColour);
-  float edge = gColour * (1. - gColour) * 4.;`,
+  float edge = gColour * (1. - gColour) * 4.;
+  diffuseColor.rgb *= 1. - .34 * gather;`,
         normal_fragment_begin: `
   // Replace coarse triangle-interpolated groove normal with exact per-pixel analytical normal (zero saw-tooth!).
-  vec3 worldN = normalize(vec3(-(vBaseGrad.x + gGrad.x * 1.55), 1.0, -(vBaseGrad.y + gGrad.y * 1.55)));
+  vec3 worldN = normalize(vec3(-(vBaseGrad.x + gGrad.x * 1.55 + gRise.x * 3.4), 1.0, -(vBaseGrad.y + gGrad.y * 1.55 + gRise.y * 3.4)));
   normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
   nonPerturbedNormal = normal;`,
         roughnessmap_fragment: `
@@ -285,8 +292,7 @@ vec2 grooveEval(vec2 p, out float inGroove) {
     diffuseColor.rgb = mix(diffuseColor.rgb, gTint, texelRoughness.r * (1. - gColour) * .12);
   #endif`,
         emissivemap_fragment: `
-  float seam = smoothstep(.76, 1., edge);
-  totalEmissiveRadiance += gTint * edge * .66 + vec3(1., .81, .52) * seam * .46;`,
+  totalEmissiveRadiance += gTint * edge * mix(.14, .5, shore);`,
         lights_fragment_end: `
   // Elongated reflections of the studio windows. Use the actual eye ray and the large
   // surface normal so the highlights glide across the floor without glittering.

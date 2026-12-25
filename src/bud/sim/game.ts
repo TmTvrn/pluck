@@ -48,7 +48,7 @@ export class BudGame {
   constructor(seed = 11) {
     const { world } = new Game(seed);
     this.world = world;
-    world.foes.length = world.stalks.length = 0;
+    world.foes.length = world.stalks.length = world.drops.length = 0;
     world.paint.amount.fill(0);
     world.paint.share = 0;
     spread(world, 0, 0, 1000, 0.5);

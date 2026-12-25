@@ -1,6 +1,7 @@
 // The sun, the sky and the air: low warm sun, cool lilac shade, long sculptural shadows and a pearly studio glaze.
 import * as THREE from 'three';
-import { SUN_DIR } from './materials.ts';
+import { clamp } from '../../math/index.ts';
+import { SUN_DIR, TIME } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
 /** Low raking sun (~25 deg elevation) so white-on-white ridges, grooves and rings cast long sculptural shadows. */
@@ -9,6 +10,8 @@ const TOWARD_RIM = new THREE.Vector3(640, 260, 560).normalize();
 
 const AIR_BLANK = new THREE.Color('#e6e4f5');
 const AIR_AWAKE = new THREE.Color('#f3e7e0');
+/** Low over the hills, where the sun has just been. Seen when the camera looks level: the title and the flight. */
+const HORIZON = new THREE.Color('#ffc9a3');
 const BOUNCE_BLANK = new THREE.Color('#9c96c2');
 const BOUNCE_AWAKE = new THREE.Color('#c8bdd4');
 
@@ -20,7 +23,10 @@ export class Light implements Part {
   private readonly rim = new THREE.DirectionalLight('#fff2e0', 0.24);
   private readonly sky = new THREE.HemisphereLight('#cdd1ff', '#a29ac6', 0.46);
   private readonly scene: THREE.Scene;
+  private readonly dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly checked = new WeakSet<THREE.Object3D>();
+
+  private readonly looking = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.scene = scene;
@@ -41,6 +47,8 @@ export class Light implements Part {
     scene.background = AIR_BLANK.clone();
     // Keep fog well beyond the play bowl so colours in the upper half of the screen never wash pale.
     scene.fog = new THREE.Fog(AIR_BLANK, 2200, 4900);
+    this.dome = skyDome();
+    scene.add(this.dome);
     scene.environment = studio(renderer);
     scene.environmentIntensity = 0.49;
   }
@@ -71,7 +79,14 @@ export class Light implements Part {
     const air = this.scene.background as THREE.Color;
     air.copy(AIR_BLANK).lerp(AIR_AWAKE, share * 0.6);
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.copy(air);
+    const look = lens.getWorldDirection(this.looking).y;
+    const level = clamp((look + 0.62) / 0.5, 0, 1);
+    fog.color.copy(air).lerp(HORIZON, 0.5 * level);
+    this.dome.position.copy(lens.position);
+    this.dome.visible = level > 0;
+    const { uAir, uLevel } = this.dome.material.uniforms;
+    uAir!.value = air;
+    uLevel!.value = level;
     // Keep the ground below the flying top clear. The same far limit still
     // conceals the end of the drawn strip.
     fog.near =
@@ -102,6 +117,64 @@ export class Light implements Part {
       if (radius > 0 && radius < MIN_SHADOW_RADIUS) obj.castShadow = false;
     });
   }
+}
+
+/** Peach along the hills, rising through rose to a clear lilac blue, with long soft clouds lit from below. */
+function skyDome(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    uniforms: {
+      uTime: TIME,
+      uAir: { value: new THREE.Color() },
+      uLevel: { value: 0 },
+      uSun: { value: TOWARD_SUN },
+      uHorizon: { value: HORIZON },
+      uHigh: { value: new THREE.Color('#a9b4f2') },
+      uRose: { value: new THREE.Color('#f6b9cf') },
+    },
+    vertexShader: `
+varying vec3 vWay;
+void main() {
+  vWay = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+}`,
+    fragmentShader: `
+varying vec3 vWay;
+uniform float uTime, uLevel;
+uniform vec3 uAir, uSun, uHorizon, uHigh, uRose;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
+}
+void main() {
+  vec3 way = normalize(vWay);
+  float up = way.y;
+  float side = atan(way.x, -way.z);
+  float sun = max(0., dot(normalize(vec3(way.x, 0., way.z)), normalize(vec3(uSun.x, 0., uSun.z))));
+  vec3 low = mix(uAir, uHorizon, .5 * uLevel);
+  vec3 sky = mix(uHorizon, vec3(1., .80, .52), .55 * pow(sun, 3.));
+  sky = mix(sky, uRose, smoothstep(.03, .17, up));
+  sky = mix(sky, uHigh, smoothstep(.1, .42, up));
+  // Clouds: long, flat below, bright along the lower edge.
+  vec2 at = vec2(side * 5. + uTime * .006, up * 26.);
+  float body = noise(at) * .6 + noise(at * vec2(2.7, 1.9) + 9.) * .28 + noise(at * vec2(6., 3.3) - 4.) * .12;
+  float cloud = smoothstep(.52, .74, body) * smoothstep(.05, .12, up) * (1. - smoothstep(.3, .46, up));
+  sky = mix(sky, mix(vec3(1., .86, .74), vec3(1., .96, .95), smoothstep(.5, .85, body)), cloud * .8);
+  sky = mix(low, sky, smoothstep(-.02, .035, up));
+  gl_FragColor = vec4(mix(uAir, sky, uLevel), 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 20), material);
+  dome.frustumCulled = false;
+  dome.renderOrder = -100;
+  return dome;
 }
 
 /** What shines in the glaze: a bright warm sun window, a pearly overhead ribbon, and cool lilac walls. */
