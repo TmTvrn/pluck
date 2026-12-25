@@ -6,6 +6,8 @@ import { addToChain, fire, tell } from './shared.ts';
 import { hurtTop } from './hurt.ts';
 import { FOES, MOVE } from './tuning.ts';
 
+const COURIER = -109;
+
 const PLACES: readonly (readonly [Foe['kind'], number, number])[] = [
   ['pod', 180, 1760],
   ['rival', 560, 1500],
@@ -16,6 +18,7 @@ const PLACES: readonly (readonly [Foe['kind'], number, number])[] = [
   ['rival', -1100, 960],
   ['pod', -760, 1000],
   ['pod', 180, 830],
+  ['rival', -1080, 1940], // the courier
 ];
 
 export function makeFoes(): Foe[] {
@@ -64,7 +67,15 @@ function updateRival(world: World, foe: Foe, dt: number): void {
   const weight = 1 - 0.2 * foe.full;
   foe.turn -= (foe.mood === 'dizzy' ? 6 : foe.mood === 'warning' ? 36 : foe.isDrinking ? 14 : 20) * dt;
   if (foe.mood === 'idle') {
-    if (foe.full >= 0.92 && !foe.isDrinking && Math.hypot(foe.x, foe.y) > 460) {
+    if (foe.id === COURIER) {
+      // The courier avoids a fight. Chase it through the orchard, or cut it off from the meadow.
+      // Commit to the run once startled. A hit from another rival still leaves it dizzy.
+      if (away < 390 && top.down < 0 && foe.y > 1370) foe.angle = -Math.PI / 2;
+      const fleeing = foe.angle < 0;
+      const weave = Math.sin(foe.since * 4) * 66;
+      pullTo(foe, foe.home.x + weave, fleeing ? 1280 : foe.home.y, 415 * weight, dt);
+      if (foe.y < 1310 && away > 520) foe.angle = Math.PI / 2;
+    } else if (foe.full >= 0.92 && !foe.isDrinking && Math.hypot(foe.x, foe.y) > 460) {
       // Full thief carries its stolen colour slowly toward the Still so you can catch it on the way.
       pullTo(foe, 0, 0, 150, dt);
     } else if (foe.isDrinking) {
@@ -76,7 +87,7 @@ function updateRival(world: World, foe: Foe, dt: number): void {
       pullTo(foe, foe.home.x + Math.cos(around) * 80, foe.home.y + Math.sin(around) * 60, 260 * weight, dt);
     }
     const sight = foe.isDrinking ? FOES.rivalSees * 1.15 : FOES.rivalSees;
-    if (away < sight && top.down < 0 && foe.since > 0.8) {
+    if (foe.id !== COURIER && away < sight && top.down < 0 && foe.since > 0.8) {
       become(foe, 'warning');
       tell(world, 'foe-warn', foe.x, foe.y, { angle: Math.atan2(dy, dx) });
     }
@@ -217,7 +228,9 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
   addToChain(world);
   tell(world, 'foe-hit', foe.x, foe.y, { n: Math.max(0, foe.life) });
   if (foe.life > 0) return;
-  splash(world, foe.x, foe.y, FOES.release * (0.65 + 0.55 * foe.full));
+  // The courier is a cache of colour. Its larger splash wakes both banks of the pass.
+  const release = foe.id === COURIER ? FOES.release * 1.45 : FOES.release;
+  splash(world, foe.x, foe.y, release * (0.65 + 0.55 * foe.full));
   world.top.spin = Math.min(1, world.top.spin + 0.1);
   tell(world, 'foe-burst', foe.x, foe.y);
 }

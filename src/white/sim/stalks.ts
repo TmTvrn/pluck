@@ -12,6 +12,9 @@ const PLACES: readonly (readonly [number, number])[] = [
   [760, 1290],
   [1010, 1020],
   [470, 1040],
+  // Approach from above for a running start after the orchard courier.
+  [-1060, 2110],
+  [-1190, 1790],
   [-960, 900],
   [-1180, 1220],
   [-700, 1290],
