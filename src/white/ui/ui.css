@@ -277,3 +277,13 @@ body.touch .hints {
     padding: 8px;
   }
 }
+/* Two real bars so pause is independent of the installed fonts. */
+.pause::before {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 16px;
+  margin: auto;
+  border-inline: 5px solid currentColor;
+  border-radius: 2px;
+}
