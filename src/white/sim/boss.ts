@@ -115,7 +115,8 @@ function drink(world: World, away: number, dt: number): void {
   }
   if (boss.since < BOSS.drinkFor) return;
   become(boss, 'awake');
-  boss.rest = 0.7;
+  boss.rest = 0.4;
+  boss.shotRest = -1; // The first row after drinking is a single slow invitation.
   tell(world, 'boss-wake', boss.x, boss.y);
 }
 
@@ -126,13 +127,17 @@ function look(world: World, away: number, dt: number): void {
   const toTop = Math.atan2(top.y - boss.y, top.x - boss.x);
   const isLeading = boss.mood === 'warning' && (boss.act === 'shot' || boss.act === 'fan');
   const wanted = isLeading ? toTop + leadOn(world, away) : toTop;
-  boss.gaze += clamp(shortestTurn(boss.gaze, wanted), -4 * dt, 4 * dt);
+  const turn = isLeading && opening(boss) ? 8 : 4;
+  boss.gaze += clamp(shortestTurn(boss.gaze, wanted), -turn * dt, turn * dt);
 }
+
+// Before the first pellet the row timer has never been armed.
+const opening = (boss: Boss): boolean => boss.wounds === 0 && boss.shotRest < 0;
 
 /** How far round you will have gone by the time its shot gets there. */
 function leadOn({ boss, top }: World, away: number): number {
   const round = ((top.x - boss.x) * top.vy - (top.y - boss.y) * top.vx) / (away * away);
-  const speed = boss.act === 'shot' ? BOSS.shotSpeed : BOSS.fanSpeed;
+  const speed = opening(boss) ? BOSS.firstSpeed : boss.act === 'shot' ? BOSS.shotSpeed : BOSS.fanSpeed;
   const wait = Math.max(0, BOSS.warn[boss.act] - boss.since);
   return round * (wait + Math.max(0, away - boss.r) / speed) * BOSS.lead;
 }
@@ -152,6 +157,7 @@ const count = ({ shots }: World, kind: 'mote' | 'comet'): number =>
 /** What it does next. Never the same twice running, and never stacks two un-escapable threats at once. */
 function choose(world: World): BossAct | undefined {
   const { boss, top } = world;
+  if (opening(boss)) return boss.rest <= 0 ? 'shot' : undefined;
   const hasComet = count(world, 'comet') > 0;
   const cometClose = world.shots.some(
     (shot) => shot.kind === 'comet' && Math.hypot(shot.x - top.x, shot.y - top.y) < 300,
@@ -233,17 +239,20 @@ function act(world: World): void {
   boss.lanes = [boss.gaze];
   boss.isLocked = true;
   boss.shotsLeft = 1 + boss.wounds;
-  boss.shotRest = 0;
+  if (!opening(boss)) boss.shotRest = 0;
 }
 
 function fireRow(world: World, dt: number): void {
   const { boss } = world;
   if (boss.shotsLeft <= 0) return;
+  const first = opening(boss);
   boss.shotRest -= dt;
   if (boss.shotRest > 0) return;
   const lane = boss.lanes[0] ?? boss.gaze;
   const [x, y] = [boss.x + Math.cos(lane) * boss.r, boss.y + Math.sin(lane) * boss.r];
-  fire(world, 'pellet', x, y, lane, BOSS.shotSpeed);
+  fire(world, 'pellet', x, y, lane, first ? BOSS.firstSpeed : BOSS.shotSpeed);
+  // The next tell opens while the first catch is coming home.
+  if (first) boss.rest = 0.85;
   boss.shotRest = BOSS.shotGap;
   if (--boss.shotsLeft > 0) {
     tell(world, 'boss-spit', x, y, { act: 'shot', angle: lane });
