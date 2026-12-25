@@ -2,7 +2,7 @@
 // Shows torn bisque sockets where blades are lost, spin blur at high speed, and groove drop-in + velodrome banking.
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
-import { GROOVES } from '../model/index.ts';
+import { GROOVES, heightAt } from '../model/index.ts';
 import { GROOVE, MOVE } from '../sim/index.ts';
 import { INK, MINT, awake, broken, glow, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
@@ -26,6 +26,28 @@ export function bladeGeometry(): THREE.BufferGeometry {
 }
 
 const STEPS = 8;
+// In seconds, matching Game.fly's private FLIGHT.
+const FLIGHT = 2.6;
+
+function flightShadow() {
+  const geometry = new THREE.CircleGeometry(43, 32);
+  const fade = new THREE.BufferAttribute(new Float32Array(geometry.attributes.position!.count * 4), 4);
+  for (let i = 0; i < fade.count; i++) fade.setXYZW(i, 1, 1, 1, i === 0 ? 1 : 0);
+  geometry.setAttribute('color', fade);
+  const shadow = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({
+      color: INK,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  shadow.name = 'flight shadow';
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.visible = false;
+  return shadow;
+}
 
 /** All six tapered afterimages share a single dynamic buffer and draw call. */
 function bladeTrails() {
@@ -60,6 +82,9 @@ function bladeTrails() {
 }
 
 export class Hero implements Part {
+  private readonly shadow = flightShadow();
+  private readonly ivory: THREE.Mesh;
+  private landed = 1;
   private readonly trails = bladeTrails();
   private readonly body = new THREE.Group();
   private readonly spinning = new THREE.Group();
@@ -102,6 +127,7 @@ export class Hero implements Part {
       new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(56), 56),
       porcelain('#fff4e2'),
     );
+    this.ivory = ivory;
     ivory.castShadow = true;
     ivory.receiveShadow = true;
 
@@ -172,7 +198,7 @@ export class Hero implements Part {
     this.loose.frustumCulled = false;
     this.loose.count = 0;
 
-    scene.add(this.body, this.held, this.field, this.loose, this.trails.mesh);
+    scene.add(this.body, this.held, this.field, this.loose, this.trails.mesh, this.shadow);
   }
 
   update({ world, events, time, dt, calm }: Frame): void {
@@ -239,7 +265,25 @@ export class Hero implements Part {
     const dropY = (top.groove >= 0 ? -6 : 0) - this.grooveDip * 6.5;
     const bounce = Math.sin(Math.PI * this.spring) * motion;
     this.body.position.set(top.x, 2 + dropY + bounce * 31, top.y);
-    if (isDown) {
+    const flying = world.thrown >= 0;
+    if (this.shadow.visible && !flying) {
+      this.landed = 0;
+      this.lean.set(0, 0);
+    } else this.landed = Math.min(1, this.landed + dt);
+    this.shadow.visible = flying;
+    this.ivory.castShadow = this.attached.castShadow = !flying;
+    this.spinning.position.y = flying ? -25 : 0;
+    if (flying) {
+      // End-over-end about the belt, not the point. Ease out upright before impact.
+      const t = clamp(world.thrown / FLIGHT, 0, 1);
+      const arc = 4 * t * (1 - t);
+      this.body.position.y = 27 + 300 * arc;
+      const roll = calm ? 0.15 * arc : 6 * Math.PI * t * t * (3 - 2 * t);
+      this.body.rotation.set(roll, 0, 0.32 * motion * Math.sin(t * Math.PI * 2));
+      this.shadow.position.set(top.x, heightAt(top.x, top.y) + 3, top.y);
+      this.shadow.scale.setScalar(1 - 0.46 * arc);
+      this.shadow.material.opacity = 0.72 - 0.28 * arc;
+    } else if (isDown) {
       // Roll onto the belt and rock twice around the contact patch.
       const fall = Math.min(1, top.down / 0.32);
       const after = Math.max(0, top.down - 0.32);
@@ -262,6 +306,12 @@ export class Hero implements Part {
     const pop = this.snapPop * 0.16;
     const width = 1 + dashStretch + pop - bounce * 0.09;
     this.body.scale.set(width, 1 - dashStretch * 0.5 + pop + bounce * 0.24, width);
+    if (this.landed < 1) {
+      const t = this.landed;
+      const squash = motion * Math.exp(-11 * t) * Math.cos(25 * t);
+      this.body.scale.multiply(this.scale.set(1 + 0.18 * squash, 1 - 0.3 * squash, 1 + 0.18 * squash));
+      this.body.rotation.z += motion * 0.36 * Math.sin(t * 29) * Math.exp(-6 * t);
+    }
     // Flash the stone during invulnerability without ever losing the player.
     const pulse = top.safe > 0 ? motion * (1 + Math.sin(time * 24)) * 0.14 : 0;
     this.gem.scale.setScalar(1 + pulse + pop);
@@ -276,7 +326,7 @@ export class Hero implements Part {
     // Trace a short exposure backwards in time, combining spin with travel.
     // Keeping it local to this frame prevents a teleport streak when rising.
     const { mesh, xyz } = this.trails;
-    mesh.visible = rush > 0 && !calm && !isDown && bladesLeft > 0;
+    mesh.visible = !flying && rush > 0 && !calm && !isDown && bladesLeft > 0;
     mesh.material.opacity = rush * 0.85;
     let vertex = 0;
 
