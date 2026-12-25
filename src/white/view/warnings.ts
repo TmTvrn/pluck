@@ -43,22 +43,22 @@ void main() {
   float rail = mix(uHalf * ${WIDER.toFixed(1)}, uHalf, ease);
   float soft = fwidth(vAt.y) + .6;
   float dash = max(isLocked, smoothstep(.0, .08, abs(fract(vAt.x / 44. - uTime * 1.2) - .5) - .18));
-  float thick = mix(3., 5., isLocked);
+  float thick = mix(3.6, 6.2, isLocked);
   float wall = (1. - smoothstep(thick - soft, thick + soft, abs(across - rail))) * dash;
-  float rim = 1. - smoothstep(thick + 2., thick + 5., abs(across - rail));
+  float rim = 1. - smoothstep(thick + 2.5, thick + 6.5, abs(across - rail));
   float inside = 1. - smoothstep(rail - soft, rail + soft, across);
   float step_ = 64.;
   float chevron = fract((vAt.x + across * .9) / step_);
-  float mark = smoothstep(.0, .06, chevron) * (1. - smoothstep(.34, .4, chevron)) * (1. - smoothstep(rail * .62, rail * .72, across));
+  float mark = smoothstep(.0, .06, chevron) * (1. - smoothstep(.36, .42, chevron)) * (1. - smoothstep(rail * .66, rail * .76, across));
   float lit = step(floor((vAt.x + across * .9) / step_) * step_, uLock * uReach * 1.05);
-  float middle = (1. - isLocked) * (1. - smoothstep(1.5, 3., across)) * dash;
-  float alpha = max(max(wall, middle * .8), inside * isLocked * mix(.24, .5, uLock));
-  alpha = max(alpha, mark * isLocked * mix(.18, 1., lit));
-  vec3 color = mix(uColor, vec3(1., .96, .86), wall * isLocked * uLock * .5);
-  color = mix(color, uColor * .28, (rim - wall) * isLocked * .8);
-  alpha = max(alpha, rim * isLocked * .55);
-  alpha *= smoothstep(uReach, uReach * .8, vAt.x) * smoothstep(0., 60., vAt.x);
-  gl_FragColor = vec4(color, alpha * mix(.75, 1., isLocked));
+  float middle = (1. - isLocked) * (1. - smoothstep(1.8, 3.4, across)) * dash;
+  float alpha = max(max(wall, middle * .85), inside * isLocked * mix(.26, .54, uLock));
+  alpha = max(alpha, mark * isLocked * mix(.22, 1., lit));
+  vec3 color = mix(uColor, vec3(1., .97, .88), max(wall * isLocked * uLock * .55, mark * lit * .32));
+  color = mix(color, uColor * .2, (rim - wall) * mix(.45, .9, isLocked));
+  alpha = max(alpha, rim * mix(.35, .68, isLocked));
+  alpha *= smoothstep(uReach, uReach * .8, vAt.x) * smoothstep(0., 50., vAt.x);
+  gl_FragColor = vec4(color, alpha * mix(.8, 1., isLocked));
   #include <colorspace_fragment>
 }`;
 

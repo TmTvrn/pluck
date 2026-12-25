@@ -1,15 +1,73 @@
-// What bursts, splashes, and roars: porcelain shards with ring momentum, paint crowns, chain escalation, and a roaring blast beam.
+// What bursts, splashes, and roars: thick glazed porcelain shards with bright raw bisque edges,
+// paint-crown ripples, chain escalation, and a magnificent roaring blast beam pouring light and stolen colour.
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
+import { patchShader } from '../../view/materials/index.ts';
 import type { GameEvent } from '../model/index.ts';
 import { TINTS } from '../model/index.ts';
 import { BOSS } from '../sim/index.ts';
-import { MINT, TIME, TINT_COLORS, porcelain } from './materials.ts';
+import { MINT, TIME, TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 import { tintColor } from './plants.ts';
 
 const PIECES = 700;
 const RINGS = 16;
+
+/** Thick curved porcelain shard geometry: jagged broken ceramic wedge with a glazed outer face and raw broken edges. */
+function shardGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-1.1, -0.55);
+  shape.lineTo(0.25, -0.95);
+  shape.lineTo(1.25, -0.2);
+  shape.lineTo(0.85, 0.78);
+  shape.lineTo(-0.35, 0.92);
+  shape.lineTo(-1.05, 0.3);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.44,
+    bevelEnabled: true,
+    bevelSize: 0.08,
+    bevelThickness: 0.08,
+    bevelSegments: 2,
+  });
+  geo.center();
+  geo.rotateX(Math.PI / 2);
+
+  // Subtle ceramic curvature so it reads like a real broken piece of a ring or vessel.
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    pos.setY(i, y - (x * x + z * z) * 0.08);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Glazed outer face (instance colour) with fresh, bright, rough raw bisque along the broken side edges. */
+function shardMaterial(): THREE.MeshPhysicalMaterial {
+  return patchShader(awake('#ffffff'), {
+    name: 'white-porcelain-shard',
+    vertex: {
+      after: {
+        common: 'varying vec3 vShardNorm;',
+        begin_vertex: 'vShardNorm = normalize(normal);',
+      },
+    },
+    fragment: {
+      after: {
+        common: 'varying vec3 vShardNorm;',
+        roughnessmap_fragment: `
+  // Top/bottom faces carry the wet glazed colour; broken vertical side walls show fresh bright raw bisque.
+  float rawEdge = 1.0 - smoothstep(0.32, 0.68, abs(vShardNorm.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.99, 0.97, 0.92), rawEdge * 0.88);
+  roughnessFactor = mix(roughnessFactor, 0.86, rawEdge * 0.9);`,
+      },
+    },
+  });
+}
 
 const CROWN_VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -29,7 +87,6 @@ void main() {
   float r = length(vUv);
   if (r > 1.0) discard;
   float ang = atan(vUv.y, vUv.x);
-  // Organic paint crown scallops + secondary trailing ripple.
   float teeth = 0.055 * sin(ang * 11.0 + uSeed) + 0.032 * cos(ang * 19.0 - uSeed * 1.7);
   float front = 0.88 + teeth;
   float crown = smoothstep(front - 0.16, front - 0.02, r) * (1.0 - smoothstep(front - 0.01, front + 0.04, r));
@@ -40,7 +97,6 @@ void main() {
   float alpha = clamp((crown * 0.88 + ripple + droplets * 0.75) * fade, 0.0, 0.92);
   if (alpha < 0.01) discard;
 
-  // Glossy bright highlight along the leading splash rim.
   vec3 highlight = mix(uColor, vec3(1.0, 0.98, 0.94), smoothstep(front - 0.05, front, r) * 0.45);
   gl_FragColor = vec4(highlight, alpha);
   #include <colorspace_fragment>
@@ -53,7 +109,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-/** Terrifying, roaring multi-layered blast beam: blazing golden-white core, crimson shockwave edges, surging plasma rings. */
+/** Magnificent roaring blast beam: blazing golden-white core, stolen blue/violet/crimson colour pouring out, and torn plasma edges. */
 const BEAM_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform float uTime;
@@ -63,25 +119,32 @@ uniform float uCalm;
 void main() {
   float across = abs(vUv.y - 0.5) * 2.0; // 0 center, 1 outer edge
   float along = vUv.x; // 0 at mouth, 1 far end
-  float flow = along * 14.0 - uTime * mix(22.0, 7.0, uCalm);
-  float wave = 0.5 + 0.5 * sin(flow + sin(across * 9.0 + uTime * 8.0) * 1.4);
-  float crackle = 0.5 + 0.5 * sin(along * 34.0 - uTime * 36.0 + across * 12.0);
+  float speed = mix(24.0, 7.0, uCalm);
+  float flow = along * 15.0 - uTime * speed;
 
-  // Blazing core, fiery tangerine mid-band, deep crimson roaring edge.
-  float core = 1.0 - smoothstep(0.0, 0.34 + 0.06 * wave, across);
-  float mid = 1.0 - smoothstep(0.22, 0.72 + 0.08 * crackle, across);
-  float edge = 1.0 - smoothstep(0.68, 1.0, across);
+  // Torn, roaring plasma edge distortion so the beam never looks like a straight strip.
+  float tear =
+    0.11 * sin(along * 26.0 - uTime * speed * 1.3 + vUv.y * 9.0) +
+    0.06 * cos(along * 47.0 - uTime * speed * 1.9 - vUv.y * 14.0);
+  float tornAcross = across + tear * smoothstep(0.15, 0.85, across);
 
-  // Muzzle flare near the Still's mouth.
-  float muzzle = exp(-along * 7.5) * (1.0 - across * 0.6);
+  float wave = 0.5 + 0.5 * sin(flow + sin(across * 9.0 + uTime * 8.0) * 1.5);
+  float core = 1.0 - smoothstep(0.0, 0.3 + 0.06 * wave, tornAcross);
+  float mid = 1.0 - smoothstep(0.18, 0.68, tornAcross);
+  float edge = 1.0 - smoothstep(0.58, 0.96, tornAcross);
 
-  vec3 col = mix(vec3(1.0, 0.08, 0.22), vec3(1.0, 0.48, 0.12), mid);
-  col = mix(col, vec3(1.0, 0.97, 0.88), clamp(core + muzzle * 0.85, 0.0, 1.0));
-  // Boost core above 1.3 so FinalLens catches a dramatic fiery bloom halo!
-  col *= 1.0 + (core * 0.85 + muzzle * 0.9 + wave * 0.22);
+  // Stolen colour ribbons (violet, cerulean, blazing gold-crimson) surging outward inside the torrent.
+  float ribbon = 0.5 + 0.5 * sin(along * 18.0 - uTime * speed * 0.85 + vUv.y * 16.0);
+  vec3 stolenSwirl = mix(vec3(0.45, 0.2, 1.0), vec3(0.08, 0.62, 1.0), ribbon);
+  vec3 fireEdge = mix(vec3(1.0, 0.08, 0.24), stolenSwirl, smoothstep(0.35, 0.88, tornAcross) * 0.65);
 
-  float endFade = smoothstep(1.0, 0.86, along) * smoothstep(0.0, 0.03, along);
-  float alpha = clamp((edge * 0.92 + muzzle * 0.4) * endFade * uFade, 0.0, 1.0);
+  float muzzle = exp(-along * 6.5) * (1.0 - across * 0.55);
+  vec3 col = mix(fireEdge, vec3(1.0, 0.52, 0.12), mid);
+  col = mix(col, vec3(1.0, 0.98, 0.9), clamp(core + muzzle * 0.9, 0.0, 1.0));
+  col *= 1.05 + (core * 0.95 + muzzle * 1.0 + wave * 0.28);
+
+  float endFade = smoothstep(1.0, 0.84, along) * smoothstep(0.0, 0.025, along);
+  float alpha = clamp((edge * 0.94 + muzzle * 0.45) * endFade * uFade, 0.0, 1.0);
   if (alpha < 0.01) discard;
   gl_FragColor = vec4(col, alpha);
   #include <colorspace_fragment>
@@ -106,7 +169,9 @@ export class Effects implements Part {
   private readonly pieces: Piece[] = [];
   private readonly rubble: THREE.InstancedMesh;
   private readonly waves: Wave[] = [];
-  private readonly beam: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private readonly beamGroup = new THREE.Group();
+  private readonly beamMat: THREE.ShaderMaterial;
+  private readonly beamCore: THREE.Mesh<THREE.CylinderGeometry, THREE.ShaderMaterial>;
   private readonly place = new THREE.Matrix4();
   private readonly quat = new THREE.Quaternion();
   private readonly euler = new THREE.Euler();
@@ -116,10 +181,7 @@ export class Effects implements Part {
   private chainTimer = 0;
 
   constructor(scene: THREE.Scene) {
-    // Angular porcelain shard geometry (chipped ceramic fragment rather than round balls).
-    const shardGeo = new THREE.DodecahedronGeometry(1, 0);
-    shardGeo.scale(1.35, 0.55, 0.95);
-    this.rubble = new THREE.InstancedMesh(shardGeo, porcelain('#fff'), PIECES);
+    this.rubble = new THREE.InstancedMesh(shardGeometry(), shardMaterial(), PIECES);
     this.rubble.castShadow = true;
     this.rubble.frustumCulled = false;
     for (let i = 0; i < PIECES; i++) {
@@ -153,26 +215,32 @@ export class Effects implements Part {
       this.waves.push({ mesh, age: 1, lasts: 1, size: 1 });
     }
 
-    const strip = new THREE.PlaneGeometry(1200, BOSS.blastHalf * 2.15)
+    // Layered 3D roaring blast beam: wide horizontal torrent + volumetric cylindrical core.
+    this.beamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: TIME,
+        uFade: { value: 0 },
+        uCalm: { value: 0 },
+      },
+      vertexShader: BEAM_VERTEX,
+      fragmentShader: BEAM_FRAGMENT,
+    });
+    const strip = new THREE.PlaneGeometry(1200, BOSS.blastHalf * 2.3)
       .rotateX(-Math.PI / 2)
       .translate(600, 0, 0);
-    this.beam = new THREE.Mesh(
-      strip,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.NormalBlending,
-        uniforms: {
-          uTime: TIME,
-          uFade: { value: 0 },
-          uCalm: { value: 0 },
-        },
-        vertexShader: BEAM_VERTEX,
-        fragmentShader: BEAM_FRAGMENT,
-      }),
-    );
-    this.beam.visible = false;
-    scene.add(this.rubble, this.beam);
+    const ribbon = new THREE.Mesh(strip, this.beamMat);
+
+    const cyl = new THREE.CylinderGeometry(BOSS.blastHalf * 0.42, BOSS.blastHalf * 0.62, 1180, 16, 1, true)
+      .rotateZ(-Math.PI / 2)
+      .translate(590, 6, 0);
+    this.beamCore = new THREE.Mesh(cyl, this.beamMat);
+
+    this.beamGroup.add(ribbon, this.beamCore);
+    this.beamGroup.visible = false;
+    scene.add(this.rubble, this.beamGroup);
   }
 
   update(frame: Frame): void {
@@ -193,7 +261,6 @@ export class Effects implements Part {
     const scale = calm ? 0.5 : 1;
     const tint = own === undefined ? tintColor(x, y) : new THREE.Color(TINT_COLORS[TINTS[own]!]);
 
-    // Escalate burst richness on a run of hits (no numbers in the air).
     if (type === 'arc-burst' || type === 'foe-burst' || type === 'boss-hit' || type === 'boss-wound') {
       this.chain = Math.min(8, this.chain + 1);
       this.chainTimer = 2.4;
@@ -201,24 +268,24 @@ export class Effects implements Part {
     const chainBoost = 1 + this.chain * 0.14;
 
     if (type === 'arc-burst')
-      this.burst(x, y, Math.round(28 * scale * chainBoost), 12, tint, angle, ringWay * 180);
-    else if (type === 'arc-shed') this.burst(x, y, Math.round(12 * scale), 15, tint, angle, ringWay * 220);
-    else if (type === 'comet-burst') this.burst(x, y, Math.round(48 * scale), 10, tint);
+      this.burst(x, y, Math.round(28 * scale * chainBoost), 13, tint, angle, ringWay * 180);
+    else if (type === 'arc-shed') this.burst(x, y, Math.round(12 * scale), 16, tint, angle, ringWay * 220);
+    else if (type === 'comet-burst') this.burst(x, y, Math.round(48 * scale), 11, tint);
     else if (type === 'comet-hit')
-      this.burst(x, y, Math.round(6 * scale), 6, new THREE.Color(TINT_COLORS.violet));
+      this.burst(x, y, Math.round(6 * scale), 6.5, new THREE.Color(TINT_COLORS.violet));
     else if (type === 'boss-counter')
-      this.burst(x, y, Math.round(64 * scale), 11, new THREE.Color('#ffd23e'));
+      this.burst(x, y, Math.round(64 * scale), 12, new THREE.Color('#ffd23e'));
     else if (type === 'arc-crack' || type === 'arc-hit')
-      this.burst(x, y, Math.round(7 * scale), 5.5, tint, angle, ringWay * 90);
-    else if (type === 'foe-burst') this.burst(x, y, Math.round(44 * scale * chainBoost), 9.5, tint);
-    else if (type === 'foe-hit' || type === 'mote-burst') this.burst(x, y, Math.round(9 * scale), 5, tint);
-    else if (type === 'boss-hit') this.burst(x, y, Math.round(8 * scale * chainBoost), 6.5, tint);
+      this.burst(x, y, Math.round(7 * scale), 6, tint, angle, ringWay * 90);
+    else if (type === 'foe-burst') this.burst(x, y, Math.round(44 * scale * chainBoost), 10.5, tint);
+    else if (type === 'foe-hit' || type === 'mote-burst') this.burst(x, y, Math.round(9 * scale), 5.5, tint);
+    else if (type === 'boss-hit') this.burst(x, y, Math.round(8 * scale * chainBoost), 7, tint);
     else if (type === 'boss-wound' || type === 'boss-freed')
-      this.burst(x, y, Math.round(95 * scale), 14, tint);
-    else if (type === 'clash') this.burst(x, y, Math.round(12 * scale), 4.5, new THREE.Color('#ffd76a'));
-    else if (type === 'shoot') this.burst(x, y, Math.round(3 * scale), 3.5, new THREE.Color(MINT), angle);
+      this.burst(x, y, Math.round(95 * scale), 15, tint);
+    else if (type === 'clash') this.burst(x, y, Math.round(12 * scale), 5, new THREE.Color('#ffd76a'));
+    else if (type === 'shoot') this.burst(x, y, Math.round(3 * scale), 3.8, new THREE.Color(MINT), angle);
     else if (type === 'slingshot' || type === 'groove-in')
-      this.burst(x, y, Math.round(8 * scale), 4.2, new THREE.Color(MINT), angle);
+      this.burst(x, y, Math.round(8 * scale), 4.5, new THREE.Color(MINT), angle);
 
     if (type === 'bloom') this.wave(x, y, size, 0.72, tint);
     else if (type === 'boss-counter') this.wave(x, y, 420, 0.52, new THREE.Color('#ffd23e'));
@@ -246,8 +313,8 @@ export class Effects implements Part {
       const piece = this.pieces[index]!;
       const angle = away === undefined ? Math.random() * 6.28 : away + (Math.random() - 0.5) * 2.2;
       const speed = 90 + Math.random() * 380;
-      const isBig = i < Math.max(2, count * 0.18);
-      const sz = size * (isBig ? 0.95 + Math.random() * 0.6 : 0.28 + Math.random() * 0.55);
+      const isBig = i < Math.max(3, count * 0.22);
+      const sz = size * (isBig ? 1.05 + Math.random() * 0.65 : 0.32 + Math.random() * 0.5);
 
       piece.at.set(x + (Math.random() - 0.5) * 44, 14 + Math.random() * 30, y + (Math.random() - 0.5) * 44);
       piece.speed.set(
@@ -256,11 +323,10 @@ export class Effects implements Part {
         Math.sin(angle) * speed + tangZ,
       );
       piece.turn.set(4 + Math.random() * 7, 4 + Math.random() * 7, Math.random() * 6);
-      piece.scale.set(sz * (0.8 + Math.random() * 0.6), sz * (0.6 + Math.random() * 0.5), sz);
+      piece.scale.set(sz * (0.9 + Math.random() * 0.55), sz, sz * (0.85 + Math.random() * 0.5));
       piece.maxLeft = 1.6 + Math.random() * 1.5;
       piece.left = piece.maxLeft;
-      // White porcelain outside, blazing colour inside.
-      this.rubble.setColorAt(index, Math.random() < 0.42 ? new THREE.Color('#fff8f0') : color);
+      this.rubble.setColorAt(index, Math.random() < 0.35 ? new THREE.Color('#f5f0e7') : color);
     }
     this.rubble.instanceColor!.needsUpdate = true;
   }
@@ -274,10 +340,10 @@ export class Effects implements Part {
       if (shrink > 0) {
         piece.speed.y -= 1350 * dt;
         piece.at.addScaledVector(piece.speed, dt);
-        const floorY = piece.scale.y * 0.55;
+        const floorY = piece.scale.y * 0.35;
         if (piece.at.y < floorY) {
           piece.at.y = floorY;
-          piece.speed.set(piece.speed.x * 0.62, Math.abs(piece.speed.y) * 0.36, piece.speed.z * 0.62);
+          piece.speed.set(piece.speed.x * 0.62, Math.abs(piece.speed.y) * 0.34, piece.speed.z * 0.62);
         }
         euler.set(piece.turn.x * piece.left, piece.turn.y * piece.left, piece.turn.z);
         quat.setFromEuler(euler);
@@ -312,15 +378,16 @@ export class Effects implements Part {
     }
   }
 
-  /** The big one: roaring crimson-gold-white beam with muzzle flare and bloom core. */
+  /** The big one: roaring volumetric beam pouring light and stolen colour with torn edges. */
   private showBeam({ world: { boss }, time, calm }: Frame): void {
-    this.beam.visible = boss.mood === 'blasting';
-    if (!this.beam.visible) return;
-    this.beam.position.set(boss.x, 34, boss.y);
-    this.beam.rotation.y = -boss.gaze;
-    const flicker = calm ? 0 : 0.07 * Math.sin(time * 58);
-    this.beam.scale.set(Math.min(1, 0.25 + boss.since * 6), 1, 1 + flicker);
-    this.beam.material.uniforms.uFade!.value = clamp((BOSS.blastFor - boss.since) * 7, 0, 1);
-    this.beam.material.uniforms.uCalm!.value = calm ? 1 : 0;
+    this.beamGroup.visible = boss.mood === 'blasting';
+    if (!this.beamGroup.visible) return;
+    this.beamGroup.position.set(boss.x, 32, boss.y);
+    this.beamGroup.rotation.y = -boss.gaze;
+    const flicker = calm ? 0 : 0.08 * Math.sin(time * 58);
+    this.beamGroup.scale.set(Math.min(1, 0.25 + boss.since * 6), 1, 1 + flicker);
+    this.beamCore.rotation.x = time * 14;
+    this.beamMat.uniforms.uFade!.value = clamp((BOSS.blastFor - boss.since) * 7, 0, 1);
+    this.beamMat.uniforms.uCalm!.value = calm ? 1 : 0;
   }
 }
