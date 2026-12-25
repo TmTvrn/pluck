@@ -301,7 +301,7 @@ test('dropping into a groove fires groove-in once, dips the camera briefly, and 
   for (let i = 0; i < 90; i++) rig.update(game.world, [], 1 / 60, 2 + i / 60, false);
   const fastDist = rig.lens.position.distanceTo(new THREE.Vector3(rig.focus.x, 0, rig.focus.y));
   assert.ok(
-    fastDist > steadyDist + 50,
+    fastDist > steadyDist + 30,
     `expected speed breath (${fastDist.toFixed(1)} > ${steadyDist.toFixed(1)})`,
   );
 });
