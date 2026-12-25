@@ -33,7 +33,9 @@ export function updateRings(world: World, dt: number): void {
     const speed = BOSS.ringSpeeds[place]! * boss.way * (1 + 0.35 * boss.wounds);
     ring.speed += (speed - ring.speed) * (1 - Math.exp(-7 * dt));
     ring.turn = mod(ring.turn + ring.speed * dt, TAU);
-    ring.r += (BOSS.ringRadii[place]! - ring.r) * (1 - Math.exp(-4 * dt));
+    // Subtle living breath on each ring, quicker as the Still grows frightened.
+    const breath = 5 * Math.sin(world.time * (1.3 + 0.45 * boss.wounds) + place * 1.9);
+    ring.r += (BOSS.ringRadii[place]! + breath - ring.r) * (1 - Math.exp(-4 * dt));
     ring.arcs.forEach((arc, slot) => {
       arc.sinceHit += dt;
       arc.pushSpeed += (-arc.push * 420 - arc.pushSpeed * 9) * dt;
@@ -82,6 +84,8 @@ const isWholeOutside = (boss: Boss, away: number): boolean =>
 function turnRings(world: World, dt: number): void {
   const { boss } = world;
   if (!boss.wounds || !boss.rings.length || boss.mood === 'freed') return;
+  // Never reverse the shield right in the middle of a blast so gaps stay fair.
+  if (boss.mood === 'blasting' || (boss.mood === 'warning' && boss.act === 'blast')) return;
   const before = boss.turnIn;
   boss.turnIn -= dt;
   if (before > BOSS.turnWarn && boss.turnIn <= BOSS.turnWarn) tell(world, 'rings-warn', boss.x, boss.y);
@@ -123,6 +127,11 @@ export function hitArc(world: World, place: number, slot: number, damage: number
   const at = arcMiddle(boss, ring, slot);
   arc.life = Math.max(0, arc.life - damage);
   arc.pushSpeed -= 130 * damage;
+  // Ripple a smaller spring shudder into the two neighbouring arcs.
+  for (const side of [-1, 1]) {
+    const neighbour = ring.arcs[(slot + side + BOSS.arcs) % BOSS.arcs]!;
+    if (neighbour.life > 0) neighbour.pushSpeed -= 35 * damage;
+  }
   arc.sinceHit = 0;
   addToChain(world);
   const more = {

@@ -129,8 +129,6 @@ export class Hands {
     }
     let shoot = this.held.has('KeyC') || this.touchShoot || this.tappedShoot;
     let hold = this.held.has('KeyX') || this.touchHold || this.tappedHold;
-    this.tappedShoot = false;
-    this.tappedHold = false;
 
     const pad = navigator.getGamepads?.().find((each) => each?.connected);
     if (pad) {
@@ -157,8 +155,10 @@ export class Hands {
     return { x: x / length, y: y / length, shoot, hold, dash: this.isDashing };
   }
 
-  /** The simulation has acted on the last dash. */
+  /** The simulation has acted on the latest buffered taps (dash, shoot, catch). */
   spent(): void {
     this.isDashing = false;
+    this.tappedShoot = false;
+    this.tappedHold = false;
   }
 }

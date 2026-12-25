@@ -2,9 +2,9 @@
 import { clamp } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Paint, World } from '../model/index.ts';
-import { BOUNDS, START, outside } from '../model/index.ts';
+import { BOUNDS, GROOVES, GROOVE_HALF, START, outside, tintAt } from '../model/index.ts';
 import { tell } from './shared.ts';
-import { BOSS, FOES } from './tuning.ts';
+import { BOSS, FOES, MOVE } from './tuning.ts';
 
 const CELL = 32;
 /** Colour climbs this far up the banks. */
@@ -60,7 +60,7 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
     }
   if (!gained) return;
   floorCount ??= squares.reduce((sum, square) => sum + square, 0);
-  paint.share += gained / floorCount;
+  paint.share = clamp(paint.share + gained / floorCount, 0, 1);
   paint.version++;
   const tenths = Math.floor(paint.share * 10 + 1e-6);
   if (tenths <= paint.best) return;
@@ -69,9 +69,21 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
 }
 let floorCount: number | undefined;
 
-/** Colour bursting back out, and the news of it. */
+/** Colour bursting back out: flows a short arc along any groove it touches, like liquid glaze. */
 export function splash(world: World, x: number, y: number, r: number, tint?: number): void {
   spread(world, x, y, r, 1);
+  for (const groove of GROOVES) {
+    const dx = x - groove.x;
+    const dy = y - groove.y;
+    const away = Math.hypot(dx, dy);
+    if (Math.abs(away - groove.r) > r * 0.75 + GROOVE_HALF) continue;
+    const base = Math.atan2(dy, dx);
+    for (const side of [-0.26, 0.26]) {
+      const gx = groove.x + Math.cos(base + side) * groove.r;
+      const gy = groove.y + Math.sin(base + side) * groove.r;
+      spread(world, gx, gy, Math.min(130, r * 0.42), 0.75);
+    }
+  }
   tell(world, 'bloom', x, y, { size: r, ...(tint === undefined ? {} : { tint }) });
 }
 
@@ -82,6 +94,7 @@ export function updatePaint(world: World, dt: number): void {
     if (boss.since < FLOOD) spread(world, boss.x, boss.y, reach + BANK, 1.6 * dt * (1 + reach / 500));
     return;
   }
+  blessTop(world, dt);
   if (boss.mood === 'drinking') {
     // One great breath, from the far side of its bowl inward.
     const edge = BOSS.drinkFrom * (1 - (boss.since / BOSS.drinkFor) ** 1.6);
@@ -94,6 +107,38 @@ export function updatePaint(world: World, dt: number): void {
     foe.isDrinking = true;
     foe.full = Math.min(1, foe.full + 0.06 * dt);
     spread(world, foe.x, foe.y, FOES.drinks, -FOES.drinkRate * dt);
+  }
+}
+
+/** Each reclaimed colour gently helps you: red hurries, gold winds spin, green mends dash/blades, blue glides, violet lifts dashes. */
+function blessTop(world: World, dt: number): void {
+  const { top, paint } = world;
+  if (world.phase !== 'play' || top.down >= 0) return;
+  const awake = paintAt(paint, top.x, top.y);
+  if (awake < 0.35) return;
+  const tint = tintAt(top.x, top.y);
+  const speed = Math.hypot(top.vx, top.vy);
+  if (tint < 0.8 && speed > 180 && speed < MOVE.most) {
+    // Red: gentle tailwind.
+    const boost = Math.min(MOVE.most - speed, 95 * awake * dt);
+    top.vx += (top.vx / speed) * boost;
+    top.vy += (top.vy / speed) * boost;
+  } else if (tint < 1.7) {
+    // Gold: livelier spin wind-up.
+    top.spin = Math.min(1, top.spin + 0.12 * awake * dt);
+  } else if (tint < 2.6) {
+    // Green: quicker dash recovery and gentler blade magnet pull.
+    top.dashRest = Math.max(0, top.dashRest - 0.22 * awake * dt);
+  } else if (tint < 3.45 && speed > MOVE.cruise && speed < MOVE.most) {
+    // Blue: carries high-speed glide further across the glaze.
+    const glide = Math.min(MOVE.most - speed, 70 * awake * dt);
+    top.vx += (top.vx / speed) * glide;
+    top.vy += (top.vy / speed) * glide;
+  } else if (tint >= 3.45 && top.dashing > 0 && speed > 100 && speed < MOVE.most) {
+    // Violet: lifts you further out of a dash.
+    const lift = Math.min(MOVE.most - speed, 140 * awake * dt);
+    top.vx += (top.vx / speed) * lift;
+    top.vy += (top.vy / speed) * lift;
   }
 }
 
