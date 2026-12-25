@@ -12,8 +12,12 @@ test('Ground and Plants stay well within L4 draw-call budget using instanced ste
   new Ground(scene, paint);
   const plants = new Plants(scene, paint, game.world);
 
-  // 1 ground mesh + 4 instanced meshes (tufts, blossoms, stemSegments, stemBuds) = 5 total!
-  assert.equal(scene.children.length, 5, 'Ground + tufts + blossoms + instanced stem segments + buds');
+  // Ground, three kinds of stem part and their leaves. Grass and flowers come in bands, of which only the near ones are drawn.
+  const meshes: THREE.Mesh[] = [];
+  scene.traverse((part) => part instanceof THREE.Mesh && meshes.push(part));
+  const always = meshes.filter(({ frustumCulled }) => !frustumCulled);
+  assert.ok(always.length <= 5, `${always.length} are drawn wherever you are`);
+  assert.ok(meshes.length <= 28, `${meshes.length} in all`);
 
   const lens = new THREE.PerspectiveCamera();
   plants.update({

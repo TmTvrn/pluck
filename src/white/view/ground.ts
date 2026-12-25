@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { patchShader } from '../../view/materials/index.ts';
 import type { World } from '../model/index.ts';
 import { BOUNDS, GROOVES, GROOVE_HALF, START, TINTS, heightAt, tintAt } from '../model/index.ts';
-import { TIME, TINT_COLORS, porcelain } from './materials.ts';
+import { TIME, TINT_COLORS, TINT_VIAS, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
 /** How far the land goes on past the edge of play. */
@@ -179,6 +179,7 @@ function floorMaterial(paint: PaintTexture): THREE.Material {
     uniforms: {
       ...paint.uniforms,
       uTime: TIME,
+      uVias: { value: TINT_VIAS.map((via) => new THREE.Color(via)) },
       uTints: { value: TINTS.map((tint) => new THREE.Color(TINT_COLORS[tint])) },
       uGrooves: { value: grooveVecs },
     },
@@ -205,6 +206,7 @@ varying vec2 vBaseGrad;
 varying vec3 vPlace;
 uniform float uTime;
 uniform vec3 uTints[5];
+uniform vec3 uVias[4];
 uniform vec3 uGrooves[${GROOVES.length}];
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -261,7 +263,8 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   gGrad = grooveEval(vPlace.xz, gGroove);
 
   int low = int(clamp(floor(vTint), 0., 3.));
-  vec3 tint = mix(uTints[low], uTints[low + 1], smoothstep(.2, .8, vTint - float(low)));
+  float share = smoothstep(.12, .88, vTint - float(low));
+  vec3 tint = share < .5 ? mix(uTints[low], uVias[low], share * 2.) : mix(uVias[low], uTints[low + 1], share * 2. - 1.);
 
   // Each colour country has its own surface texture and movement (meadow, gold ripples, mossy mounds, blue water caustics, violet hills).
   float blueWater = smoothstep(2.4, 3.1, vTint) * (1. - smoothstep(3.5, 4.1, vTint));
@@ -274,13 +277,13 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   // Polished carved grooves catch a subtle luminous ceramic sheen and crisp trough depth without looking like rails.
   diffuseColor.rgb = mix(diffuseColor.rgb, tint, gColour);
   // Deep pigment settles in the trough, while the lip stays bright.
-  diffuseColor.rgb *= 1. - gGroove * mix(.038, .18, gColour);
+  diffuseColor.rgb *= 1. - gGroove * mix(.03, .1, gColour);
   diffuseColor.rgb *= 1. + (ragged - .5) * mix(.04, .18, gColour);
   float edge = gColour * (1. - gColour) * 4.;
   diffuseColor.rgb *= 1. - .34 * gather;`,
         normal_fragment_begin: `
   // Replace coarse triangle-interpolated groove normal with exact per-pixel analytical normal (zero saw-tooth!).
-  vec3 worldN = normalize(vec3(-(vBaseGrad.x + gGrad.x * 1.55 + gRise.x * 3.4), 1.0, -(vBaseGrad.y + gGrad.y * 1.55 + gRise.y * 3.4)));
+  vec3 worldN = normalize(vec3(-(vBaseGrad.x + gGrad.x * 1.2 + gRise.x * 3.4), 1.0, -(vBaseGrad.y + gGrad.y * 1.2 + gRise.y * 3.4)));
   normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
   nonPerturbedNormal = normal;`,
         roughnessmap_fragment: `

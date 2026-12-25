@@ -48,7 +48,6 @@ export class Words {
   private readonly used = new Set<HintKey>();
   private readonly hintedAt = new Map<HintKey, number>();
   private time = 0;
-  private colour = 0;
   private blades = 6;
   private last = '';
   private readonly place: HTMLElement;
@@ -82,7 +81,6 @@ export class Words {
     if (phase === 'play' && world.thrown < 0) {
       if (world.boss.mood !== 'freed') {
         this.time = world.phaseTime;
-        this.colour = Math.round(100 * paint.share);
         this.blades = top.blades.filter(Boolean).length;
       }
       if (intent.x || intent.y || Math.hypot(top.vx, top.vy) > 120) {
@@ -151,7 +149,7 @@ export class Words {
       const record = this.time > 0 && (!best || this.time < best);
       if (record) save('fastest', String(this.time));
       this.ending.querySelector('p')!.textContent =
-        clock(this.time) + '  ·  ' + this.blades + '/6 blades  ·  ' + this.colour + '% colour';
+        clock(this.time) + '  ·  ' + this.blades + '/6 blades  ·  ' + this.trails(world) + ' trails';
       this.ending.querySelector('small')!.textContent = record ? 'New best!' : 'Best ' + clock(best);
     }
     if (replay) this.ending.querySelector('small')!.textContent = 'Tap or press Enter to replay';
@@ -167,6 +165,13 @@ export class Words {
     this.danger.style.setProperty('--d-right', edge.right.toFixed(3));
     this.danger.style.setProperty('--d-top', edge.top.toFixed(3));
     this.danger.style.setProperty('--d-bottom', edge.bottom.toFixed(3));
+  }
+
+  /** Trails of spilled colour followed to the end, of all there are. */
+  private trails({ drops }: World): string {
+    const all = new Set(drops.map(({ trail }) => trail));
+    const open = new Set(drops.filter(({ takenAt }) => takenAt < 0).map(({ trail }) => trail));
+    return `${all.size - open.size}/${all.size}`;
   }
 
   /** Give each hint a six-second window followed by thirty quiet seconds. */

@@ -2,17 +2,20 @@
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import { TINTS, heightAt, tintAt } from '../model/index.ts';
-import { TINT_COLORS, awake } from './materials.ts';
+import { heightAt, tintAt } from '../model/index.ts';
+import { awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
 const MOST = 128;
-const R = 15;
+const R = 18;
 /** Seconds a taken one needs to reach you. */
 const LEAP = 0.24;
 
-/** Always one of the five pure ones: halfway between two they turn to mud. */
-const COLORS = TINTS.map((tint) => new THREE.Color(TINT_COLORS[tint]).lerp(new THREE.Color('#ffffff'), 0.08));
+/**
+ * Always one pure colour: halfway between two they turn to mud. What is shot at you is a round orange ball, so these are
+ * lemon and rose where the ground is gold and red, and pointed.
+ */
+const COLORS = ['#ff4f86', '#ffd21c', '#2fd06c', '#2f9cff', '#b45cff'].map((color) => new THREE.Color(color));
 
 export class Drops implements Part {
   private readonly beads: THREE.InstancedMesh;
@@ -26,7 +29,7 @@ export class Drops implements Part {
       const angle = (i / 12) * Math.PI;
       const up = -Math.cos(angle);
       const tip = Math.max(0, up);
-      return new THREE.Vector2(Math.sin(angle) * R * (1 - 0.16 * tip * tip), up * R + tip ** 5 * 5);
+      return new THREE.Vector2(Math.sin(angle) * R * (1.06 - 0.17 * tip * tip), up * R * 0.9 + tip ** 6 * 9);
     });
     const bead = patchShader(awake('#ffffff'), {
       name: 'white-drop',
@@ -65,7 +68,7 @@ void main() {
   float away = length(vAt);
   float ring = smoothstep(.62, .78, away) * (1. - smoothstep(.84, 1., away));
   // A pale ring, never a red one: red rings on the floor mean danger.
-  gl_FragColor = vec4(mix(vTint, vec3(1.), ring * .9), .55 * pow(1. - min(away, 1.), 1.2) + .6 * ring);
+  gl_FragColor = vec4(mix(vTint, vec3(1.), ring * .55), .55 * pow(1. - min(away, 1.), 1.2) + .34 * ring);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -101,9 +104,10 @@ void main() {
       const size = isHere ? 1 - 0.75 * since * since : 0;
       const [x, y] = [drop.x + (top.x - drop.x) * since * since, drop.y + (top.y - drop.y) * since * since];
       const floor = heightAt(x, y);
-      place.position.set(x, floor + 27 + 13 * nod + 46 * Math.sin(Math.PI * clamp(since, 0, 1)), y);
-      place.rotation.set(0.16 * Math.sin(time * 1.7 + i), time + i, 0.16 * Math.cos(time * 1.4 + i));
-      const squash = 1 + 0.1 * nod;
+      place.position.set(x, floor + 23 + 13 * nod + 46 * Math.sin(Math.PI * clamp(since, 0, 1)), y);
+      place.rotation.set(0.3 * Math.sin(time * 1.7 + i * 0.9), 0, 0.3 * Math.cos(time * 1.4 + i * 0.9));
+      // It wobbles as a drop does: round, then long, then flat.
+      const squash = 1 + 0.1 * nod + (calm ? 0 : 0.055 * Math.sin(time * 6.5 + i * 1.7));
       place.scale.set(size / squash, size * squash, size / squash);
       place.updateMatrix();
       this.beads.setMatrixAt(i, place.matrix);

@@ -12,6 +12,8 @@ export const TINT_COLORS: Record<Tint, string> = {
   blue: '#0d7ae8',
   violet: '#9d2be8',
 };
+/** What lies halfway from each colour to the next. Mixed straight, gold and green make mud; this way they pass through lime. */
+export const TINT_VIAS: readonly string[] = ['#ff6212', '#a3c916', '#00bdb4', '#5a4ff2'];
 export const PORCELAIN = '#f5f0e7';
 export const MINT = '#1ec492';
 export const INK = '#241638';
