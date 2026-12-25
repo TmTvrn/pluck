@@ -57,6 +57,30 @@ function grooveHeightAt(x: number, z: number): number {
   return h;
 }
 
+// Round the joins between intersecting banks before deriving normals. Filtering the heights
+// as well as the lighting keeps the silhouette smooth. Grooves are added back at full depth.
+function roundBanks(base: Float32Array, columns: number): void {
+  const weights = [1, 6, 15, 20, 15, 6, 1];
+  const temp = new Float32Array(base.length);
+  const last = base.length - columns;
+  for (let i = 0; i < base.length; i++) {
+    const row = i - (i % columns);
+    let sum = 0;
+    for (let j = -3; j <= 3; j++) {
+      sum += weights[j + 3]! * base[Math.min(row + columns - 1, Math.max(row, i + j))]!;
+    }
+    temp[i] = sum / 64;
+  }
+  for (let i = 0; i < base.length; i++) {
+    const col = i % columns;
+    let sum = 0;
+    for (let j = -3; j <= 3; j++) {
+      sum += weights[j + 3]! * temp[Math.min(last + col, Math.max(col, i + j * columns))]!;
+    }
+    base[i] = sum / 64;
+  }
+}
+
 export class Ground implements Part {
   constructor(scene: THREE.Scene, paint: PaintTexture) {
     const width = BOUNDS.x1 - BOUNDS.x0 + MARGIN * 2;
@@ -73,17 +97,25 @@ export class Ground implements Part {
     const norm = geometry.getAttribute('normal');
     const tints = new Float32Array(place.count);
     const baseGrads = new Float32Array(place.count * 2);
-    const eps = 5;
-    const baseHeight = (x: number, z: number): number => heightAt(x, z) - grooveHeightAt(x, z);
+    const columns = geometry.parameters.widthSegments + 1;
+    const base = new Float32Array(place.count);
     for (let i = 0; i < place.count; i++) {
       const x = place.getX(i);
       const z = place.getZ(i);
-      place.setY(i, heightAt(x, z));
+      const groove = grooveHeightAt(x, z);
+      base[i] = heightAt(x, z) - groove;
+      place.setY(i, groove);
       tints[i] = tintAt(x, z);
-
-      // Compute smooth base-terrain gradient (without grooves); grooves add their exact analytical normal per pixel.
-      const dhdx = (baseHeight(x + eps, z) - baseHeight(x - eps, z)) / (2 * eps);
-      const dhdz = (baseHeight(x, z + eps) - baseHeight(x, z - eps)) / (2 * eps);
+    }
+    roundBanks(base, columns);
+    const dx = width / (columns - 1);
+    const dz = depth / geometry.parameters.heightSegments;
+    for (let i = 0; i < base.length; i++) {
+      place.setY(i, place.getY(i) + base[i]!);
+      const column = i % columns;
+      const dhdx = column === 0 || column === columns - 1 ? 0 : (base[i + 1]! - base[i - 1]!) / (2 * dx);
+      const dhdz =
+        i < columns || i >= base.length - columns ? 0 : (base[i + columns]! - base[i - columns]!) / (2 * dz);
       baseGrads[i * 2] = dhdx;
       baseGrads[i * 2 + 1] = dhdz;
       const inv = 1 / Math.hypot(dhdx, 1, dhdz);
@@ -164,9 +196,11 @@ vec2 grooveEval(vec2 p, out float inGroove) {
         color_fragment: `
   // Organic domain-warped paint sample removes any grid blockiness along the waking front.
   vec2 warp = vec2(noise(vPlace.xz * .017), noise(vPlace.xz * .017 + 19.4)) - .5;
-  float raw = paintAt(vPlace.xz + warp * 44.);
+  float raw = paintAt(vPlace.xz + warp * 18.);
   float ragged = noise(vPlace.xz * .024 + warp * 1.4) * .62 + noise(vPlace.xz * .085) * .38;
-  gColour = smoothstep(ragged * .42, ragged * .42 + .24, raw);
+  // A translucent band of pigment under a smooth, hot meniscus.
+  float wet = raw + (ragged - .5) * .07;
+  gColour = smoothstep(.065, .60, wet);
 
   gGrad = grooveEval(vPlace.xz, gGroove);
 
@@ -199,7 +233,20 @@ vec2 grooveEval(vec2 p, out float inGroove) {
     // A whisper of sleeping colour rests inside the hairline cracks even on blank ground.
     diffuseColor.rgb = mix(diffuseColor.rgb, gTint, texelRoughness.r * (1. - gColour) * .12);
   #endif`,
-        emissivemap_fragment: 'totalEmissiveRadiance += gTint * edge * .48;',
+        emissivemap_fragment: `
+  float seam = smoothstep(.76, 1., edge);
+  totalEmissiveRadiance += gTint * edge * .66 + vec3(1., .81, .52) * seam * .46;`,
+        lights_fragment_end: `
+  // Elongated reflections of the studio windows. Use the actual eye ray and the large
+  // surface normal so the highlights glide across the floor without glittering.
+  vec3 skyRay = reflect(normalize(vPlace - cameraPosition), worldN);
+  float across = skyRay.x + (ragged - .5) * .012;
+  float warm = 1. - smoothstep(.0, .088, abs(across + .17));
+  float cool = 1. - smoothstep(.0, .135, abs(across - .24));
+  float thread = 1. - smoothstep(.0, .012, abs(across + .10));
+  float polish = smoothstep(.06, .44, skyRay.y) * (1. - smoothstep(.68, .94, skyRay.y));
+  reflectedLight.indirectSpecular += (vec3(1., .84, .56) * (.31 * warm + .21 * thread)
+      + vec3(.60, .70, 1.) * .22 * cool) * polish * (1. - .82 * gColour);`,
       },
     },
   });
