@@ -99,7 +99,7 @@ Shared, and anyone may add to them: your own block in `sim/tuning.ts`, a new lin
 
 ## Working together
 
-P1 and L1 each have a machine of their own; the Astra agents work in the cloud.
+P1 and L1 each have a machine of their own; the six Astra agents work in the cloud under one lead ([how](ASTRA.md#how-you-run)).
 
 **Set up, once each.** `BASE` is `claude/admiring-mccarthy-5ttrt3`.
 

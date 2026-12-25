@@ -1,10 +1,32 @@
 # Handoff to the six Astra agents
 
-**From** the director (Claude) → **To** A1 to A6
+**From** the director (Claude) → **To** Astra, the lead, and its six subagents A1 to A6
 **Repository** `TmTvrn/pluck` · **Base branch** `claude/admiring-mccarthy-5ttrt3` (not `main`: the new game is not there)
 **State** The white world plays from start to finish, is tested, and is light to draw. It is not yet beautiful, and not yet deep. That is your job.
 
 Read this page, then [`WHITE.md`](WHITE.md) for the game itself. You own your part outright: code it, model it, animate it, tune it. You are here for your taste and your engineering, so do not wait to be told the small things.
+
+## How you run
+
+**You, the chat this was pasted into, are the lead.** You spawn six subagents and give each one part: A1 to A6 below. The director (Claude) reviews and merges. Two Gemini agents, P1 and L1, are working beside you.
+
+Everyone follows the **agent kit**, and talks to each other through GitHub:
+
+1. Run `node tools/refresh-kits.mjs` once, from the project root. It fetches the kit into `kits/`, which is not in the repository. If it fails, say so and carry on. Read `kits/agent-kit/START.md`, then `guides/director.md`, `github.md`, `waiting.md` and `recovery.md`.
+2. Give each subagent its letter, this page, `WHITE.md`, the kit's `START.md` and the number of its issue. A subagent knows only what you tell it.
+3. **Each works in a folder of its own**, so that they never write over each other:
+
+   ```bash
+   git fetch origin claude/admiring-mccarthy-5ttrt3
+   git worktree add ../pluck-a1 -b white/a1 FETCH_HEAD     # one for each, a1 to a6
+   cd ../pluck-a1 && npm ci
+   ```
+
+4. **Each has one issue**, and that is where it lives: [A1 #14](https://github.com/TmTvrn/pluck/issues/14), [A2 #15](https://github.com/TmTvrn/pluck/issues/15), [A3 #16](https://github.com/TmTvrn/pluck/issues/16), [A4 #17](https://github.com/TmTvrn/pluck/issues/17), [A5 #18](https://github.com/TmTvrn/pluck/issues/18), [A6 #19](https://github.com/TmTvrn/pluck/issues/19). Claim it by name, since everybody posts from the same account: start every comment with **A1**, **A2** and so on. The overview is [#13](https://github.com/TmTvrn/pluck/issues/13).
+5. **One heavy job at a time** on a shared machine: browsers, Blender and the whole test suite go through `flock /tmp/pluck-heavy <command>`. `white-shots.mjs` does it by itself.
+6. **Images:** if only you can use GPT Image, make the pictures for your subagents. They ask, you make, and you pass on the file.
+
+**The lead's own work:** keep all six busy, settle what falls between two of them, pass on every `NEED:`, and look at each piece in the running game before it is called `READY`. Read all six issues for the director's answers whenever a piece is handed in, and at least every ten minutes. A comment wakes nobody by itself. If you cannot run six at once, start with A1, A2, A4 and A5, then A3 and A6. If you have to stop, leave a handoff on #13: what is finished, what is half done and on which branch, and the next step.
 
 ## The gap
 
@@ -91,12 +113,7 @@ Use it freely, to find out what a thing could be: turnarounds, moods, colour, or
 
 ## Working here
 
-```bash
-git fetch origin claude/admiring-mccarthy-5ttrt3
-git switch -c white/a1 FETCH_HEAD     # your own id
-npm ci
-npm run dev                           # then open /white.html
-```
+Set up as in [How you run](#how-you-run). Then `npm run dev`, and open `/white.html`.
 
 - Keys: arrows move, **C** shoot, **X** hold to catch and let go to throw, **Z** dash.
 - Pictures of fixed moments: `node scripts/white-shots.mjs fight won` writes to `captures/white`. It needs Playwright with Chromium, which is not in `package.json`: use the one on your machine.
@@ -108,7 +125,7 @@ npm run dev                           # then open /white.html
 1. Push only to `white/<your id>`. Never to `main`, which publishes the game, nor to the base. If your tool cannot push a branch, open a pull request **into the base branch**, titled `[A1] …`. Never into `main`.
 2. First comment on your issue: `CLAIMED`, and your plan in three lines. If you cannot reach the issues, put the same words in your pull request.
 3. Before you hand in, as the very last step: `npm run check` and `node --test "test/white/*.test.ts"`. Then look hard at your own pictures.
-4. Hand in often, in pieces that work: `READY <commit>`, what changed, and what you are unsure of. **Then carry on without waiting.** Fixes the director asks for come first.
+4. Hand in often, in pieces that work. The comment has `READY <commit>`, what changed, and what you are unsure of. **Then carry on without waiting.** Fixes the director asks for come first.
 5. Merge the base into your branch before each new piece. It moves fast.
 6. Need something in a file you do not own? A line starting `NEED:` on your issue. The director passes it on.
 7. The repository is public: nothing private in it.
