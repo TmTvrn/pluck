@@ -25,6 +25,8 @@ export function updateShots(world: World, dt: number): void {
   const gone = new Set<Shot>();
   for (const shot of [...world.shots]) {
     if (gone.has(shot)) continue;
+    // A winning hit clears the live list. Never resolve the remainder of its snapshot.
+    if (world.shots.length === 0) break;
     shot.age += dt;
     if (shot.kind === 'mote') hunt(world, shot, dt);
     else if (shot.kind === 'comet') loom(world, shot, dt);
@@ -60,6 +62,9 @@ function loom(world: World, shot: Shot, dt: number): void {
   turnTo(shot, Math.atan2(top.y - shot.y, top.x - shot.x), turn, eased, dt);
   const arc = arcAt(boss, shot.x, shot.y, 0);
   if (!arc) return;
+  // One knock on entry. A comet held against the glaze by rapid fire can linger for seconds.
+  const previous = arcAt(boss, shot.x - shot.vx * dt, shot.y - shot.vy * dt, 0);
+  if (previous?.ring === arc.ring && previous.slot === arc.slot) return;
   const struck = arc.ring.arcs[arc.slot]!;
   if (struck.pushSpeed < 60)
     tell(world, 'comet-through', shot.x, shot.y, { ring: arc.place, slot: arc.slot });
@@ -95,14 +100,14 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
       glance(world, shot, foe.x, foe.y);
       return true;
     }
-  if (boss.mood === 'freed') return false;
+  if (boss.mood === 'freed' || boss.wounds >= BOSS.wounds) return false;
   const arc = arcAt(boss, shot.x, shot.y, shot.r);
   if (arc) {
     // Off the outside of a ring it glances away; off the inside, back toward the middle.
     const isOutside = Math.hypot(shot.x - boss.x, shot.y - boss.y) >= arc.ring.r;
     hitArc(world, arc.place, arc.slot, damage);
     glance(world, shot, boss.x, boss.y, isOutside ? 1 : -1);
-    // A full-catch piercing throw punches straight through the gap it just broke.
+    // A piercing throw punches straight through the gap it just broke.
     if (shot.kind === 'thrown' && shot.life > 1 && arc.ring.arcs[arc.slot]!.life <= 0) {
       shot.life--;
       return false;
@@ -111,7 +116,7 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
   }
   if (Math.hypot(shot.x - boss.x, shot.y - boss.y) > boss.r + shot.r) return false;
   hitBoss(world, damage, shot.kind === 'thrown');
-  glance(world, shot, boss.x, boss.y);
+  if (boss.wounds < BOSS.wounds) glance(world, shot, boss.x, boss.y);
   return true;
 }
 

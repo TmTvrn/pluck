@@ -45,6 +45,7 @@ const SCENES = {
   blast: `paint(0, 480, 460); foesOff(); awake(1, 2); put(330, 420, 0, 0); breakTo(0); warn('blast', 1.42)`,
   hurt: `paint(0, 500, 420); foesOff(); awake(1, 2); put(0, 520, 0, 0); breakTo(0); w.world.top.blades[1] = false; warn('blast', 1.5)`,
   wound: `foesOff(); awake(0, 1); put(0, 480, 500, 0); w.world.boss.life = 1; breakTo(0); w.step(0.8, { shoot: true })`,
+  collapse: `foesOff(); awake(2, 3); put(0, 520, 0, 0); w.world.boss.life = 1; w.world.shots.push({id: w.world.nextId++, kind: 'thrown', x: 0, y: 110, vx: 0, vy: -1250, r: 13, life: 1, age: 0}); w.step(0.24, {})`,
   freed: `foesOff(); awake(2, 3); put(0, 520, 0, 0); breakTo(1); free(); w.step(2.4, {})`,
   won: `foesOff(); put(0, 640, 0, 0); free(); w.step(9, {})`,
 };
