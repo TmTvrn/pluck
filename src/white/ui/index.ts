@@ -3,4 +3,6 @@ import './ui.css';
 export { computeDanger } from './danger.ts';
 export { Hands } from './hands.ts';
 export { Words } from './words.ts';
+export { COUNTED } from './ending.ts';
+export { placeFor } from './purse.ts';
 export { preferences } from './options.ts';

@@ -202,7 +202,6 @@ body {
   rotate: 8deg;
 }
 .title p,
-.ending p,
 .ending small,
 .pause,
 dialog button {
@@ -219,7 +218,6 @@ dialog button {
   padding: 10px 18px;
 }
 .title p,
-.ending small,
 dialog .resume {
   background: #3a2350;
   color: #fffcf5;
@@ -305,9 +303,6 @@ body.touch .hints {
   bottom: max(86px, calc(66px + env(safe-area-inset-bottom)));
 }
 @media (max-width: 500px) {
-  .ending p {
-    font-size: 12px;
-  }
   .touch-pad {
     right: max(8px, env(safe-area-inset-right));
     gap: 6px;
@@ -357,10 +352,218 @@ body:not(.playing) .pause {
   bottom: max(18px, 3dvh);
 }
 .ending h2 {
-  font-size: clamp(38px, min(9vw, 11vh), 96px);
+  font-size: clamp(32px, min(7vw, 8.5vh), 76px);
 }
-.ending p,
 .ending small {
   display: inline-block;
-  margin: 8px 5px 0;
+  margin: 6px 4px 0;
+  padding: 7px 14px;
+  font-size: clamp(11px, 1.1vw, 15px);
+}
+.ending .again {
+  color: #fffcf5;
+  background: #3a2350;
+  opacity: 0;
+}
+.ending.counted .again {
+  opacity: 1;
+}
+.tally,
+.sum {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.tally div {
+  min-width: clamp(58px, 7.5vw, 104px);
+  padding: 5px 4px 7px;
+  border-radius: 18px;
+  background: #fffcf5;
+  box-shadow: 0 4px #d9c3dd;
+  line-height: 1.1;
+  opacity: 0;
+  translate: 0 26px;
+  scale: 0.7;
+  transition:
+    opacity 0.12s,
+    translate 0.28s cubic-bezier(0.2, 1.9, 0.4, 1),
+    scale 0.28s cubic-bezier(0.2, 1.9, 0.4, 1);
+}
+.tally .in {
+  opacity: 1;
+  translate: none;
+  scale: 1;
+}
+.tally b,
+.tally i,
+.tally u {
+  display: block;
+  font-weight: 400;
+  font-style: normal;
+  text-decoration: none;
+}
+.tally b {
+  font-size: clamp(15px, 1.7vw, 24px);
+}
+.tally i {
+  font-size: clamp(10px, 0.9vw, 13px);
+  color: #6b5480;
+}
+.tally u {
+  font-size: clamp(11px, 1vw, 14px);
+  color: #08785f;
+}
+.sum b {
+  font-size: clamp(26px, min(4vw, 6vh), 50px);
+  line-height: 1.1;
+}
+.sum span {
+  font-size: clamp(15px, 1.8vw, 24px);
+}
+.points,
+.pops,
+.banner,
+.sum b,
+.sum span {
+  font-weight: 400;
+  -webkit-text-stroke: 0.24em #fffaf2;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 2px #d9c3dd);
+  white-space: nowrap;
+}
+/* A glazed button that fills with colour, medal by medal. */
+.medal {
+  width: clamp(34px, 3.4vw, 48px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 4px solid #fffaf2;
+  background: #ff8b98;
+  box-shadow:
+    0 4px #d9c3dd,
+    inset 0 -4px 6px #3a235033,
+    inset 0 4px 5px #fff9;
+  scale: 0;
+  transition: scale 0.4s cubic-bezier(0.2, 2.4, 0.4, 1);
+}
+.counted .medal {
+  scale: 1;
+}
+.sum span {
+  opacity: 0;
+}
+.counted .sum span {
+  opacity: 1;
+}
+.medal[data-rank='1'] {
+  background: conic-gradient(#ed3045 50%, #ffab0f 0);
+}
+.medal[data-rank='2'] {
+  background: conic-gradient(#ed3045 25%, #ffab0f 0 50%, #1fc75a 0 75%, #1496f5 0);
+}
+.medal[data-rank='3'] {
+  background: conic-gradient(#ff3b48, #ffab0f, #1fc75a, #1496f5, #8f4bf0, #ff3b48);
+}
+
+/* Points. The badge rides along with you, its rim runs down as the combo does. */
+.points {
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50%;
+  font-size: clamp(22px, 2.6vw, 38px);
+  line-height: 1.1;
+}
+.points.counting {
+  color: #08785f;
+  scale: 1.12;
+}
+#ui .pot,
+#ui .pops {
+  inset: 0 auto auto 0;
+  transition: opacity 0.12s;
+}
+.pot {
+  display: flex;
+  align-items: center;
+  transform-origin: 0 50%;
+  filter: drop-shadow(0 3px #3a235033);
+}
+.pot b {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 18px;
+  font-weight: 400;
+  color: #fff;
+  background:
+    radial-gradient(closest-side, var(--fill) 80%, transparent 82%),
+    conic-gradient(#fffaf2 calc(var(--left) * 360deg), #3a2350 0);
+}
+.pot i {
+  margin-left: -12px;
+  padding: 2px 12px 3px 18px;
+  border-radius: 0 20px 20px 0;
+  background: #fffaf2;
+  font-size: 15px;
+  font-style: normal;
+}
+.pops {
+  z-index: 1;
+}
+.pops span {
+  position: absolute;
+  font-size: 15px;
+}
+.pops .cheer {
+  font-size: 20px;
+  color: #08785f;
+}
+.pops .paid {
+  font-size: 26px;
+  color: #08785f;
+}
+.pops .lost {
+  font-size: 26px;
+  color: #d4213a;
+}
+.banner {
+  inset: max(64px, 10%) 0 auto;
+  text-align: center;
+  font-size: clamp(20px, 2.4vw, 34px);
+  line-height: 1.1;
+  color: var(--fill);
+}
+#ui .banner {
+  transition: opacity 0.18s;
+}
+.banner b {
+  display: block;
+  font-weight: 400;
+  font-size: clamp(44px, 6.4vw, 92px);
+  -webkit-text-stroke: 0.13em #fffaf2;
+  color: #3a2350;
+}
+.banner.fall b {
+  color: #d4213a;
+  font-size: clamp(30px, 4vw, 56px);
+}
+.pause {
+  z-index: 2;
+}
+dialog button:focus-visible,
+dialog input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #0ca868;
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  #ui .place {
+    top: calc(max(18px, env(safe-area-inset-top)) + 58px);
+    right: max(14px, env(safe-area-inset-right));
+  }
 }

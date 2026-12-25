@@ -1,0 +1,112 @@
+// Teaches by doing: one short line at the moment it is useful, gone for good once you have done it. No page needed.
+import { GROOVES, HOLLOWS } from '../model/index.ts';
+import type { GameEvent, World } from '../model/index.ts';
+
+export type Lesson = 'move' | 'shoot' | 'catch' | 'throw' | 'dash' | 'whirl' | 'ram' | 'fetch' | 'spring';
+
+/** Seconds a line stays, and seconds of quiet before it may come back. */
+const SHOWS: Record<Lesson, readonly [number, number]> = {
+  move: [6, 5],
+  shoot: [6, 8],
+  catch: [4, 6],
+  throw: [9, 1],
+  dash: [5, 9],
+  whirl: [12, 2],
+  ram: [99, 0],
+  fetch: [5, 20],
+  spring: [6, 12],
+};
+
+/** Once shown, a line stays at least this long; the whirl takes a moment to get into. */
+const least = (lesson: Lesson): number => (lesson === 'whirl' ? 4 : 1.3);
+
+export class Teacher {
+  private line: Lesson | null = null;
+  private changedAt = -9;
+  private readonly learnt = new Set<Lesson>();
+  private readonly since = new Map<Lesson, number>();
+
+  has = (lesson: Lesson): boolean => this.learnt.has(lesson);
+
+  /** The line to show now, if any. */
+  update(world: World, events: readonly GameEvent[]): Lesson | null {
+    const { top } = world;
+    this.watch(world, events);
+    if (world.phase !== 'play' || world.thrown >= 0 || world.boss.mood === 'freed' || top.down >= 0)
+      return null;
+    const now = world.phaseTime;
+    let next: Lesson | null = null;
+    for (const lesson of this.useful(world))
+      if (this.mayShow(lesson, world)) {
+        next = lesson;
+        break;
+      }
+    // Long enough to be read, unless you have done it or something cannot wait.
+    const isRead = !this.line || now < this.changedAt || now - this.changedAt > least(this.line);
+    if (this.line && !isRead && !this.learnt.has(this.line) && next !== 'ram' && next !== 'throw')
+      return this.line;
+    if (next !== this.line) this.changedAt = now;
+    this.line = next;
+    return next;
+  }
+
+  private watch({ top, thrown }: World, events: readonly GameEvent[]): void {
+    if (thrown < 0 && Math.hypot(top.vx, top.vy) > 200) this.learnt.add('move');
+    for (const { type, size, n } of events) {
+      if (type === 'foe-hit' || type === 'boss-hit' || type === 'arc-hit') this.learnt.add('shoot');
+      else if (type === 'catch' || type === 'dash' || type === 'throw' || type === 'spring')
+        this.learnt.add(type);
+      else if (type === 'charged') this.learnt.add('whirl');
+      else if (type === 'blade-back') this.learnt.add('fetch');
+      else if (type === 'slingshot') {
+        this.learnt.add('dash');
+        if (size === 1 && top.ram > 0) this.learnt.add('ram');
+      } else if (type === 'hurt' && n === 0) this.since.delete('fetch');
+    }
+  }
+
+  /** What would help at this moment and is still to be learnt, most pressing first. */
+  private *useful({ top, boss, foes, shots, loose, clearedAt, time }: World): Generator<Lesson> {
+    const near = (it: { x: number; y: number }): number => Math.hypot(it.x - top.x, it.y - top.y);
+    const wants = (lesson: Lesson): boolean => !this.learnt.has(lesson);
+    if (wants('move')) return yield 'move';
+    if (wants('ram') && top.charge > 1) return yield 'ram';
+    if (wants('throw') && top.held > 0) return yield 'throw';
+    const isTheirs = ({ kind }: World['shots'][number]): boolean =>
+      kind === 'pellet' || kind === 'mote' || kind === 'comet';
+    const isShotAt = wants('catch') && shots.some((shot) => isTheirs(shot) && near(shot) < 420);
+    if (isShotAt && !this.since.has('catch')) yield 'catch';
+    if (
+      wants('dash') &&
+      foes.some(({ kind, mood, x, y }) => kind === 'rival' && mood === 'warning' && near({ x, y }) < 420)
+    )
+      yield 'dash';
+    // Once you are on your way round, nothing else distracts you until you glow.
+    if (wants('ram') && top.groove >= 0 && top.charge > 0.12) return yield 'whirl';
+    // The ram matters most of all with the Still ahead, so every groove you come by offers it.
+    if (wants('ram') && !wants('shoot') && GROOVES.some((groove) => near(groove) < groove.r + 300))
+      yield 'whirl';
+    if (isShotAt) yield 'catch';
+    if (wants('fetch') && loose.some((blade) => near(blade) < 450)) yield 'fetch';
+    const isAwake = boss.mood !== 'asleep' && boss.mood !== 'drinking';
+    if (wants('shoot') && ((isAwake && near(boss) < 760) || foes.some((foe) => near(foe) < 560)))
+      yield 'shoot';
+    if (
+      wants('spring') &&
+      HOLLOWS.some((hollow, i) => clearedAt[i]! >= 0 && time - clearedAt[i]! > 1.5 && near(hollow) < 700)
+    )
+      yield 'spring';
+    if (wants('dash') && time > 20) yield 'dash';
+  }
+
+  private mayShow(lesson: Lesson, { phaseTime: now, top }: World): boolean {
+    if (lesson === 'whirl' && top.charge > 0.12) return true;
+    const [shows, rests] = SHOWS[lesson];
+    const since = this.since.get(lesson);
+    if (since === undefined || now < since || now - since >= shows + rests) {
+      this.since.set(lesson, now);
+      return true;
+    }
+    return now - since < shows;
+  }
+}

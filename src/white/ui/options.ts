@@ -23,6 +23,7 @@ const labels = {
   KeyX: 'Catch',
   KeyZ: 'Dash',
 };
+
 const codes = Object.keys(labels) as (keyof typeof labels)[];
 const bindings = new Map<string, string>(codes.map((code) => [code, code]));
 function bind(action: string, code: string): void {
@@ -48,17 +49,18 @@ export function keyName(action: string): string {
 }
 
 type Mixer = { isMuted: boolean; toggle(): void; setVolume: (level: number) => void };
-export function preferences(root: HTMLElement, sound: Mixer, release: () => void) {
+export function preferences(root: HTMLElement, sound: Mixer, release: () => void, restart: () => void) {
   const pause = document.createElement('button');
   pause.className = 'pause';
   pause.ariaLabel = 'Pause and settings';
   const panel = document.createElement('dialog');
   panel.ariaLabel = 'Paused';
   panel.innerHTML = `<h2>Pause</h2>
+    <button class="resume">Continue</button>
+    <button class="restart">Start over</button>
     <label>Sound <input type="range" min="0" max="100" step="5"></label>
     <label>Calm motion <input type="checkbox"></label>
-    <details><summary>Change keys</summary><section></section></details>
-    <button class="resume">Continue</button>`;
+    <details><summary>Change keys</summary><section></section></details>`;
   root.append(pause, panel);
   const grid = panel.querySelector('section')!;
   const volume = panel.querySelector<HTMLInputElement>('input[type=range]')!;
@@ -108,6 +110,11 @@ export function preferences(root: HTMLElement, sound: Mixer, release: () => void
   };
   pause.onclick = toggle;
   panel.querySelector<HTMLButtonElement>('.resume')!.onclick = toggle;
+  const startOver = (): void => {
+    toggle();
+    restart();
+  };
+  panel.querySelector<HTMLButtonElement>('.restart')!.onclick = startOver;
   panel.onclose = () => {
     choosing = undefined;
     refresh();
@@ -125,7 +132,19 @@ export function preferences(root: HTMLElement, sound: Mixer, release: () => void
         if (!event.repeat) toggle();
         return;
       }
-      if (!choosing) return;
+      if (!choosing && event.code === 'KeyR') {
+        event.preventDefault();
+        if (!event.repeat) startOver();
+        return;
+      }
+      if (!choosing) {
+        const step = { ArrowUp: -1, ArrowDown: 1 }[event.code];
+        if (step) {
+          event.preventDefault();
+          walk(step);
+        }
+        return;
+      }
       event.preventDefault();
       if (
         event.repeat ||
@@ -143,8 +162,27 @@ export function preferences(root: HTMLElement, sound: Mixer, release: () => void
     },
     true,
   );
+  /** Up and down through what can be chosen, for arrows and pads. */
+  const walk = (step: number): void => {
+    const all = [...panel.querySelectorAll<HTMLElement>('button, input, summary')].filter(
+      (each) => each.offsetParent,
+    );
+    const now = all.indexOf(document.activeElement as HTMLElement);
+    all[(now + step + all.length) % all.length]!.focus();
+  };
   return {
     panel,
+    /** A gamepad in the open panel: up, down, left and right, choose, and back. */
+    steer(button: number): void {
+      const at = document.activeElement;
+      if (button === 12 || button === 13) walk(button === 12 ? -1 : 1);
+      else if (button === 1 || button === 9) toggle();
+      else if (button === 3) startOver();
+      else if (at instanceof HTMLInputElement && at.type === 'range' && (button === 14 || button === 15)) {
+        at[button === 14 ? 'stepDown' : 'stepUp'](2);
+        at.dispatchEvent(new Event('input'));
+      } else if (button === 0 && at instanceof HTMLElement) at.click();
+    },
     calm,
     toggle,
     mute() {

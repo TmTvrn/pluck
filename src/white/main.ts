@@ -5,7 +5,7 @@ import { SLOWEST, SLOWS, STOPS, pulseRumble } from './feel.ts';
 import type { Intent, World } from './model/index.ts';
 import { NO_INTENT } from './model/index.ts';
 import { Game, TICK } from './sim/index.ts';
-import { Hands, Words, preferences } from './ui/index.ts';
+import { COUNTED, Hands, Words, placeFor, preferences } from './ui/index.ts';
 import { View } from './view/index.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
@@ -20,7 +20,7 @@ let stopped = 0;
 /** Seconds left of slow motion, and how long it was. */
 let slowed = 0;
 let slowedFor = 1;
-const settings = preferences(document.querySelector('#ui')!, sound, () => hands.release());
+const settings = preferences(document.querySelector('#ui')!, sound, () => hands.release(), again);
 
 function advance(dt: number, intent: Intent, isDrawn = true): void {
   stopped -= dt;
@@ -43,7 +43,22 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
   if (isDrawn) view.draw();
   sound.update(game.world, events);
   pulseRumble(events);
-  words.update(game.world, events, intent);
+  words.update(game.world, events, placeFor(view.rig.lens));
+}
+
+/** A fresh land, and straight to the shore: no title, no loading. */
+function again(): void {
+  renew(new Game());
+  game.again();
+  hands.release();
+}
+
+function renew(next: Game): void {
+  view.renderer.dispose();
+  game = next;
+  view = new View(canvas, game.world);
+  words.again();
+  unspent = stopped = slowed = 0;
 }
 
 hands.onPress = () => {
@@ -51,10 +66,16 @@ hands.onPress = () => {
   if (settings.panel.open) return;
   const { phase, phaseTime } = game.world;
   if (phase === 'title') game.launch();
-  else if (phase === 'won' && phaseTime > 3) location.reload();
+  else if (phase === 'won' && phaseTime > COUNTED) again();
+};
+hands.onPad = (button) => {
+  if (settings.panel.open) settings.steer(button);
+  else if (button === 9 && game.world.phase === 'play') settings.toggle();
+  else if (button < 4 || button === 9) hands.onPress();
 };
 hands.onKey = (code) => {
   if (code === 'KeyM') settings.mute();
+  if (code === 'KeyR' && game.world.phase === 'won') hands.onPress();
   if (code === 'KeyP' || code === 'Escape') settings.toggle();
 };
 addEventListener('resize', () => {
@@ -83,6 +104,7 @@ declare global {
       readonly view: View;
       start(seed?: number): void;
       launch(): void;
+      again(): void;
       step(seconds: number, player?: Player, isDrawn?: boolean): void;
       read(): Intent;
       draw(): void;
@@ -99,12 +121,11 @@ function installHook(): void {
       return view;
     },
     start(seed) {
-      view.renderer.dispose();
-      game = new Game(seed);
-      view = new View(canvas, game.world);
+      renew(new Game(seed));
       game.start();
     },
     launch: () => game.launch(),
+    again,
     step(seconds, player = {}, isDrawn = false) {
       for (let t = 0; t < seconds; t += 1 / 60) {
         const intent = typeof player === 'function' ? player(game.world) : player;
