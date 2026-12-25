@@ -12,7 +12,26 @@ interface Stretch {
 }
 
 export const LAND: readonly Stretch[] = [
-  { ax: -200, ay: 2250, bx: -200, by: 2250, r: 430 }, // the shore, where you wake
+  // The long passage is open down the middle. Each hollow offers a second route round a bank.
+  { ax: 180, ay: 8700, bx: 180, by: 8700, r: 530 },
+  { ax: 180, ay: 8700, bx: 180, by: 7400, r: 292 },
+  // Poppy cup: a round hollow and a hook curling round its eastern lip.
+  { ax: -320, ay: 7410, bx: -320, by: 7410, r: 795 },
+  { ax: 180, ay: 8180, bx: 1010, by: 7530, r: 225 },
+  { ax: 1010, ay: 7530, bx: 180, by: 6440, r: 235 },
+  { ax: 180, ay: 7420, bx: 180, by: 2280, r: 280 },
+  // Honeycomb: twin lobes joined across the middle and a western bypass.
+  { ax: 465, ay: 5430, bx: 465, by: 5430, r: 798 },
+  { ax: -740, ay: 5650, bx: -740, by: 5370, r: 518 },
+  { ax: -740, ay: 5470, bx: 465, by: 5430, r: 274 },
+  { ax: -540, ay: 6920, bx: -740, by: 5650, r: 208 },
+  { ax: -740, ay: 5370, bx: -240, by: 4050, r: 245 },
+  // Fern lake: long flanks, a small eastern eye and a shortcut into the orchard.
+  { ax: -370, ay: 3540, bx: -370, by: 3540, r: 824 },
+  { ax: 720, ay: 4890, bx: 1030, by: 3610, r: 201 },
+  { ax: 1030, ay: 3610, bx: 170, by: 2680, r: 210 },
+  { ax: -710, ay: 3290, bx: -1080, by: 1940, r: 204 },
+  { ax: -200, ay: 2250, bx: -200, by: 2250, r: 430 }, // old shore at the fork
   { ax: -200, ay: 2250, bx: 520, by: 1560, r: 300 }, // the long slope
   { ax: 760, ay: 1290, bx: 760, by: 1290, r: 480 }, // the bowl, with the first groove
   { ax: 760, ay: 1290, bx: 60, by: 720, r: 250 }, // the squeeze
@@ -25,20 +44,31 @@ export const LAND: readonly Stretch[] = [
   { ax: -1080, ay: 1940, bx: -1030, by: 1240, r: 160 },
   { ax: -960, ay: 1080, bx: -420, by: 520, r: 230 },
 ];
-export const START: Vec = { x: -200, y: 2330 };
+export const START: Vec = { x: 180, y: 8800 };
 /** You come back at the last of these you touched. */
-export const RESTS: readonly Vec[] = [START, { x: 520, y: 1480 }, { x: -960, y: 1180 }, { x: 60, y: 690 }];
-export const BOUNDS = { x0: -1504, x1: 1504, y0: -1024, y1: 2816 };
+export const RESTS: readonly Vec[] = [
+  START,
+  { x: 520, y: 1480 },
+  { x: -960, y: 1180 },
+  { x: 60, y: 690 },
+  { x: 180, y: 7410 },
+  { x: 180, y: 5430 },
+  { x: 180, y: 3540 },
+  { x: -740, y: 5550 },
+  { x: -200, y: 2250 },
+];
+export const BOUNDS = { x0: -1504, x1: 1504, y0: -1024, y1: 9472 };
 
 /** How far outside the land a point is. Below 0 it is inside. */
 export function outside(x: number, y: number): number {
   let nearest = 1e9;
   for (const { ax, ay, bx, by, r } of LAND) {
+    if (y < Math.min(ay, by) - r - nearest || y > Math.max(ay, by) + r + nearest) continue;
     const dx = bx - ax;
     const dy = by - ay;
     const long = dx * dx + dy * dy;
     const t = long ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / long)) : 0;
-    nearest = Math.min(nearest, Math.hypot(x - ax - dx * t, y - ay - dy * t) - r);
+    nearest = Math.min(nearest, Math.sqrt((x - ax - dx * t) ** 2 + (y - ay - dy * t) ** 2) - r);
   }
   return nearest;
 }
@@ -51,6 +81,9 @@ export const GROOVES: readonly Groove[] = [
   { x: 760, y: 1290, r: 270 },
   { x: 0, y: 0, r: 500 },
   { x: 0, y: 0, r: 670 },
+  { x: -320, y: 7410, r: 440 },
+  { x: 465, y: 5430, r: 514 },
+  { x: -370, y: 3540, r: 480 },
 ];
 /** Half the width of the dip. */
 export const GROOVE_HALF = 40;
@@ -60,7 +93,9 @@ export const TINTS: readonly Tint[] = ['red', 'gold', 'green', 'blue', 'violet']
 /** Which colour sleeps under a point: 0 red at the shore, through to 4 violet behind the Still. Fractions lie between. */
 export function tintAt(x: number, y: number): number {
   const wander = 0.22 * Math.sin(x * 0.0031 + y * 0.0012) + 0.12 * Math.sin(y * 0.0058 - x * 0.0043);
-  return Math.max(0, Math.min(4, (2350 - y) / 700 + wander));
+  // A second rainbow winds back down to the old red fork before the blue and violet bowl.
+  const band = y < 2350 ? (2350 - y) / 700 : Math.min((y - 2350) / 595, (7410 - y) / 1935);
+  return Math.max(0, Math.min(4, band + wander));
 }
 
 /** Height of the floor, for the picture only: play is flat. */

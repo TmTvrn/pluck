@@ -151,7 +151,10 @@ export const FOE_BUILDERS: Record<Foe['kind'], FoeBuilder> = {
   },
 };
 
-const MAX_SPIKES = 64;
+// Room for all 28 thieves in the long land, even if every rival converges.
+const MAX_THIEVES = 32;
+const MAX_EYES = MAX_THIEVES * 2;
+const MAX_SPIKES = MAX_THIEVES * 4;
 const ORCHARD_THIEF = -109;
 const leaf = new THREE.OctahedronGeometry(1);
 function sprout(group: THREE.Group): void {
@@ -166,8 +169,12 @@ function sprout(group: THREE.Group): void {
 }
 
 export class Foes implements Part {
+  private readonly frustum = new THREE.Frustum();
+  // Include the longest cast shadow and start posing before crossing the frame edge.
+  private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 180);
+  private readonly live = new Set<number>();
   private readonly shown = new Map<number, FoeVisual>();
-  private readonly eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), awake(INK), MAX_SPIKES);
+  private readonly eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), awake(INK), MAX_EYES);
   private readonly spikes: THREE.InstancedMesh;
   private readonly scene: THREE.Scene;
   private readonly matrix = new THREE.Matrix4();
@@ -189,17 +196,21 @@ export class Foes implements Part {
     scene.add(this.spikes, this.eyes);
   }
 
-  update({ world, time }: Frame): void {
-    for (const [id, vis] of this.shown)
-      if (!world.foes.some((foe) => foe.id === id)) {
-        this.scene.remove(vis.group);
-        this.shown.delete(id);
-      }
-
+  update({ world, time, lens }: Frame): void {
+    this.frustum.setFromProjectionMatrix(
+      this.matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse),
+    );
+    this.live.clear();
     let spikeCount = 0;
     let eyeCount = 0;
     for (const foe of world.foes) {
+      this.live.add(foe.id);
       let vis = this.shown.get(foe.id);
+      this.bounds.center.set(foe.x, 32, foe.y);
+      if (!this.frustum.intersectsSphere(this.bounds)) {
+        if (vis) vis.group.visible = false;
+        continue;
+      }
       if (!vis) {
         const tint = tintColor(foe.home.x, foe.home.y);
         const build = FOE_BUILDERS[foe.kind] ?? FOE_BUILDERS.rival;
@@ -208,6 +219,7 @@ export class Foes implements Part {
         this.shown.set(foe.id, vis);
         this.scene.add(vis.group);
       }
+      vis.group.visible = true;
       this.pose(vis, foe, time);
 
       // The eyes ride above the liquid and pinch shut with each long gulp.
@@ -216,7 +228,7 @@ export class Foes implements Part {
       const blink = Math.max(0, Math.cos(time * 3 + foe.id)) ** 38;
       const aim = rival ? Math.atan2(world.top.y - foe.y, world.top.x - foe.x) : 0;
       const puff = vis.belly.scale.x;
-      for (let side = -1; side <= 1 && eyeCount < MAX_SPIKES; side += 2) {
+      for (let side = -1; side <= 1 && eyeCount < MAX_EYES; side += 2) {
         const angle = aim + side * (rival ? 0.58 : 0.7);
         const reach = (rival ? 17 : 21) * puff;
         this.pos.set(
@@ -243,6 +255,11 @@ export class Foes implements Part {
           this.spikes.setMatrixAt(spikeCount++, this.matrix);
         }
       }
+    }
+    for (const [id, vis] of this.shown) {
+      if (this.live.has(id)) continue;
+      this.scene.remove(vis.group);
+      this.shown.delete(id);
     }
     this.eyes.count = eyeCount;
     this.eyes.instanceMatrix.needsUpdate = true;

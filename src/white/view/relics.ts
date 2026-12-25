@@ -3,23 +3,37 @@
 import * as THREE from 'three';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import { GROOVES, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
+import { BOUNDS, GROOVES, LAND, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { TIME, TINT_COLORS, awake, broken, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
-/** Circles that once stood round each hollow: middle, how wide, how tall and thick the stone, how much of it is left. */
-const CIRCLES: readonly { x: number; y: number; r: number; tall: number; thick: number; left: number }[] = [
-  { x: 0, y: 0, r: 965, tall: 96, thick: 84, left: 0.8 },
-  { x: 0, y: 0, r: 1140, tall: 150, thick: 96, left: 0.6 },
-  { x: 760, y: 1290, r: 610, tall: 84, thick: 66, left: 0.7 },
-  { x: -960, y: 1080, r: 560, tall: 78, thick: 62, left: 0.66 },
-  { x: -200, y: 2250, r: 560, tall: 88, thick: 70, left: 0.74 },
-];
+interface Circle {
+  x: number;
+  y: number;
+  r: number;
+  tall: number;
+  thick: number;
+  /** How much of it is left standing. */
+  left: number;
+}
+/** One stood round every hollow of the land, wherever those are, and two round the greatest. */
+const HOLLOWS = LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380);
+const GREATEST = Math.max(...HOLLOWS.map(({ r }) => r));
+const CIRCLES: readonly Circle[] = HOLLOWS.flatMap(({ ax: x, ay: y, r }): Circle[] =>
+  r === GREATEST
+    ? [
+        { x, y, r: r + 125, tall: 96, thick: 84, left: 0.8 },
+        { x, y, r: r + 300, tall: 150, thick: 96, left: 0.6 },
+      ]
+    : [{ x, y, r: r + 130, tall: 84, thick: 66, left: 0.72 }],
+);
 /** Nearer than this to the floor and it could be taken for part of the game. */
 const CLEAR = 46;
-const CRYSTALS = 420;
+/** For each stretch of land this deep, so that whatever is out of the picture costs nothing. */
+const CRYSTALS = 170;
+const DEEP = 1300;
 
 /** A cut through the stone, from the inner foot up over the top to the outer foot. Across -0.5..0.5, up 0..1. */
 const CUT: readonly (readonly [number, number])[] = [
@@ -50,53 +64,62 @@ export class Relics implements Part {
   constructor(scene: THREE.Scene, paint: PaintTexture) {
     const random = seededRandom(41);
     const breaks: Break[] = [];
-    for (const mesh of buildStones(paint, random, breaks)) scene.add(mesh);
-    scene.add(buildCrystals(paint, random, breaks));
+    const [glazed, snapped] = [wakes(porcelain('#f7f1e6'), paint, true), wakes(broken(), paint, false)];
+    for (const circle of CIRCLES)
+      for (const mesh of buildStones(circle, glazed, snapped, random, breaks)) scene.add(mesh);
+    const [shape, gem] = [crystalGeometry(), crystalMaterial(paint)];
+    for (let from = BOUNDS.y0 - 200; from < BOUNDS.y1 + 200; from += DEEP)
+      scene.add(plantCrystals(shape, gem, from, random, breaks));
   }
 
   update(_frame: Frame): void {}
 }
 
-/** Toward the player the picture must stay open: anything there with floor behind it is kept low. */
+/** Toward the player the picture stays open: nothing stands where it would hide the floor behind it. */
 const isInFront = (x: number, y: number): boolean =>
   [90, 190, 300].some((back) => outside(x, y - back) < 0 || outside(x * 0.96, y - back) < 0);
 
-function buildStones(paint: PaintTexture, random: () => number, breaks: Break[]): THREE.Mesh[] {
+function buildStones(
+  circle: Circle,
+  glazed: THREE.Material,
+  snappedClay: THREE.Material,
+  random: () => number,
+  breaks: Break[],
+): THREE.Mesh[] {
   const sides: number[] = [];
   const inlay: number[] = [];
   const index: number[] = [];
   const faces: number[] = [];
-  for (const circle of CIRCLES) {
-    for (let at = random() * 0.3; at < TAU;) {
-      const long = (170 + random() * 400) / circle.r;
-      const next = at + long + (12 + random() * 60) / circle.r;
-      const isLeft = random() < circle.left;
-      if (isLeft) {
-        const points = [0, 0.25, 0.5, 0.75, 1].map((share) => {
-          const angle = at + long * share;
-          return { x: circle.x + Math.cos(angle) * circle.r, y: circle.y + Math.sin(angle) * circle.r };
-        });
-        const isClear = points.every(({ x, y }) => outside(x, y) > CLEAR + circle.thick / 2);
-        // Where another hollow's circle already stands, this one never was.
-        const isAlone = CIRCLES.every(
-          (other) =>
-            (other.x === circle.x && other.y === circle.y) ||
-            points.every(({ x, y }) => Math.hypot(x - other.x, y - other.y) > other.r + 90),
-        );
-        if (isClear && isAlone) {
-          const low = points.some(({ x, y }) => isInFront(x, y));
-          const tall = circle.tall * (low ? 0.24 : 0.7 + random() * 0.6);
-          addStone({ ...circle, tall }, at, long, random, { sides, inlay, index, faces });
-          for (const [end, way] of [
-            [points[0]!, -1],
-            [points[4]!, 1],
-          ] as const)
-            breaks.push({ ...end, tall, angle: at + (way > 0 ? long : 0) + (way * Math.PI) / 2 });
-        }
+  for (let at = random() * 0.3; at < TAU;) {
+    const long = (170 + random() * 400) / circle.r;
+    const next = at + long + (12 + random() * 60) / circle.r;
+    const isLeft = random() < circle.left;
+    if (isLeft) {
+      const points = [0, 0.25, 0.5, 0.75, 1].map((share) => {
+        const angle = at + long * share;
+        return { x: circle.x + Math.cos(angle) * circle.r, y: circle.y + Math.sin(angle) * circle.r };
+      });
+      const isClear = points.every(({ x, y }) => outside(x, y) > CLEAR + circle.thick / 2);
+      // Where another hollow's circle already stands, this one never was.
+      const isAlone = CIRCLES.every(
+        (other) =>
+          (other.x === circle.x && other.y === circle.y) ||
+          points.every(({ x, y }) => Math.hypot(x - other.x, y - other.y) > other.r + 90),
+      );
+      if (isClear && isAlone && !points.some(({ x, y }) => isInFront(x, y))) {
+        const tall = circle.tall * (0.7 + random() * 0.6);
+        addStone({ ...circle, tall }, at, long, random, { sides, inlay, index, faces });
+        for (const [end, way] of [
+          [points[0]!, -1],
+          [points[4]!, 1],
+        ] as const)
+          breaks.push({ ...end, tall, angle: at + (way > 0 ? long : 0) + (way * Math.PI) / 2 });
       }
-      at = next;
     }
+    at = next;
   }
+
+  if (!index.length) return [];
 
   const body = new THREE.BufferGeometry();
   body.setAttribute('position', new THREE.Float32BufferAttribute(sides, 3));
@@ -109,19 +132,15 @@ function buildStones(paint: PaintTexture, random: () => number, breaks: Break[])
   snapped.computeVertexNormals();
   snapped.setAttribute('uv', new THREE.Float32BufferAttribute(flatUv(faces), 2));
 
-  return [
-    new THREE.Mesh(body, wakes(porcelain('#f7f1e6'), paint, true)),
-    new THREE.Mesh(snapped, wakes(broken(), paint, false)),
-  ].map((mesh) => {
+  return [new THREE.Mesh(body, glazed), new THREE.Mesh(snapped, snappedClay)].map((mesh) => {
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
     return mesh;
   });
 }
 
 /** One length of a circle: smooth along itself, crisp across, and snapped unevenly at both ends. */
 function addStone(
-  { x: cx, y: cy, r, tall, thick }: (typeof CIRCLES)[number],
+  { x: cx, y: cy, r, tall, thick }: Circle,
   from: number,
   long: number,
   random: () => number,
@@ -245,12 +264,8 @@ function crystalGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-function buildCrystals(
-  paint: PaintTexture,
-  random: () => number,
-  breaks: readonly Break[],
-): THREE.InstancedMesh {
-  const material = patchShader(awake('#ffffff'), {
+function crystalMaterial(paint: PaintTexture): THREE.MeshPhysicalMaterial {
+  return patchShader(awake('#ffffff'), {
     name: 'white-crystal',
     uniforms: { ...paint.uniforms, uTime: TIME },
     vertex: {
@@ -283,9 +298,18 @@ function buildCrystals(
       },
     },
   });
-  const mesh = new THREE.InstancedMesh(crystalGeometry(), material, CRYSTALS);
+}
+
+/** The crystals of one stretch of land, from a line across it to the next. */
+function plantCrystals(
+  shape: THREE.BufferGeometry,
+  gem: THREE.Material,
+  from: number,
+  random: () => number,
+  breaks: readonly Break[],
+): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(shape, gem, CRYSTALS);
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
 
   let count = 0;
   const matrix = new THREE.Matrix4();
@@ -318,18 +342,18 @@ function buildCrystals(
     }
   };
   for (const each of breaks) {
-    if (random() < 0.25) continue;
+    if (each.y < from || each.y >= from + DEEP || random() < 0.25) continue;
     const [x, y] = [each.x + Math.cos(each.angle) * 26, each.y + Math.sin(each.angle) * 26];
-    const most = isInFront(x, y) ? 44 : 150;
-    cluster(x, y, Math.min(most, each.tall * (0.8 + random() * 0.7)), 4 + Math.floor(random() * 4));
+    if (isInFront(x, y)) continue;
+    cluster(x, y, Math.min(150, each.tall * (0.8 + random() * 0.7)), 4 + Math.floor(random() * 4));
   }
-  for (let tries = 0; tries < 4000 && count < CRYSTALS; tries++) {
-    const x = -1450 + random() * 2900;
-    const y = -1000 + random() * 3700;
+  for (let tries = 0; tries < 1500 && count < CRYSTALS; tries++) {
+    const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
+    const y = from + random() * DEEP;
     const out = outside(x, y);
     if (out < CLEAR + 20 || out > 250) continue;
     if (GROOVES.some((groove) => Math.hypot(x - groove.x, y - groove.y) < groove.r + 90)) continue;
-    cluster(x, y, isInFront(x, y) ? 26 + random() * 16 : 60 + random() * 90, 3 + Math.floor(random() * 4));
+    cluster(x, y, isInFront(x, y) ? 14 + random() * 10 : 60 + random() * 90, 3 + Math.floor(random() * 4));
   }
   mesh.count = count;
   return mesh;

@@ -3,33 +3,48 @@
 import * as THREE from 'three';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import { TINTS, heightAt, outside, tintAt } from '../model/index.ts';
+import { LAND, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { TIME, TINT_COLORS, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
-const MOST = 74;
-/** Families of hills: a middle, how far they spread, the tallest, how many. Tall ones only behind the play. */
-const FAMILIES: readonly (readonly [number, number, number, number, number])[] = [
-  [960, -860, 300, 330, 10],
-  [330, -1290, 260, 300, 8],
-  [-960, -860, 300, 310, 9],
-  [-400, -1290, 260, 330, 8],
-  [1380, -200, 230, 230, 7],
-  [-1400, 60, 230, 210, 7],
-  [1440, 760, 240, 160, 6],
-  [-1640, 760, 240, 160, 5],
-  [380, 960, 90, 70, 3],
-  [1230, 1960, 300, 130, 5],
-  [-1600, 2260, 260, 140, 4],
-];
+/** One family: a middle, how far it spreads, its tallest, how many. */
+interface Family {
+  x: number;
+  y: number;
+  spread: number;
+  tall: number;
+  many: number;
+}
+/** Behind every hollow the big ones crowd together, and smaller ones look over its sides. */
+const HOLLOWS: readonly (readonly Family[])[] = LAND.filter(
+  ({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380,
+).map(({ ax, ay, r }) => {
+  const big = clamp(r / 840, 0.55, 1);
+  return [
+    { at: -0.73, far: 450, tall: 330, many: 10 },
+    { at: -1.32, far: 490, tall: 300, many: 8 },
+    { at: -2.41, far: 450, tall: 310, many: 9 },
+    { at: -1.87, far: 520, tall: 330, many: 8 },
+    { at: -0.14, far: 560, tall: 230, many: 7 },
+    { at: 3.1, far: 560, tall: 210, many: 7 },
+  ].map(({ at, far, tall, many }) => ({
+    x: ax + Math.cos(at) * (r + far * big),
+    y: ay + Math.sin(at) * (r + far * big),
+    spread: 290 * big,
+    tall: tall * big,
+    many: Math.round(many * big),
+  }));
+});
 
 export class Mounds implements Part {
   private readonly calm = { value: 0 };
 
   constructor(scene: THREE.Scene, paint: PaintTexture) {
-    scene.add(build(paint, this.calm));
+    const [shape, moss] = [dome(), mossy(paint, this.calm)];
+    const random = seededRandom(77);
+    for (const families of HOLLOWS) scene.add(raise(shape, moss, families, random));
   }
 
   update({ calm }: Frame): void {
@@ -52,8 +67,8 @@ function dome(): THREE.BufferGeometry {
   return geometry;
 }
 
-function build(paint: PaintTexture, uCalm: { value: number }): THREE.InstancedMesh {
-  const material = patchShader(porcelain('#ffffff'), {
+function mossy(paint: PaintTexture, uCalm: { value: number }): THREE.MeshPhysicalMaterial {
+  return patchShader(porcelain('#ffffff'), {
     name: 'white-mounds',
     uniforms: { ...paint.uniforms, uTime: TIME, uCalm },
     vertex: {
@@ -115,21 +130,33 @@ float moundNoise(vec3 p) {
       },
     },
   });
-  const mesh = new THREE.InstancedMesh(dome(), material, MOST);
-  const random = seededRandom(77);
+}
+
+function raise(
+  shape: THREE.BufferGeometry,
+  moss: THREE.Material,
+  families: readonly Family[],
+  random: () => number,
+): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(
+    shape,
+    moss,
+    families.reduce((sum, { many }) => sum + many, 0),
+  );
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
   let count = 0;
-  for (const [mx, my, spread, tallest, many] of FAMILIES) {
-    for (let i = 0; i < many && count < MOST; i++) {
+  for (const { x: mx, y: my, spread, tall: tallest, many } of families)
+    for (let i = 0; i < many; i++) {
       for (let tries = 0; tries < 30; tries++) {
         const angle = random() * TAU;
         const away = i ? spread * (0.35 + 0.65 * Math.sqrt(random())) : 0;
         const [x, y] = [mx + Math.cos(angle) * away, my + Math.sin(angle) * away * 0.8];
         const tall = tallest * (i ? 0.34 + random() * 0.42 : 1);
         const wide = tall * (0.86 + random() * 0.4);
-        // All of it, at its fullest, stays off the floor.
+        // All of it, at its fullest, stays off the floor. Never tall in front of a floor you must see.
         if (outside(x, y) < wide + 30) continue;
+        if (tall > 36 && outside(x, y - wide - tall * 1.3) < 0) continue;
         matrix.makeRotationY(random() * TAU).scale(new THREE.Vector3(wide, tall, wide));
         matrix.setPosition(x, heightAt(x, y) - tall * 0.14, y);
         mesh.setMatrixAt(count, matrix);
@@ -141,9 +168,7 @@ float moundNoise(vec3 p) {
         break;
       }
     }
-  }
   mesh.count = count;
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
   return mesh;
 }
