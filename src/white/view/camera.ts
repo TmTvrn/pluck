@@ -40,8 +40,8 @@ export class CameraRig {
     const title = world.phase === 'title';
     const ending = boss.mood === 'freed' ? smooth(0, 5.5, boss.since) : 0;
     const fight = isFighting ? smooth(1120, 740, away) : 0;
-    const reveal = boss.mood === 'asleep' ? smooth(870, 650, away) * 0.85 : 0;
-    const freed = boss.mood === 'freed' ? smooth(1150, 760, away) * (1 - ending * 0.7) : 0;
+    const reveal = boss.mood === 'asleep' ? smooth(910, 790, away) : 0;
+    const freed = boss.mood === 'freed' ? smooth(1150, 760, away) : 0;
     const hollow = Math.max(fight, reveal, freed);
 
     const inPass = smooth(1280, 1080, away) * (1 - smooth(860, 740, away));
@@ -65,7 +65,7 @@ export class CameraRig {
     // Gently frame the nearest active foe when outside the boss fight so threats never blindside you.
     let threatX = 0;
     let threatY = 0;
-    if (fight < 0.8) {
+    if (hollow < 0.8) {
       let bestCost = 680;
       for (const foe of world.foes) {
         const dx = foe.x - top.x;
@@ -74,7 +74,7 @@ export class CameraRig {
         const urgent = foe.mood === 'warning' || foe.mood === 'charging' ? 0.78 : 1;
         if (dist * urgent < bestCost) {
           bestCost = dist * urgent;
-          const pull = (1 - dist / 680) * 0.22 * (1 - fight);
+          const pull = (1 - dist / 680) * 0.22 * (1 - hollow);
           threatX = clamp(dx * pull, -130, 130);
           threatY = clamp(dy * pull, -130, 130);
         }
@@ -82,8 +82,9 @@ export class CameraRig {
     }
 
     // Center cleanly between you and the Still during drink and fight so both stay well inside the frame.
-    const bossLean = fight * 0.5 + reveal * 0.48 + squeeze * 0.1 + freed * 0.5 + ending * 0.43;
-    const leadWeight = 1 - fight * 0.8;
+    const bossLean =
+      fight * 0.5 + reveal * 0.62 + squeeze * (1 - reveal) * 0.1 + freed * (0.64 - ending * 0.03);
+    const leadWeight = 1 - hollow * 0.8;
     const targetX = top.x + (boss.x - top.x) * bossLean + this.leadX * leadWeight + threatX;
     // Leave the lower third to the wordmark. Hold on the freed face as colour spreads.
     const targetY = title
@@ -97,7 +98,12 @@ export class CameraRig {
 
     const baseDistance = title
       ? TITLE
-      : NEAR + (FAR - NEAR) * hollow - (NEAR - SQUEEZE) * squeeze * (1 - hollow) + this.speedBreath;
+      : NEAR +
+        (FAR - NEAR) * hollow +
+        210 * reveal +
+        (240 - 145 * ending) * freed -
+        (NEAR - SQUEEZE) * squeeze * (1 - hollow) +
+        this.speedBreath;
     // Tall screens pull back slightly so the arena and nearby threats still fit across.
     const narrowBoost = this.lens.aspect < 1 ? 1 + (1 - this.lens.aspect) * (0.45 + 0.44 * hollow) : 1;
     const desiredDistance = baseDistance * narrowBoost;

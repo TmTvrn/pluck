@@ -45,3 +45,23 @@ test('the player and the heart share the combat frame from all sides on phone an
     }
   }
 });
+
+test('the tall ear clears the upper edge on reveal, release and the final smile', () => {
+  const game = new Game();
+  game.start();
+  const { world } = game;
+  const rig = new CameraRig();
+  rig.resize(16 / 9);
+  for (const [y, mood, since] of [
+    [790, 'asleep', 0],
+    [520, 'freed', 2.4],
+    [640, 'freed', 9],
+  ] as const) {
+    Object.assign(world.top, { x: 0, y });
+    Object.assign(world.boss, { mood, since });
+    for (let i = 0; i < 72; i++) rig.update(world, [], 1 / 60, i / 60, false);
+    const ear = new THREE.Vector3(0, 355, -130).project(rig.lens);
+    assert.ok(ear.y < 0.96, `ear apex at ${ear.y} in ${mood} after ${since}s`);
+    assert.ok(new THREE.Vector3(0, 0, y).project(rig.lens).y > -0.8);
+  }
+});
