@@ -7,7 +7,8 @@ import { Still } from '../../src/white/view/still.ts';
 test('Still keeps its eye in view while the mouth follows the locked lane all the way round', () => {
   const scene = new THREE.Scene();
   const still = new Still(scene);
-  const { world } = new Game(2);
+  const game = new Game(2);
+  const { world } = game;
   const { boss } = world;
   boss.mood = 'warning';
   boss.isLocked = true;
@@ -36,35 +37,41 @@ test('Still keeps its eye in view while the mouth follows the locked lane all th
   }
 });
 
-test('the sleeping eye and independently aimed mouth settle together after the title', () => {
+test('the Still flicks the top away, then falls asleep by 0.4 seconds', () => {
   const scene = new THREE.Scene();
   const still = new Still(scene);
-  const { world } = new Game(2);
+  const game = new Game(2);
+  const { world } = game;
   const frame = {
     world,
     events: [],
     time: 0,
-    dt: 0,
-    calm: true,
+    dt: 1 / 120,
+    calm: false,
     lens: new THREE.PerspectiveCamera(),
     focus: { x: 0, y: 0 },
   };
-  const height = (name: string) => scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).y;
-  world.phase = 'title';
-  world.phaseTime = 8;
+  const position = (name: string) => scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  const hand = () => position('Still hand');
+  const pupil = scene.getObjectByName('Still pupil')!;
   still.update(frame);
-  const eye = height('Still eye');
-  const mouth = height('Still mouth');
-  world.phase = 'play';
-  for (const [seconds, drop] of [
-    [0, 0],
-    [0.25, 52.5],
-    [0.5, 105],
-    [1, 105],
-  ] as const) {
-    world.phaseTime = seconds;
+  const rest = hand();
+  assert.equal(pupil.visible, false);
+  assert.ok(
+    Math.abs(position('Still eye').z - world.boss.y) < world.boss.r,
+    'the figure is in its actual hollow',
+  );
+  game.launch();
+  for (let tick = 1; tick <= 48; tick++) {
+    game.tick({ x: 0, y: 0, shoot: false, hold: false, dash: false });
+    frame.time = world.time;
     still.update(frame);
-    assert.ok(Math.abs(eye - height('Still eye') - drop) < 1e-6);
-    assert.ok(Math.abs(mouth - height('Still mouth') - drop) < 1e-6);
+    if (tick === 16) {
+      assert.ok(pupil.visible);
+      assert.ok(hand().z > rest.z + 60, 'wrist snaps toward the departing top');
+      assert.ok(hand().y > rest.y + 40);
+    }
   }
+  assert.equal(pupil.visible, false);
+  assert.ok(hand().distanceTo(rest) < 5, 'hand returns to its breathing rest pose');
 });
