@@ -176,6 +176,13 @@ export class Warnings implements Part {
       if (boss.act === 'comet' || boss.act === 'blast')
         this.circle({ x: boss.x, y: boss.y, r: 134, color, count: 5, fill: t, thick: 7 });
     }
+    // Your moment: its mouth is open for as long as this ring is lit.
+    if (boss.open > 0) {
+      const fill = boss.open / BOSS.openCaught;
+      // Outside its shield, or the shield would hide it.
+      const r = (boss.rings.at(-1)?.r ?? 74) + 60;
+      this.circle({ x: boss.x, y: boss.y, r, color: '#1ec492', count: 12, fill, thick: 9 });
+    }
     if (boss.growIn >= 0) {
       const fill = 1 - boss.growIn / BOSS.ringWarn;
       const r = BOSS.ringRadii[boss.rings.length]!;

@@ -53,6 +53,8 @@ const SCENES = {
   fight: `foesOff(); awake(1, 2); put(0, 500, 600, 0); w.step(2.6, { shoot: true })`,
   fan: `foesOff(); awake(2, 3); put(0, 500, 200, 0); warn('fan', 0.8)`,
   comet: `foesOff(); awake(1, 2); put(0, 520, 100, 0); warn('comet', 0.8)`,
+  panting: `foesOff(); awake(1, 2); put(0, 500, 640, 0); w.world.boss.plan.landing = 0; w.world.boss.rest = 9; w.step(0.6, {})`,
+  gasping: `foesOff(); awake(0, 0); put(0, 440, 640, 0); w.world.boss.plan.landing = 0; w.world.boss.plan.caught = true; w.world.boss.rest = 9; w.step(0.5, { shoot: true })`,
   winding: `foesOff(); awake(1, 2); put(0, 500, 640, 0); w.world.boss.rest = 9; w.step(0.75, {})`,
   loaded: `foesOff(); awake(1, 2); put(0, 500, 640, 0); w.world.boss.rest = 9; w.step(1.45, {})`,
   ram: `foesOff(); awake(1, 2); put(0, 500, 640, 0); w.world.boss.rest = 9; w.step(1.4, {}); w.step(0.01, { dash: true }); w.step(0.13, {})`,
@@ -109,7 +111,7 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
     const put = (x, y, vx, vy) => { const before = w.world.boss.mood; Object.assign(w.world.top, { x, y, vx, vy }); w.step(1.2, (world) => { Object.assign(world.top, { x, y, vx: 0, vy: 0, safe: 0.1 }); world.boss.mood = before === 'asleep' ? 'asleep' : 'awake'; world.boss.rest = 9; world.boss.bored = 0; world.boss.turnIn = 7; return {}; }); Object.assign(w.world.top, { x, y, vx, vy, safe: 0 }); w.world.boss.rest = 0; };
     const paint = (x, y, r) => { const p = w.world.paint; for (let i = 0; i < p.amount.length; i++) { const dx = -1504 + (i % p.columns + .5) * p.cell - x, dy = -1024 + (Math.floor(i / p.columns) + .5) * p.cell - y; p.amount[i] = Math.max(p.amount[i], Math.min(1, Math.max(0, (1 - Math.hypot(dx, dy) / r) * 2.2))); } };
     const awake = (wounds, rings) => {
-      Object.assign(w.world.boss, { mood: 'awake', wounds, full: 1 - wounds / 3, life: wounds ? 30 : rings ? 12 : 22, rest: 9 });
+      Object.assign(w.world.boss, { mood: 'awake', wounds, full: 1 - wounds / 3, life: wounds ? 30 : rings ? 12 : 72, rest: 9 });
       w.world.paint.amount.fill(0); paint(0, 0, 300); paint(260, 520, 330);
       Object.assign(w.world.top, { x: 0, y: 720 });
       w.step(rings * 1.2 + 0.4, (world) => { Object.assign(world.top, { x: 0, y: 720, vx: 0, vy: 0, safe: 0.1 }); world.boss.rest = 9; world.boss.bored = 0; return {}; });

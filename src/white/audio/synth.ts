@@ -458,6 +458,7 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'slingshot':
       return 'slingshot';
     case 'stalk':
+    case 'boss-open':
       return 'stalk';
     case 'wall':
       return event.size === 1 ? 'cupLand' : undefined;
