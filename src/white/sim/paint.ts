@@ -114,6 +114,16 @@ export function updatePaint(world: World, dt: number): void {
 function blessTop(world: World, dt: number): void {
   const { top, paint } = world;
   if (world.phase !== 'play' || top.down >= 0) return;
+  // Whirling around Poppy Cup winds the flower. Across Fern Lake a fast top skates farther.
+  if (top.groove >= 0 && GROOVES[top.groove]!.y === 7410) top.spin = Math.min(1, top.spin + 0.48 * dt);
+  if (Math.hypot(top.x + 370, top.y - 3540) < 350) {
+    const speed = Math.hypot(top.vx, top.vy);
+    if (speed > MOVE.cruise * 0.8 && speed < MOVE.most) {
+      const carry = Math.min(MOVE.most - speed, 470 * dt);
+      top.vx += (top.vx / speed) * carry;
+      top.vy += (top.vy / speed) * carry;
+    }
+  }
   const awake = paintAt(paint, top.x, top.y);
   if (awake < 0.35) return;
   const tint = tintAt(top.x, top.y);

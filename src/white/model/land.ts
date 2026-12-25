@@ -12,14 +12,19 @@ interface Stretch {
 }
 
 export const LAND: readonly Stretch[] = [
-  // The long passage is open down the middle. Each hollow offers a second route round a bank.
+  // The central passage bends with the contours. Each hollow offers a second route round a bank.
   { ax: 180, ay: 8700, bx: 180, by: 8700, r: 530 },
   { ax: 180, ay: 8700, bx: 180, by: 7400, r: 292 },
   // Poppy cup: a round hollow and a hook curling round its eastern lip.
   { ax: -320, ay: 7410, bx: -320, by: 7410, r: 795 },
   { ax: 180, ay: 8180, bx: 1010, by: 7530, r: 225 },
-  { ax: 1010, ay: 7530, bx: 180, by: 6440, r: 235 },
-  { ax: 180, ay: 7420, bx: 180, by: 2280, r: 280 },
+  { ax: 1010, ay: 7530, bx: 570, by: 6030, r: 235 },
+  { ax: 180, ay: 7470, bx: -398, by: 6500, r: 245 },
+  { ax: -398, ay: 6500, bx: 465, by: 5430, r: 260 },
+  { ax: 100, ay: 5550, bx: 590, by: 4530, r: 225 },
+  { ax: 590, ay: 4530, bx: -370, by: 3540, r: 240 },
+  { ax: 240, ay: 3870, bx: -310, by: 2860, r: 242 },
+  { ax: -310, ay: 2860, bx: 180, by: 2280, r: 310 },
   // Honeycomb: twin lobes joined across the middle and a western bypass.
   { ax: 465, ay: 5430, bx: 465, by: 5430, r: 798 },
   { ax: -740, ay: 5650, bx: -740, by: 5370, r: 518 },
@@ -29,7 +34,7 @@ export const LAND: readonly Stretch[] = [
   // Fern lake: long flanks, a small eastern eye and a shortcut into the orchard.
   { ax: -370, ay: 3540, bx: -370, by: 3540, r: 824 },
   { ax: 720, ay: 4890, bx: 1030, by: 3610, r: 201 },
-  { ax: 1030, ay: 3610, bx: 170, by: 2680, r: 210 },
+  { ax: 1030, ay: 3610, bx: 475, by: 2480, r: 210 },
   { ax: -710, ay: 3290, bx: -1080, by: 1940, r: 204 },
   { ax: -200, ay: 2250, bx: -200, by: 2250, r: 430 }, // old shore at the fork
   { ax: -200, ay: 2250, bx: 520, by: 1560, r: 300 }, // the long slope

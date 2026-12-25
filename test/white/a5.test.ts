@@ -75,7 +75,7 @@ test('break the courier beside the twin ribs to recover blades, but not back at 
   }
 });
 
-test('three open hollows have distinct countries, defended grooves and a clear line from the new shore', () => {
+test('three open hollows have distinct countries, defended grooves and a winding route from the new shore', () => {
   const { world } = new Game();
   const hollows = GROOVES.filter((g) => g.y > 3000);
   assert.deepEqual(
@@ -90,6 +90,22 @@ test('three open hollows have distinct countries, defended grooves and a clear l
       assert.ok(outside(g.x + g.r * Math.cos(a), g.y + g.r * Math.sin(a)) < -120);
     }
   }
-  for (let y = START.y; y >= 1840; y -= 20) assert.ok(outside(START.x, y) < -80);
+  assert.ok(outside(START.x, 6500) > 0);
+  const route = [
+    START,
+    { x: 180, y: 7470 },
+    { x: -398, y: 6500 },
+    { x: 465, y: 5430 },
+    { x: 590, y: 4530 },
+    { x: -370, y: 3540 },
+    { x: -310, y: 2860 },
+    { x: 180, y: 2280 },
+  ];
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1]!,
+      b = route[i]!;
+    for (let n = 0; n <= 50; n++)
+      assert.ok(outside(a.x + ((b.x - a.x) * n) / 50, a.y + ((b.y - a.y) * n) / 50) < -80);
+  }
   for (const f of [...world.foes, ...world.stalks]) assert.ok(outside(f.x, f.y) < -30);
 });

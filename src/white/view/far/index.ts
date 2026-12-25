@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp } from '../../../math/index.ts';
-import { TINTS, heightAt } from '../../model/index.ts';
-import { PORCELAIN, TINT_COLORS, porcelain } from '../materials.ts';
+import { BOUNDS, TINTS, heightAt } from '../../model/index.ts';
+import { awake, PORCELAIN, TINT_COLORS, porcelain } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
 
 export class Far implements Part {
@@ -13,6 +13,16 @@ export class Far implements Part {
   private readonly blank = new THREE.Color(PORCELAIN);
   private readonly tempColor = new THREE.Color();
   private lastWake = -1;
+  private readonly flower = new THREE.Group();
+  private readonly comb = new THREE.Group();
+  private readonly lake = new THREE.Group();
+  private readonly petal = awake(PORCELAIN);
+  private readonly wax = awake(PORCELAIN);
+  private readonly water = awake(PORCELAIN);
+  private readonly honey = new THREE.Color('#ffac14');
+  private readonly red = new THREE.Color('#eb1741');
+  private readonly jade = new THREE.Color('#00af91');
+  private open = 0;
 
   constructor(scene: THREE.Scene) {
     const tints = TINTS.map((t) => new THREE.Color(TINT_COLORS[t]));
@@ -70,10 +80,69 @@ export class Far implements Part {
       }
     });
     this.arches.instanceMatrix.needsUpdate = true;
-    scene.add(this.arches);
+    // Shallow inlays sit below the top and bolts. Each answers the action in its hollow.
+    this.flower.position.set(-320, 4, 7410);
+    const petal = new THREE.SphereGeometry(1, 18, 9);
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5;
+      const leaf = new THREE.Mesh(petal, this.petal);
+      leaf.scale.set(132, 6, 61);
+      leaf.position.set(150 * Math.cos(a), i % 2, 150 * Math.sin(a));
+      leaf.rotation.y = -a;
+      this.flower.add(leaf);
+    }
+    const seed = new THREE.Mesh(petal, this.wax);
+    seed.scale.set(63, 10, 63);
+    this.flower.add(seed);
+    this.comb.position.set(465, 4, 5430);
+    const cell = new THREE.CylinderGeometry(68, 73, 9, 6);
+    for (let i = 0; i < 7; i++) {
+      const a = (i * Math.PI) / 3;
+      const tile = new THREE.Mesh(cell, this.wax);
+      if (i) tile.position.set(130 * Math.cos(a), 0, 130 * Math.sin(a));
+      this.comb.add(tile);
+    }
+    this.lake.position.set(-370, 3, 3540);
+    this.water.roughness = 0.06;
+    const pool = new THREE.Mesh(petal, this.water);
+    pool.scale.set(350, 5, 350);
+    this.lake.add(pool);
+    for (let i = 0; i < 3; i++) {
+      const ripple = new THREE.Mesh(new THREE.TorusGeometry(1, 0.018, 5, 52), porcelain(PORCELAIN));
+      ripple.rotation.x = Math.PI / 2;
+      this.lake.add(ripple);
+    }
+    scene.add(this.arches, this.flower, this.comb, this.lake);
   }
 
-  update({ world }: Frame): void {
+  update({ world, dt, time, calm }: Frame): void {
+    const { top, paint } = world;
+    const colour = (group: THREE.Group) => {
+      const { x, z } = group.position;
+      const col = Math.floor((x - BOUNDS.x0) / paint.cell);
+      const row = Math.floor((z - BOUNDS.y0) / paint.cell);
+      return paint.amount[row * paint.columns + col]!;
+    };
+    this.petal.color.copy(this.blank).lerp(this.red, colour(this.flower));
+    this.water.color.copy(this.blank).lerp(this.jade, colour(this.lake));
+    this.wax.color.copy(this.blank).lerp(this.honey, colour(this.comb));
+    if (!calm && top.groove >= 0 && Math.abs(top.y - 7410) < 550)
+      this.flower.rotation.y += dt * (0.5 + top.spin);
+    const broken = !world.foes.some((f) => f.id === -116);
+    this.open += ((broken ? 1 : 0) - this.open) * (calm ? 1 : 1 - Math.exp(-5 * dt));
+    this.comb.children.forEach((tile, i) => {
+      if (!i) return;
+      const angle = (i * Math.PI) / 3;
+      const reach = 130 + this.open * 145;
+      tile.position.set(reach * Math.cos(angle), 0, reach * Math.sin(angle));
+      tile.rotation.y = this.open * i;
+    });
+    this.lake.children.forEach((rim, i) => {
+      if (!i) return;
+      const radius = 70 + ((i / 3 + (calm ? 0 : time * 0.2)) % 1) * 255;
+      rim.scale.set(radius, radius, 54);
+      rim.position.y = 5 * Math.sqrt(1 - (radius / 350) ** 2);
+    });
     const wake = world.boss.mood === 'freed' ? 1 : clamp((world.paint.share - 0.5) / 0.5, 0, 1);
     if (Math.abs(wake - this.lastWake) > 0.01) {
       this.lastWake = wake;

@@ -25,7 +25,7 @@ const PLACES: readonly (readonly [Foe['kind'], number, number])[] = [
   ['rival', -320, 7420],
   ['pod', -850, 7150],
   ['pod', 1000, 7520],
-  ['rival', 610, 7000],
+  ['rival', 850, 7000],
   // Honeycomb: crossfire from opposite lobes.
   ['pod', 660, 5960],
   ['pod', 1050, 5340],
@@ -254,6 +254,11 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
   splash(world, foe.x, foe.y, release * (0.65 + 0.55 * foe.full));
   world.top.spin = Math.min(1, world.top.spin + 0.1);
   tell(world, 'foe-burst', foe.x, foe.y);
+  // The sentry's last cell splits open and releases the honey stored inside the comb.
+  if (foe.id === -116) {
+    splash(world, 465, 5430, 590);
+    world.top.dashRest = 0;
+  }
   // Catch the courier as it passes the twin stone ribs. Its hoard makes the top whole again.
   if (foe.id === COURIER && Math.hypot(foe.x + 1080, foe.y - 1730) < 143 && world.top.down < 0) {
     const { top } = world;
