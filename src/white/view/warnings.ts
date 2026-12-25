@@ -31,7 +31,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x * uSize.x, position.y, position.z * uSize.y, 1.);
 }`;
 
-/** Rails that close in to the true width while it aims; then solid walls, and chevrons lighting one by one until it comes. */
+/** Closing guide dashes while aiming; once locked, larger fewer bold chevrons run alone (never train-track rails). */
 const LANE = /* glsl */ `
 varying vec2 vAt;
 uniform vec3 uColor;
@@ -41,24 +41,36 @@ void main() {
   float isLocked = step(.0001, uLock);
   float ease = 1. - (1. - uAim) * (1. - uAim);
   float rail = mix(uHalf * ${WIDER.toFixed(1)}, uHalf, ease);
-  float soft = fwidth(vAt.y) + .6;
-  float dash = max(isLocked, smoothstep(.0, .08, abs(fract(vAt.x / 44. - uTime * 1.2) - .5) - .18));
-  float thick = mix(3.6, 6.2, isLocked);
-  float wall = (1. - smoothstep(thick - soft, thick + soft, abs(across - rail))) * dash;
-  float rim = 1. - smoothstep(thick + 2.5, thick + 6.5, abs(across - rail));
+  float soft = fwidth(vAt.y) + .65;
+
+  // Delicate closing guide dashes while aiming; completely gone once locked so lanes never look like train tracks.
+  float dash = smoothstep(.0, .08, abs(fract(vAt.x / 52. - uTime * 1.1) - .5) - .2);
+  float guide = (1. - isLocked) * (1. - smoothstep(2.4 - soft, 2.4 + soft, abs(across - rail))) * dash;
+  float guideRim = (1. - isLocked) * (1. - smoothstep(4.8, 7.2, abs(across - rail))) * dash;
+
+  // Soft translucent tint showing the exact harm width once locked.
   float inside = 1. - smoothstep(rail - soft, rail + soft, across);
-  float step_ = 64.;
-  float chevron = fract((vAt.x + across * .9) / step_);
-  float mark = smoothstep(.0, .06, chevron) * (1. - smoothstep(.36, .42, chevron)) * (1. - smoothstep(rail * .66, rail * .76, across));
-  float lit = step(floor((vAt.x + across * .9) / step_) * step_, uLock * uReach * 1.05);
-  float middle = (1. - isLocked) * (1. - smoothstep(1.8, 3.4, across)) * dash;
-  float alpha = max(max(wall, middle * .85), inside * isLocked * mix(.26, .54, uLock));
-  alpha = max(alpha, mark * isLocked * mix(.22, 1., lit));
-  vec3 color = mix(uColor, vec3(1., .97, .88), max(wall * isLocked * uLock * .55, mark * lit * .32));
-  color = mix(color, uColor * .2, (rim - wall) * mix(.45, .9, isLocked));
-  alpha = max(alpha, rim * mix(.35, .68, isLocked));
+
+  // Larger, fewer, sharply angled V-chevrons running alone across the full lane width.
+  float step_ = max(112., rail * 2.55);
+  float slope = max(1.15, 54. / max(rail, 16.));
+  float phase = (vAt.x + across * slope) / step_;
+  float chevron = fract(phase);
+  float span = 1. - smoothstep(rail - soft * 1.4, rail + soft * 0.6, across);
+  float body = smoothstep(.06, .11, chevron) * (1. - smoothstep(.34, .39, chevron)) * span;
+  float chevRim = smoothstep(.01, .06, chevron) * (1. - smoothstep(.39, .45, chevron))
+    * (1. - smoothstep(rail + 1.5, rail + 5.0, across));
+  float lit = step(floor(phase) * step_, uLock * uReach * 1.08);
+
+  float washAlpha = inside * isLocked * mix(.12, .24, uLock);
+  float chevAlpha = body * mix(.38, mix(.32, 1., lit), isLocked);
+  float rimAlpha = max(guideRim * .45, (chevRim - body) * mix(.3, mix(.38, .82, lit), isLocked));
+  float alpha = max(max(guide, washAlpha), max(chevAlpha, rimAlpha));
+
+  vec3 color = mix(uColor, vec3(1., .97, .88), body * isLocked * lit * .36);
+  color = mix(color, uColor * .18, clamp(rimAlpha * 1.1, 0., .88));
   alpha *= smoothstep(uReach, uReach * .8, vAt.x) * smoothstep(0., 50., vAt.x);
-  gl_FragColor = vec4(color, alpha * mix(.8, 1., isLocked));
+  gl_FragColor = vec4(color, alpha * mix(.82, 1., isLocked));
   #include <colorspace_fragment>
 }`;
 

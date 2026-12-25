@@ -1,16 +1,70 @@
 // Colour on the move: glossy liquid drops lifting off the land and bursting back out — always parting clear of the player.
 import * as THREE from 'three';
 import { TAU } from '../../math/index.ts';
+import { patchShader } from '../../view/materials/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
-import { TINTS } from '../model/index.ts';
+import { TINTS, tintAt } from '../model/index.ts';
 import { BOSS, FOES, paintAt } from '../sim/index.ts';
 import { TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
-import { tintColor } from './plants.ts';
 
 const DROPS = 520;
 /** Radius around the spinning top that flying colour streams part around so the player is never hidden. */
 const PLAYER_CLEAR = 96;
+
+/** Pick a pure, clean glaze pigment at (x, y) — never a muddy olive-brown RGB blend. */
+function pureGlazeAt(x: number, y: number): THREE.Color {
+  const raw = tintAt(x, y);
+  const low = Math.floor(raw);
+  const high = Math.min(TINTS.length - 1, low + 1);
+  const pick = Math.random() < raw - low ? high : low;
+  return new THREE.Color(TINT_COLORS[TINTS[pick]!]);
+}
+
+/** Wet liquid teardrop oriented along +X: plump round front nose, sleek concave taper to a fine tail behind. */
+function teardropGeometry(): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = [];
+  // Front rounded hemisphere: y from +1.0 (nose tip) down to +0.2 (widest belly).
+  for (let i = 0; i <= 6; i++) {
+    const a = (i / 6) * (Math.PI * 0.55);
+    pts.push(new THREE.Vector2(Math.sin(a) * 0.96, 0.2 + Math.cos(a) * 0.85));
+  }
+  // Concave wet trailing tail: y from +0.2 down to -2.75 (sharp tip).
+  const tailSteps = 10;
+  for (let i = 1; i <= tailSteps; i++) {
+    const u = i / tailSteps;
+    const r = Math.max(0.0, 0.95 * (1 - u) ** 2.2);
+    const y = 0.2 - u * 2.95;
+    pts.push(new THREE.Vector2(r, y));
+  }
+  const geo = new THREE.LatheGeometry(pts, 12);
+  // Rotate so +Y (nose) points along +X (direction of travel) and tail trails along -X.
+  geo.rotateZ(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Glossy wet paint droplet with a crisp specular highlight and clean vibrant body colour. */
+function dropletMaterial(): THREE.MeshPhysicalMaterial {
+  const mat = awake('#ffffff');
+  mat.roughness = 0.04;
+  mat.clearcoat = 1.0;
+  mat.clearcoatRoughness = 0.03;
+  return patchShader(mat, {
+    name: 'white-wet-droplet',
+    fragment: {
+      after: {
+        lights_fragment_end: `
+  // Crisp wet specular glint on the rounded head + clean internal glaze bounce so drops never look muddy.
+  vec3 dropH = normalize(geometryViewDir + normalize(vec3(-0.45, 0.78, -0.35)));
+  float dropSpec = pow(max(dot(geometryNormal, dropH), 0.0), 48.0);
+  float dropRim = pow(1.0 - max(dot(geometryNormal, geometryViewDir), 0.0), 2.8);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.36;
+  reflectedLight.directSpecular += vec3(1.0, 0.99, 0.96) * (dropSpec * 1.15 + dropRim * 0.28);`,
+      },
+    },
+  });
+}
 
 interface Drop {
   from: THREE.Vector3;
@@ -31,9 +85,8 @@ export class Streams implements Part {
   private next = 0;
 
   constructor(scene: THREE.Scene) {
-    const drop = new THREE.SphereGeometry(1, 10, 8);
-    // Wet high-gloss awake glaze so moving colour reads as liquid paint drops.
-    this.mesh = new THREE.InstancedMesh(drop, awake('#fff'), DROPS);
+    // True wet teardrop geometry with high-gloss specular highlight.
+    this.mesh = new THREE.InstancedMesh(teardropGeometry(), dropletMaterial(), DROPS);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = false;
     for (let i = 0; i < DROPS; i++) {
@@ -76,7 +129,7 @@ export class Streams implements Part {
       const x = thief.x + Math.cos(angle) * away;
       const y = thief.y + Math.sin(angle) * away;
       if (paintAt(world.paint, x, y) < 0.15) continue;
-      const drop = this.take(tintColor(x, y));
+      const drop = this.take(pureGlazeAt(x, y));
       drop.from.set(x, 4, y);
       drop.to.set(thief.x, height, thief.y);
       drop.lasts = 0.45 + away / 900 + Math.random() * 0.3;
@@ -98,7 +151,7 @@ export class Streams implements Part {
       const away = size * (0.25 + 0.75 * Math.sqrt(Math.random()));
       const [toX, toY] = [x + Math.cos(angle) * away, y + Math.sin(angle) * away];
       const isOwn = tint !== undefined && i % 3 > 0;
-      const drop = this.take(isOwn ? new THREE.Color(TINT_COLORS[TINTS[tint]!]) : tintColor(toX, toY));
+      const drop = this.take(isOwn ? new THREE.Color(TINT_COLORS[TINTS[tint]!]) : pureGlazeAt(toX, toY));
       drop.from.set(x, 30, y);
       drop.to.set(toX, 2, toY);
       drop.lasts = 0.35 + Math.random() * 0.45;
@@ -140,10 +193,10 @@ export class Streams implements Part {
       last.subVectors(at, last);
       const speed = last.length();
       if (speed > 0.01) turn.setFromUnitVectors(long, last.divideScalar(speed));
-      // Stolen drops lift off slowly, then stretch thin as they are pulled in.
-      const grown = drop.size * (drop.isStolen ? Math.min(1, t * 6) * (1 - 0.6 * t) : 1 - 0.5 * t * t);
-      const stretch = 1 + Math.min(2.2, speed * 0.09);
-      size.set(grown * stretch, grown / Math.sqrt(stretch), grown / Math.sqrt(stretch));
+      // Keep the teardrop nose plump and round while its tail elongates gently with speed.
+      const grown = drop.size * (drop.isStolen ? Math.min(1, t * 6) * (1 - 0.55 * t) : 1 - 0.45 * t * t);
+      const stretch = 0.92 + Math.min(0.85, speed * 0.038);
+      size.set(grown * stretch, grown * 0.84, grown * 0.84);
       this.mesh.setMatrixAt(i, place.compose(at, turn, size));
     });
     this.mesh.instanceMatrix.needsUpdate = true;
