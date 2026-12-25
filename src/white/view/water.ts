@@ -43,7 +43,7 @@ const BROOKS: readonly (readonly Brook[])[] = LAND.filter(
         y: ay + Math.sin(angle) * (r + out) + Math.cos(angle) * aside,
       };
     });
-    const isDown = path.every(({ x, y }, i) => outside(x, y) > (i === 26 ? POOL * 1.95 : HALF + 50));
+    const isDown = path.every(({ x, y }, i) => outside(x, y) > (i === 26 ? POOL * 2.25 : HALF + 50));
     if (!isDown) continue;
     brooks.push({ path, floor: { x: ax + Math.cos(angle) * (r - 70), y: ay + Math.sin(angle) * (r - 70) } });
   }
@@ -135,23 +135,25 @@ function build(brooks: readonly Brook[]): THREE.BufferGeometry {
     const height = Math.max(level[steps]! - 1, heightAt(foot.x, foot.z) + 4);
     const first = place.length / 3;
     const sides = 30;
-    const rings: readonly (readonly [number, number | null])[] = [
-      [0.02, 1],
-      [0.5, 0.6],
-      [0.84, -1.5],
-      [0.94, 3],
-      [1.1, 7],
-      [1.26, 5],
-      [1.44, -4],
-      [1.66, null],
+    // How far out, how high above the water, and how much of the bank's own shape: it swells out of the slope, not a pot on it.
+    const rings: readonly (readonly [number, number, number])[] = [
+      [0.02, 1, 0],
+      [0.5, 0.6, 0],
+      [0.84, -1.5, 0],
+      [0.94, 3, 0],
+      [1.08, 6, 0],
+      [1.2, 4, 0.1],
+      [1.36, 1, 0.38],
+      [1.54, 0, 0.7],
+      [1.74, 0, 0.92],
+      [1.94, -5, 1],
     ];
-    for (const [far, up] of rings)
+    for (const [far, up, share] of rings)
       for (let side = 0; side <= sides; side++) {
         const angle = (side / sides) * TAU;
         const reach = POOL * far * (1 + 0.09 * Math.sin(angle * 2 + foot.x) + 0.05 * Math.sin(angle * 3));
         const [x, z] = [foot.x + Math.cos(angle) * reach, foot.z + Math.sin(angle) * reach];
-        // Its lip opens where the brook comes in.
-        place.push(x, up === null ? heightAt(x, z) - 6 : height + up, z);
+        place.push(x, (height + up) * (1 - share) + (heightAt(x, z) + Math.min(0, up)) * share, z);
         flow.push(far, 1, 0, -reach);
         floors.push(floor.x, floor.y);
       }
