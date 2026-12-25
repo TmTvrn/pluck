@@ -20,6 +20,7 @@ interface FoeVisual {
   hot: THREE.Mesh;
   slurp: THREE.Mesh;
   spinRoot?: THREE.Object3D;
+  crest?: THREE.Mesh;
 }
 
 /** Porcelain belly that turns glassy and shows liquid stolen colour sloshing inside as `foe.full` rises. */
@@ -168,6 +169,68 @@ function sprout(group: THREE.Group): void {
   }
 }
 
+// Keep in step with poppyDraw, the guard return, and fernAmbush in the simulation.
+const PULLER = -110;
+const GUARD = -116;
+const SKATER = -123;
+const CALLER = -125;
+
+function dress(vis: FoeVisual, id: number): void {
+  if (id === ORCHARD_THIEF) sprout(vis.group);
+  if (id === PULLER) {
+    // A rolled trumpet lip, open all the way to the hot pellet in the throat.
+    const profile = [
+      [14, 0],
+      [15, 10],
+      [21, 18],
+      [29, 21],
+      [31, 24],
+      [29, 27],
+      [22, 25],
+      [15, 20],
+      [10, 11],
+      [10, 0],
+    ].map(([r, h]) => new THREE.Vector2(r, h));
+    const bell = new THREE.Mesh(new THREE.LatheGeometry(profile, 24), awake('#df174c'));
+    bell.position.set(26, 30, 0);
+    bell.rotation.z = -Math.PI / 2;
+    vis.crest = bell;
+  } else if (id === GUARD) {
+    // One heavy cell of the honeycomb wraps the lower belly, leaving the face clear.
+    const rim = [
+      [27, 0],
+      [40, 1],
+      [49, 10],
+      [49, 17],
+      [45, 20],
+      [35, 18],
+      [27, 13],
+      [27, 0],
+    ].map(([r, h]) => new THREE.Vector2(r, h));
+    const shield = new THREE.Mesh(new THREE.LatheGeometry(rim, 6), awake('#ed9709'));
+    shield.position.y = 3;
+    vis.crest = shield;
+  } else if (id === SKATER || id === CALLER) {
+    // Each half of the ambush wears a mirrored fiddlehead.
+    const path = new THREE.CatmullRomCurve3(
+      [
+        [0, 0],
+        [16, 17],
+        [16, 35],
+        [2, 44],
+        [-14, 37],
+        [-13, 23],
+        [-3, 20],
+        [1, 27],
+      ].map(([x, y]) => new THREE.Vector3(x, y, 0)),
+    );
+    const curl = new THREE.Mesh(new THREE.TubeGeometry(path, 32, 8, 7), awake('#18865b'));
+    curl.position.set(id === SKATER ? 0 : -14, 40, -9);
+    vis.crest = curl;
+  }
+  if (vis.crest) vis.group.add(vis.crest);
+}
+
 export class Foes implements Part {
   private readonly frustum = new THREE.Frustum();
   // Include the longest cast shadow and start posing before crossing the frame edge.
@@ -215,7 +278,7 @@ export class Foes implements Part {
         const tint = tintColor(foe.home.x, foe.home.y);
         const build = FOE_BUILDERS[foe.kind] ?? FOE_BUILDERS.rival;
         vis = build(tint);
-        if (foe.id === ORCHARD_THIEF) sprout(vis.group);
+        dress(vis, foe.id);
         this.shown.set(foe.id, vis);
         this.scene.add(vis.group);
       }
@@ -292,6 +355,21 @@ export class Foes implements Part {
     } else {
       group.rotation.y = -foe.angle;
       group.scale.set(1 - 0.15 * wind, 1 + 0.25 * wind, 1 - 0.15 * wind);
+    }
+    const crest = vis.crest;
+    if (crest) {
+      if (foe.id === PULLER) {
+        const inhale = foe.mood === 'warning' ? Math.sin(Math.PI * clamp(foe.since / 0.65, 0, 1)) : 0;
+        crest.scale.set(1 + 0.28 * inhale, 1 - 0.25 * inhale, 1 + 0.28 * inhale);
+      } else if (foe.id === GUARD) {
+        crest.position.y = 3 + wind * 10;
+        crest.rotation.y = -group.rotation.y;
+      } else {
+        // Keep the curl readable from the camera as the caller aims.
+        const side = foe.id === SKATER ? -1 : 1;
+        crest.rotation.set(0, -group.rotation.y, side * (0.12 * Math.sin(time * 6) - 0.36 * wind), 'YXZ');
+        crest.scale.x = side;
+      }
     }
     hot.scale.setScalar(1 + 0.9 * wind + foe.full * 0.2);
   }

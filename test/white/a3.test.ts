@@ -150,3 +150,32 @@ test('launch rolls around the belt, shrinks the ground shadow and springs back f
   assert.equal(body.scale.y, 1);
   assert.equal(body.position.y, 2);
 });
+
+test('the puller opens, the guard raises a cell and the Fern Lake pair share mirrored curls', () => {
+  const { frame } = setup();
+  const scene = new THREE.Scene();
+  const view = new Foes(scene);
+  frame.lens.position.set(0, 500, 400);
+  frame.lens.lookAt(0, 0, 0);
+  frame.lens.updateMatrixWorld();
+  const ids = [-110, -116, -123, -125];
+  frame.world.foes = ids.map((id) => {
+    const foe = frame.world.foes.find((f) => f.id === id)!;
+    return { ...foe, x: 0, y: 0 };
+  });
+  view.update(frame);
+  const [bell, cell, skater, caller] = scene.children
+    .filter((o) => o instanceof THREE.Group)
+    .map((group) => group.children.at(-1)!) as [THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Mesh];
+  const width = bell.scale.x;
+  const height = cell.position.y;
+  for (const foe of frame.world.foes) {
+    foe.mood = 'warning';
+    foe.since = 0.325;
+  }
+  view.update(frame);
+  assert.ok(bell.scale.x > width);
+  assert.ok(cell.position.y > height);
+  assert.ok(skater.geometry instanceof THREE.TubeGeometry && caller.geometry instanceof THREE.TubeGeometry);
+  assert.equal(skater.scale.x, -caller.scale.x);
+});
