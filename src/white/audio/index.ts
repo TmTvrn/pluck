@@ -10,6 +10,7 @@ const VARIANTS = 2;
 
 export class Sound {
   isMuted = false;
+  private volume = 1;
   private context?: BaseAudioContext;
   private out?: GainNode;
   private duck?: GainNode;
@@ -41,7 +42,7 @@ export class Sound {
     this.duck = context.createGain();
     this.duck.gain.value = 1;
     this.out = context.createGain();
-    this.out.gain.value = this.isMuted ? 0 : MASTER_GAIN;
+    this.applyMasterGain();
     this.duck.connect(this.out).connect(limiter).connect(context.destination);
 
     // Continuous top & groove hum (rises smoothly with spin and groove speed).
@@ -68,13 +69,23 @@ export class Sound {
     }
   }
 
+  /** Sets 0–1 master volume; safe to call before or after unlock(). */
+  setVolume(level: number): void {
+    this.volume = Number.isFinite(level) ? clamp(level, 0, 1) : 1;
+    this.applyMasterGain();
+  }
+
   toggle(): void {
     this.isMuted = !this.isMuted;
-    if (this.out) this.out.gain.value = this.isMuted ? 0 : MASTER_GAIN;
+    this.applyMasterGain();
+  }
+
+  private applyMasterGain(): void {
+    if (this.out) this.out.gain.value = this.isMuted ? 0 : MASTER_GAIN * this.volume;
   }
 
   update(world: World, events: readonly GameEvent[]): void {
-    if (!this.context || !this.duck || this.isMuted) return;
+    if (!this.context || !this.duck || this.isMuted || this.volume <= 0) return;
     // Pre-build 2 voice kinds per frame after unlock so heavy voices like drink/freed never hitch mid-play.
     this.warmCache(2);
     const now = this.context.currentTime;
