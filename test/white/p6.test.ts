@@ -212,3 +212,73 @@ test('Sound.setVolume scales master gain cleanly before and after attach and coo
   sound.toggle();
   assert.ok(Math.abs(master.gain.value - 0.085) < 1e-6);
 });
+
+test('Sound voices A5 orchard courier (-109) with a flee trill on startle and a colour-cache chime on burst', () => {
+  const played: number[] = [];
+  const node = () => ({ connect: (next: unknown) => next });
+  const mockCtx = {
+    sampleRate: 16000,
+    currentTime: 0,
+    destination: node(),
+    createDynamicsCompressor: () => ({
+      ...node(),
+      threshold: { value: 0 },
+      knee: { value: 0 },
+      ratio: { value: 0 },
+    }),
+    createGain: () => ({
+      ...node(),
+      gain: {
+        value: 1,
+        setValueAtTime() {},
+        linearRampToValueAtTime() {},
+        setTargetAtTime() {},
+        cancelScheduledValues() {},
+      },
+    }),
+    createOscillator: () => ({
+      ...node(),
+      type: 'sine',
+      frequency: { value: 0, setTargetAtTime() {} },
+      start() {},
+    }),
+    createBuffer: (_c: number, length: number, sampleRate: number) => ({
+      duration: length / sampleRate,
+      getChannelData: () => new Float32Array(length),
+    }),
+    createBufferSource: () => {
+      const src = {
+        ...node(),
+        buffer: null as { duration: number } | null,
+        start() {
+          if (src.buffer) played.push(src.buffer.duration);
+        },
+        stop() {},
+      };
+      return src;
+    },
+  } as unknown as BaseAudioContext;
+
+  const game = new Game(1);
+  game.start();
+  const sound = new Sound();
+  sound.attach(mockCtx);
+  const courier = game.world.foes.find((f) => f.id === -109);
+  assert.ok(courier, 'expected A5 orchard courier (-109) in world');
+
+  // Idle frame: no courier voice yet.
+  sound.update(game.world, []);
+  assert.equal(played.length, 0);
+
+  // Startled courier bolts (angle < 0): triggers courierFlee (~0.38s).
+  courier.angle = -Math.PI / 2;
+  sound.update(game.world, []);
+  assert.equal(played.length, 1);
+  assert.ok(Math.abs(played[0]! - 0.38) < 0.02, `expected courierFlee (~0.38s), got ${played[0]}`);
+
+  // Courier bursts (life <= 0): triggers courierBurst (~0.82s).
+  courier.life = 0;
+  sound.update(game.world, []);
+  assert.equal(played.length, 2);
+  assert.ok(Math.abs(played[1]! - 0.82) < 0.02, `expected courierBurst (~0.82s), got ${played[1]}`);
+});
