@@ -3,3 +3,4 @@ import './ui.css';
 export { computeDanger } from './danger.ts';
 export { Hands } from './hands.ts';
 export { Words } from './words.ts';
+export { preferences } from './options.ts';

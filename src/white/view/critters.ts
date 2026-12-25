@@ -26,6 +26,7 @@ interface Critter {
   frozenHop: number;
   chaseRadius: number;
   chaseSpeed: number;
+  jumpAt: number;
 }
 
 export class Critters implements Part {
@@ -99,6 +100,7 @@ export class Critters implements Part {
         scale: 0.85 + rand() * 0.35,
         frozenTilt: (rand() - 0.5) * 0.45,
         frozenHop: 4 + rand() * 9,
+        jumpAt: -1,
         chaseRadius: 12 + rand() * 10,
         chaseSpeed: (rand() > 0.5 ? 1 : -1) * (0.65 + rand() * 0.7),
       });
@@ -112,7 +114,21 @@ export class Critters implements Part {
     const { world, events, dt, time } = frame;
     const { top, paint, boss } = world;
 
-    for (const { type } of events) {
+    for (const { type, x, y } of events) {
+      // A ripple of answering hops runs along the nearby bank, starting at the action.
+      if (
+        !frame.calm &&
+        (type === 'stalk' ||
+          type === 'slingshot' ||
+          type === 'catch' ||
+          type === 'blade-back' ||
+          type === 'bloom')
+      ) {
+        for (const c of this.all) {
+          const distance = Math.hypot(c.homeX - x, c.homeZ - y);
+          if (distance < 610 && time - c.jumpAt > 0.38) c.jumpAt = time + distance / 1500;
+        }
+      }
       if (type === 'arc-burst' || type === 'foe-burst' || type === 'boss-hit' || type === 'boss-wound')
         this.cheer = 1;
       if (type === 'hurt' || type === 'blade-off' || type === 'topple') this.wince = 1;
@@ -154,8 +170,9 @@ export class Critters implements Part {
       const groundY = heightAt(c.x, c.z) - 2;
       const hopPhase = time * (isFreed ? 7.5 : 5.2) + c.beat;
       const bounce = Math.abs(Math.sin(hopPhase));
+      const leap = Math.sin(Math.PI * clamp((time - c.jumpAt) / 0.38, 0, 1));
       const hop = isAwake
-        ? bounce * (4 + 26 * this.cheer + 14 * this.pour) * (1 - 0.85 * this.duck)
+        ? (bounce * (4 + 26 * this.cheer + 14 * this.pour) + 32 * leap) * (1 - 0.85 * this.duck)
         : c.frozenHop;
 
       // Turn to watch the player when awake, or stay posed when frozen blank.
@@ -186,7 +203,9 @@ export class Critters implements Part {
       // Ears: long sweeping bunny ears (kind 0), short round ears (kind 1), or perky tall ears (kind 2).
       const earLen = c.kind === 0 ? 1.25 : c.kind === 1 ? 0.55 : 0.92;
       const earBack = c.kind === 0 ? -0.68 : c.kind === 1 ? -0.25 : -0.15;
-      const earFlap = isAwake ? Math.sin(hopPhase * 2) * (0.12 + 0.35 * this.cheer) - this.duck * 0.65 : -0.2;
+      const earFlap = isAwake
+        ? Math.sin(hopPhase * 2) * (0.12 + 0.35 * this.cheer + 0.4 * leap) - this.duck * 0.65
+        : -0.2;
       for (let side = 0; side < 2; side++) {
         const s = side === 0 ? -1 : 1;
         this.pos.set(c.kind === 0 ? 2 : 5, 24, s * 6.5);

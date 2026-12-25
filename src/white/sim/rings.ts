@@ -27,9 +27,12 @@ export function ringsWanted({ wounds, life, mood }: Boss): number {
 
 export function updateRings(world: World, dt: number): void {
   const { boss } = world;
+  if (boss.wounds >= BOSS.wounds) return;
   growRing(world, dt);
   turnRings(world, dt);
   boss.rings.forEach((ring, place) => {
+    // After its one replacement, a completely broken circle stays open for this wound.
+    if (ring.arcs.every((arc) => arc.life <= 0)) return;
     const speed = BOSS.ringSpeeds[place]! * boss.way * (1 + 0.35 * boss.wounds);
     ring.speed += (speed - ring.speed) * (1 - Math.exp(-7 * dt));
     ring.turn = mod(ring.turn + ring.speed * dt, TAU);
@@ -158,6 +161,7 @@ function loseRing(world: World, place: number): void {
   if (place !== boss.rings.length - 1 || !boss.hasSpare) return;
   boss.hasSpare = false;
   boss.rings.pop();
+  boss.buds.length = 0; // Buds belong to the lost ring, never to the one behind it.
 }
 
 /** Nothing whole stands between it and a point. */
@@ -180,16 +184,19 @@ function touchTop(world: World): void {
   const away = Math.hypot(dx, dy) || 1;
   const side = away >= hit.ring.r ? 1 : -1;
   const [nx, ny] = [(dx / away) * side, (dy / away) * side];
+  const into = -(top.vx * nx + top.vy * ny);
+  // A charged slingshot drills through the piece it breaks. A plain dash still rebounds.
+  if (into > 0 && top.dashing > 0) {
+    hitArc(world, hit.place, hit.slot, 2);
+    if (Math.hypot(top.vx, top.vy) > MOVE.dash + 50) return;
+  }
   const clear = hit.ring.r + side * (BOSS.arcHalf + MOVE.r + 1);
   top.x = boss.x + (dx / away) * clear;
   top.y = boss.y + (dy / away) * clear;
-  const into = -(top.vx * nx + top.vy * ny);
   if (into <= 0) return;
   top.vx += nx * into * 1.7;
   top.vy += ny * into * 1.7;
-  const isRam = top.dashing > 0;
-  if (isRam) hitArc(world, hit.place, hit.slot, 2);
-  else if (into > 200) tell(world, 'wall', top.x, top.y, { size: Math.min(1, into / 700) });
+  if (top.dashing <= 0 && into > 200) tell(world, 'wall', top.x, top.y, { size: Math.min(1, into / 700) });
 }
 
 /** The organ itself is hard and hot. */

@@ -10,8 +10,8 @@ import type { Frame, Part } from './part.ts';
 export function bladeGeometry(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   shape.moveTo(17, -9);
-  shape.quadraticCurveTo(40, -12, 47, 12);
-  shape.quadraticCurveTo(36, 2, 17, 5);
+  shape.quadraticCurveTo(46, -15, 51, 14);
+  shape.quadraticCurveTo(37, 5, 17, 8);
   shape.closePath();
   const geometry = new THREE.ExtrudeGeometry(shape, {
     depth: 3.4,
@@ -42,6 +42,8 @@ export class Hero implements Part {
   private readonly quat = new THREE.Quaternion();
   private readonly scale = new THREE.Vector3();
   private readonly yAxis = new THREE.Vector3(0, 1, 0);
+  private readonly gem: THREE.Mesh;
+  private spring = 0;
   private grooveDip = 0;
   private snapPop = 0;
 
@@ -75,16 +77,20 @@ export class Hero implements Part {
     tip.rotation.x = Math.PI;
     tip.position.y = 4;
 
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(30, 3.6, 14, 56), awake(INK));
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(30, 5.2, 14, 56), awake(INK));
     belt.rotation.x = Math.PI / 2;
     belt.position.y = 26;
 
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(15.5, 2.8, 12, 40), awake(MINT));
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(14, 4.5, 12, 40), awake(INK));
     collar.rotation.x = Math.PI / 2;
-    collar.position.y = 37;
+    collar.position.y = 40;
 
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(6.2, 0), glow(MINT, 1.9));
-    gem.position.y = 55;
+    // Broad facets above a dark setting stay legible even at the far edge of the bowl.
+    this.gem = new THREE.Mesh(new THREE.OctahedronGeometry(15), awake(MINT));
+    this.gem.position.y = 49;
+    const glint = new THREE.Mesh(new THREE.OctahedronGeometry(4), glow('#efffff', 1.6));
+    glint.position.set(0, 13, 0);
+    this.gem.add(glint);
 
     // Bright translucent spin-blur disc that appears at high spin.
     this.spinDisc = new THREE.Mesh(
@@ -107,11 +113,11 @@ export class Hero implements Part {
     this.attached.castShadow = true;
     this.attached.frustumCulled = false;
 
-    const socketGeo = new THREE.BoxGeometry(9, 5.5, 8);
-    this.sockets = new THREE.InstancedMesh(socketGeo, broken('#fff8ea'), 6);
+    const socketGeo = new THREE.DodecahedronGeometry(7).scale(0.85, 0.65, 1.2);
+    this.sockets = new THREE.InstancedMesh(socketGeo, broken('#ffbb7b'), 6);
     this.sockets.frustumCulled = false;
 
-    this.spinning.add(ivory, tip, belt, collar, gem, this.spinDisc, this.attached, this.sockets);
+    this.spinning.add(ivory, tip, belt, collar, this.gem, this.spinDisc, this.attached, this.sockets);
     this.body.add(this.spinning);
 
     // 8 caught orbs in 1 InstancedMesh (down from 8 separate meshes!).
@@ -133,13 +139,15 @@ export class Hero implements Part {
     scene.add(this.body, this.held, this.field, this.loose);
   }
 
-  update({ world, events, time, dt }: Frame): void {
+  update({ world, events, time, dt, calm }: Frame): void {
     const { top } = world;
     for (const { type, size } of events) {
       if (type === 'groove-in') this.grooveDip = Math.max(this.grooveDip, 0.7 + 0.5 * (size ?? 0.5));
+      if (type === 'rise') this.spring = 1;
       if (type === 'blade-back') this.snapPop = 1;
     }
     this.grooveDip *= Math.exp(-8 * dt);
+    this.spring = Math.max(0, this.spring - dt * 2.5);
     this.snapPop *= Math.exp(-10 * dt);
 
     const share = 1 - Math.exp(-10 * dt);
@@ -183,32 +191,47 @@ export class Hero implements Part {
     }
 
     const isDown = top.down >= 0;
-    const uneven = (6 - bladesLeft) * 0.032;
-    const lastShiver = bladesLeft === 1 && !isDown ? Math.sin(time * 48) * 0.065 : 0;
-    const idleSway = speed < 35 && !isDown ? 0.045 : 0;
-    const wobble = isDown ? 0.55 + 0.95 * Math.min(1, top.down) : 0.09 * (1 - top.spin) + uneven + idleSway;
+    const motion = calm ? 0.28 : 1;
+    const lastShiver = bladesLeft === 1 ? Math.sin(time * 48) * 0.095 : 0;
+    const wobble = (0.09 * (1 - top.spin) + (6 - bladesLeft) * 0.03 + (speed < 35 ? 0.045 : 0)) * motion;
+    // The imbalance follows the spinning sockets, not the world axes.
+    const u = Math.cos(top.turn);
+    const v = Math.sin(top.turn);
+    const twist = motion * 0.044;
+    const dropY = (top.groove >= 0 ? -6 : 0) - this.grooveDip * 6.5;
+    const bounce = Math.sin(Math.PI * this.spring) * motion;
+    this.body.position.set(top.x, 2 + dropY + bounce * 31, top.y);
+    if (isDown) {
+      // Roll onto the belt and rock twice around the contact patch.
+      const fall = Math.min(1, top.down / 0.32);
+      const after = Math.max(0, top.down - 0.32);
+      const tilt = fall * fall * 1.5 - Math.abs(Math.sin(after * 17)) * Math.exp(-after * 4) * motion * 0.6;
+      this.body.rotation.set(0, 0, tilt);
+      this.body.position.y += Math.max(0, 35 * Math.sin(tilt) - 26 * Math.cos(tilt));
+    } else {
+      this.body.rotation.set(
+        this.lean.y +
+          this.bank.y +
+          Math.sin(time * 7.5) * wobble +
+          (v * missX - u * missZ) * twist +
+          lastShiver * motion,
+        0,
+        -(this.lean.x + this.bank.x) + Math.cos(time * 7.5) * wobble - (u * missX + v * missZ) * twist,
+      );
+    }
 
-    // P1 groove drop-in: settle ~6 units into the porcelain trough, with a brief springy dip on groove-in.
-    const inGroove = top.groove >= 0 ? -6 : 0;
-    const dropY = inGroove - this.grooveDip * 6.5;
-    this.body.position.set(top.x, 2 + dropY + (isDown ? -4 : 0), top.y);
-
-    this.body.rotation.set(
-      this.lean.y + this.bank.y + Math.sin(time * 7.5) * wobble + missZ * 0.025 + lastShiver,
-      0,
-      -(this.lean.x + this.bank.x) + Math.cos(time * 7.5) * wobble - missX * 0.025,
-    );
-
-    // Subtle stretch in a dash + crisp pop when fetching a blade back.
     const dashStretch = top.dashing > 0 ? 0.14 : 0;
-    const pop = this.snapPop * 0.14;
-    this.body.scale.set(1 + dashStretch + pop, 1 - dashStretch * 0.5 + pop, 1 + dashStretch + pop);
+    const pop = this.snapPop * 0.16;
+    const width = 1 + dashStretch + pop - bounce * 0.09;
+    this.body.scale.set(width, 1 - dashStretch * 0.5 + pop + bounce * 0.24, width);
+    // Flash the stone during invulnerability without ever losing the player.
+    const pulse = top.safe > 0 ? motion * (1 + Math.sin(time * 24)) * 0.14 : 0;
+    this.gem.scale.setScalar(1 + pulse + pop);
 
-    this.body.visible = top.safe <= 0 || top.dashing > 0 || Math.sin(time * 42) > -0.5;
     this.spinning.rotation.y = -top.turn;
 
     // Spin blur disc fades in smoothly above 45% spin.
-    const discAlpha = clamp((top.spin - 0.42) / 0.58, 0, 1) * 0.42;
+    const discAlpha = clamp((top.spin - 0.42) / 0.58, 0, 1) * 0.35 * (bladesLeft / 6);
     this.spinDisc.visible = discAlpha > 0.01 && !isDown && bladesLeft > 0;
     this.spinDisc.material.opacity = discAlpha;
 
@@ -224,7 +247,7 @@ export class Hero implements Part {
         this.matrix.compose(this.pos, this.quat, this.scale);
         this.attached.setMatrixAt(bladeCount++, this.matrix);
       } else {
-        this.pos.set(Math.cos(angle) * 24, 24, -Math.sin(angle) * 24);
+        this.pos.set(Math.cos(angle) * 34, 25, -Math.sin(angle) * 34);
         this.scale.set(1, 1, 1);
         this.matrix.compose(this.pos, this.quat, this.scale);
         this.sockets.setMatrixAt(socketCount++, this.matrix);

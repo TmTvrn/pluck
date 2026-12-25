@@ -23,6 +23,7 @@ if (!process.env.PLUCK_LOCKED && spawnSync('which', ['flock']).status === 0) {
 
 /** Each sets the stage with plain changes to the world, then plays on for a moment. Runs inside the page. */
 const SCENES = {
+  title: `w.world.phase = 'title'; w.step(0.4, {})`,
   start: `w.step(0.1, {})`,
   shore: `w.step(0.4, { x: 1, y: -0.6 })`,
   slope: `put(180, 1850, 420, -260); paint(-200, 2250, 420); paint(0, 2020, 260); w.step(0.35, { x: 0.8, y: -0.6 })`,
@@ -45,6 +46,7 @@ const SCENES = {
   blast: `paint(0, 480, 460); foesOff(); awake(1, 2); put(330, 420, 0, 0); breakTo(0); warn('blast', 1.42)`,
   hurt: `paint(0, 500, 420); foesOff(); awake(1, 2); put(0, 520, 0, 0); breakTo(0); w.world.top.blades[1] = false; warn('blast', 1.5)`,
   wound: `foesOff(); awake(0, 1); put(0, 480, 500, 0); w.world.boss.life = 1; breakTo(0); w.step(0.8, { shoot: true })`,
+  collapse: `foesOff(); awake(2, 3); put(0, 520, 0, 0); w.world.boss.life = 1; w.world.shots.push({id: w.world.nextId++, kind: 'thrown', x: 0, y: 110, vx: 0, vy: -1250, r: 13, life: 1, age: 0}); w.step(0.24, {})`,
   freed: `foesOff(); awake(2, 3); put(0, 520, 0, 0); breakTo(1); free(); w.step(2.4, {})`,
   won: `foesOff(); put(0, 640, 0, 0); free(); w.step(9, {})`,
 };

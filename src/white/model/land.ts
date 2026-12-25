@@ -19,6 +19,10 @@ export const LAND: readonly Stretch[] = [
   { ax: 0, ay: 0, bx: 0, by: 0, r: 840 }, // the Still
   { ax: -200, ay: 2250, bx: -960, by: 1180, r: 230 }, // the back way
   { ax: -960, ay: 1080, bx: -960, by: 1080, r: 430 }, // the quiet meadow
+  // Follow the twin arches west from the shore. A narrow orchard curls back into the meadow.
+  { ax: -470, ay: 2260, bx: -1080, by: 1940, r: 155 },
+  { ax: -1080, ay: 1940, bx: -1080, by: 1940, r: 264 },
+  { ax: -1080, ay: 1940, bx: -1030, by: 1240, r: 160 },
   { ax: -960, ay: 1080, bx: -420, by: 520, r: 230 },
 ];
 export const START: Vec = { x: -200, y: 2330 };

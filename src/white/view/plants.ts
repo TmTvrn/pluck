@@ -10,7 +10,7 @@ import { PORCELAIN, TIME, TINT_COLORS, awake, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
 const TUFTS = 6500;
-const BLOSSOMS = 1500;
+const BLOSSOMS = 1840;
 const STEM_SEGMENTS = 6;
 const STEM_HEIGHT = 130;
 
@@ -233,7 +233,7 @@ function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THR
   // Part and bend softly away as the spinning top zips past (blades only; moss cushion stays grounded).
   vec2 fromTop = root.xz - uTopPos;
   float dist = length(fromTop);
-  float push = smoothstep(130.0, 26.0, dist) * uv.y;
+  float push = (1.0 - smoothstep(26.0, 130.0, dist)) * uv.y;
   if (dist > 0.1) {
     vec2 away = fromTop / dist;
     transformed.x += away.x * push * 18.0;
@@ -248,7 +248,7 @@ function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THR
           color_fragment: `
   if (vMossMask < 0.0) {
     // Rich velvety moss cushion nestled under each tuft — deep at the skirt, gently sunlit on the crown.
-    float crown = smoothstep(-0.2, -0.95, vMossMask);
+    float crown = smoothstep(0.2, 0.95, -vMossMask);
     diffuseColor.rgb = mix(diffuseColor.rgb * 0.72, diffuseColor.rgb * 1.08, crown);
   } else {
     // Rich saturated grass root warming to luminous sunlit tips (never dark thorns, never chalky pastel).
@@ -360,7 +360,7 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
         common: `${PAINT_GLSL}\nuniform float uTime;\nuniform vec2 uTopPos;\nvarying float vPetalUv;`,
         begin_vertex: `
   vec3 root = instanceMatrix[3].xyz;
-  float awake = smoothstep(.26, .88, paintAt(root.xz));
+  float awake = smoothstep(.09, .65, paintAt(root.xz));
   float pop = awake * (1.0 + sin(awake * 3.14159) * 0.3);
   transformed *= pop;
   vPetalUv = uv.x;
@@ -368,7 +368,8 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
   transformed.x += sway;
   vec2 fromTop = root.xz - uTopPos;
   float dist = length(fromTop);
-  float push = smoothstep(110.0, 25.0, dist);
+  float push = 1.0 - smoothstep(25.0, 110.0, dist);
+  transformed *= smoothstep(38.0, 92.0, dist);
   if (dist > 0.1) {
     vec2 away = fromTop / dist;
     transformed.xz += away * push * 14.0;
@@ -381,11 +382,11 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
         color_fragment: `
   if (vPetalUv < 0.0) {
     // Golden-amber stamen button with a soft dark ring at the base of the petals.
-    float eye = smoothstep(-0.45, -0.95, vPetalUv);
+    float eye = smoothstep(0.45, 0.95, -vPetalUv);
     diffuseColor.rgb = mix(vec3(0.22, 0.08, 0.14), vec3(1.0, 0.84, 0.22), eye);
   } else {
     // Silky luminous cupped poppy petals: rich base, sunlit translucent rim.
-    vec3 rimCol = mix(diffuseColor.rgb * 1.28, vec3(1.0, 0.96, 0.88), 0.26);
+    vec3 rimCol = mix(diffuseColor.rgb * 1.28, vec3(1.0, 0.33, 0.11), 0.12);
     diffuseColor.rgb = mix(diffuseColor.rgb * 0.86, rimCol, smoothstep(0.15, 0.95, vPetalUv));
   }`,
         lights_fragment_end: `
@@ -395,25 +396,27 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
   });
   const mesh = new THREE.InstancedMesh(poppy, material, BLOSSOMS);
   const place = new THREE.Matrix4();
-  const poppyPalette = ['#ff2b4a', '#ff5b1f', '#ff9d00', '#ff3b8d', '#ffdf38'];
+  const poppyPalette = ['#cc0026', '#fc4600', '#ef0031', '#ed0068', '#cc005d'];
   let count = 0;
   while (count < BLOSSOMS) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
     const out = outside(x, y);
     // Cluster poppies in rich drifts along the banks and meadow borders, leaving play lanes open.
-    if (out < 15 || out > 315) continue;
+    // Reserve a third for little islands inside the pools so they open as soon as a thief bursts.
+    const inPool = count < BLOSSOMS / 3;
+    if (inPool ? out >= -25 || Math.hypot(x, y) < 820 : out < 15 || out > 315) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 20)) continue;
     if (Math.hypot(x, y) < 460) continue;
     const drift = driftAt(x, y, 0.0055, 3.4);
-    if (drift < 0.56 || random() > (drift - 0.45) * 1.8) continue;
+    if (!inPool && (drift < 0.56 || random() > (drift - 0.45) * 1.8)) continue;
 
     // Plant a small tight clump of 1-3 poppies together so they read as true floral drifts.
     const clumpSize = Math.min(BLOSSOMS - count, 1 + Math.floor(random() * 3));
     for (let k = 0; k < clumpSize; k++) {
       const px = x + (random() - 0.5) * 46;
       const py = y + (random() - 0.5) * 46;
-      const s = 0.72 + random() * 0.78;
+      const s = inPool ? 0.58 + random() * 0.44 : 0.86 + random() * 0.82;
       place
         .makeRotationY(random() * 6.28)
         .multiply(new THREE.Matrix4().makeRotationX((random() - 0.5) * 0.28))
@@ -421,10 +424,10 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
       place.setPosition(px, heightAt(px, py) - 2, py);
       mesh.setMatrixAt(count, place);
       // Mix vibrant sunlit poppy hues with local country tint so flowers sing like still-a.
-      const local = tintColor(px, py);
-      const warmPoppy = new THREE.Color(poppyPalette[Math.floor(random() * poppyPalette.length)]!);
-      const petalCol = local.clone().lerp(warmPoppy, random() < 0.55 ? 0.65 : 0.25);
-      petalCol.offsetHSL(random() * 0.04 - 0.02, 0.14, 0.05);
+      const country = Math.round(tintAt(px, py));
+      const hue = random() < 0.6 ? country : Math.floor(random() * poppyPalette.length);
+      const petalCol = new THREE.Color(poppyPalette[hue]!);
+      petalCol.offsetHSL(random() * 0.025 - 0.0125, 0, 0);
       mesh.setColorAt(count, petalCol);
       count++;
     }

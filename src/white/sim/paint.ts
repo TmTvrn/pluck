@@ -118,7 +118,8 @@ function blessTop(world: World, dt: number): void {
   if (awake < 0.35) return;
   const tint = tintAt(top.x, top.y);
   const speed = Math.hypot(top.vx, top.vy);
-  if (tint < 0.8 && speed > 180 && speed < MOVE.most) {
+  if (tint < 0.8) {
+    if (speed <= 180 || speed >= MOVE.most) return;
     // Red: gentle tailwind.
     const boost = Math.min(MOVE.most - speed, 95 * awake * dt);
     top.vx += (top.vx / speed) * boost;
@@ -129,6 +130,17 @@ function blessTop(world: World, dt: number): void {
   } else if (tint < 2.6) {
     // Green: quicker dash recovery and gentler blade magnet pull.
     top.dashRest = Math.max(0, top.dashRest - 0.22 * awake * dt);
+    // Pull older blades from beyond the usual pickup reach. Leave their initial skid alone.
+    for (const blade of world.loose) {
+      if (blade.age <= 0.6) continue;
+      const dx = top.x - blade.x;
+      const dy = top.y - blade.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 190 || distance > 295) continue;
+      const pull = (1050 * awake * dt) / distance;
+      blade.vx += dx * pull;
+      blade.vy += dy * pull;
+    }
   } else if (tint < 3.45 && speed > MOVE.cruise && speed < MOVE.most) {
     // Blue: carries high-speed glide further across the glaze.
     const glide = Math.min(MOVE.most - speed, 70 * awake * dt);

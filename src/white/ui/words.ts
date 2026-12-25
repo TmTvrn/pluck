@@ -1,15 +1,36 @@
 // Words and minimal world-toned cues: title, one-at-a-time contextual hints, porcelain colour ring, ending, and edge rim.
+import { keyName, save, saved } from './options.ts';
 import type { World } from '../model/index.ts';
 import { computeDanger } from './danger.ts';
 
 type HintKey = 'move' | 'shoot' | 'hold' | 'dash';
 
-const HINT_HTML: Record<HintKey, string> = {
-  move: '<b>Arrows</b> move',
-  shoot: '<b>C</b> shoot',
-  hold: '<b>X</b> hold to catch, let go to throw',
-  dash: '<b>Z</b> dash',
-};
+function hintText(hint: HintKey): string {
+  if (document.body.classList.contains('touch'))
+    return {
+      move: 'Drag left side to move',
+      hold: 'Hold Catch, release to throw',
+      shoot: 'Tap Shoot',
+      dash: 'Tap Dash',
+    }[hint];
+  if (document.body.classList.contains('pad'))
+    return {
+      move: 'Left stick to move',
+      hold: 'X  Catch · release to throw',
+      shoot: 'B  Shoot',
+      dash: 'A  Dash',
+    }[hint];
+  return {
+    move: ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].map(keyName).join(' ') + '  Move',
+    hold: keyName('KeyX') + '  Catch · release to throw',
+    shoot: keyName('KeyC') + '  Shoot',
+    dash: keyName('KeyZ') + '  Dash',
+  }[hint];
+}
+
+function clock(seconds: number): string {
+  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+}
 
 export class Words {
   private readonly title: HTMLElement;
@@ -18,19 +39,24 @@ export class Words {
   private readonly ending: HTMLElement;
   private readonly danger: HTMLElement;
   private readonly used = new Set<HintKey>();
+  private time = 0;
+  private colour = 0;
+  private blades = 6;
   private last = '';
   private lastShare = -1;
-  private activeHint: HintKey | null = null;
 
   constructor(root: HTMLElement) {
-    root.innerHTML = `
+    root.insertAdjacentHTML(
+      'beforeend',
+      `
       <div class="danger" aria-hidden="true"></div>
-      <div class="title"><h1>Pluck</h1><p><b>Arrows</b> move <b>C</b> shoot <b>X</b> catch &amp; throw <b>Z</b> dash</p></div>
       <div class="hints" aria-hidden="true"></div>
       <div class="drop" aria-label="Land colour"></div>
-      <div class="ending"><h2>Awake</h2></div>`;
+      <div class="ending"><h2>Awake!</h2><p></p><small></small></div>`,
+    );
     this.danger = root.querySelector<HTMLElement>('.danger')!;
     this.title = root.querySelector<HTMLElement>('.title')!;
+    this.title.querySelector('p')!.textContent = 'Tap or press Enter';
     this.hints = root.querySelector<HTMLElement>('.hints')!;
     this.drop = root.querySelector<HTMLElement>('.drop')!;
     this.ending = root.querySelector<HTMLElement>('.ending')!;
@@ -39,6 +65,11 @@ export class Words {
   update(world: World): void {
     const { phase, paint, top } = world;
     if (phase === 'play') {
+      if (world.boss.mood !== 'freed') {
+        this.time = world.phaseTime;
+        this.colour = Math.round(100 * paint.share);
+        this.blades = top.blades.filter(Boolean).length;
+      }
       if (Math.hypot(top.vx, top.vy) > 120) this.used.add('move');
       if (top.shootRest > 0) this.used.add('shoot');
       if (top.isOpen) this.used.add('hold');
@@ -53,21 +84,32 @@ export class Words {
     }
 
     const hint = phase === 'play' ? this.pickHint(world) : null;
+    if (hint) {
+      const text = hintText(hint);
+      if (this.hints.textContent !== text) this.hints.textContent = text;
+    }
+    const replay = phase === 'won' && world.phaseTime > 3;
     const edge = computeDanger(world);
     const dangerKey = `${edge.color}:${edge.left.toFixed(2)}:${edge.right.toFixed(2)}:${edge.top.toFixed(2)}:${edge.bottom.toFixed(2)}`;
-    const now = `${phase} ${Math.floor(paint.share * 100)} ${hint ?? ''} ${dangerKey}`;
+    const now = `${replay} ${phase} ${Math.floor(paint.share * 100)} ${hint ?? ''} ${dangerKey}`;
     if (now === this.last) return;
     this.last = now;
 
     this.title.classList.toggle('on', phase === 'title');
     this.drop.classList.toggle('on', phase === 'play');
+    document.body.classList.toggle('playing', phase === 'play');
+    if (phase === 'won' && !this.ending.classList.contains('on')) {
+      const best = Number(saved('fastest'));
+      const record = this.time > 0 && (!best || this.time < best);
+      if (record) save('fastest', String(this.time));
+      this.ending.querySelector('p')!.textContent =
+        clock(this.time) + '  ·  ' + this.blades + '/6 blades  ·  ' + this.colour + '% colour';
+      this.ending.querySelector('small')!.textContent = record ? 'New best!' : 'Best ' + clock(best);
+    }
+    if (replay) this.ending.querySelector('small')!.textContent = 'Tap or press Enter to replay';
     this.ending.classList.toggle('on', phase === 'won');
     this.drop.style.setProperty('--share', String(Math.round(paint.share * 360)));
 
-    if (hint !== this.activeHint) {
-      this.activeHint = hint;
-      if (hint) this.hints.innerHTML = HINT_HTML[hint];
-    }
     this.hints.classList.toggle('on', hint !== null);
 
     const hasDanger = Math.max(edge.left, edge.right, edge.top, edge.bottom) > 0.05;

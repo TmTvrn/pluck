@@ -62,6 +62,10 @@ export function updateBoss(world: World, dt: number): void {
     }
     return;
   }
+  if (boss.wounds >= BOSS.wounds) {
+    finish(world);
+    return;
+  }
   const away = Math.hypot(top.x - boss.x, top.y - boss.y) || 1;
   const isUp = top.down < 0;
   if (boss.mood === 'asleep') {
@@ -159,7 +163,8 @@ function choose(world: World): BossAct | undefined {
   if (boss.rest > 0) return undefined;
   const can: BossAct[] = ['shot'];
   if (boss.rings.length && !cometClose) can.push('fan');
-  if (boss.wounds > 0 && count(world, 'mote') < 3) can.push('motes');
+  if (boss.wounds > 0 && count(world, 'mote') < 3 && boss.rings.at(-1)?.arcs.some((arc) => arc.life > 0))
+    can.push('motes');
   if (boss.wounds > 0 && !hasComet) can.push('comet');
   const fresh = can.filter((each) => each !== boss.act);
   const from = fresh.length ? fresh : can;
@@ -251,11 +256,9 @@ function fireRow(world: World, dt: number): void {
 function dropMotes(world: World): void {
   const { boss } = world;
   const ring = boss.rings.at(-1);
-  if (!ring || !boss.buds.length) {
-    for (const side of [-0.6, 0.6]) fire(world, 'mote', boss.x, boss.y, boss.gaze + side, BOSS.moteSpeed);
-    return;
-  }
+  if (!ring) return;
   for (const slot of boss.buds) {
+    if (ring.arcs[slot]!.life <= 0) continue;
     const at = arcMiddle(boss, ring, slot);
     fire(world, 'mote', at.x, at.y, Math.atan2(at.y - boss.y, at.x - boss.x), BOSS.moteSpeed);
     ring.arcs[slot]!.pushSpeed -= 120;
@@ -277,6 +280,7 @@ function blast(world: World, dt: number): void {
 export function hitBoss(world: World, damage: number, isThrown = false): void {
   const { boss } = world;
   if (boss.mood === 'freed' || boss.mood === 'asleep' || boss.mood === 'drinking') return;
+  if (boss.wounds >= BOSS.wounds) return;
   const isCounter = isThrown && boss.mood === 'warning';
   boss.life -= damage * (boss.isBare || isCounter ? 2 : 1);
   // Fresh from a wound it cannot be wounded again until it has its breath back.
@@ -299,22 +303,15 @@ function wound(world: World): void {
   boss.wounds++;
   boss.shotsLeft = 0;
   boss.full = 1 - boss.wounds / BOSS.wounds;
-  boss.rings.forEach((ring, place) =>
-    ring.arcs.forEach((arc, slot) => {
-      if (arc.life <= 0) return;
-      const at = arcMiddle(boss, ring, slot);
-      const angle = Math.atan2(at.y - boss.y, at.x - boss.x);
-      tell(world, 'arc-shed', at.x, at.y, { ring: place, slot, angle, tint: ring.tint });
-    }),
-  );
-  boss.rings.length = 0;
   boss.growIn = -1;
   if (boss.wounds >= BOSS.wounds) {
-    become(boss, 'freed');
     world.shots.length = 0;
-    tell(world, 'boss-freed', boss.x, boss.y);
+    boss.turnIn = BOSS.turnEvery;
+    become(boss, 'reeling');
+    finish(world);
     return;
   }
+  while (boss.rings.length) shedOuter(world);
   boss.life = BOSS.lifePerWound[boss.wounds]!;
   boss.hasSpare = true;
   boss.turnIn = BOSS.turnEvery;
@@ -327,4 +324,28 @@ function wound(world: World): void {
   }
   boss.reelFor = BOSS.reel;
   become(boss, 'reeling');
+}
+
+/** One ceramic crash per beat, closing in on the heart. Movement stays live throughout. */
+function finish(world: World): void {
+  const { boss } = world;
+  const beat = 0.17;
+  const left = Math.max(0, BOSS.ringRadii.length - 1 - Math.floor(boss.since / beat));
+  while (boss.rings.length > left) shedOuter(world);
+  if (boss.since < BOSS.ringRadii.length * beat) return;
+  become(boss, 'freed');
+  world.shots.length = 0;
+  tell(world, 'boss-freed', boss.x, boss.y);
+}
+
+function shedOuter(world: World): void {
+  const { boss } = world;
+  const ring = boss.rings.pop()!;
+  const place = boss.rings.length;
+  ring.arcs.forEach((arc, slot) => {
+    if (arc.life <= 0) return;
+    const at = arcMiddle(boss, ring, slot);
+    const angle = Math.atan2(at.y - boss.y, at.x - boss.x);
+    tell(world, 'arc-shed', at.x, at.y, { ring: place, slot, angle, tint: ring.tint });
+  });
 }
