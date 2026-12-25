@@ -34,7 +34,8 @@ export function updateRings(world: World, dt: number): void {
   boss.rings.forEach((ring, place) => {
     // After its one replacement, a completely broken circle stays open for this wound.
     if (ring.arcs.every((arc) => arc.life <= 0)) return;
-    const speed = BOSS.ringSpeeds[place]! * boss.way * (1 + 0.35 * boss.wounds);
+    const pace = boss.isBare ? BOSS.openTurn : 1 + 0.35 * boss.wounds;
+    const speed = BOSS.ringSpeeds[place]! * boss.way * pace;
     ring.speed += (speed - ring.speed) * (1 - Math.exp(-7 * dt));
     ring.turn = mod(ring.turn + ring.speed * dt, TAU);
     // Subtle living breath on each ring, quicker as the Still grows frightened.

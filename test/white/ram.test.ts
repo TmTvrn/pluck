@@ -40,8 +40,9 @@ test('whirling loads you, once, and it says so', () => {
   assert.equal(events.filter(({ type }) => type === 'charged').length, 1);
 });
 
-test('a loaded slingshot strikes the heart hard and costs you nothing', () => {
+test('a loaded slingshot into its open mouth strikes the heart hard and costs you nothing', () => {
   const { game, events, run } = whirling(RAM.wind + 0.3);
+  Object.assign(game.world.boss, { open: 2, isBare: true });
   const before = game.world.boss.life;
   press(game, run);
   run(0.6);
@@ -50,6 +51,18 @@ test('a loaded slingshot strikes the heart hard and costs you nothing', () => {
   assert.ok(before - game.world.boss.life >= 10, `only ${before - game.world.boss.life}`);
   assert.ok(game.world.top.blades.every(Boolean));
   assert.ok(Math.hypot(game.world.top.x, game.world.top.y) > 200, 'you should be flung clear');
+});
+
+test('rammed with its mouth shut it feels little, so the moment matters', () => {
+  const felt = (open: number): number => {
+    const { game, run } = whirling(RAM.wind + 0.3);
+    Object.assign(game.world.boss, { open, isBare: open > 0 });
+    const before = game.world.boss.life;
+    press(game, run);
+    run(0.6);
+    return before - game.world.boss.life;
+  };
+  assert.ok(felt(0) > 0 && felt(2) > 4 * felt(0), `${felt(0)} shut, ${felt(2)} open`);
 });
 
 test('without the whirl, the same dash hurts you and not the heart', () => {

@@ -32,7 +32,8 @@ The picture to aim for is [`still-a`](art-exploration/results/still-a.png). What
 - **Six blades are your health.** A blow knocks one off; it lands nearby and you can fetch it back. With none left, the next blow topples you, and you rise at the last resting place.
 - **Spin is power, never health**: harder clashes. Grooves wind you up, and so does running on ground that has its colour back.
 - **Colour is a tug of war.** What is left when you arrive is the shore, a pool round each thief that it is still drinking, and the Still's bowl. A thief near coloured ground sucks it up and gets brighter. Break it and it all bursts out.
-- **The Still wakes with one great breath**: the colour of its whole bowl goes into it, and the fight begins on white. It is bare. Six hits and it grows its first ring; the first wound makes it two, the second three. A new ring is born round its heart, pushes the others out, and shoves you clear of it. Break the outermost and one more grows, once for each wound. Three wounds free it, and all the colour floods back.
+- **The Still wakes with one great breath**: the colour of its whole bowl goes into it, and the fight begins on white. It is bare. Hurt it enough and it grows its first ring; the first wound makes it two, the second three. A new ring is born round its heart, pushes the others out, and shoves you clear of it. Break the outermost and one more grows, once for each wound. Three wounds free it, and all the colour floods back.
+- **It breathes.** Each attack is one to three acts, and then it stands there panting, mouth open, heart showing, inside a mint ring that runs out: longer if you caught some of the attack, not at all if it hit you. Shut, bolts only chip at it and a ram loses most of its force; open, everything goes home. Bolts from far out arrive tired. Its shots lead you, so going round without a thought gets you hit. The attacks of each phase are a list in `tuning.ts`.
 - **It attacks through its own shield**, and each attack has a colour and a mark on the ground:
 
 | Attack | Mark | What it does | From |
@@ -41,7 +42,7 @@ The picture to aim for is [`still-a`](art-exploration/results/still-a.png). What
 | **Fan** | Three orange lanes, later five | A spread | its first ring |
 | **Motes** | Pink buds swell on the outer ring | They drop off and hunt you, swinging round to your side if you aim at them | the first wound |
 | **Comet** | A wide violet lane, violet marks round its heart | Goes through everything. Shoot it and it shrinks and is shoved back; or catch it, and it is worth four. Stand still and you always get one | the first wound |
-| **The big one** | A wide red lane, the colour sucked out of it | Two blades. Only when you have a clear line to its heart, which shows, and takes double | its first ring |
+| **The big one** | A wide red lane, the colour sucked out of it | Two blades. Only when you have a clear line to its heart, which shows. Turn back, or ram it down the throat, which stops it | its first ring |
 | **Turning** | Lime arrows round the rings | The whole shield goes the other way | the first wound |
 
 - **On the way** are blank tops that duel you, rooted pods that spit something to catch, and springy stems that fling you.

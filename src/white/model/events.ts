@@ -26,11 +26,12 @@ export type EventType =
   | 'boss-warn' // act: what is coming
   | 'boss-spit'
   | 'boss-blast' // the big one
-  | 'boss-hit' // n: how much it still takes
+  | 'boss-hit' // n: how much it still takes, size: how hard, 1 for a bolt into its open mouth
   | 'boss-wound' // n: wounds so far
   | 'boss-freed'
   | 'boss-drink' // it wakes and sucks the colour out of the land round it
   | 'boss-lock' // act: it has stopped aiming. What the ground shows is what will be hit
+  | 'boss-open' // its attack is spent and it stands there panting, heart showing. size: 1 if you caught some of it, or less
   | 'boss-counter' // a thrown shot met it while it was winding up
   | 'arc-shed' // an arc blown off when it is wounded. ring, slot
   | 'ring-warn' // a new ring is about to grow. size: how wide
