@@ -91,29 +91,15 @@ Here that means glazed porcelain: thick, soft-edged, faintly uneven, crazed with
 
 ## Who owns what
 
-Only the owner edits a file. Anything else you need, ask for on your issue with a line that starts `NEED:`.
+Six Astra agents (**A1** to **A6**) have taken over most of it. **The list of who owns which file is in [`ASTRA.md`](ASTRA.md#your-parts)**, and only there.
 
-| | Owns | Files in `src/white` |
-|---|---|---|
-| **P1** | Moving, grooves, springy stems, camera | `sim/top.ts`, `sim/stalks.ts`, `view/camera.ts` |
-| **P2** | Shooting, catching, throwing; keys, pad, thumbs; all words | `sim/fight.ts`, `sim/shots.ts`, `ui/` |
-| **P3** | The Still and its rings, as rules | `sim/boss.ts`, `sim/rings.ts` |
-| **P4** | Rivals, pods, one more foe, what a blow does to you | `sim/foes.ts`, `sim/hurt.ts` |
-| **P5** | The land's shape, how colour is stolen and won back, opening, ending, bots | `model/land.ts`, `sim/paint.ts`, `test/white/support/` |
-| **P6** | All sound, and the timing of impact | `audio/`, `feel.ts` |
-| **L1** | Light, air, materials, the final lens, speed | `view/light.ts`, `view/materials.ts`, `view/lens/` |
-| **L2** | You, and the rivals and pods | `view/hero.ts`, `view/foes.ts` |
-| **L3** | The Still and its shield, as things to look at | `view/still.ts`, `view/shield.ts` |
-| **L4** | Ground, banks, everything that grows | `view/ground.ts`, `view/plants.ts` |
-| **L5** | Creatures on the banks, landmarks, the distance | `view/critters.ts`, `view/far/` |
-| **L6** | Bursting, warnings, colour on the move, trails, shots | `view/effects.ts`, `view/shots.ts`, `view/warnings.ts`, `view/streams.ts` |
-| **Director** | The rest: `model`, `sim/game.ts`, `view/view.ts`, `main.ts` | |
+The first version was built by two Gemini agents, **P1** and **L1**, under the names P1 to P6 and L1 to L6. They keep sound, impact and bots (P1), and bursts, shots, warnings and streams of colour (L1). Only the owner edits a file. Anything else you need, ask for on your issue with a line that starts `NEED:`.
 
 Shared, and anyone may add to them: your own block in `sim/tuning.ts`, a new line in `EventType`, a new scene in `scripts/white-shots.mjs`, a new test file `test/white/<your id>.test.ts`.
 
 ## Working together
 
-Two machines, six agents on each: **P** agents on one, **L** agents on the other.
+P1 and L1 each have a machine of their own; the Astra agents work in the cloud.
 
 **Set up, once each.** `BASE` is `claude/admiring-mccarthy-5ttrt3`.
 
@@ -124,12 +110,12 @@ cd ../pluck-p1 && npm ci
 
 **Rules**
 
-1. Push only to your own branch, `white/<id>`. Never to `main`, which publishes the game, nor to the base. No pull requests.
+1. Push only to your own branch, `white/<id>`. Never to `main`, which publishes the game, nor to the base. No pull requests, unless your tool cannot push a branch ([`ASTRA.md`](ASTRA.md)).
 2. Commit small and push often, at least every half hour. Work that is not pushed does not exist.
-3. **One heavy job at a time on each machine**, because six of you share it. Browsers, Blender and the full test suite go through the lock: `flock /tmp/pluck-heavy npm test`. `white-shots.mjs` takes it by itself. While you wait, write code. Never leave a dev server or browser running.
+3. **One heavy job at a time on each machine**, because you may share it. Browsers, Blender and the full test suite go through the lock: `flock /tmp/pluck-heavy npm test`. `white-shots.mjs` takes it by itself. While you wait, write code. Never leave a dev server or browser running.
 4. Before you hand in: `npm run check`, `node --test "test/white/*.test.ts"`, and look at your own pictures from `node scripts/white-shots.mjs <scenes>`. Really look, next to `still-a`.
 5. Hand in with a comment on your issue: the commit, what changed in two or three lines, what you are unsure of, and any `NEED:`. The first line is `READY <commit>`.
-6. The director merges, looks at the whole, and answers on the same issue with `MERGED` or `CHANGES`. Check every 5 minutes. After `MERGED`, merge the base into your branch and take the next round in your issue.
+6. The director merges, looks at the whole, and answers on the same issue with `MERGED` or `CHANGES`. Do not wait for it: carry on with your next piece, and do the fixes it asks for first.
 7. Decide the small things yourself. If two ideas are equal, take the more playful one.
 8. Nothing private in issues or commits: the repository is public.
 

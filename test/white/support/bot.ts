@@ -1,7 +1,7 @@
 // Honest bots: a skilled player and a clumsy newcomer, both using 8-way hands and real reaction time.
 import type { Intent, World } from '../../../src/white/model/index.ts';
 import { NO_INTENT } from '../../../src/white/model/index.ts';
-import { Game, TICK, hasClearLine } from '../../../src/white/sim/index.ts';
+import { Game, hasClearLine } from '../../../src/white/sim/index.ts';
 
 export type Skill = 'skilled' | 'newcomer';
 

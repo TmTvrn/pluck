@@ -4,4 +4,4 @@ Before each task, including in an existing chat, one agent runs `node tools/refr
 
 The project brief is [`docs/HANDOFF.md`](docs/HANDOFF.md) (current state and direction), then [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/DESIGN.md`](docs/DESIGN.md).
 
-**Being built now: the white world**, in `src/white` and `white.html`. Its brief, rules and who owns what are in [`docs/WHITE.md`](docs/WHITE.md). Read that first. The old game in the rest of `src` stays as it is, as a source of parts.
+**Being built now: the white world**, in `src/white` and `white.html`. Its brief, rules and who owns what are in [`docs/WHITE.md`](docs/WHITE.md). Read that first. Astra agents: your parts are in [`docs/ASTRA.md`](docs/ASTRA.md). The old game in the rest of `src` stays as it is, as a source of parts.
