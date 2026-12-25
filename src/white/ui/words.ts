@@ -39,6 +39,7 @@ export class Words {
   private readonly ending: HTMLElement;
   private readonly danger: HTMLElement;
   private readonly used = new Set<HintKey>();
+  private readonly hintedAt = new Map<HintKey, number>();
   private time = 0;
   private colour = 0;
   private blades = 6;
@@ -65,7 +66,7 @@ export class Words {
 
   update(world: World, events: readonly GameEvent[], intent: Intent): void {
     const { phase, paint, top } = world;
-    if (phase === 'play') {
+    if (phase === 'play' && world.thrown < 0) {
       if (world.boss.mood !== 'freed') {
         this.time = world.phaseTime;
         this.colour = Math.round(100 * paint.share);
@@ -94,7 +95,9 @@ export class Words {
     }
 
     const hint =
-      phase === 'play' && world.boss.mood !== 'freed' && top.down < 0 ? this.pickHint(world) : null;
+      phase === 'play' && world.thrown < 0 && world.boss.mood !== 'freed' && top.down < 0
+        ? this.pickHint(world)
+        : null;
     if (hint) {
       const text = hintText(hint);
       if (this.hints.textContent !== text) this.hints.textContent = text;
@@ -132,20 +135,32 @@ export class Words {
     this.danger.style.setProperty('--d-bottom', edge.bottom.toFixed(3));
   }
 
+  /** Give each hint a six-second window followed by thirty quiet seconds. */
+  private canShow(hint: HintKey, now: number): boolean {
+    const first = this.hintedAt.get(hint);
+    if (first === undefined || now < first || now - first >= 36) {
+      this.hintedAt.set(hint, now);
+      return true;
+    }
+    return now - first < 6;
+  }
+
   /** Show one hint at a time, only when it is useful. */
   private pickHint({ top, boss, foes, shots, phaseTime }: World): HintKey | null {
-    if (!this.used.has('move') || (phaseTime - this.lastMove > 10 && boss.mood === 'asleep')) return 'move';
+    const needsMove = !this.used.has('move') || (phaseTime - this.lastMove > 10 && boss.mood === 'asleep');
+    if (needsMove) return this.canShow('move', phaseTime) ? 'move' : null;
     const incoming = shots.some(
       (shot) =>
         (shot.kind === 'pellet' || shot.kind === 'mote' || shot.kind === 'comet') &&
         Math.hypot(shot.x - top.x, shot.y - top.y) < 360,
     );
-    if (!this.used.has('hold') && incoming) return 'hold';
+    if (!this.used.has('hold') && incoming && this.canShow('hold', phaseTime)) return 'hold';
     const targetNear =
       (boss.mood !== 'asleep' && boss.mood !== 'freed' && Math.hypot(boss.x - top.x, boss.y - top.y) < 760) ||
       foes.some((foe) => Math.hypot(foe.x - top.x, foe.y - top.y) < 620);
-    if (!this.used.has('shoot') && targetNear) return 'shoot';
-    if (!this.used.has('dash') && (top.groove >= 0 || phaseTime > 6)) return 'dash';
+    if (!this.used.has('shoot') && targetNear && this.canShow('shoot', phaseTime)) return 'shoot';
+    if (!this.used.has('dash') && (top.groove >= 0 || phaseTime > 6) && this.canShow('dash', phaseTime))
+      return 'dash';
     return null;
   }
 }
