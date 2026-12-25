@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { outside } from '../../src/white/model/index.ts';
 import { Game, TICK } from '../../src/white/sim/index.ts';
 import { hitFoe, updateFoes } from '../../src/white/sim/foes.ts';
-import { paintAt } from '../../src/white/sim/paint.ts';
+import { paintAt, updatePaint } from '../../src/white/sim/paint.ts';
 
 test('the orchard takes a top from shore to meadow with room to steer', () => {
   const points = [
@@ -37,4 +37,22 @@ test('the courier runs through the pass and repays pursuit with a full bank of c
   assert.equal(paintAt(w.paint, courier.x - 425, courier.y), 0);
   hitFoe(w, courier, courier.life);
   assert.ok(paintAt(w.paint, courier.x - 425, courier.y) > 0.5);
+});
+
+test('green draws a distant blade back after the skid while red never grants gold spin', () => {
+  const game = new Game();
+  game.start();
+  const w = game.world;
+  w.foes.length = w.stalks.length = 0;
+  w.paint.amount.fill(1);
+  Object.assign(w.top, { x: 400, y: 960 });
+  w.loose.push({ id: 999, x: 640, y: 960, vx: 0, vy: 0, turn: 0, age: 0.5 });
+  updatePaint(w, TICK);
+  assert.equal(w.loose[0]!.vx, 0);
+  w.loose[0]!.age = 1;
+  updatePaint(w, TICK);
+  assert.ok(w.loose[0]!.vx < 0);
+  Object.assign(w.top, { x: -200, y: 2250, spin: 0.5 });
+  updatePaint(w, TICK);
+  assert.equal(w.top.spin, 0.5);
 });
