@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { GROOVES } from '../model/index.ts';
-import { GROOVE } from '../sim/index.ts';
+import { GROOVE, MOVE } from '../sim/index.ts';
 import { INK, MINT, awake, broken, glow, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
@@ -16,8 +16,8 @@ export function bladeGeometry(): THREE.BufferGeometry {
   const geometry = new THREE.ExtrudeGeometry(shape, {
     depth: 3.4,
     bevelEnabled: true,
-    bevelSize: 1.5,
-    bevelThickness: 1.5,
+    bevelSize: 2.35,
+    bevelThickness: 1.85,
     bevelSegments: 3,
     curveSegments: 14,
   });
@@ -25,7 +25,42 @@ export function bladeGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
+const STEPS = 8;
+
+/** All six tapered afterimages share a single dynamic buffer and draw call. */
+function bladeTrails() {
+  const geometry = new THREE.BufferGeometry();
+  const count = 6 * (STEPS + 1) * 2;
+  const xyz = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const colors = new THREE.BufferAttribute(new Float32Array(count * 4), 4);
+  const indices: number[] = [];
+  for (let i = 0; i < count; i += 2) {
+    const step = (i / 2) % (STEPS + 1);
+    const alpha = 1 - step / STEPS;
+    colors.setXYZW(i, 0.23, 1, 0.81, alpha);
+    colors.setXYZW(i + 1, 1, 1, 0.92, alpha);
+    if (step < STEPS) indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
+  }
+  geometry.setAttribute('position', xyz);
+  geometry.setAttribute('color', colors);
+  geometry.setIndex(indices);
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.name = 'blade trails';
+  return { mesh, xyz };
+}
+
 export class Hero implements Part {
+  private readonly trails = bladeTrails();
   private readonly body = new THREE.Group();
   private readonly spinning = new THREE.Group();
   private readonly attached: THREE.InstancedMesh;
@@ -107,9 +142,10 @@ export class Hero implements Part {
     this.spinDisc.position.y = 24;
 
     // 6 attached blades in 1 InstancedMesh + 6 torn bisque sockets in 1 InstancedMesh.
-    const mint = awake(MINT);
+    // ExtrudeGeometry separates flat faces from the bevel and cut edge.
+    const bladeGlaze = [awake(MINT), glow('#fff5cf', 1.15)];
     const bladeGeo = bladeGeometry();
-    this.attached = new THREE.InstancedMesh(bladeGeo, mint, 6);
+    this.attached = new THREE.InstancedMesh(bladeGeo, bladeGlaze, 6);
     this.attached.castShadow = true;
     this.attached.frustumCulled = false;
 
@@ -131,12 +167,12 @@ export class Hero implements Part {
     );
     this.field.rotation.x = -Math.PI / 2;
 
-    this.loose = new THREE.InstancedMesh(bladeGeo, mint, 12);
+    this.loose = new THREE.InstancedMesh(bladeGeo, bladeGlaze, 12);
     this.loose.castShadow = true;
     this.loose.frustumCulled = false;
     this.loose.count = 0;
 
-    scene.add(this.body, this.held, this.field, this.loose);
+    scene.add(this.body, this.held, this.field, this.loose, this.trails.mesh);
   }
 
   update({ world, events, time, dt, calm }: Frame): void {
@@ -150,21 +186,23 @@ export class Hero implements Part {
     this.spring = Math.max(0, this.spring - dt * 2.5);
     this.snapPop *= Math.exp(-10 * dt);
 
-    const share = 1 - Math.exp(-10 * dt);
+    const speed = Math.hypot(top.vx, top.vy);
+    const rush = clamp((speed - MOVE.cruise * 0.42) / (MOVE.dash - MOVE.cruise * 0.42), 0, 1);
+    const share = 1 - Math.exp(-(10 + rush * 8) * dt);
     const ax = dt > 0.001 ? (top.vx - this.prevVel.x) / dt : 0;
     const ay = dt > 0.001 ? (top.vy - this.prevVel.y) / dt : 0;
     this.prevVel.set(top.vx, top.vy);
 
     // Lean into turns and dig in slightly when braking.
-    const wantLeanX = clamp(top.vx / 1550 + ax / 18000, -0.45, 0.45);
-    const wantLeanY = clamp(top.vy / 1550 + ay / 18000, -0.45, 0.45);
+    const pitch = ((calm ? 0.65 : 1) * (1 + 0.33 * rush)) / Math.max(1550, speed * 2.65);
+    const wantLeanX = clamp(top.vx * pitch + ax / 18000, -0.5, 0.5);
+    const wantLeanY = clamp(top.vy * pitch + ay / 18000, -0.5, 0.5);
     this.lean.x += (wantLeanX - this.lean.x) * share;
     this.lean.y += (wantLeanY - this.lean.y) * share;
 
     // P1 groove feel: bank inward toward the groove centre like a velodrome rider.
     let wantBankX = 0;
     let wantBankY = 0;
-    const speed = Math.hypot(top.vx, top.vy);
     if (top.groove >= 0 && GROOVES[top.groove]) {
       const g = GROOVES[top.groove]!;
       const dx = g.x - top.x;
@@ -235,6 +273,13 @@ export class Hero implements Part {
     this.spinDisc.visible = discAlpha > 0.01 && !isDown && bladesLeft > 0;
     this.spinDisc.material.opacity = discAlpha;
 
+    // Trace a short exposure backwards in time, combining spin with travel.
+    // Keeping it local to this frame prevents a teleport streak when rising.
+    const { mesh, xyz } = this.trails;
+    mesh.visible = rush > 0 && !calm && !isDown && bladesLeft > 0;
+    mesh.material.opacity = rush * 0.85;
+    let vertex = 0;
+
     // Update instanced attached blades & torn bisque sockets.
     let bladeCount = 0;
     let socketCount = 0;
@@ -246,6 +291,23 @@ export class Hero implements Part {
         this.scale.set(1, 1, 1);
         this.matrix.compose(this.pos, this.quat, this.scale);
         this.attached.setMatrixAt(bladeCount++, this.matrix);
+        if (mesh.visible) {
+          for (let step = 0; step <= STEPS; step++) {
+            const t = step / STEPS;
+            const age = t * (0.023 + 0.046 * rush);
+            const a = top.turn - angle + 0.24 - (9 + 26 * top.spin) * age;
+            const x = Math.cos(a),
+              z = Math.sin(a);
+            for (let edge = 0; edge < 2; edge++) {
+              const r = 52 - edge * 10 * (1 - t);
+              this.pos
+                .set(x * r, 22, z * r)
+                .multiply(this.body.scale)
+                .applyQuaternion(this.body.quaternion);
+              xyz.setXYZ(vertex++, this.pos.x - age * top.vx, this.pos.y, this.pos.z - age * top.vy);
+            }
+          }
+        }
       } else {
         this.pos.set(Math.cos(angle) * 34, 25, -Math.sin(angle) * 34);
         this.scale.set(1, 1, 1);
@@ -253,6 +315,9 @@ export class Hero implements Part {
         this.sockets.setMatrixAt(socketCount++, this.matrix);
       }
     }
+    mesh.position.copy(this.body.position);
+    mesh.geometry.setDrawRange(0, mesh.visible ? bladeCount * STEPS * 6 : 0);
+    if (mesh.visible) xyz.needsUpdate = true;
     this.attached.count = bladeCount;
     this.sockets.count = socketCount;
     this.attached.instanceMatrix.needsUpdate = true;

@@ -18,7 +18,7 @@ function setup() {
     lens: new THREE.PerspectiveCamera(),
   };
   const body = scene.children.find((child) => child instanceof THREE.Group)!;
-  return { hero, body, frame, top: frame.world.top };
+  return { hero, body, frame, scene, top: frame.world.top };
 }
 
 test('the hero stays visible through the safety pulse and rocks onto the belt before rising', () => {
@@ -58,4 +58,30 @@ test('a missing blade exposes bisque beyond the ink belt and returns to its slot
   top.blades[1] = true;
   hero.update(frame);
   assert.deepEqual(instances.map((c) => c.count).sort(), [0, 6]);
+});
+
+test('blade trails follow travel speed and remaining blades, with no streaks in calm mode', () => {
+  const { hero, scene, frame, top } = setup();
+  const trails = scene.getObjectByName('blade trails') as THREE.Mesh<
+    THREE.BufferGeometry,
+    THREE.MeshBasicMaterial
+  >;
+  top.spin = 1;
+  hero.update(frame);
+  assert.equal(trails.visible, false);
+  top.vx = 510;
+  hero.update(frame);
+  assert.equal(trails.visible, true);
+  const full = trails.geometry.drawRange.count;
+  assert.ok(full > 0);
+  const alpha = trails.material.opacity;
+  top.vx = 860;
+  top.blades[2] = false;
+  hero.update(frame);
+  assert.ok(trails.material.opacity > alpha);
+  assert.equal(trails.geometry.drawRange.count, (full * 5) / 6);
+  frame.calm = true;
+  hero.update(frame);
+  assert.equal(trails.visible, false);
+  assert.equal(trails.geometry.drawRange.count, 0);
 });

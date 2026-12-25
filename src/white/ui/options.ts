@@ -47,7 +47,7 @@ export function keyName(action: string): string {
     .replace('ArrowRight', '→');
 }
 
-type Mixer = { isMuted: boolean; toggle(): void; setVolume?: (level: number) => void };
+type Mixer = { isMuted: boolean; toggle(): void; setVolume: (level: number) => void };
 export function preferences(root: HTMLElement, sound: Mixer, release: () => void) {
   const pause = document.createElement('button');
   pause.className = 'pause';
@@ -55,7 +55,7 @@ export function preferences(root: HTMLElement, sound: Mixer, release: () => void
   const panel = document.createElement('dialog');
   panel.ariaLabel = 'Paused';
   panel.innerHTML = `<h2>Pause</h2>
-    <label>Sound <input type="range" min="0" max="100" step="${sound.setVolume ? 5 : 100}"></label>
+    <label>Sound <input type="range" min="0" max="100" step="5"></label>
     <label>Calm motion <input type="checkbox"></label>
     <details><summary>Change keys</summary><section></section></details>
     <button class="resume">Continue</button>`;
@@ -71,9 +71,8 @@ export function preferences(root: HTMLElement, sound: Mixer, release: () => void
     if (level) lastVolume = level;
     root.classList.toggle('calm', calm.checked);
     if (panel.open) return;
-    if (sound.setVolume && sound.isMuted && level > 0) sound.toggle();
-    if (sound.setVolume) sound.setVolume(level / 100);
-    else if (sound.isMuted !== (level === 0)) sound.toggle();
+    sound.setVolume(level / 100);
+    if (sound.isMuted) sound.toggle();
   };
   apply();
   volume.oninput = () => {

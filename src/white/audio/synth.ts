@@ -30,7 +30,9 @@ export type VoiceKind =
   | 'shedCollapse'
   | 'counter'
   | 'wound'
-  | 'freed';
+  | 'freed'
+  | 'courierFlee'
+  | 'courierBurst';
 
 export const ALL_VOICES: readonly VoiceKind[] = [
   'ding',
@@ -58,6 +60,8 @@ export const ALL_VOICES: readonly VoiceKind[] = [
   'counter',
   'wound',
   'freed',
+  'courierFlee',
+  'courierBurst',
 ];
 
 export interface VoiceOptions {
@@ -201,14 +205,42 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
       const sub = Math.sin(TAU * (62 - 22 * u) * t);
       s = (lp * 0.65 + sub * 0.55) * env(t, dur, 0.008);
     } else if (kind === 'shedCollapse') {
-      // One glorious cascading ceramic collapse instead of 36 overlapping clips.
+      // One glorious cascading ceramic collapse, climbing across A4's 3-beat ring shedding.
       lp += (noise - lp) * 0.3;
+      const lift = 1 + (clamp(chain, 1, 3) - 1) * 0.22;
       let cascade = lp * env(t, dur * 0.8, 0.01) * 0.45;
       for (let k = 0; k < 6; k++) {
         const dt = t - k * 0.075;
-        if (dt > 0) cascade += Math.sin(TAU * (780 + k * 190) * dt) * env(dt, 0.22, 0.003) * 0.22;
+        if (dt > 0) cascade += Math.sin(TAU * (780 + k * 190) * lift * dt) * env(dt, 0.22, 0.003) * 0.22;
       }
       s = cascade;
+    } else if (kind === 'courierFlee') {
+      // Playful leaf-bell trill when A5's orchard courier bolts down the spring route.
+      const trill = [659.25, 783.99, 987.77, 1174.66] as const;
+      lp += (noise - lp) * 0.25;
+      let notes = lp * env(t, dur * 0.55, 0.008) * 0.14;
+      for (let k = 0; k < trill.length; k++) {
+        const dt = t - k * 0.068;
+        if (dt > 0) {
+          const f = trill[k]!;
+          notes +=
+            (Math.sin(TAU * f * dt) + 0.28 * Math.sin(TAU * f * 2.5 * dt)) * env(dt, 0.13, 0.003) * 0.34;
+        }
+      }
+      s = notes;
+    } else if (kind === 'courierBurst') {
+      // Lush orchard colour-cache chime when the courier pops into its 1.45x splash.
+      const chime = [392, 493.88, 587.33, 739.99, 880, 1174.66] as const;
+      let bloom = 0;
+      for (let k = 0; k < chime.length; k++) {
+        const dt = t - k * 0.055;
+        if (dt > 0) {
+          const f = chime[k]!;
+          bloom +=
+            (Math.sin(TAU * f * dt) + 0.35 * Math.sin(TAU * f * 1.005 * dt)) * env(dt, 0.45, 0.005) * 0.24;
+        }
+      }
+      s = bloom;
     } else if (kind === 'freed') {
       // The whole land's chord opening up: G major-9th porcelain bloom with detuned warmth and glass droplets.
       const notes = [196, 293.66, 392, 493.88, 587.33, 880, 1568] as const;
@@ -258,6 +290,8 @@ export function durationOf(kind: VoiceKind): number {
     case 'ding':
     case 'catch':
       return 0.34;
+    case 'courierFlee':
+      return 0.38;
     case 'glazeBurst':
     case 'hurt':
       return 0.42;
@@ -269,6 +303,8 @@ export function durationOf(kind: VoiceKind): number {
     case 'shedCollapse':
     case 'counter':
       return 0.68;
+    case 'courierBurst':
+      return 0.82;
     case 'warnComet':
     case 'wound':
       return 0.92;

@@ -32,7 +32,16 @@ body {
 #ui > div.on {
   opacity: 1;
 }
-.title,
+/* A1 places the ear at 31%, jewel at 67%, feet at 79%. */
+.title {
+  inset: 0;
+  text-align: center;
+}
+.title h1 {
+  position: absolute;
+  inset: 16% 0 auto;
+  translate: 0 -50%;
+}
 .ending {
   inset: auto 0 8%;
   padding: 0 20px;
@@ -41,7 +50,6 @@ body {
 .title h1,
 .ending h2 {
   margin: 0;
-
   line-height: 1;
   font-weight: 400;
 }
@@ -61,8 +69,8 @@ body {
 }
 /* Thick porcelain colour ring using closest-side so the ring reads at a glance. */
 .drop {
-  top: 18px;
-  right: 20px;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
   width: clamp(50px, 5vw, 66px);
   aspect-ratio: 1;
   border-radius: 50%;
@@ -132,7 +140,7 @@ body {
 }
 .touch-pad {
   display: none;
-  inset: auto 16px 20px auto;
+  inset: auto max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) auto;
   gap: 10px;
   pointer-events: auto;
 }
@@ -152,7 +160,6 @@ body {
   color: #fff;
 }
 @media (max-height: 460px) {
-  .title,
   .ending {
     bottom: 5%;
   }
@@ -169,6 +176,9 @@ body {
   -webkit-text-stroke: 0.08em #fffaf2;
   paint-order: stroke fill;
   filter: drop-shadow(0 0.04em #deb5dc) drop-shadow(0 0.06em 0.09em #41234944);
+}
+.title h1 {
+  font-size: min(18vw, 20dvh, 190px);
 }
 .title span {
   color: #08785f;
@@ -198,6 +208,13 @@ dialog .resume {
   background: #3a2350;
   color: #fffcf5;
   display: block;
+}
+.title p {
+  position: absolute;
+  inset: auto 0 max(10%, calc(26px + env(safe-area-inset-bottom)));
+  translate: 0 50%;
+  margin: 0 auto;
+  padding-block: min(10px, 2dvh);
 }
 .pause,
 dialog {
@@ -269,14 +286,14 @@ body.touch.playing #ui .touch-pad {
   opacity: 1;
 }
 body.touch .hints {
-  bottom: 86px;
+  bottom: max(86px, calc(66px + env(safe-area-inset-bottom)));
 }
 @media (max-width: 500px) {
   .ending p {
     font-size: 12px;
   }
   .touch-pad {
-    right: 8px;
+    right: max(8px, env(safe-area-inset-right));
     gap: 6px;
   }
   .touch-btn {
