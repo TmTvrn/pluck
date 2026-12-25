@@ -25,6 +25,8 @@ export class CameraRig {
   private kickX = 0;
   private kickY = 0;
   private zoom = 0;
+  private dip = 0;
+  private speedBreath = 0;
   private isPlaced = false;
 
   update(world: World, events: readonly GameEvent[], dt: number, time: number, calm: boolean): void {
@@ -82,10 +84,15 @@ export class CameraRig {
     const targetY =
       top.y + (boss.y - top.y) * bossLean + this.leadY * leadWeight + threatY - 40 * (1 - fight * 0.65);
 
+    // Rising sense of speed in a groove: subtly breathe wider as your whirl builds up.
+    const speed = Math.hypot(top.vx, top.vy);
+    const targetBreath = calm || top.groove < 0 ? 0 : smooth(500, 800, speed) * 85;
+    this.speedBreath += (targetBreath - this.speedBreath) * (1 - Math.exp(-3.5 * dt));
+
     const baseDistance =
       world.phase === 'title'
         ? TITLE
-        : NEAR + (FAR - NEAR) * hollow - (NEAR - SQUEEZE) * squeeze * (1 - hollow);
+        : NEAR + (FAR - NEAR) * hollow - (NEAR - SQUEEZE) * squeeze * (1 - hollow) + this.speedBreath;
     // Tall screens pull back slightly so the arena and nearby threats still fit across.
     const narrowBoost = this.lens.aspect < 1 ? 1 + (1 - this.lens.aspect) * 0.45 : 1;
     const desiredDistance = baseDistance * narrowBoost;
@@ -124,6 +131,11 @@ export class CameraRig {
         const push = 4.5 + Math.min(8, n) * 1.4;
         this.kickX -= Math.cos(angle) * push;
         this.kickY -= Math.sin(angle) * push;
+      } else if (type === 'groove-in') {
+        // Small tactile dip as you drop into the porcelain trough.
+        this.dip = Math.max(this.dip, 0.55 + 0.45 * size);
+        this.kickX += Math.cos(angle) * 3 * size;
+        this.kickY += Math.sin(angle) * 3 * size;
       } else if (type === 'hurt') {
         this.shake = Math.max(this.shake, 16);
         this.kickX += Math.cos(angle) * 18;
@@ -171,13 +183,15 @@ export class CameraRig {
     this.kickX *= kickDecay;
     this.kickY *= kickDecay;
     this.zoom = Math.max(0, this.zoom - dt / 0.6);
+    this.dip = Math.max(0, this.dip - dt / 0.26);
     this.shake *= Math.exp(-7 * dt);
 
     const shaken = calm ? 0 : this.shake;
     const kx = calm ? 0 : this.kickX;
     const ky = calm ? 0 : this.kickY;
     const zoomScale = calm ? 1 : 1 - 0.045 * Math.sin(Math.PI * (1 - this.zoom)) * this.zoom;
-    const dist = this.distance * zoomScale;
+    const dipDrop = calm ? 0 : 28 * Math.sin(Math.PI * (1 - this.dip)) * this.dip;
+    const dist = this.distance * zoomScale - dipDrop;
 
     const sx = this.focus.x + Math.sin(time * 71) * shaken + kx;
     const sy = this.focus.y + Math.sin(time * 89 + 1) * shaken + ky;

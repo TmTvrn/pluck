@@ -6,8 +6,8 @@ export const MOVE = {
   reverse: 3400,
   stop: 1700,
   /** Above cruising speed you steer the momentum instead: radians a second, and how fast the extra bleeds off. */
-  turn: 7.4,
-  bleed: 0.95,
+  turn: 8,
+  bleed: 1.05,
   most: 1200,
   dash: 860,
   dashTime: 0.16,
@@ -41,7 +41,7 @@ export const STALK = {
   /** Deepest bend before progressive stiffening holds the stem firm. */
   maxBend: 88,
   /** Minimum bend needed to trigger a tension-loaded fling on release. */
-  minFling: 16,
+  minFling: 22,
   /** How much livelier a stem is once its ground has colour. */
   colourKick: 0.45,
 };

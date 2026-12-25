@@ -48,7 +48,15 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
   if (top.dashing > 0) {
     if (isPushing) carveDash(top, push, dt);
   } else {
+    const wasGroove = top.groove;
     top.groove = findGroove(top, push);
+    if (top.groove >= 0 && wasGroove < 0) {
+      const speed = Math.hypot(top.vx, top.vy);
+      tell(world, 'groove-in', top.x, top.y, {
+        angle: Math.atan2(top.vy, top.vx),
+        size: clamp(speed / GROOVE.run, 0.2, 1),
+      });
+    }
     if (top.groove >= 0) whirl(top, push, isPushing, dt);
     else if (isPushing) steer(top, push, dt);
     else coast(top, dt);
