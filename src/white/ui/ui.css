@@ -5,7 +5,7 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #e9e2f3;
+  background: radial-gradient(ellipse at 48% 33%, #fff8df, #e9e2f3 70%);
 }
 #stage {
   position: fixed;
@@ -41,23 +41,9 @@ body {
 .title h1,
 .ending h2 {
   margin: 0;
-  font-size: clamp(56px, 12vw, 176px);
+
   line-height: 1;
   font-weight: 400;
-}
-.title p {
-  margin: 10px auto 0;
-  max-width: 92vw;
-}
-.title p b,
-.hints b {
-  margin-left: 0.9em;
-  color: #0d7d5c;
-  font-weight: 400;
-}
-.title p b:first-child,
-.hints b:first-child {
-  margin-left: 0;
 }
 /* Small porcelain plate so a single contextual key hint reads cleanly over blue and green ground. */
 .hints {
@@ -162,10 +148,6 @@ body {
   .title,
   .ending {
     bottom: 5%;
-  }
-  .title h1,
-  .ending h2 {
-    font-size: clamp(44px, 11vw, 96px);
   }
   .hints {
     bottom: 10px;

@@ -13,6 +13,13 @@ function hintText(hint: HintKey): string {
       shoot: 'Tap Shoot',
       dash: 'Tap Dash',
     }[hint];
+  if (document.body.classList.contains('pad'))
+    return {
+      move: 'Left stick to move',
+      hold: 'X  Catch · release to throw',
+      shoot: 'B  Shoot',
+      dash: 'A  Dash',
+    }[hint];
   return {
     move: ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].map(keyName).join(' ') + '  Move',
     hold: keyName('KeyX') + '  Catch · release to throw',
@@ -39,14 +46,17 @@ export class Words {
   private lastShare = -1;
 
   constructor(root: HTMLElement) {
-    root.innerHTML = `
+    root.insertAdjacentHTML(
+      'beforeend',
+      `
       <div class="danger" aria-hidden="true"></div>
-      <div class="title"><h1>Pl<span>u</span>ck</h1><p>Tap or press Enter</p></div>
       <div class="hints" aria-hidden="true"></div>
       <div class="drop" aria-label="Land colour"></div>
-      <div class="ending"><h2>Awake!</h2><p></p><small></small></div>`;
+      <div class="ending"><h2>Awake!</h2><p></p><small></small></div>`,
+    );
     this.danger = root.querySelector<HTMLElement>('.danger')!;
     this.title = root.querySelector<HTMLElement>('.title')!;
+    this.title.querySelector('p')!.textContent = 'Tap or press Enter';
     this.hints = root.querySelector<HTMLElement>('.hints')!;
     this.drop = root.querySelector<HTMLElement>('.drop')!;
     this.ending = root.querySelector<HTMLElement>('.ending')!;

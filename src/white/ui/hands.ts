@@ -32,6 +32,7 @@ export class Hands {
     addEventListener('keydown', (event) => {
       if (event.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(event.code)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      document.body.classList.remove('touch', 'pad');
       const code = mapped(event.code);
       if (!code) return;
       if (code in ARROWS || code === 'Space') event.preventDefault();
@@ -73,6 +74,7 @@ export class Hands {
   }
 
   private startTouch(event: PointerEvent): void {
+    document.body.classList.remove('pad');
     document.body.classList.add('touch');
     // Left half of the screen acts as a floating thumbstick.
     if (event.clientX < innerWidth * 0.5 && this.stickId < 0) {
@@ -143,6 +145,13 @@ export class Hands {
     if (pad) {
       const [px = 0, py = 0] = pad.axes;
       const pressed = (button: number): boolean => pad.buttons[button]?.pressed ?? false;
+      if (
+        (Math.hypot(px, py) > 0.22 || pad.buttons.some((b) => b.pressed)) &&
+        !document.body.classList.contains('pad')
+      ) {
+        document.body.classList.remove('touch');
+        document.body.classList.add('pad');
+      }
       if (pressed(9) && !this.wasPadPause) this.onKey('KeyP');
       this.wasPadPause = pressed(9);
       if (!x && !y) {
