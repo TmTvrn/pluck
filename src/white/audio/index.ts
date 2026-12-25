@@ -1,116 +1,135 @@
-// Sound made from nothing. It only hears events: nothing else calls it.
+// Sound made from nothing. Hears events and world state; nothing else calls it.
+import { clamp } from '../../math/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
+import { renderVoice, voiceForEvent } from './synth.ts';
 
-/** A pentatonic climb: twelve steps, so a run of hits always sounds like it is going somewhere. */
-const LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28];
+const MASTER_GAIN = 0.34;
+const MAX_VOICES = 24;
 
 export class Sound {
   isMuted = false;
-  private context?: AudioContext;
+  private context?: BaseAudioContext;
   private out?: GainNode;
+  private duck?: GainNode;
+  private humOsc?: OscillatorNode;
+  private humGain?: GainNode;
+  private bedOscs: OscillatorNode[] = [];
+  private bedGain?: GainNode;
+  private activeUntil: number[] = [];
+  private seed = 1;
 
   /** Browsers keep quiet until a key is pressed. */
   unlock(): void {
-    if (!this.context) {
-      this.context = new AudioContext();
-      const limiter = this.context.createDynamicsCompressor();
-      this.out = this.context.createGain();
-      this.out.gain.value = 0.32;
-      this.out.connect(limiter).connect(this.context.destination);
-    }
-    void this.context.resume();
+    if (!this.context) this.attach(new AudioContext());
+    if ('resume' in this.context!) void (this.context as AudioContext).resume();
+  }
+
+  /** Attaches any BaseAudioContext (real or mock) so tests can exercise voice budgeting directly. */
+  attach(context: BaseAudioContext): void {
+    this.context = context;
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 12;
+    limiter.ratio.value = 12;
+    this.duck = context.createGain();
+    this.duck.gain.value = 1;
+    this.out = context.createGain();
+    this.out.gain.value = this.isMuted ? 0 : MASTER_GAIN;
+    this.duck.connect(this.out).connect(limiter).connect(context.destination);
+
+    // Continuous top & groove hum (rises smoothly with spin and groove speed).
+    this.humOsc = context.createOscillator();
+    this.humOsc.type = 'sine';
+    this.humOsc.frequency.value = 140;
+    this.humGain = context.createGain();
+    this.humGain.gain.value = 0;
+    this.humOsc.connect(this.humGain).connect(this.duck);
+    this.humOsc.start();
+
+    // Living colour chord bed: silent on blank porcelain, blooms into a warm open chord as colour returns.
+    this.bedGain = context.createGain();
+    this.bedGain.gain.value = 0;
+    this.bedGain.connect(this.duck);
+    this.bedOscs = [196, 293.66, 392, 493.88].map((hz) => {
+      const osc = context.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = hz;
+      const g = context.createGain();
+      g.gain.value = 0.04;
+      osc.connect(g).connect(this.bedGain!);
+      osc.start();
+      return osc;
+    });
   }
 
   toggle(): void {
     this.isMuted = !this.isMuted;
-    if (this.out) this.out.gain.value = this.isMuted ? 0 : 0.32;
+    if (this.out) this.out.gain.value = this.isMuted ? 0 : MASTER_GAIN;
   }
 
-  update({ chain }: World, events: readonly GameEvent[]): void {
-    if (!this.context || this.isMuted) return;
-    const step = LADDER[Math.min(LADDER.length - 1, Math.max(0, chain - 1))]!;
-    const hz = 392 * 2 ** (step / 12);
-    for (const { type, n = 0, act } of events) {
-      if (type === 'arc-hit' || type === 'arc-crack' || type === 'foe-hit') this.ding(hz, 0.22, 0.35);
-      else if (type === 'arc-burst' || type === 'foe-burst') this.ding(hz, 0.5, 0.9).crash(0.3, 2600);
-      else if (type === 'boss-hit') this.ding(hz / 2, 0.45, 0.5);
-      else if (type === 'catch') this.ding(523 * 2 ** (LADDER[Math.min(11, n)]! / 12), 0.3, 0.25);
-      else if (type === 'throw') this.sweep(180, 720, 0.18, 0.4);
-      else if (type === 'shoot') this.sweep(880, 420, 0.05, 0.07);
-      else if (type === 'dash' || type === 'slingshot') this.sweep(140, 560, 0.2, 0.35);
-      else if (type === 'stalk') this.sweep(300, 90, 0.35, 0.4);
-      else if (type === 'hurt' || type === 'topple') this.sweep(220, 50, 0.4, 0.7).crash(0.25, 700);
-      else if (type === 'boss-warn')
-        act === 'comet'
-          ? this.sweep(70, 300, 0.95, 0.5)
-          : this.sweep(90, act === 'blast' ? 420 : 170, 0.6, 0.5);
-      else if (type === 'boss-lock') this.ding(1320, 0.18, 0.12);
-      else if (type === 'boss-spit') this.sweep(520, 130, 0.16, 0.45);
-      else if (type === 'boss-drink') this.sweep(60, 900, 1.7, 0.5);
-      else if (type === 'boss-counter') this.ding(1047, 0.5, 1.2).ding(1568, 0.4, 1.4).crash(0.3, 1800);
-      else if (type === 'ring-warn') this.sweep(110, 220, 0.8, 0.3);
-      else if (type === 'ring-grow') this.sweep(220, 660, 0.25, 0.4).crash(0.15, 1500);
-      else if (type === 'rings-warn') this.ding(660, 0.25, 0.2).ding(990, 0.2, 0.3);
-      else if (type === 'rings-turn') this.sweep(400, 160, 0.3, 0.4);
-      else if (type === 'comet-hit') this.ding(hz / 2, 0.3, 0.25);
-      else if (type === 'comet-burst') this.sweep(500, 60, 0.4, 0.6).crash(0.35, 1400);
-      else if (type === 'comet-through') this.ding(196, 0.25, 0.6);
-      else if (type === 'boss-blast') this.crash(0.7, 1200);
-      else if (type === 'blade-back' || type === 'milestone') this.ding(784, 0.4, 0.6).ding(1175, 0.4, 0.9);
-      else if (type === 'boss-wound' || type === 'boss-freed') this.crash(0.8, 900).ding(262, 0.6, 2);
+  update(world: World, events: readonly GameEvent[]): void {
+    if (!this.context || !this.duck || this.isMuted) return;
+    const now = this.context.currentTime;
+    this.updateBeds(world, now);
+
+    // Coalesce up to 36 simultaneous arc-shed events into one glorious ceramic collapse.
+    let sawShed = false;
+    for (const event of events) {
+      if (event.type === 'boss-blast') this.duckForBlast(now);
+      if (event.type === 'arc-shed') {
+        if (sawShed) continue;
+        sawShed = true;
+      }
+      const kind = voiceForEvent(event);
+      if (!kind) continue;
+      this.activeUntil = this.activeUntil.filter((until) => until > now);
+      if (this.activeUntil.length >= MAX_VOICES) break;
+      const data = renderVoice(kind, Math.min(22050, this.context.sampleRate), {
+        chain: event.type === 'catch' ? (event.n ?? 1) : world.chain,
+        size: event.size,
+        seed: this.seed++,
+      });
+      const buffer = this.context.createBuffer(1, data.length, Math.min(22050, this.context.sampleRate));
+      buffer.getChannelData(0).set(data);
+      const src = this.context.createBufferSource();
+      src.buffer = buffer;
+      const gain = this.context.createGain();
+      gain.gain.value = event.type === 'shoot' ? 0.24 : 0.72;
+      src.connect(gain).connect(event.type === 'boss-blast' ? this.out! : this.duck);
+      src.start(now);
+      src.stop(now + buffer.duration);
+      this.activeUntil.push(now + buffer.duration);
     }
   }
 
-  private envelope(level: number, seconds: number): GainNode {
-    const { context, out } = this;
-    const gain = context!.createGain();
-    const now = context!.currentTime;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(level, now + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0005, now + seconds);
-    gain.connect(out!);
-    return gain;
-  }
-
-  private ding(hz: number, level: number, seconds: number): this {
-    for (const [times, share] of [
-      [1, 1],
-      [2.76, 0.35],
-      [5.4, 0.14],
-    ] as const) {
-      const tone = this.context!.createOscillator();
-      tone.frequency.value = hz * times;
-      tone.connect(this.envelope(level * share, seconds / times ** 0.6));
-      tone.start();
-      tone.stop(this.context!.currentTime + seconds);
+  private updateBeds({ top, paint, phase }: World, now: number): void {
+    if (this.humOsc && this.humGain) {
+      const speed = Math.hypot(top.vx, top.vy);
+      const inGroove = top.groove >= 0;
+      const grooveShare = inGroove ? clamp(speed / 800, 0, 1) : 0;
+      const targetHz = 120 + top.spin * 110 + (inGroove ? 120 + grooveShare * 210 : speed * 0.08);
+      const targetLevel =
+        phase === 'play' && top.down < 0
+          ? inGroove
+            ? 0.075 + grooveShare * 0.08
+            : clamp(speed / 1200, 0, 0.04)
+          : 0;
+      this.humOsc.frequency.setTargetAtTime(targetHz, now, 0.06);
+      this.humGain.gain.setTargetAtTime(targetLevel, now, 0.08);
     }
-    return this;
+    if (this.bedGain) {
+      // Silence on blank porcelain; soft living chord grows as colour returns.
+      const awake = clamp((paint.share - 0.1) / 0.85, 0, 1);
+      const level = phase === 'title' ? 0 : awake * awake * 0.22;
+      this.bedGain.gain.setTargetAtTime(level, now, 0.25);
+    }
   }
 
-  private sweep(from: number, to: number, seconds: number, level: number): this {
-    const tone = this.context!.createOscillator();
-    tone.type = 'triangle';
-    const now = this.context!.currentTime;
-    tone.frequency.setValueAtTime(from, now);
-    tone.frequency.exponentialRampToValueAtTime(to, now + seconds);
-    tone.connect(this.envelope(level, seconds));
-    tone.start();
-    tone.stop(now + seconds);
-    return this;
-  }
-
-  private crash(seconds: number, hz: number): this {
-    const context = this.context!;
-    const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * seconds), context.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    const noise = context.createBufferSource();
-    noise.buffer = buffer;
-    const filter = context.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = hz;
-    noise.connect(filter).connect(this.envelope(0.6, seconds));
-    noise.start();
-    return this;
+  /** The big blast swallows all other sound for a moment, then lets it breathe back in. */
+  private duckForBlast(now: number): void {
+    if (!this.duck) return;
+    this.duck.gain.cancelScheduledValues(now);
+    this.duck.gain.setValueAtTime(0.18, now);
+    this.duck.gain.linearRampToValueAtTime(1, now + 0.65);
   }
 }

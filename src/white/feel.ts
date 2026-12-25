@@ -1,21 +1,62 @@
-// How long the world stands still after a heavy blow, in seconds. Picture and sound run on through it.
+// How long the world stands still after a heavy blow, slow-motion curves, and subtle gamepad rumble.
 import type { GameEvent } from './model/index.ts';
 
 export const STOPS: Partial<Record<GameEvent['type'], number>> = {
-  'arc-burst': 0.035,
-  'foe-burst': 0.06,
+  'arc-burst': 0.032,
+  'foe-burst': 0.055,
   'comet-burst': 0.05,
+  'ring-gone': 0.07,
   'boss-counter': 0.12,
-  hurt: 0.09,
+  hurt: 0.085,
   'boss-wound': 0.16,
-  'boss-freed': 0.3,
+  'boss-freed': 0.28,
 };
 
 /** After the greatest moments time crawls, then eases back: for how long, in seconds. */
 export const SLOWS: Partial<Record<GameEvent['type'], number>> = {
+  'ring-gone': 0.22,
   'boss-counter': 0.35,
-  'boss-wound': 0.7,
+  'boss-wound': 0.68,
   'boss-freed': 1.2,
 };
 /** How slow it goes. */
 export const SLOWEST = 0.25;
+
+/** Brief, non-intrusive gamepad haptic bursts: [durationMs, weak, strong]. */
+export const RUMBLE: Partial<Record<GameEvent['type'], readonly [number, number, number]>> = {
+  'groove-in': [35, 0.12, 0.05],
+  slingshot: [90, 0.45, 0.3],
+  stalk: [75, 0.35, 0.2],
+  throw: [65, 0.3, 0.18],
+  'arc-burst': [55, 0.28, 0.15],
+  'foe-burst': [80, 0.4, 0.28],
+  'boss-counter': [120, 0.6, 0.5],
+  hurt: [140, 0.5, 0.65],
+  'boss-blast': [180, 0.55, 0.7],
+  'boss-wound': [200, 0.7, 0.85],
+  'boss-freed': [260, 0.6, 0.8],
+};
+
+/** Triggers the strongest matching haptic pulse on a connected gamepad, if supported. */
+export function pulseRumble(events: readonly GameEvent[]): void {
+  if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+  let best: readonly [number, number, number] | undefined;
+  for (const { type } of events) {
+    const spec = RUMBLE[type];
+    if (spec && (!best || spec[2] > best[2])) best = spec;
+  }
+  if (!best) return;
+  const pad = navigator.getGamepads().find((each) => each?.connected);
+  const actuator = pad?.vibrationActuator as
+    { playEffect?: (type: string, opts: Record<string, number>) => Promise<unknown> } | undefined;
+  if (actuator?.playEffect) {
+    void actuator
+      .playEffect('dual-rumble', {
+        startDelay: 0,
+        duration: best[0],
+        weakMagnitude: best[1],
+        strongMagnitude: best[2],
+      })
+      .catch(() => {});
+  }
+}
