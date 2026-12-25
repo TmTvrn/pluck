@@ -12,7 +12,7 @@ export const TINT_COLORS: Record<Tint, string> = {
   blue: '#0d7ae8',
   violet: '#9d2be8',
 };
-export const PORCELAIN = '#eee8df';
+export const PORCELAIN = '#f5f0e7';
 export const MINT = '#1ec492';
 export const INK = '#241638';
 
@@ -220,24 +220,24 @@ const PORCELAIN_PATCH_LIGHTS = /* glsl */ `
   float glazeRich = clamp(max(uGlazeDepth, smoothstep(0.08, 0.35, glazeChroma)), 0.0, 1.0);
 
   // Warm light soaking through thin porcelain edges and the shadow terminator.
-  float glazeWrap = smoothstep(-0.35, 0.36, glazeNdotL) * (1.0 - smoothstep(0.05, 0.62, glazeNdotL));
+  float glazeWrap = smoothstep(-0.32, 0.34, glazeNdotL) * (1.0 - smoothstep(0.06, 0.62, glazeNdotL));
   float glazeBack = pow(clamp(dot(geometryViewDir, -glazeSun + geometryNormal * 0.45), 0.0, 1.0), 3.2);
-  vec3 glazeSubsurface = mix(vec3(1.0, 0.76, 0.54), diffuseColor.rgb * 1.18, glazeRich);
-  reflectedLight.directDiffuse += glazeSubsurface * (glazeWrap * 0.065 + glazeBack * 0.16) * uGlazeWarmth;
+  vec3 glazeSubsurface = mix(vec3(1.0, 0.82, 0.62), diffuseColor.rgb * 1.18, glazeRich);
+  reflectedLight.directDiffuse += glazeSubsurface * (glazeWrap * 0.08 + glazeBack * 0.18) * uGlazeWarmth;
 
-  // Cool lilac shade on blank porcelain; keep vivid colours true to their own hue without blue wash.
-  float glazeShade = 1.0 - smoothstep(-0.15, 0.45, glazeNdotL);
-  vec3 shadeTint = mix(vec3(0.76, 0.77, 1.04), vec3(0.92, 0.9, 1.0), glazeRich);
-  reflectedLight.indirectDiffuse *= mix(vec3(1.0), shadeTint, glazeShade * (0.58 - 0.34 * glazeRich));
+  // Cool lilac belongs strictly in the shadows on blank porcelain; lit white stays bright, warm and creamy.
+  float glazeShade = 1.0 - smoothstep(-0.22, 0.16, glazeNdotL);
+  vec3 shadeTint = mix(vec3(0.76, 0.77, 1.05), vec3(0.92, 0.9, 1.0), glazeRich);
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), shadeTint, glazeShade * (0.64 - 0.38 * glazeRich));
 
-  // Rich underglaze deepens saturation; blank porcelain catches a pearly sheen without burning out.
+  // Rich underglaze deepens saturation; blank porcelain catches a warm pearly sheen without burning out.
   if (glazeRich > 0.25) {
     float luma = dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114));
     reflectedLight.directDiffuse = mix(vec3(luma), reflectedLight.directDiffuse, 1.0 + 0.16 * glazeRich);
-    reflectedLight.indirectSpecular += vec3(0.95, 0.96, 1.0) * glazeFresnel * 0.11;
+    reflectedLight.indirectSpecular += vec3(0.96, 0.97, 1.0) * glazeFresnel * 0.11;
   } else {
-    vec3 pearl = mix(vec3(0.9, 0.89, 1.02), vec3(1.0, 0.95, 0.88), smoothstep(-0.2, 0.6, glazeNdotL));
-    reflectedLight.indirectSpecular += pearl * glazeFresnel * 0.09;
+    vec3 pearl = mix(vec3(0.94, 0.92, 1.03), vec3(1.03, 0.98, 0.9), smoothstep(-0.15, 0.45, glazeNdotL));
+    reflectedLight.indirectSpecular += pearl * glazeFresnel * 0.1;
   }
 }
 `;
