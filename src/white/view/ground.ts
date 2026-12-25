@@ -47,6 +47,16 @@ uniform vec4 uBounds;
 float paintAt(vec2 at) { return texture2D(tPaint, clamp((at - uBounds.xy) / uBounds.zw, 0., 1.)).r; }
 `;
 
+/** Exact groove height offset from model/land.ts, subtracted from vertices' base-gradient so grooves are shaded purely per pixel. */
+function grooveHeightAt(x: number, z: number): number {
+  let h = 0;
+  for (const g of GROOVES) {
+    const off = Math.abs(Math.hypot(x - g.x, z - g.y) - g.r) / GROOVE_HALF;
+    if (off < 1.6) h -= 11 * Math.exp(-off * off * 2.2) - 3 * Math.exp(-((off - 1.15) ** 2) * 9);
+  }
+  return h;
+}
+
 export class Ground implements Part {
   constructor(scene: THREE.Scene, paint: PaintTexture) {
     const width = BOUNDS.x1 - BOUNDS.x0 + MARGIN * 2;
@@ -62,29 +72,25 @@ export class Ground implements Part {
     const place = geometry.getAttribute('position');
     const norm = geometry.getAttribute('normal');
     const tints = new Float32Array(place.count);
-    const grooves = new Float32Array(place.count);
+    const baseGrads = new Float32Array(place.count * 2);
     const eps = 5;
+    const baseHeight = (x: number, z: number): number => heightAt(x, z) - grooveHeightAt(x, z);
     for (let i = 0; i < place.count; i++) {
       const x = place.getX(i);
       const z = place.getZ(i);
       place.setY(i, heightAt(x, z));
       tints[i] = tintAt(x, z);
 
-      // Smooth central-difference normals from heightAt() eliminate diagonal triangulation zigzags on banks and grooves.
-      const dhdx = (heightAt(x + eps, z) - heightAt(x - eps, z)) / (2 * eps);
-      const dhdz = (heightAt(x, z + eps) - heightAt(x, z - eps)) / (2 * eps);
+      // Compute smooth base-terrain gradient (without grooves); grooves add their exact analytical normal per pixel.
+      const dhdx = (baseHeight(x + eps, z) - baseHeight(x - eps, z)) / (2 * eps);
+      const dhdz = (baseHeight(x, z + eps) - baseHeight(x, z - eps)) / (2 * eps);
+      baseGrads[i * 2] = dhdx;
+      baseGrads[i * 2 + 1] = dhdz;
       const inv = 1 / Math.hypot(dhdx, 1, dhdz);
       norm.setXYZ(i, -dhdx * inv, inv, -dhdz * inv);
-
-      let inGroove = 0;
-      for (const g of GROOVES) {
-        const d = Math.abs(Math.hypot(x - g.x, z - g.y) - g.r) / GROOVE_HALF;
-        if (d < 1) inGroove = Math.max(inGroove, 1 - d * d);
-      }
-      grooves[i] = inGroove;
     }
     geometry.setAttribute('aTint', new THREE.BufferAttribute(tints, 1));
-    geometry.setAttribute('aGroove', new THREE.BufferAttribute(grooves, 1));
+    geometry.setAttribute('aBaseGrad', new THREE.BufferAttribute(baseGrads, 2));
     norm.needsUpdate = true;
 
     const uv = geometry.getAttribute('uv');
@@ -99,28 +105,31 @@ export class Ground implements Part {
 }
 
 function floorMaterial(paint: PaintTexture): THREE.Material {
+  const grooveVecs = GROOVES.map((g) => new THREE.Vector3(g.x, g.y, g.r));
   return patchShader(porcelain(), {
     name: 'white-ground',
     uniforms: {
       ...paint.uniforms,
       uTime: TIME,
       uTints: { value: TINTS.map((tint) => new THREE.Color(TINT_COLORS[tint])) },
+      uGrooves: { value: grooveVecs },
     },
     vertex: {
       after: {
         common:
-          'attribute float aTint;\nattribute float aGroove;\nvarying float vTint;\nvarying float vGroove;\nvarying vec3 vPlace;',
-        begin_vertex: 'vTint = aTint;\nvGroove = aGroove;\nvPlace = position;',
+          'attribute float aTint;\nattribute vec2 aBaseGrad;\nvarying float vTint;\nvarying vec2 vBaseGrad;\nvarying vec3 vPlace;',
+        begin_vertex: 'vTint = aTint;\nvBaseGrad = aBaseGrad;\nvPlace = position;',
       },
     },
     fragment: {
       after: {
         common: `${PAINT_GLSL}
 varying float vTint;
-varying float vGroove;
+varying vec2 vBaseGrad;
 varying vec3 vPlace;
 uniform float uTime;
 uniform vec3 uTints[5];
+uniform vec3 uGrooves[${GROOVES.length}];
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -128,13 +137,38 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
 }
 float gColour;
-vec3 gTint;`,
+float gGroove;
+vec2 gGrad;
+vec3 gTint;
+vec2 grooveEval(vec2 p, out float inGroove) {
+  vec2 grad = vec2(0.0);
+  inGroove = 0.0;
+  for (int i = 0; i < ${GROOVES.length}; i++) {
+    vec3 g = uGrooves[i];
+    vec2 rel = p - g.xy;
+    float dist = max(length(rel), 0.001);
+    float signedOff = dist - g.z;
+    float off = abs(signedOff) / ${GROOVE_HALF.toFixed(1)};
+    if (off < 1.75) {
+      // Exact analytical derivative of heightAt's groove dip + raised ceramic lip, with smooth fade at 1.75.
+      float fade = 1.0 - smoothstep(1.5, 1.75, off);
+      float lip = off - 1.15;
+      float dhdOff = (48.4 * off * exp(-off * off * 2.2) - 54.0 * lip * exp(-lip * lip * 9.0)) * fade;
+      float dhdR = dhdOff * (signedOff >= 0.0 ? 1.0 : -1.0) / ${GROOVE_HALF.toFixed(1)};
+      grad += (rel / dist) * dhdR;
+      if (off < 1.0) inGroove = max(inGroove, 1.0 - off * off);
+    }
+  }
+  return grad;
+}`,
         color_fragment: `
   // Organic domain-warped paint sample removes any grid blockiness along the waking front.
   vec2 warp = vec2(noise(vPlace.xz * .017), noise(vPlace.xz * .017 + 19.4)) - .5;
   float raw = paintAt(vPlace.xz + warp * 44.);
   float ragged = noise(vPlace.xz * .024 + warp * 1.4) * .62 + noise(vPlace.xz * .085) * .38;
   gColour = smoothstep(ragged * .42, ragged * .42 + .24, raw);
+
+  gGrad = grooveEval(vPlace.xz, gGroove);
 
   int low = int(clamp(floor(vTint), 0., 3.));
   vec3 tint = mix(uTints[low], uTints[low + 1], smoothstep(.2, .8, vTint - float(low)));
@@ -146,14 +180,19 @@ vec3 gTint;`,
   tint *= mix(landGrain, .94 + .16 * caustic, blueWater);
   gTint = tint;
 
-  // Polished grooves catch a subtle luminous ceramic sheen without looking like rails or tracks.
+  // Polished carved grooves catch a subtle luminous ceramic sheen and crisp trough depth without looking like rails.
   diffuseColor.rgb = mix(diffuseColor.rgb, tint, gColour);
-  diffuseColor.rgb *= 1. + vGroove * (1. - gColour) * .035;
+  diffuseColor.rgb *= 1. - gGroove * (1. - gColour) * .038;
   float edge = gColour * (1. - gColour) * 4.;`,
+        normal_fragment_begin: `
+  // Replace coarse triangle-interpolated groove normal with exact per-pixel analytical normal (zero saw-tooth!).
+  vec3 worldN = normalize(vec3(-(vBaseGrad.x + gGrad.x * 1.55), 1.0, -(vBaseGrad.y + gGrad.y * 1.55)));
+  normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
+  nonPerturbedNormal = normal;`,
         roughnessmap_fragment: `
   // Shallow blue water and worn grooves polish smoother; waking glaze gleams wet.
   float isBlue = smoothstep(2.4, 3.1, vTint) * (1. - smoothstep(3.5, 4.1, vTint)) * gColour;
-  roughnessFactor *= mix(1., .52, max(vGroove * .7, isBlue));
+  roughnessFactor *= mix(1., .52, max(gGroove * .7, isBlue));
   #ifdef USE_ROUGHNESSMAP
     // A whisper of sleeping colour rests inside the hairline cracks even on blank ground.
     diffuseColor.rgb = mix(diffuseColor.rgb, gTint, texelRoughness.r * (1. - gColour) * .12);
