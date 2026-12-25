@@ -6,7 +6,6 @@ import { outside } from '../model/index.ts';
 
 // Elevation above the floor, in degrees. Stay high enough to see over a bank in portrait.
 const TRAVEL = 33;
-const TITLE = 780;
 const SQUEEZE = 1140;
 const NEAR = 1360;
 const FAR = 1870;
@@ -30,6 +29,7 @@ export class CameraRig {
   private dip = 0;
   private speedBreath = 0;
   private isPlaced = false;
+  private poster = 0;
 
   update(world: World, events: readonly GameEvent[], dt: number, time: number, calm: boolean): void {
     const { top, boss } = world;
@@ -86,24 +86,21 @@ export class CameraRig {
       fight * 0.5 + reveal * 0.62 + squeeze * (1 - reveal) * 0.1 + freed * (0.64 - ending * 0.03);
     const leadWeight = 1 - hollow * 0.8;
     const targetX = top.x + (boss.x - top.x) * bossLean + this.leadX * leadWeight + threatX;
-    // Leave the lower third to the wordmark. Hold on the freed face as colour spreads.
-    const targetY = title
-      ? top.y + 72
-      : top.y + (boss.y - top.y) * bossLean + this.leadY * leadWeight + threatY - 40 * (1 - fight * 0.65);
+    const targetY =
+      top.y + (boss.y - top.y) * bossLean + this.leadY * leadWeight + threatY - 40 * (1 - fight * 0.65);
 
     // Rising sense of speed in a groove: subtly breathe wider as your whirl builds up.
     const speed = Math.hypot(top.vx, top.vy);
     const targetBreath = calm || top.groove < 0 ? 0 : smooth(500, 800, speed) * 55;
     this.speedBreath += (targetBreath - this.speedBreath) * (1 - Math.exp(-3.5 * dt));
 
-    const baseDistance = title
-      ? TITLE
-      : NEAR +
-        (FAR - NEAR) * hollow +
-        210 * reveal +
-        (240 - 145 * ending) * freed -
-        (NEAR - SQUEEZE) * squeeze * (1 - hollow) +
-        this.speedBreath;
+    const baseDistance =
+      NEAR +
+      (FAR - NEAR) * hollow +
+      210 * reveal +
+      (240 - 145 * ending) * freed -
+      (NEAR - SQUEEZE) * squeeze * (1 - hollow) +
+      this.speedBreath;
     // Tall screens pull back slightly so the arena and nearby threats still fit across.
     const narrowBoost = this.lens.aspect < 1 ? 1 + (1 - this.lens.aspect) * (0.45 + 0.44 * hollow) : 1;
     const desiredDistance = baseDistance * narrowBoost;
@@ -112,9 +109,9 @@ export class CameraRig {
     const share = this.isPlaced ? 1 - Math.exp(-rate * dt) : 1;
     const distShare = this.isPlaced ? share * 0.75 : 1;
     // Drop at the lip of the hollow, then rise to read the attack lanes.
-    const degrees = title ? 23 : TRAVEL + 4 * fight - 7 * reveal - 9 * ending;
+    const degrees = TRAVEL + 4 * fight - 7 * reveal - 9 * ending;
     const floor = 16 + this.lens.fov * 0.4;
-    this.elevation += (Math.max(degrees, floor - (title ? 5 : 0)) - this.elevation) * distShare;
+    this.elevation += (Math.max(degrees, floor) - this.elevation) * distShare;
     const elevation = THREE.MathUtils.degToRad(this.elevation);
     this.isPlaced = true;
     this.focus.x += (targetX - this.focus.x) * share;
@@ -214,7 +211,22 @@ export class CameraRig {
     const sx = this.focus.x + Math.sin(time * 71) * shaken + kx;
     const sy = this.focus.y + Math.sin(time * 89 + 1) * shaken + ky;
     this.lens.position.set(sx, Math.sin(elevation) * dist, sy + Math.cos(elevation) * dist);
-    this.lens.lookAt(sx, 0, sy);
+    // Title poster. The wordmark occupies the upper quarter; sight just above
+    // the skyline to stack the distant ear, jewel and point below it.
+    this.poster = title ? 1 : Math.max(0, this.poster - dt / (calm ? 0.95 : 0.62));
+    const blend = smooth(0, 1, this.poster);
+    const tall = smooth(1.2, 0.5, this.lens.aspect);
+    const span = 417 - 48 * tall;
+    const lift = 55 + 53 * tall;
+    const side = 116 - 88 * tall;
+    this.lens.position.x += blend * (top.x + side - this.lens.position.x);
+    this.lens.position.y += blend * (lift - this.lens.position.y);
+    this.lens.position.z += blend * (top.y + span - this.lens.position.z);
+    this.lens.lookAt(
+      sx + blend * (top.x + 33 - 22 * tall - sx),
+      (lift + 17 - 10 * tall) * blend,
+      sy + blend * (top.y - sy),
+    );
     this.lens.updateMatrixWorld();
   }
 

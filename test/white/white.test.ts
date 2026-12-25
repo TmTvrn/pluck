@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Intent } from '../../src/white/model/index.ts';
-import { GROOVES, NO_INTENT, outside } from '../../src/white/model/index.ts';
+import { GROOVES, NO_INTENT, START, outside } from '../../src/white/model/index.ts';
 import { BOSS, Game, MOVE, TICK, ringsWanted } from '../../src/white/sim/index.ts';
 import { playThrough } from './support/bot.ts';
 
@@ -204,4 +204,16 @@ test('a thrown shot that meets it winding up stops it, and hurts twice as much',
   run(game, 0.5, {});
   assert.equal(boss.mood, 'reeling');
   assert.equal(before - boss.life, 6);
+});
+
+test('From the title you are flung to the shore, land there, and may play', () => {
+  const game = new Game();
+  game.launch();
+  const near = Math.hypot(game.world.top.x, game.world.top.y);
+  for (let i = 0; i < 150; i++) game.tick({ ...NO_INTENT, x: 1, shoot: true });
+  assert.ok(Math.hypot(game.world.top.x, game.world.top.y) > near + 1000);
+  assert.equal(game.world.shots.filter(({ kind }) => kind === 'bolt').length, 0);
+  for (let i = 0; i < 200; i++) game.tick(NO_INTENT);
+  assert.equal(game.world.thrown, -1);
+  assert.ok(Math.hypot(game.world.top.x - START.x, game.world.top.y - START.y) < 5);
 });
