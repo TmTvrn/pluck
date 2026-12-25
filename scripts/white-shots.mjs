@@ -33,6 +33,7 @@ const SCENES = {
   reveal: `paint(200, 850, 460); put(80, 800, -60, -460); w.step(0.6, { y: -1 })`,
   asleep: `foesOff(); put(80, 790, 0, 0); w.step(0.3, {})`,
   drink: `foesOff(); put(0, 560, 0, 0); w.step(1.25, {})`,
+  invitation: `foesOff(); Object.assign(w.world.top, {x:0, y:500, vx:-640, vy:0}); w.step(3.60, {hold:true})`,
   bare: `foesOff(); awake(0, 0); put(0, 500, 600, 0); w.step(0.62, {})`,
   first: `foesOff(); awake(0, 1); put(0, 500, 600, 0); w.step(2.2, { shoot: true })`,
   fight: `foesOff(); awake(1, 2); put(0, 500, 600, 0); w.step(2.6, { shoot: true })`,

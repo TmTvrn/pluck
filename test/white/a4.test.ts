@@ -65,3 +65,27 @@ test('only marked surviving buds launch, and a player reacting after 300ms can d
   assert.equal(most, 2);
   assert.ok(!game.takeEvents().some((e) => e.type === 'hurt'));
 });
+
+test('the first lane sends one slow pellet into a hands-off orbit, ready to return', () => {
+  const game = new Game();
+  game.start();
+  const { top, boss, foes, stalks } = game.world;
+  foes.length = stalks.length = 0;
+  Object.assign(top, { x: 0, y: 500, vx: -640, vy: 0 });
+  let sent = 0;
+  let caught = false;
+  let countered = false;
+  for (let t = 0; t < 6 && !countered; t += TICK) {
+    game.tick({ ...NO_INTENT, hold: !caught || boss.mood !== 'warning' });
+    for (const e of game.takeEvents()) {
+      if (e.type === 'boss-spit') sent++;
+      if (e.type === 'catch') caught = true;
+      if (e.type === 'boss-counter') countered = true;
+    }
+    const pellet = game.world.shots.find((s) => s.kind === 'pellet');
+    if (pellet) assert.ok(Math.hypot(pellet.vx, pellet.vy) < BOSS.shotSpeed);
+  }
+  assert.equal(sent, 1);
+  assert.ok(caught);
+  assert.ok(countered);
+});
