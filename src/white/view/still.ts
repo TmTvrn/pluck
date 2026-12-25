@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import { START, TINTS } from '../model/index.ts';
+import { TINTS } from '../model/index.ts';
 import { BOSS } from '../sim/index.ts';
 import { INK, TIME, TINT_COLORS, awake, glow, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
@@ -146,7 +146,6 @@ function buildHand(skin: THREE.Material, r: number): THREE.Group {
 }
 
 export class Still implements Part {
-  private readonly figure = new THREE.Group();
   private readonly body = new THREE.Group();
   private readonly head = new THREE.Group();
   private readonly socket = new THREE.Group();
@@ -294,7 +293,8 @@ export class Still implements Part {
     this.body.add(this.head, this.hand);
     // Independent of the soft body so a locked shot never slips out of line.
     this.mouth.name = 'Still mouth';
-    this.figure.add(this.body, this.mouth);
+    this.hand.name = 'Still hand';
+    this.pupilMesh.name = 'Still pupil';
 
     // Only large silhouettes cast shadows; tiny eye parts and glowing heart skip the shadow pass.
     shell.castShadow = true;
@@ -308,18 +308,19 @@ export class Still implements Part {
         item.receiveShadow = true;
       }
     });
-    scene.add(this.figure);
+    scene.add(this.body, this.mouth);
   }
 
-  update({ world: { boss, phase, phaseTime }, events, dt, time, calm }: Frame): void {
-    // The low title camera needs the eye above the crest. Lower both rigs
-    // together as the camera climbs, even when replaying from a saved frame.
-    const settle =
-      phase === 'title' ? 0 : phase === 'play' ? THREE.MathUtils.smoothstep(phaseTime, 0, 0.5) : 1;
-    // Stage the poster relative to the shore. Restore arena coordinates
-    // immediately on play so the figure never sweeps across the land.
-    const title = phase === 'title';
-    this.figure.position.set(title ? START.x + 200 : 0, 105 * (1 - settle), title ? START.y - 2330 : 0);
+  update({ world: { boss, phase, thrown }, events, dt, time, calm }: Frame): void {
+    // The eye cracks open before the wrist snaps forward; the hand falls
+    // back to sleep before the flight camera has cleared the hollow.
+    const ramp = THREE.MathUtils.smoothstep;
+    const peek = ramp(thrown, 0, 0.07) * (1 - ramp(thrown, 0.19, 0.39));
+    const cock = ramp(thrown, 0, 0.055) * (1 - ramp(thrown, 0.055, 0.11));
+    const flick = ramp(thrown, 0.055, 0.135) * (1 - ramp(thrown, 0.16, 0.4));
+    const wrist = (flick - 0.38 * cock) * (calm ? 0.45 : 1);
+    const snore = phase === 'title' ? Math.max(0, Math.sin(time * 1.85)) ** 3 : 0;
+    const flutter = calm ? 0 : snore * Math.sin(time * 34);
     this.impactAge += dt;
     for (const { type } of events) {
       if (type === 'boss-hit') this.impactAge = 0;
@@ -388,13 +389,14 @@ export class Still implements Part {
     this.socket.rotation.y = clamp(look - this.facing, -0.36, 0.36);
     this.socket.rotation.z = 0.23 * back;
     const curiosity = !isWarning && !isReeling ? tracking * (1 - this.worry) : 0;
-    this.gaze.rotation.set(0, 0.29 * side, 0.54 * back + 0.1 * curiosity);
+    this.gaze.rotation.set(0, 0.29 * side - 0.14 * peek, 0.54 * back + 0.1 * curiosity - 0.16 * peek);
 
-    this.irisMesh.visible = this.pupilMesh.visible = this.glint.visible = this.open > 0.3;
+    const lid = this.open + 0.87 * peek;
+    this.irisMesh.visible = this.pupilMesh.visible = this.glint.visible = lid > 0.3;
 
     // Eyelids: upper lid opens/closes, lower lid rises on squint/wince/smile.
-    this.upperLid.rotation.z = -0.12 + this.open * 1.08 - this.squint * 0.42 - this.flinch * 0.55;
-    this.lowerLid.rotation.z = -0.46 * this.open + this.squint * 0.15 + relief * 0.16 - this.flinch * 0.3;
+    this.upperLid.rotation.z = -0.12 + lid * 1.08 - this.squint * 0.42 - this.flinch * 0.55;
+    this.lowerLid.rotation.z = -0.46 * lid + this.squint * 0.15 + relief * 0.16 - this.flinch * 0.3;
 
     // Pupil dilates in wonder/drinking, narrows when aiming/locked.
     const pupilScale =
@@ -428,7 +430,7 @@ export class Still implements Part {
       (1 + 0.16 * blastGulp + 0.15 * gulp + puff * 0.6) * breath - 0.14 * this.flinch,
       (1 + 0.12 * blastGulp + 0.16 * gulp + puff + growPulse) * breath + 0.08 * this.flinch,
     );
-    this.head.scale.y *= 1.14 - this.worry * 0.12 - (isReeling ? 0.16 : 0);
+    this.head.scale.y *= 1.14 + 0.065 * snore - 0.05 * wrist - this.worry * 0.12 - (isReeling ? 0.16 : 0);
     // A squash, an overshoot, then two diminishing ripples. Compensate along
     // the other axes to conserve the volume of the porcelain shell.
     const wobble =
@@ -451,7 +453,7 @@ export class Still implements Part {
     // Real 3D mouth opening: warm red heart-lit depth when open; soft, closed smile when freed.
     this.smile.visible = isFreed;
     this.mouth.visible = !isFreed;
-    const openFrac = clamp(this.mouthOpen, 0.0, 1.15);
+    const openFrac = clamp(this.mouthOpen + 0.38 * snore + 0.055 * flutter, 0.0, 1.15);
     const lipSpread = openFrac * BOSS.r * 0.085;
     const reach = boss.r * this.body.scale.x;
     this.mouth.position.set(
@@ -471,7 +473,7 @@ export class Still implements Part {
     const throatMat = this.throat.material as THREE.MeshStandardMaterial;
     throatMat.emissiveIntensity = boss.isBare || isBlast ? 1.15 : 0.65;
 
-    const showHeart = openFrac > 0.22;
+    const showHeart = !isAsleep && openFrac > 0.22;
     this.heart.visible = showHeart;
     if (showHeart) {
       const pulse =
@@ -482,7 +484,8 @@ export class Still implements Part {
 
     // Ear perks up in wonder/listening, pins back on wince/worry.
     this.ear.rotation.z = -0.18 + (isFreed || isDrinking ? 0.18 : 0) - this.flinch * 0.35 - this.worry * 0.16;
-    this.ear.rotation.x = -0.14 - 0.28 * stretch + 0.18 * curiosity - 0.32 * this.worry + wobble;
+    this.ear.rotation.x =
+      -0.14 + 0.06 * flutter - 0.24 * peek - 0.28 * stretch + 0.18 * curiosity - 0.32 * this.worry + wobble;
     this.ear.rotation.y = 0.22 + this.socket.rotation.y + Math.sin(time * (isAsleep ? 1.05 : 2.5)) * 0.06;
 
     // Folded hand rests on the floor when bare, and leans warmly on top of the inner ring rim when rings are up.
@@ -491,14 +494,21 @@ export class Still implements Part {
     const restY = 12 + this.handLift * 20 + curl * 14;
     const restZ = BOSS.r * (1.02 + stretch * 0.64);
     this.hand.position.set(
-      BOSS.r * (0.16 + stretch * 0.29),
-      restY + (isAsleep ? 3 * Math.sin(time * 1.05) : 0) + (boss.isLocked ? 5 : 0) + this.flinch * 12,
-      restZ,
+      BOSS.r * (0.16 + stretch * 0.29 + wrist * 0.58),
+      restY +
+        39 * wrist +
+        (isAsleep ? 3 * Math.sin(time * 1.05) : 0) +
+        (boss.isLocked ? 5 : 0) +
+        this.flinch * 12,
+      restZ - BOSS.r * 0.33 * wrist,
     );
     this.hand.rotation.set(
       this.handLift * 0.12,
-      0.15 - stretch * 0.58,
-      this.flinch * 0.22 - (boss.isLocked ? 0.08 : 0) + (isFreed ? 0.06 * Math.sin(time * 2.1) : 0),
+      0.15 - stretch * 0.58 + 0.78 * wrist,
+      0.71 * wrist +
+        this.flinch * 0.22 -
+        (boss.isLocked ? 0.08 : 0) +
+        (isFreed ? 0.06 * Math.sin(time * 2.1) : 0),
     );
   }
 }
