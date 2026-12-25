@@ -40,26 +40,34 @@ varying vec3 vStillLocal;
 uniform float uStillFull;
 uniform vec3 uStillTints[5];
 uniform float uStillComet;
-uniform float uTime;`,
+uniform float uTime;
+float stillCrackVein(vec3 p) {
+  // Organic 3D crackle ridges across the porcelain dome so stolen blue/violet veins read plainly from every angle.
+  vec3 q = p * 0.038 + vec3(sin(p.z * 0.025), cos(p.x * 0.025), sin(p.y * 0.025)) * 0.55;
+  float a = abs(sin(q.x * 2.1 + cos(q.y * 1.9 + q.z * 1.3)));
+  float b = abs(sin(q.z * 2.3 - sin(q.x * 1.7 - q.y * 2.1)));
+  float v1 = 1.0 - smoothstep(0.0, 0.11, a);
+  float v2 = 1.0 - smoothstep(0.0, 0.11, b);
+  return max(v1, v2 * 0.85);
+}`,
         emissivemap_fragment: `
 {
   #ifdef USE_ROUGHNESSMAP
-    float stillCrack = texelRoughness.r;
+    float fineCrack = texelRoughness.r;
   #else
-    float stillCrack = 0.0;
+    float fineCrack = 0.0;
   #endif
-  // Stolen colours (especially the bowl's blue and violet, plus emerald/gold) swirl up through the crazed cracks,
-  // growing brighter as the Still fills up and dimming with each wound.
+  // Stolen colours (especially the bowl's blue and violet, plus emerald) shine plainly through cracks as it fills up.
   float band = 0.5 + 0.5 * sin(vStillLocal.y * 0.042 - uTime * 1.4 + atan(vStillLocal.z, vStillLocal.x) * 1.5);
   float band2 = 0.5 + 0.5 * cos(vStillLocal.x * 0.035 - vStillLocal.z * 0.035 + uTime * 0.9);
   vec3 coolStolen = mix(uStillTints[3], uStillTints[4], smoothstep(0.2, 0.8, band));
-  vec3 lushStolen = mix(coolStolen, uStillTints[2], smoothstep(0.65, 1.0, band2) * 0.45);
+  vec3 lushStolen = mix(coolStolen, uStillTints[2], smoothstep(0.62, 1.0, band2) * 0.45);
   vec3 crackColor = mix(lushStolen, uStillTints[4], uStillComet * 0.75);
 
-  float fullness = uStillFull * uStillFull * 0.45 + uStillFull * 0.55;
-  float crackLine = smoothstep(0.18, 0.78, stillCrack);
-  float bellyGlow = smoothstep(45.0, -55.0, vStillLocal.y) * (0.1 + 0.16 * band);
-  totalEmissiveRadiance += crackColor * fullness * (crackLine * 1.65 + bellyGlow);
+  float fullness = smoothstep(0.05, 0.95, uStillFull);
+  float vein = max(stillCrackVein(vStillLocal), smoothstep(0.22, 0.75, fineCrack) * 0.75);
+  float bellyGlow = smoothstep(45.0, -55.0, vStillLocal.y) * (0.14 + 0.2 * band);
+  totalEmissiveRadiance += crackColor * fullness * (vein * 1.85 + bellyGlow);
 }`,
       },
     },
@@ -188,8 +196,10 @@ export class Still implements Part {
     this.mouth.position.set(r * 0.99, -r * 0.02, 0);
 
     const throatMat = new THREE.MeshStandardMaterial({
-      color: '#210e24',
-      roughness: 0.95,
+      color: '#6b1824',
+      emissive: new THREE.Color('#d9381e'),
+      emissiveIntensity: 0.65,
+      roughness: 0.72,
       metalness: 0,
     });
     this.throat = new THREE.Mesh(new THREE.SphereGeometry(r * 0.26, 22, 16), throatMat);
@@ -284,7 +294,7 @@ export class Still implements Part {
               : 0.9;
     const wantSquint =
       isReeling || this.flinch > 0.35 ? 0.85 : isAimShot ? 0.55 + 0.3 * wind : isComet ? 0.35 : 0;
-    const wantMouth = isDrinking ? 1.0 : isBlast || boss.isBare ? 1.05 : isFreed ? 0.28 : 0.06;
+    const wantMouth = isDrinking ? 1.0 : isBlast || boss.isBare ? 1.05 : isFreed ? 0.0 : 0.05;
 
     const ease = 1 - Math.exp(-9 * dt);
     this.open += (wantOpen - this.open) * ease;
@@ -303,7 +313,7 @@ export class Still implements Part {
 
     // Eyelids: upper lid opens/closes, lower lid rises on squint/wince/smile.
     this.upperLid.rotation.z = 0.28 + this.open * 1.08 - this.squint * 0.42 - this.flinch * 0.55;
-    this.lowerLid.rotation.z = -0.22 - this.squint * 0.46 - (isFreed ? 0.16 : 0) - this.flinch * 0.3;
+    this.lowerLid.rotation.z = -0.22 - this.squint * 0.46 - (isFreed ? 0.24 : 0) - this.flinch * 0.3;
 
     // Pupil dilates in wonder/drinking, narrows when aiming/locked.
     const pupilScale = isFreed || isDrinking ? 1.18 : isAimShot && boss.isLocked ? 0.72 : 0.95;
@@ -317,7 +327,7 @@ export class Still implements Part {
       .lerp(this.nextTint.set(TINT_COLORS[TINTS[(low + 1) % TINTS.length]!]), at - low);
     if (isComet) this.irisMat.color.lerp(this.cometTint, 0.75);
     this.irisMat.color.lerp(this.idleIris, clamp(1 - boss.full, 0, 1) * (isFreed ? 0.25 : 0.85));
-    this.skinUniforms.uStillFull.value = isFreed ? 0.18 : boss.full;
+    this.skinUniforms.uStillFull.value = isFreed ? 0.08 : boss.full;
     this.skinUniforms.uStillComet.value = isComet ? 1 : 0;
 
     // Expressive body squash/stretch: heavy sleep breath, wide inhale gulp, lean-in aim, puff for motes, hit wince.
@@ -339,22 +349,25 @@ export class Still implements Part {
       (isDrinking ? 0.14 * gulp : 0) +
       this.flinch * 0.22;
 
-    // Real 3D mouth opening: dark cavity & recessed glowing heart appear only as the lips part.
-    const openFrac = clamp(this.mouthOpen, 0.05, 1.15);
-    const lipSpread = BOSS.r * 0.015 + openFrac * BOSS.r * 0.08;
-    this.upperLip.position.y = lipSpread;
-    this.lowerLip.position.y = -lipSpread;
-    this.upperLip.scale.y = 0.22 + openFrac * 0.68;
-    this.lowerLip.scale.y = 0.22 + openFrac * 0.68;
-    this.throat.scale.set(0.42, 0.14 + openFrac * 0.72, 0.82 + openFrac * 0.35);
+    // Real 3D mouth opening: warm red heart-lit depth when open; soft, closed smile when freed.
+    const openFrac = clamp(this.mouthOpen, 0.0, 1.15);
+    const lipSpread = openFrac * BOSS.r * 0.085;
+    this.upperLip.position.y = lipSpread + (isFreed ? BOSS.r * 0.015 : 0);
+    this.lowerLip.position.y = -lipSpread + (isFreed ? BOSS.r * 0.01 : 0);
+    this.upperLip.scale.set(isFreed ? 0.92 : 1.12, isFreed ? 0.16 : 0.2 + openFrac * 0.68, 0.85);
+    this.lowerLip.scale.set(isFreed ? 1.02 : 1.12, isFreed ? 0.34 : 0.2 + openFrac * 0.68, 0.85);
+    this.throat.visible = openFrac > 0.12;
+    this.throat.scale.set(0.35, 0.12 + openFrac * 0.72, 0.82 + openFrac * 0.35);
+    const throatMat = this.throat.material as THREE.MeshStandardMaterial;
+    throatMat.emissiveIntensity = boss.isBare || isBlast ? 1.15 : 0.65;
 
-    const showHeart = openFrac > 0.2;
+    const showHeart = openFrac > 0.22;
     this.heart.visible = showHeart;
     if (showHeart) {
       const pulse =
-        boss.isBare || isBlast ? 1.05 + 0.18 * Math.sin(time * 22) : 0.72 + 0.08 * Math.sin(time * 6);
-      this.heart.scale.setScalar(clamp((openFrac - 0.18) * 1.15, 0.25, 1.15) * pulse);
-      this.heart.position.x = -BOSS.r * 0.04 + (boss.isBare || isBlast ? BOSS.r * 0.05 : 0);
+        boss.isBare || isBlast ? 1.05 + 0.18 * Math.sin(time * 22) : 0.78 + 0.08 * Math.sin(time * 6);
+      this.heart.scale.setScalar(clamp((openFrac - 0.18) * 1.15, 0.28, 1.1) * pulse);
+      this.heart.position.x = BOSS.r * 0.01 + (boss.isBare || isBlast ? BOSS.r * 0.03 : 0);
     }
 
     // Ear perks up in wonder/listening, pins back on wince/worry.
