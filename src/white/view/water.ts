@@ -43,7 +43,7 @@ const BROOKS: readonly (readonly Brook[])[] = LAND.filter(
         y: ay + Math.sin(angle) * (r + out) + Math.cos(angle) * aside,
       };
     });
-    const isDown = path.every(({ x, y }, i) => outside(x, y) > (i > 20 ? POOL + 16 : HALF + 50));
+    const isDown = path.every(({ x, y }, i) => outside(x, y) > (i === 26 ? POOL * 1.95 : HALF + 50));
     if (!isDown) continue;
     brooks.push({ path, floor: { x: ax + Math.cos(angle) * (r - 70), y: ay + Math.sin(angle) * (r - 70) } });
   }
