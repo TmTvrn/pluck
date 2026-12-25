@@ -21,6 +21,7 @@ const SAME: Partial<Record<Lesson, string>> = {
   whirl: 'Whirl round the groove till you glow',
   fetch: 'Fetch your blade: six keep you up',
   spring: 'Roll onto the spring',
+  strike: 'Its mouth is open: hit it now!',
 };
 const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, string>>> = {
   touch: () => ({

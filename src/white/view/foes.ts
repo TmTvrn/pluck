@@ -47,7 +47,7 @@ function thiefBellyMaterial(
     uFoeDrink: { value: 0 },
     uTime: TIME,
   };
-  const material = patchShader(porcelain('#ebe6ee'), {
+  const material = patchShader(porcelain('#fbf6f2'), {
     name: 'white-foe-belly',
     uniforms,
     vertex: {
@@ -68,14 +68,18 @@ uniform float uTime;`,
   // Sloshing liquid fill level rises from bottom to top of the porcelain vessel as it drinks.
   float slosh = sin(vFoeLocal.x * 0.11 + uTime * (4.2 + uFoeDrink * 5.0)) * 0.075 + cos(vFoeLocal.z * 0.1 - uTime * 3.6) * 0.055;
   float normH = vFoeLocal.y + slosh * sin(vFoeLocal.y * 3.14159);
-  float fillMask = smoothstep(-0.065, 0.065, uFoeFull * 1.14 - 0.07 - normH);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uFoeTint, fillMask * 0.94);`,
+  // Never quite to the brim. White shoulders show on ground of any colour, and the deep belly shows on white.
+  float fillMask = smoothstep(-0.05, 0.05, uFoeFull * 0.68 - 0.05 - normH);
+  vec3 stolen = pow(uFoeTint, vec3(1.35)) * 0.72;
+  diffuseColor.rgb = mix(diffuseColor.rgb, stolen, fillMask * 0.96);
+  // A dark foot draws a line between it and the floor.
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.02, 0.1), 1.0 - smoothstep(0.13, 0.17, vFoeLocal.y));`,
         roughnessmap_fragment: `
   // Glassy wet polish where full of stolen colour so you want to pop it.
   roughnessFactor = mix(roughnessFactor, 0.14, uFoeFull * 0.85);`,
         emissivemap_fragment: `
   float meniscus = fillMask * (1.0 - fillMask) * 4.0;
-  totalEmissiveRadiance += uFoeTint * (fillMask * 0.22 * uFoeFull + meniscus * (0.55 + 0.35 * uFoeDrink));`,
+  totalEmissiveRadiance += uFoeTint * (fillMask * 0.06 * uFoeFull + meniscus * (0.3 + 0.35 * uFoeDrink)) * step(0.15, vFoeLocal.y);`,
       },
     },
   });
@@ -395,7 +399,7 @@ export class Foes implements Part {
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     // Instance all rival spikes together (1 InstancedMesh instead of 4 separate meshes per rival).
-    this.spikes = new THREE.InstancedMesh(spikeGeo, porcelain('#cfc4d6'), MAX_SPIKES);
+    this.spikes = new THREE.InstancedMesh(spikeGeo, awake(INK), MAX_SPIKES);
     this.spikes.castShadow = true;
     this.spikes.frustumCulled = false;
     this.spikes.count = 0;

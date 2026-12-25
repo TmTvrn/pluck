@@ -2,7 +2,8 @@
 import { GROOVES, HOLLOWS } from '../model/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
 
-export type Lesson = 'move' | 'shoot' | 'catch' | 'throw' | 'dash' | 'whirl' | 'ram' | 'fetch' | 'spring';
+export type Lesson =
+  'move' | 'shoot' | 'catch' | 'throw' | 'dash' | 'whirl' | 'ram' | 'fetch' | 'spring' | 'strike';
 
 /** Seconds a line stays, and seconds of quiet before it may come back. */
 const SHOWS: Record<Lesson, readonly [number, number]> = {
@@ -15,7 +16,10 @@ const SHOWS: Record<Lesson, readonly [number, number]> = {
   ram: [99, 0],
   fetch: [5, 20],
   spring: [6, 12],
+  strike: [99, 0],
 };
+/** Once the Still is awake there is enough to look at: a line comes back only this much later. */
+const CALM = 30;
 
 /** Once shown, a line stays at least this long; the whirl takes a moment to get into. */
 const least = (lesson: Lesson): number => (lesson === 'whirl' ? 4 : 1.3);
@@ -25,6 +29,8 @@ export class Teacher {
   private changedAt = -9;
   private readonly learnt = new Set<Lesson>();
   private readonly since = new Map<Lesson, number>();
+  /** Blows that went home through its open mouth. */
+  private strikes = 0;
 
   has = (lesson: Lesson): boolean => this.learnt.has(lesson);
 
@@ -43,16 +49,24 @@ export class Teacher {
       }
     // Long enough to be read, unless you have done it or something cannot wait.
     const isRead = !this.line || now < this.changedAt || now - this.changedAt > least(this.line);
-    if (this.line && !isRead && !this.learnt.has(this.line) && next !== 'ram' && next !== 'throw')
+    if (
+      this.line &&
+      !isRead &&
+      !this.learnt.has(this.line) &&
+      next !== 'ram' &&
+      next !== 'throw' &&
+      next !== 'strike'
+    )
       return this.line;
     if (next !== this.line) this.changedAt = now;
     this.line = next;
     return next;
   }
 
-  private watch({ top, thrown }: World, events: readonly GameEvent[]): void {
+  private watch({ top, thrown, boss }: World, events: readonly GameEvent[]): void {
     if (thrown < 0 && Math.hypot(top.vx, top.vy) > 200) this.learnt.add('move');
     for (const { type, size, n } of events) {
+      if (type === 'boss-hit' && boss.open > 0 && ++this.strikes > 7) this.learnt.add('strike');
       if (type === 'foe-hit' || type === 'boss-hit' || type === 'arc-hit') this.learnt.add('shoot');
       else if (type === 'catch' || type === 'dash' || type === 'throw' || type === 'spring')
         this.learnt.add(type);
@@ -72,6 +86,7 @@ export class Teacher {
     if (wants('move')) return yield 'move';
     if (wants('ram') && top.charge > 1) return yield 'ram';
     if (wants('throw') && top.held > 0) return yield 'throw';
+    if (wants('strike') && boss.open > 0) return yield 'strike';
     const isTheirs = ({ kind }: World['shots'][number]): boolean =>
       kind === 'pellet' || kind === 'mote' || kind === 'comet';
     const isShotAt = wants('catch') && shots.some((shot) => isTheirs(shot) && near(shot) < 420);
@@ -99,9 +114,11 @@ export class Teacher {
     if (wants('dash') && time > 20) yield 'dash';
   }
 
-  private mayShow(lesson: Lesson, { phaseTime: now, top }: World): boolean {
+  private mayShow(lesson: Lesson, { phaseTime: now, top, boss }: World): boolean {
     if (lesson === 'whirl' && top.charge > 0.12) return true;
-    const [shows, rests] = SHOWS[lesson];
+    const [shows, pause] = SHOWS[lesson];
+    const isBusy = boss.mood !== 'asleep' && lesson !== 'strike' && lesson !== 'throw' && lesson !== 'ram';
+    const rests = pause + (isBusy ? CALM : 0);
     const since = this.since.get(lesson);
     if (since === undefined || now < since || now - since >= shows + rests) {
       this.since.set(lesson, now);

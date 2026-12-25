@@ -74,7 +74,7 @@ void main() {
   float alpha = max(max(guide, washAlpha), max(chevAlpha, max(darkAlpha, lightAlpha)));
 
   vec3 baseCol = mix(uColor * mix(.85, .74, isBlast), uColor, lit);
-  vec3 color = mix(baseCol, vec3(1., .97, .9), body * isLocked * lit * .36);
+  vec3 color = mix(baseCol, vec3(1., .97, .9), body * isLocked * lit * .1);
   // Layer dark keyline then bright light outer rim for unmistakable readability on white, blue, and flying pieces.
   color = mix(color, vec3(.1, .06, .16), clamp(darkAlpha * 1.15, 0., .95));
   color = mix(color, vec3(1., .99, .95), clamp(lightAlpha * 1.15, 0., .92) * (1. - clamp(darkAlpha * 2., 0., 1.)));
@@ -121,7 +121,7 @@ void main() {
     alpha = max(bodyAlpha, max(darkAlpha, lightAlpha));
   }
 
-  vec3 col = mix(uColor * .82, mix(uColor, vec3(1., .96, .88), .28), lit);
+  vec3 col = mix(uColor * .82, mix(uColor, vec3(1., .96, .88), .06), lit);
   col = mix(col, vec3(.1, .06, .16), clamp(darkAlpha * 1.2, 0., .95));
   col = mix(col, vec3(1., .99, .95), clamp(lightAlpha * 1.15, 0., .9) * (1. - clamp(darkAlpha * 2., 0., 1.)));
   gl_FragColor = vec4(col, alpha);
@@ -204,7 +204,7 @@ export class Warnings implements Part {
       const fill = boss.open / BOSS.openCaught;
       // Outside its shield, or the shield would hide it.
       const r = (boss.rings.at(-1)?.r ?? 74) + 60;
-      this.circle({ x: boss.x, y: boss.y, r, color: '#1ec492', count: 12, fill, thick: 9 });
+      this.circle({ x: boss.x, y: boss.y, r, color: '#00a874', count: 12, fill, thick: 17 });
     }
     if (boss.growIn >= 0) {
       const fill = 1 - boss.growIn / BOSS.ringWarn;

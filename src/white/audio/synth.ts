@@ -42,7 +42,16 @@ export type VoiceKind =
   | 'ram'
   | 'hollowWon'
   | 'springUp'
-  | 'charged';
+  | 'charged'
+  | 'gasp'
+  | 'notice'
+  | 'popUp'
+  | 'gulp'
+  | 'block'
+  | 'whiff'
+  | 'payout'
+  | 'jackpot'
+  | 'spill';
 
 export const ALL_VOICES: readonly VoiceKind[] = [
   'ding',
@@ -82,6 +91,15 @@ export const ALL_VOICES: readonly VoiceKind[] = [
   'hollowWon',
   'springUp',
   'charged',
+  'gasp',
+  'notice',
+  'popUp',
+  'gulp',
+  'block',
+  'whiff',
+  'payout',
+  'jackpot',
+  'spill',
 ];
 
 export interface VoiceOptions {
@@ -388,6 +406,69 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
         Math.sin(phase1) * env(t, 0.2, 0.006) * 0.4 +
         (Math.sin(TAU * 1046.5 * ready) * 0.5 + Math.sin(TAU * 1568 * ready) * 0.25) *
           (ready > 0 ? env(ready, dur - 0.08, 0.004) : 0);
+    } else if (kind === 'gasp') {
+      // Out of breath: a big soft mouth falls open. Air rushes in, and a rising note asks you in.
+      const draw = Math.sin(Math.PI * Math.min(1, u * 1.25)) ** 1.4;
+      lp += (noise - lp) * (0.06 + 0.3 * u);
+      phase1 += (TAU * (150 + 210 * u * u)) / rate;
+      phase2 += (TAU * (392 + 392 * Math.min(1, t / 0.12))) / rate;
+      s = lp * draw * 0.95 + Math.sin(phase1) * draw * 0.4 + Math.sin(phase2) * env(t, 0.42, 0.01) * 0.3;
+    } else if (kind === 'notice') {
+      // Several small voices, one after another: oh! oh!
+      for (let k = 0; k < 3; k++) {
+        const dt = t - k * 0.075;
+        if (dt < 0) continue;
+        const hz = [587, 494, 740][k]!;
+        const bend = TAU * (hz * dt + hz * 1.4 * dt * dt);
+        s += (Math.sin(bend) + 0.35 * Math.sin(bend * 2)) * env(dt, 0.15, 0.012) * 0.42;
+      }
+    } else if (kind === 'popUp') {
+      phase1 += (TAU * (170 + 620 * Math.min(1, t / 0.07))) / rate;
+      lp += (noise - lp) * 0.3;
+      s = Math.sin(phase1) * env(t, 0.17, 0.004) * 0.85 + lp * env(t, 0.05, 0.001) * 0.7;
+    } else if (kind === 'gulp') {
+      // Down it goes, and then the belly strains.
+      const swallow = Math.min(1, t / 0.13);
+      phase1 += (TAU * (420 - 290 * swallow + 260 * Math.max(0, t - 0.16))) / rate;
+      const strain = t > 0.16 ? 0.5 + 0.5 * Math.sin(TAU * 21 * t) : 1;
+      s = Math.sin(phase1) * strain * (t < 0.16 ? 1 : 0.6) * env(t, dur, 0.006) * 0.95;
+    } else if (kind === 'block') {
+      // A dull, thick plate: no ring to it, so that you hear it did nothing.
+      s =
+        (Math.sin(TAU * 311 * t) * 0.6 + Math.sin(TAU * 503 * t) * 0.35) * env(t, 0.11, 0.001) +
+        noise * env(t, 0.012, 0.0005) * 0.5;
+    } else if (kind === 'whiff') {
+      const pass = Math.sin(Math.PI * u) ** 2;
+      lp += (noise - lp) * (0.12 + 0.45 * pass);
+      phase1 += (TAU * (980 - 420 * u)) / rate;
+      s = lp * pass * 1.1 + Math.sin(phase1) * pass * 0.16;
+    } else if (kind === 'payout' || kind === 'jackpot') {
+      // Coins on glass. A jackpot is a whole bell struck fast, over a rising run.
+      const isBig = kind === 'jackpot';
+      const strikes = isBig ? 13 : 3;
+      for (let k = 0; k < strikes; k++) {
+        const dt = t - k * (isBig ? 0.066 : 0.07);
+        if (dt < 0) break;
+        const hz = isBig ? (k % 2 ? 1568 : 1174.66) : [1174.66, 1568, 1975.5][k]!;
+        const ring = env(dt, isBig ? 0.24 : 0.3, 0.002);
+        s += (Math.sin(TAU * hz * dt) + 0.4 * Math.sin(TAU * hz * 2.71 * dt)) * ring * (isBig ? 0.24 : 0.36);
+      }
+      if (isBig) {
+        const run = Math.min(9, Math.floor(t / 0.09));
+        const dt = t - run * 0.09;
+        s +=
+          Math.sin(TAU * 392 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 24][run]! / 12) * dt) *
+          env(dt, 0.34, 0.004) *
+          0.34;
+      }
+    } else if (kind === 'spill') {
+      // The pot tips over: coins tumble down and away.
+      for (let k = 0; k < 8; k++) {
+        const dt = t - (k * 0.055 + 0.012 * ((k * 3) % 4));
+        if (dt < 0) continue;
+        const hz = 1175 * 2 ** (-[0, 3, 5, 8, 10, 12, 15, 17][k]! / 12);
+        s += (Math.sin(TAU * hz * dt) + 0.3 * Math.sin(TAU * hz * 2.4 * dt)) * env(dt, 0.13, 0.002) * 0.4;
+      }
     } else if (kind === 'freed') {
       // The whole land's chord opening up: G major-9th porcelain bloom with detuned warmth and glass droplets.
       const notes = [196, 293.66, 392, 493.88, 587.33, 880, 1568] as const;
@@ -443,6 +524,24 @@ export function durationOf(kind: VoiceKind): number {
       return 0.4;
     case 'charged':
       return 0.45;
+    case 'gasp':
+      return 0.8;
+    case 'notice':
+      return 0.34;
+    case 'popUp':
+      return 0.2;
+    case 'gulp':
+      return 0.62;
+    case 'block':
+      return 0.14;
+    case 'whiff':
+      return 0.24;
+    case 'payout':
+      return 0.46;
+    case 'jackpot':
+      return 1.25;
+    case 'spill':
+      return 0.62;
     case 'ram':
       return 1;
     case 'hollowWon':
@@ -497,7 +596,6 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
   switch (event.type) {
     case 'arc-hit':
     case 'foe-hit':
-    case 'foe-block':
     case 'comet-hit':
       return 'glazeTap';
     case 'arc-crack':
@@ -515,10 +613,8 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'rings-warn':
     case 'drop':
     case 'coin':
-    case 'near':
       return 'ding';
     case 'catch':
-    case 'foe-gulp':
       return 'catch';
     case 'throw':
       return 'throw';
@@ -533,8 +629,6 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'slingshot':
       return 'slingshot';
     case 'stalk':
-    case 'foe-rise':
-    case 'boss-open':
       return 'stalk';
     case 'wall':
       return event.size === 1 ? 'cupLand' : undefined;
@@ -553,6 +647,24 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
       return 'hollowWon';
     case 'charged':
       return 'charged';
+    case 'boss-open':
+      return 'gasp';
+    case 'foe-notice':
+      return 'notice';
+    case 'foe-rise':
+      return 'popUp';
+    case 'foe-gulp':
+      return 'gulp';
+    case 'foe-block':
+      return 'block';
+    case 'near':
+      return 'whiff';
+    case 'payout':
+      return 'payout';
+    case 'jackpot':
+      return 'jackpot';
+    case 'spill':
+      return 'spill';
     case 'ram':
       return 'ram';
     case 'boss-drink':
@@ -605,7 +717,15 @@ export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
     case 'ram':
       return 0.95;
     case 'charged':
+    case 'foe-block':
+    case 'payout':
       return 0.4;
+    case 'coin':
+      return 0.2;
+    case 'boss-open':
+      return 0.8;
+    case 'jackpot':
+      return 0.7;
     case 'hollow':
     case 'spring':
     case 'boss-drink':
