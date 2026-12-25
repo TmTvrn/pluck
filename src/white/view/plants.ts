@@ -10,7 +10,7 @@ import { PORCELAIN, TIME, TINT_COLORS, awake, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
 const TUFTS = 6500;
-const BLOSSOMS = 1840;
+const BLOSSOMS = 2250;
 const STEM_SEGMENTS = 6;
 const STEM_HEIGHT = 130;
 
@@ -218,15 +218,15 @@ function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THR
       uniforms: { ...paint.uniforms, uTime: TIME, uTopPos },
       vertex: {
         after: {
-          common: `${PAINT_GLSL}\nuniform float uTime;\nuniform vec2 uTopPos;\nvarying float vBladeTip;\nvarying float vMossMask;`,
+          common: `${PAINT_GLSL}\nuniform float uTime;\nuniform vec2 uTopPos;\nvarying float vBladeTip;\nvarying float vMossMask; varying float vGrowth;`,
           begin_vertex: `
   vec3 root = instanceMatrix[3].xyz;
   float raw = paintAt(root.xz);
-  float awake = smoothstep(.18, .82, raw);
+  float awake = max(root.z > 2700.0 ? 0.32 : 0.0, smoothstep(.18, .82, raw));
   float pop = 1.0 + sin(awake * 3.14159) * 0.2;
   transformed *= vec3(awake, awake * pop, awake);
   vBladeTip = uv.y;
-  vMossMask = uv.x;
+  vMossMask = uv.x; vGrowth=raw;
   float sway = uv.y * uv.y * 4.2;
   transformed.x += sway * sin(uTime * 1.9 + root.x * .013 + root.z * .009);
   transformed.z += sway * 0.5 * cos(uTime * 1.6 + root.z * .015);
@@ -244,8 +244,9 @@ function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THR
       },
       fragment: {
         after: {
-          common: 'varying float vBladeTip;\nvarying float vMossMask;',
+          common: 'varying float vBladeTip;\nvarying float vMossMask; varying float vGrowth;',
           color_fragment: `
+  diffuseColor.rgb=mix(vec3(.93,.9,.86),diffuseColor.rgb,smoothstep(.05,.5,vGrowth));
   if (vMossMask < 0.0) {
     // Rich velvety moss cushion nestled under each tuft — deep at the skirt, gently sunlit on the crown.
     float crown = smoothstep(0.2, 0.95, -vMossMask);
@@ -357,13 +358,14 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
     uniforms: { ...paint.uniforms, uTime: TIME, uTopPos },
     vertex: {
       after: {
-        common: `${PAINT_GLSL}\nuniform float uTime;\nuniform vec2 uTopPos;\nvarying float vPetalUv;`,
+        common: `${PAINT_GLSL}\nuniform float uTime;\nuniform vec2 uTopPos;\nvarying float vPetalUv; varying float vBloom;`,
         begin_vertex: `
   vec3 root = instanceMatrix[3].xyz;
-  float awake = smoothstep(.09, .65, paintAt(root.xz));
+  // Folded buds survive in the three new hollows, opening fully when the thief breaks.
+  float awake = max(root.z > 2700.0 ? 0.38 : 0.0, smoothstep(.09, .65, paintAt(root.xz)));
   float pop = awake * (1.0 + sin(awake * 3.14159) * 0.3);
   transformed *= pop;
-  vPetalUv = uv.x;
+  vPetalUv = uv.x; vBloom=paintAt(root.xz);
   float sway = sin(uTime * 2.1 + root.x * .02 + root.z * .017) * 2.4 * (position.y / 16.0);
   transformed.x += sway;
   vec2 fromTop = root.xz - uTopPos;
@@ -378,8 +380,9 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
     },
     fragment: {
       after: {
-        common: 'varying float vPetalUv;',
+        common: 'varying float vPetalUv; varying float vBloom;',
         color_fragment: `
+  diffuseColor.rgb=mix(vec3(.93,.9,.86),diffuseColor.rgb,smoothstep(.05,.5,vBloom));
   if (vPetalUv < 0.0) {
     // Golden-amber stamen button with a soft dark ring at the base of the petals.
     float eye = smoothstep(0.45, 0.95, -vPetalUv);
@@ -404,7 +407,7 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
     const out = outside(x, y);
     // Cluster poppies in rich drifts along the banks and meadow borders, leaving play lanes open.
     // Reserve a third for little islands inside the pools so they open as soon as a thief bursts.
-    const inPool = count < BLOSSOMS / 3;
+    const inPool = count < BLOSSOMS * 0.48;
     if (inPool ? out >= -25 || Math.hypot(x, y) < 820 : out < 15 || out > 315) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 20)) continue;
     if (Math.hypot(x, y) < 460) continue;
