@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { outside } from '../../src/white/model/index.ts';
+import { GROOVES, START, outside, tintAt } from '../../src/white/model/index.ts';
 import { Game, TICK } from '../../src/white/sim/index.ts';
 import { hitFoe, updateFoes } from '../../src/white/sim/foes.ts';
 import { paintAt, updatePaint } from '../../src/white/sim/paint.ts';
 
-test('the orchard takes a top from shore to meadow with room to steer', () => {
+test('the orchard takes a top from the old fork to meadow with room to steer', () => {
   const points = [
     [-200, 2330],
     [-470, 2260],
@@ -73,4 +73,23 @@ test('break the courier beside the twin ribs to recover blades, but not back at 
     assert.equal(w.loose.length, nearRibs ? 0 : 1);
     assert.equal(w.events.filter((e) => e.type === 'blade-back').length, nearRibs ? 1 : 0);
   }
+});
+
+test('three open hollows have distinct countries, defended grooves and a clear line from the new shore', () => {
+  const { world } = new Game();
+  const hollows = GROOVES.filter((g) => g.y > 3000);
+  assert.deepEqual(
+    hollows.map((g) => Math.round(tintAt(g.x, g.y))),
+    [0, 1, 2],
+  );
+  for (const g of hollows) {
+    const guards = world.foes.filter((f) => Math.hypot(f.x - g.x, f.y - g.y) < 800);
+    assert.ok(guards.some((f) => f.kind === 'pod') && guards.some((f) => f.kind === 'rival'));
+    for (let i = 0; i < 64; i++) {
+      const a = (i * Math.PI) / 32;
+      assert.ok(outside(g.x + g.r * Math.cos(a), g.y + g.r * Math.sin(a)) < -120);
+    }
+  }
+  for (let y = START.y; y >= 1840; y -= 20) assert.ok(outside(START.x, y) < -80);
+  for (const f of [...world.foes, ...world.stalks]) assert.ok(outside(f.x, f.y) < -30);
 });

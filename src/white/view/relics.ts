@@ -15,6 +15,11 @@ const CIRCLES: readonly { x: number; y: number; r: number; tall: number; thick: 
   { x: 0, y: 0, r: 1140, tall: 150, thick: 96, left: 0.6 },
   { x: 760, y: 1290, r: 610, tall: 84, thick: 66, left: 0.7 },
   { x: -960, y: 1080, r: 560, tall: 78, thick: 62, left: 0.66 },
+  { x: 180, y: 8700, r: 680, tall: 96, thick: 80, left: 0.64 },
+  { x: -320, y: 7410, r: 936, tall: 142, thick: 92, left: 0.7 },
+  { x: 465, y: 5430, r: 934, tall: 110, thick: 68, left: 0.8 },
+  { x: -740, y: 5490, r: 740, tall: 82, thick: 60, left: 0.54 },
+  { x: -370, y: 3540, r: 966, tall: 160, thick: 95, left: 0.74 },
   { x: -200, y: 2250, r: 560, tall: 88, thick: 70, left: 0.74 },
 ];
 /** Nearer than this to the floor and it could be taken for part of the game. */

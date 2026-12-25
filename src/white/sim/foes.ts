@@ -19,6 +19,27 @@ const PLACES: readonly (readonly [Foe['kind'], number, number])[] = [
   ['pod', -760, 1000],
   ['pod', 180, 830],
   ['rival', -1080, 1940], // the courier
+  // Poppy cup: easy catches on the way in, rivals defending the pool and its outer lip.
+  ['pod', -60, 7970],
+  ['rival', -700, 7650],
+  ['rival', -320, 7420],
+  ['pod', -850, 7150],
+  ['pod', 1000, 7520],
+  ['rival', 610, 7000],
+  // Honeycomb: crossfire from opposite lobes.
+  ['pod', 660, 5960],
+  ['pod', 1050, 5340],
+  ['rival', 490, 5410],
+  ['pod', -450, 5470],
+  ['rival', -850, 5790],
+  ['rival', -890, 5120],
+  // Fern lake: a pair of ambushers and the sentries on the two outside paths.
+  ['rival', -490, 4030],
+  ['rival', -610, 3290],
+  ['pod', -910, 3590],
+  ['pod', -130, 3060],
+  ['rival', 1010, 3730],
+  ['pod', -960, 2480],
 ];
 
 export function makeFoes(): Foe[] {
