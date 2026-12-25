@@ -129,3 +129,24 @@ test('relative loudness: rapid shoot is softest while catch, arc-burst, drink an
   assert.ok(shoot < blast, `shoot (${shoot.toFixed(4)}) must be softer than blast (${blast.toFixed(4)})`);
   assert.ok(arcBurst < blast * 1.4, 'blast should command the mix');
 });
+
+test('warnBlast climbs then drops into a breath of silence, and freed blooms across 2.6 s', () => {
+  const rate = 16000;
+  const warn = renderVoice('warnBlast', rate, { seed: 2 });
+  const rmsSlice = (buf: Float32Array, a: number, b: number): number => {
+    let s = 0;
+    const i0 = Math.floor(buf.length * a);
+    const i1 = Math.floor(buf.length * b);
+    for (let i = i0; i < i1; i++) s += buf[i]! ** 2;
+    return Math.sqrt(s / Math.max(1, i1 - i0));
+  };
+  assert.ok(rmsSlice(warn, 0.45, 0.78) > rmsSlice(warn, 0.05, 0.25), 'warnBlast should rise as it charges');
+  assert.ok(
+    rmsSlice(warn, 0.88, 1) < 0.005,
+    'warnBlast should hold a hushed breath of silence before firing',
+  );
+
+  const freed = renderVoice('freed', rate, { seed: 2 });
+  assert.ok(freed.length >= rate * 2.5, 'freed chord should sustain across ~2.6 s');
+  assert.ok(rmsSlice(freed, 0.35, 0.65) > 0.05, 'freed chord should bloom warmly through its middle');
+});
