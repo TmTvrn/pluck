@@ -86,7 +86,7 @@ export class CameraRig {
 
     // Rising sense of speed in a groove: subtly breathe wider as your whirl builds up.
     const speed = Math.hypot(top.vx, top.vy);
-    const targetBreath = calm || top.groove < 0 ? 0 : smooth(500, 800, speed) * 85;
+    const targetBreath = calm || top.groove < 0 ? 0 : smooth(500, 800, speed) * 55;
     this.speedBreath += (targetBreath - this.speedBreath) * (1 - Math.exp(-3.5 * dt));
 
     const baseDistance =
