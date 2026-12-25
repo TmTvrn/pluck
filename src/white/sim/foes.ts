@@ -41,10 +41,13 @@ export function makeFoes(): Foe[] {
 export function updateFoes(world: World, dt: number): void {
   for (const foe of world.foes) {
     foe.since += dt;
+    // Drinking thieves grow fatter and richer as they fill up with stolen colour.
+    foe.r = (foe.kind === 'rival' ? 24 : 28) + 6 * foe.full;
     if (foe.kind === 'rival') updateRival(world, foe, dt);
     else updatePod(world, foe);
     touch(world, foe);
   }
+  knockDizzyIntoFoes(world);
   world.foes = world.foes.filter((foe) => foe.life > 0);
 }
 
@@ -53,26 +56,38 @@ const become = (foe: Foe, mood: Foe['mood']): void => {
   foe.since = 0;
 };
 
-/** Circles its home; seeing you it digs in, leans back, and comes straight at you. */
+/** Drinks nearby colour, defends its pool, and once full lugs its stolen load toward the Still. */
 function updateRival(world: World, foe: Foe, dt: number): void {
   const { top } = world;
   const [dx, dy] = [top.x - foe.x, top.y - foe.y];
   const away = Math.hypot(dx, dy);
-  foe.turn -= (foe.mood === 'dizzy' ? 6 : foe.mood === 'warning' ? 34 : 20) * dt;
+  const weight = 1 - 0.2 * foe.full;
+  foe.turn -= (foe.mood === 'dizzy' ? 6 : foe.mood === 'warning' ? 36 : foe.isDrinking ? 14 : 20) * dt;
   if (foe.mood === 'idle') {
-    const around = foe.since * 0.9;
-    pullTo(foe, foe.home.x + Math.cos(around) * 80, foe.home.y + Math.sin(around) * 60, 260, dt);
-    if (away < FOES.rivalSees && top.down < 0 && foe.since > 0.8) {
+    if (foe.full >= 0.92 && !foe.isDrinking && Math.hypot(foe.x, foe.y) > 460) {
+      // Full thief carries its stolen colour slowly toward the Still so you can catch it on the way.
+      pullTo(foe, 0, 0, 150, dt);
+    } else if (foe.isDrinking) {
+      // Stop and savour the pool while drinking, defending it if you close in.
+      foe.vx *= Math.exp(-5 * dt);
+      foe.vy *= Math.exp(-5 * dt);
+    } else {
+      const around = foe.since * 0.9;
+      pullTo(foe, foe.home.x + Math.cos(around) * 80, foe.home.y + Math.sin(around) * 60, 260 * weight, dt);
+    }
+    const sight = foe.isDrinking ? FOES.rivalSees * 1.15 : FOES.rivalSees;
+    if (away < sight && top.down < 0 && foe.since > 0.8) {
       become(foe, 'warning');
       tell(world, 'foe-warn', foe.x, foe.y, { angle: Math.atan2(dy, dx) });
     }
   } else if (foe.mood === 'warning') {
     foe.angle = Math.atan2(dy, dx);
-    pullTo(foe, foe.x - Math.cos(foe.angle) * 30, foe.y - Math.sin(foe.angle) * 30, 120, dt);
+    pullTo(foe, foe.x - Math.cos(foe.angle) * 34, foe.y - Math.sin(foe.angle) * 34, 130, dt);
     if (foe.since > 0.55) {
       become(foe, 'charging');
-      foe.vx = Math.cos(foe.angle) * FOES.rivalCharge;
-      foe.vy = Math.sin(foe.angle) * FOES.rivalCharge;
+      const charge = FOES.rivalCharge * weight;
+      foe.vx = Math.cos(foe.angle) * charge;
+      foe.vy = Math.sin(foe.angle) * charge;
     }
   } else {
     const slow = Math.exp(-(foe.mood === 'charging' ? 0.8 : 2.4) * dt);
@@ -93,6 +108,45 @@ function updateRival(world: World, foe: Foe, dt: number): void {
     if (into > 0) {
       foe.vx -= (nx / length) * into * 1.7;
       foe.vy -= (ny / length) * into * 1.7;
+      // Knocking a dizzy rival hard into a bank cracks it.
+      if (foe.mood === 'dizzy' && into > 260) hitFoe(world, foe, 1);
+    }
+  }
+}
+
+/** A dizzy rival knocked into another foe bowls them both over. */
+function knockDizzyIntoFoes(world: World): void {
+  const { foes } = world;
+  for (let i = 0; i < foes.length; i++) {
+    const a = foes[i]!;
+    if (a.life <= 0 || a.mood !== 'dizzy') continue;
+    const speed = Math.hypot(a.vx, a.vy);
+    if (speed < 220) continue;
+    for (let j = 0; j < foes.length; j++) {
+      if (i === j) continue;
+      const b = foes[j]!;
+      if (b.life <= 0) continue;
+      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      const away = Math.hypot(dx, dy) || 1;
+      const over = a.r + b.r - away;
+      if (over <= 0) continue;
+      const [nx, ny] = [dx / away, dy / away];
+      a.x -= nx * over * 0.5;
+      a.y -= ny * over * 0.5;
+      if (b.kind === 'rival') {
+        b.x += nx * over * 0.5;
+        b.y += ny * over * 0.5;
+        b.vx += nx * speed * 0.7;
+        b.vy += ny * speed * 0.7;
+        become(b, 'dizzy');
+      }
+      a.vx *= -0.4;
+      a.vy *= -0.4;
+      hitFoe(world, b, 2);
+      tell(world, 'clash', (a.x + b.x) * 0.5, (a.y + b.y) * 0.5, {
+        angle: Math.atan2(ny, nx),
+        size: Math.min(1, speed / 700),
+      });
     }
   }
 }
@@ -106,24 +160,29 @@ function pullTo(foe: Foe, x: number, y: number, most: number, dt: number): void 
   foe.vy += ((dy / away) * want - foe.vy) * share;
 }
 
+/** First pod on the slope spits one slow pellet to teach catching safely; later pods spit a pair. */
 function updatePod(world: World, foe: Foe): void {
   const { top } = world;
   const [dx, dy] = [top.x - foe.x, top.y - foe.y];
+  const isFirst = foe.id === -100;
+  const every = isFirst ? FOES.podEvery * 1.25 : FOES.podEvery;
   if (foe.mood === 'idle') {
-    if (foe.since < FOES.podEvery || Math.hypot(dx, dy) > FOES.podSees || top.down >= 0) return;
+    if (foe.since < every || Math.hypot(dx, dy) > FOES.podSees || top.down >= 0) return;
     foe.angle = Math.atan2(dy, dx);
     become(foe, 'warning');
     tell(world, 'foe-warn', foe.x, foe.y, { angle: foe.angle });
-  } else if (foe.since > 0.6) {
+  } else if (foe.since > 0.65) {
     const at = foe.angle;
-    for (const side of [-0.16, 0.16])
-      fire(world, 'pellet', foe.x + Math.cos(at) * foe.r, foe.y + Math.sin(at) * foe.r, at + side, 280);
+    const sides = isFirst ? [0] : [-0.16, 0.16];
+    const speed = isFirst ? 220 : 280;
+    for (const side of sides)
+      fire(world, 'pellet', foe.x + Math.cos(at) * foe.r, foe.y + Math.sin(at) * foe.r, at + side, speed);
     tell(world, 'foe-spit', foe.x, foe.y, { angle: at });
     become(foe, 'idle');
   }
 }
 
-/** Two tops meeting: both are thrown, and whoever came in slower takes the harm. Dashing always wins. */
+/** Two tops meeting: speed, angle and spin decide the clash; both are flung. Dashing always wins. */
 function touch(world: World, foe: Foe): void {
   const { top } = world;
   if (top.down >= 0) return;
@@ -134,7 +193,7 @@ function touch(world: World, foe: Foe): void {
   const [nx, ny] = [dx / away, dy / away];
   top.x += nx * over;
   top.y += ny * over;
-  const mine = Math.max(0, -(top.vx * nx + top.vy * ny));
+  const mine = Math.max(0, -(top.vx * nx + top.vy * ny)) + top.spin * 110;
   const theirs = Math.max(0, foe.vx * nx + foe.vy * ny);
   const throwApart = 240 + 0.7 * (mine + theirs);
   top.vx += nx * throwApart;
@@ -158,7 +217,7 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
   addToChain(world);
   tell(world, 'foe-hit', foe.x, foe.y, { n: Math.max(0, foe.life) });
   if (foe.life > 0) return;
-  splash(world, foe.x, foe.y, FOES.release * (0.75 + 0.25 * foe.full));
+  splash(world, foe.x, foe.y, FOES.release * (0.65 + 0.55 * foe.full));
   world.top.spin = Math.min(1, world.top.spin + 0.1);
   tell(world, 'foe-burst', foe.x, foe.y);
 }
