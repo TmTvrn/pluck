@@ -41,7 +41,7 @@ mat3 turned(vec3 axis, float angle) {
 `;
 
 /** Light comes through anything this thin, so neither side of it is ever dark. */
-const THIN_FACE = '  if (!gl_FrontFacing) normal = -normal;\n  nonPerturbedNormal = normal;';
+const THIN_FACE = '  if (!gl_FrontFacing) normal = -normal;';
 const THIN = '  reflectedLight.indirectDiffuse += diffuseColor.rgb * .42;';
 
 export class Drift implements Part {
@@ -93,6 +93,15 @@ function colourOf({ x, z }: THREE.Vector3, along = 0): THREE.Color {
 
 type Uniforms = Record<string, THREE.IUniform>;
 
+/** Coloured glaze without its wet coat, which seen edge on would be all mirror and no colour. */
+function thin(): THREE.MeshPhysicalMaterial {
+  const material = awake('#ffffff');
+  material.side = THREE.DoubleSide;
+  material.clearcoat = 0;
+  material.normalMap = material.roughnessMap = null;
+  return material;
+}
+
 function petals(uniforms: Uniforms): THREE.Object3D {
   const random = seededRandom(71);
   // One petal: narrow at the stalk, notched at the tip and curled along both ways.
@@ -111,9 +120,7 @@ function petals(uniforms: Uniforms): THREE.Object3D {
   for (let i = 0; i < phase.length; i++) phase[i] = random();
   geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 4));
 
-  const material = awake('#ffffff');
-  material.side = THREE.DoubleSide;
-  material.normalMap = material.roughnessMap = null;
+  const material = thin();
   patchShader(material, {
     name: 'white-petals',
     uniforms,
@@ -197,9 +204,7 @@ function wings(uniforms: Uniforms): THREE.Object3D {
   for (let i = 0; i < phase.length; i++) phase[i] = random();
   geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 4));
 
-  const material = awake('#ffffff');
-  material.side = THREE.DoubleSide;
-  material.normalMap = material.roughnessMap = null;
+  const material = thin();
   material.vertexColors = true;
   patchShader(material, {
     name: 'white-wings',
