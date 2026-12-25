@@ -156,7 +156,7 @@ function raise(
         const wide = tall * (0.86 + random() * 0.4);
         // All of it, at its fullest, stays off the floor. Never tall in front of a floor you must see.
         if (outside(x, y) < wide + 30) continue;
-        if (tall > 36 && outside(x, y - wide - tall * 1.3) < 0) continue;
+        if (tall > 30 && [0, 150, 320, 520].some((back) => outside(x, y - wide - back) < 0)) continue;
         matrix.makeRotationY(random() * TAU).scale(new THREE.Vector3(wide, tall, wide));
         matrix.setPosition(x, heightAt(x, y) - tall * 0.14, y);
         mesh.setMatrixAt(count, matrix);

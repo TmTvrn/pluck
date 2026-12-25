@@ -20,7 +20,7 @@ test('title clears the lettering, then the camera rises to read the shield and s
     rig.resize(aspect);
     settle();
     const tip = new THREE.Vector3(world.top.x, 0, world.top.y).project(rig.lens);
-    const ear = new THREE.Vector3(START.x + 200, 460, START.y - 2460).project(rig.lens);
+    const ear = new THREE.Vector3(0, 460, -130).project(rig.lens);
     assert.ok(tip.y < -0.35 && tip.y > -0.72, JSON.stringify({ aspect, tip }));
     assert.ok(ear.y > 0.1 && ear.y < 0.44 && Math.abs(ear.x) < 0.8, JSON.stringify({ aspect, ear }));
   }

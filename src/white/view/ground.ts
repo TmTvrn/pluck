@@ -237,6 +237,8 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   // A translucent band of pigment under a smooth, hot meniscus.
   float wet = raw + (ragged - .5) * .07;
   float shore = smoothstep(${(START.y - 460).toFixed(1)}, ${(START.y - 240).toFixed(1)}, vPlace.z);
+  // So does the old shore, where the title is.
+  shore = max(shore, smoothstep(1870., 2090., vPlace.z) * (1. - smoothstep(2700., 2900., vPlace.z)));
   // The shore starts with a generous soft falloff. Concentrate that gradient
   // in a narrow rim here, leaving the steeper edges of earned pools untouched.
   gColour = smoothstep(.065 + .20 * shore, .60 - .20 * shore, wet);
