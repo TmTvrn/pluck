@@ -53,7 +53,7 @@ export class Light implements Part {
     this.sun.shadow.map = null;
   }
 
-  update({ world, focus }: Frame): void {
+  update({ world, focus, lens }: Frame): void {
     this.pruneShadowCasters();
     const share = world.paint.share;
     // Snap the shadow target to shadow-texel steps so shadows never shimmer as the camera glides.
@@ -70,7 +70,17 @@ export class Light implements Part {
     // The air and bounce warm gently as colour returns, staying airy and never turning flat pink.
     const air = this.scene.background as THREE.Color;
     air.copy(AIR_BLANK).lerp(AIR_AWAKE, share * 0.6);
-    this.scene.fog!.color.copy(air);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(air);
+    // Keep the ground below the flying top clear. The same far limit still
+    // conceals the end of the drawn strip.
+    fog.near =
+      world.thrown < 0
+        ? 2200
+        : Math.max(
+            2200,
+            Math.hypot(lens.position.x - focus.x, lens.position.y, lens.position.z - focus.y) - 150,
+          );
     this.sky.groundColor.copy(BOUNCE_BLANK).lerp(BOUNCE_AWAKE, share * 0.55);
     this.scene.environmentIntensity = 0.49 + share * 0.06;
   }

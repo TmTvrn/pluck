@@ -131,10 +131,33 @@ test('the camera follows the full launch arc, relaxing into play without oversho
           Math.abs(hero.y) < 0.76 && Math.abs(hero.x) < 0.76,
           JSON.stringify({ calm, aspect, i, hero }),
         );
+        if (i === 77) {
+          const pitch = Math.asin(-rig.lens.getWorldDirection(new THREE.Vector3()).y);
+          assert.ok(Math.abs(THREE.MathUtils.radToDeg(pitch) - (calm ? 41 : 45)) < 0.5);
+        }
         apex = Math.max(apex, rig.lens.position.y);
       }
       assert.ok(apex > (calm ? 1500 : 2300));
       assert.ok(rig.lens.position.y < 1100);
       assert.ok(Math.abs(rig.focus.y - START.y) < 70);
     }
+});
+
+test('combat eases in at the shield and opens for a fan without pulsing in calm mode', () => {
+  const game = new Game();
+  game.start();
+  const { world } = game;
+  Object.assign(world.top, { x: 0, y: 390 });
+  for (const calm of [true, false]) {
+    const rig = new CameraRig();
+    rig.resize(16 / 9);
+    world.boss.mood = 'awake';
+    rig.update(world, [], 0, 0, calm);
+    const near = rig.lens.position.y;
+    Object.assign(world.boss, { mood: 'warning', act: 'fan' });
+    for (let i = 0; i < 60; i++) rig.update(world, [], 1 / 60, i / 60, calm);
+    const change = rig.lens.position.y - near;
+    if (calm) assert.equal(change, 0);
+    else assert.ok(change > 120);
+  }
 });
