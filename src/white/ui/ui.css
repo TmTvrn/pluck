@@ -67,6 +67,18 @@ body {
   color: #3a2350;
   white-space: nowrap;
 }
+#ui .place {
+  top: max(24px, env(safe-area-inset-top));
+  right: calc(max(20px, env(safe-area-inset-right)) + clamp(50px, 5vw, 66px) + 14px);
+  border-radius: 24px;
+  background: #fffaf5f0;
+  box-shadow:
+    0 3px var(--fill),
+    0 4px 10px #3a23501c;
+  padding: 7px 14px;
+  font-size: clamp(13px, 1.2vw, 17px);
+  transition: opacity 0.2s;
+}
 /* Thick porcelain colour ring using closest-side so the ring reads at a glance. */
 .drop {
   top: max(18px, env(safe-area-inset-top));
@@ -76,6 +88,7 @@ body {
   border-radius: 50%;
   background:
     radial-gradient(closest-side, #fffdf9 0 46%, #e8dfef 47% 53%, transparent 54%),
+    linear-gradient(var(--fill, transparent), var(--fill, transparent)),
     conic-gradient(
       from -90deg,
       #ff3b48 0deg,
@@ -142,9 +155,12 @@ body {
   display: none;
   inset: auto max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) auto;
   gap: 10px;
-  pointer-events: auto;
+  pointer-events: none;
 }
 .touch-btn {
+  pointer-events: auto;
+  user-select: none;
+  -webkit-touch-callout: none;
   appearance: none;
   border: 2px solid #3a235033;
   border-radius: 999px;

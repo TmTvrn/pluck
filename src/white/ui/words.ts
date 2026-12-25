@@ -3,6 +3,13 @@ import { keyName, save, saved } from './options.ts';
 import { tintAt, type World, type GameEvent, type Intent } from '../model/index.ts';
 import { computeDanger } from './danger.ts';
 
+// The entrances span the main path and both side routes.
+const HOLLOWS = [
+  { name: 'Poppy Cup', entrance: 8205, colour: '#ed3045' },
+  { name: 'Honeycomb', entrance: 6228, colour: '#f7a315' },
+  { name: 'Fern Lake', entrance: 4364, colour: '#0cb576' },
+] as const;
+
 type HintKey = 'move' | 'shoot' | 'hold' | 'dash';
 
 function hintText(hint: HintKey): string {
@@ -44,6 +51,10 @@ export class Words {
   private colour = 0;
   private blades = 6;
   private last = '';
+  private readonly place: HTMLElement;
+  private readonly entered = new Set<string>();
+  private placeUntil = 0;
+  private hollow: (typeof HOLLOWS)[number] | undefined;
   private readonly countries = new Set<number>();
   private lastMove = 0;
 
@@ -53,6 +64,7 @@ export class Words {
       `
       <div class="danger" aria-hidden="true"></div>
       <div class="hints" aria-hidden="true"></div>
+      <div class="place" role="status"></div>
       <div class="drop" aria-label="Land colour"></div>
       <div class="ending"><h2>Awake!</h2><p></p><small></small></div>`,
     );
@@ -60,6 +72,7 @@ export class Words {
     this.title = root.querySelector<HTMLElement>('.title')!;
     this.title.querySelector('p')!.textContent = 'Tap or press Enter';
     this.hints = root.querySelector<HTMLElement>('.hints')!;
+    this.place = root.querySelector<HTMLElement>('.place')!;
     this.drop = root.querySelector<HTMLElement>('.drop')!;
     this.ending = root.querySelector<HTMLElement>('.ending')!;
   }
@@ -79,6 +92,20 @@ export class Words {
       if (intent.shoot || top.shootRest > 0) this.used.add('shoot');
       if (intent.hold || top.isOpen) this.used.add('hold');
       if (intent.dash || top.dashing > 0) this.used.add('dash');
+      if (top.down < 0 && world.boss.mood !== 'freed') {
+        let here: typeof this.hollow;
+        if (top.y >= 2680) for (const area of HOLLOWS) if (top.y <= area.entrance) here = area;
+        if (this.hollow !== here) {
+          this.hollow = here;
+          this.drop.style.setProperty('--fill', here?.colour ?? 'transparent');
+          if (here && !this.entered.has(here.name)) {
+            this.entered.add(here.name);
+            this.place.textContent = here.name;
+            this.place.style.setProperty('--fill', here.colour);
+            this.placeUntil = world.phaseTime + 2;
+          }
+        }
+      }
       for (const event of events) {
         if (event.type !== 'bloom' || world.boss.mood === 'freed') continue;
         const country = Math.round(tintAt(event.x, event.y));
@@ -94,6 +121,13 @@ export class Words {
       }
     }
 
+    this.place.classList.toggle(
+      'on',
+      phase === 'play' &&
+        world.thrown < 0 &&
+        world.boss.mood !== 'freed' &&
+        world.phaseTime < this.placeUntil,
+    );
     const hint =
       phase === 'play' && world.thrown < 0 && world.boss.mood !== 'freed' && top.down < 0
         ? this.pickHint(world)

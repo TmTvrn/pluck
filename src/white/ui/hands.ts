@@ -25,8 +25,8 @@ export class Hands {
   private stickId = -1;
   private stickOrigin = { x: 0, y: 0 };
   private touchMove = { x: 0, y: 0 };
-  private touchShoot = false;
-  private touchHold = false;
+  private readonly touchShoot = new Set<number>();
+  private readonly touchHold = new Set<number>();
 
   constructor() {
     addEventListener('keydown', (event) => {
@@ -69,7 +69,8 @@ export class Hands {
     this.held.clear();
     this.spent();
     this.touchMove = { x: 0, y: 0 };
-    this.touchShoot = this.touchHold = false;
+    this.touchShoot.clear();
+    this.touchHold.clear();
     this.stickId = -1;
   }
 
@@ -110,24 +111,25 @@ export class Hands {
       const act = btn.dataset.act;
       btn.addEventListener('pointerdown', (event) => {
         event.stopPropagation();
+        if (event.isTrusted) btn.setPointerCapture(event.pointerId);
         this.onPress();
         if (act === 'shoot') {
-          this.touchShoot = true;
+          this.touchShoot.add(event.pointerId);
           this.tappedShoot = true;
         } else if (act === 'hold') {
-          this.touchHold = true;
+          this.touchHold.add(event.pointerId);
           this.tappedHold = true;
         } else if (act === 'dash') {
           this.isDashing = true;
         }
       });
-      const release = (): void => {
-        if (act === 'shoot') this.touchShoot = false;
-        if (act === 'hold') this.touchHold = false;
+      const release = (event: PointerEvent): void => {
+        if (act === 'shoot') this.touchShoot.delete(event.pointerId);
+        if (act === 'hold') this.touchHold.delete(event.pointerId);
       };
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
-      btn.addEventListener('pointerleave', release);
+      btn.addEventListener('lostpointercapture', release);
     }
   }
 
@@ -138,8 +140,8 @@ export class Hands {
       x += ARROWS[code]?.[0] ?? 0;
       y += ARROWS[code]?.[1] ?? 0;
     }
-    let shoot = this.held.has('KeyC') || this.touchShoot || this.tappedShoot;
-    let hold = this.held.has('KeyX') || this.touchHold || this.tappedHold;
+    let shoot = this.held.has('KeyC') || this.touchShoot.size > 0 || this.tappedShoot;
+    let hold = this.held.has('KeyX') || this.touchHold.size > 0 || this.tappedHold;
 
     const pad = navigator.getGamepads?.().find((each) => each?.connected);
     if (pad) {
