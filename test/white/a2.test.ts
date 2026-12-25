@@ -35,3 +35,36 @@ test('Still keeps its eye in view while the mouth follows the locked lane all th
     assert.ok(Math.abs(mouth.position.z - boss.y - boss.r * Math.sin(boss.gaze)) < 1e-6);
   }
 });
+
+test('the sleeping eye and independently aimed mouth settle together after the title', () => {
+  const scene = new THREE.Scene();
+  const still = new Still(scene);
+  const { world } = new Game(2);
+  const frame = {
+    world,
+    events: [],
+    time: 0,
+    dt: 0,
+    calm: true,
+    lens: new THREE.PerspectiveCamera(),
+    focus: { x: 0, y: 0 },
+  };
+  const height = (name: string) => scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).y;
+  world.phase = 'title';
+  world.phaseTime = 8;
+  still.update(frame);
+  const eye = height('Still eye');
+  const mouth = height('Still mouth');
+  world.phase = 'play';
+  for (const [seconds, drop] of [
+    [0, 0],
+    [0.25, 52.5],
+    [0.5, 105],
+    [1, 105],
+  ] as const) {
+    world.phaseTime = seconds;
+    still.update(frame);
+    assert.ok(Math.abs(eye - height('Still eye') - drop) < 1e-6);
+    assert.ok(Math.abs(mouth - height('Still mouth') - drop) < 1e-6);
+  }
+});

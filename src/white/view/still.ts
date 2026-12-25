@@ -146,6 +146,7 @@ function buildHand(skin: THREE.Material, r: number): THREE.Group {
 }
 
 export class Still implements Part {
+  private readonly figure = new THREE.Group();
   private readonly body = new THREE.Group();
   private readonly head = new THREE.Group();
   private readonly socket = new THREE.Group();
@@ -293,7 +294,7 @@ export class Still implements Part {
     this.body.add(this.head, this.hand);
     // Independent of the soft body so a locked shot never slips out of line.
     this.mouth.name = 'Still mouth';
-    scene.add(this.mouth);
+    this.figure.add(this.body, this.mouth);
 
     // Only large silhouettes cast shadows; tiny eye parts and glowing heart skip the shadow pass.
     shell.castShadow = true;
@@ -307,10 +308,15 @@ export class Still implements Part {
         item.receiveShadow = true;
       }
     });
-    scene.add(this.body);
+    scene.add(this.figure);
   }
 
-  update({ world: { boss }, events, dt, time, calm }: Frame): void {
+  update({ world: { boss, phase, phaseTime }, events, dt, time, calm }: Frame): void {
+    // The low title camera needs the eye above the crest. Lower both rigs
+    // together as the camera climbs, even when replaying from a saved frame.
+    const settle =
+      phase === 'title' ? 0 : phase === 'play' ? THREE.MathUtils.smoothstep(phaseTime, 0, 0.5) : 1;
+    this.figure.position.y = 105 * (1 - settle);
     this.impactAge += dt;
     for (const { type } of events) {
       if (type === 'boss-hit') this.impactAge = 0;
