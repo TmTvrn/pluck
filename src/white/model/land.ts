@@ -51,6 +51,15 @@ export const LAND: readonly Stretch[] = [
 ];
 /** The water in the middle of Fern Lake. You skate across it. */
 export const LAKE = { x: -370, y: 3540, r: 350 };
+/**
+ * The three hollows on the way to the Still: their middle, the groove round it, and where the spring in the middle throws
+ * you once the hollow is yours: into the next groove, already whirling.
+ */
+export const HOLLOWS: readonly { x: number; y: number; groove: number; to: Vec }[] = [
+  { x: -320, y: 7410, groove: 3, to: { x: -49, y: 5430 } },
+  { x: 465, y: 5430, groove: 4, to: { x: 110, y: 3540 } },
+  { x: -370, y: 3540, groove: 5, to: { x: 490, y: 1290 } },
+];
 export const START: Vec = { x: 180, y: 8800 };
 /** You come back at the last of these you touched. */
 export const RESTS: readonly Vec[] = [

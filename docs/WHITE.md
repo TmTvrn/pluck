@@ -11,6 +11,7 @@ The picture to aim for is [`still-a`](art-exploration/results/still-a.png). What
 - **You never make colour.** Enemies suck it out of the land; it shows inside them; breaking them lets it out. Moving leaves no trail of it.
 - **The Still starts bare**, and grows its shield, a ring at a time, as it takes damage.
 - **Use a lot of Star Castle at its juiciest**: the circles, the warnings, how it attacks. See below.
+- **A hollow is yours** once its last thief has burst: all its colour returns, your blades are whole, a ring of drops lands in its groove for a lap of honour, and a spring rises in the middle that throws you into the next groove (`sim/hollows.ts`, `view/springs.ts`).
 - **Fighting** is three things: shoot, as in Star Castle; catch what is thrown at you and throw it back; and whirl round in grooves and slingshot out of them.
 - **Never stuck.** Grooves help and never hold. Pushing a way takes you that way, at once, always. A test proves it: do not weaken it.
 - **This boss is the homage to Star Castle.** The thing in the middle attacks through its own shield, and once you open a way in, it has a way out for the big attack. Later bosses keep a shield and each get a gimmick of their own: petals that open and shut, an alien tarantula you tug at and unravel.

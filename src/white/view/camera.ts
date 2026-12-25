@@ -40,10 +40,11 @@ export class CameraRig {
     // Track the simulated flight directly: the usual spring lags by an entire
     // screen at launch speed, and carries that error through the landing.
     const flying = world.thrown >= 0;
-    const progress = flying ? clamp(world.thrown / 2.6, 0, 1) : 0;
+    const progress = flying ? clamp(world.thrown / world.flight.lasts, 0, 1) : 0;
     const flight = 4 * progress * (1 - progress);
     const liftOff = smooth(0.17, calm ? 1.02 : 0.78, world.thrown);
-    const climb = flight * flight;
+    // The great throw shows you the whole land; a spring only the next stretch.
+    const climb = flight * flight * (flying ? clamp(world.flight.lasts / 2.6, 0, 1) ** 1.4 : 1);
     const ending = boss.mood === 'freed' ? smooth(0, 5.5, boss.since) : 0;
     const fight = isFighting ? smooth(1120, 740, away) : 0;
     const reveal = boss.mood === 'asleep' ? smooth(910, 790, away) : 0;

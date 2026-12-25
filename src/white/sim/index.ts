@@ -1,3 +1,5 @@
+export { DROP_TRAILS } from './drops.ts';
+export { thievesIn } from './hollows.ts';
 export { Game, TICK } from './game.ts';
 export { hasClearLine, ringsWanted } from './rings.ts';
 export * from './tuning.ts';

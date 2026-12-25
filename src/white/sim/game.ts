@@ -1,16 +1,18 @@
 // The order things happen in. Each step lives in its own file.
 import type { GameEvent, Intent, World } from '../model/index.ts';
-import { START } from '../model/index.ts';
+import { HOLLOWS, START } from '../model/index.ts';
 import { makeBoss, updateBoss } from './boss.ts';
 import { makeFoes, updateFoes } from './foes.ts';
+import { updateSprings } from './hollows.ts';
 import { updateFight } from './fight.ts';
 import { makeDrops, updateDrops } from './drops.ts';
-import { leaveSome, makePaint, updatePaint } from './paint.ts';
+import { leaveSome, makePaint, splash, updatePaint } from './paint.ts';
 import { updateRings } from './rings.ts';
 import { tell } from './shared.ts';
 import { updateShots } from './shots.ts';
 import { makeStalks, updateStalks } from './stalks.ts';
 import { makeTop, updateTop } from './top.ts';
+import { FIGHT, GROOVE } from './tuning.ts';
 
 export const TICK = 1 / 120;
 
@@ -31,6 +33,8 @@ export class Game {
       nextId: 1,
       top: makeTop(OVERLOOK),
       thrown: -1,
+      flight: { from: OVERLOOK, to: START, lasts: FLIGHT },
+      clearedAt: HOLLOWS.map(() => -1),
       boss: makeBoss(),
       foes: makeFoes(),
       stalks: makeStalks(),
@@ -58,20 +62,30 @@ export class Game {
     this.world.phase = 'play';
     this.world.phaseTime = 0;
     this.world.thrown = 0;
+    this.world.flight = { from: OVERLOOK, to: START, lasts: FLIGHT };
     tell(this.world, 'stalk', OVERLOOK.x, OVERLOOK.y, { size: 1 });
   }
 
   private fly(): void {
     const { world } = this;
-    const { top } = world;
+    const { top, flight } = world;
+    const { from, to } = flight;
     world.thrown += TICK;
-    const share = Math.min(1, world.thrown / FLIGHT);
+    const share = Math.min(1, world.thrown / flight.lasts);
     const eased = share * share * (3 - 2 * share);
-    const [x, y] = [OVERLOOK.x + (START.x - OVERLOOK.x) * eased, OVERLOOK.y + (START.y - OVERLOOK.y) * eased];
+    const [x, y] = [from.x + (to.x - from.x) * eased, from.y + (to.y - from.y) * eased];
     [top.vx, top.vy] = [(x - top.x) / TICK, (y - top.y) / TICK];
     [top.x, top.y] = [x, y];
     top.turn += 30 * TICK;
     if (share < 1) return;
+    if (from !== OVERLOOK) {
+      // Down into the next groove, already whirling. The colour you took with you spills where you land.
+      world.thrown = -1;
+      Object.assign(top, { vx: 0, vy: -GROOVE.cruise, safe: FIGHT.safeAfterRise });
+      splash(world, to.x, to.y, 360);
+      tell(world, 'wall', to.x, to.y, { size: 1 });
+      return;
+    }
     this.start();
     tell(world, 'wall', START.x, START.y, { size: 1 });
     tell(world, 'bloom', START.x, START.y, { size: 400 });
@@ -82,7 +96,16 @@ export class Game {
     world.time += TICK;
     world.phaseTime += TICK;
     if (world.phase === 'title') return;
-    if (world.thrown >= 0) return this.fly();
+    if (world.thrown >= 0) {
+      this.fly();
+      if (world.flight.from === OVERLOOK) return;
+      // Off a spring the land goes on below you, and nothing down there can touch you.
+      world.top.safe = Math.max(world.top.safe, 0.2);
+      updateFoes(world, TICK);
+      updateShots(world, TICK);
+      updatePaint(world, TICK);
+      return;
+    }
     updateTop(world, intent, TICK);
     updateStalks(world, TICK);
     updateDrops(world, TICK);
@@ -92,6 +115,7 @@ export class Game {
     updateFoes(world, TICK);
     updateShots(world, TICK);
     updatePaint(world, TICK);
+    updateSprings(world);
   }
 
   takeEvents(): GameEvent[] {

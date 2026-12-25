@@ -151,6 +151,17 @@ export const FOES = {
   release: 400,
 };
 
+/** A hollow whose thieves are all gone. */
+export const HOLLOW = {
+  r: 800,
+  /** Drops in its lap of honour. */
+  lap: 14,
+  /** Seconds before its spring can be used, how near you must come, and how long the flight takes. */
+  rises: 1.2,
+  pad: 50,
+  flight: 1.7,
+};
+
 /** Trails of spilled colour between the hollows. */
 export const DROPS = {
   apart: 105,

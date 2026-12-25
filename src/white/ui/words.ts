@@ -1,6 +1,7 @@
 // Words and minimal world-toned cues: title, one-at-a-time contextual hints, porcelain colour ring, ending, and edge rim.
 import { keyName, save, saved } from './options.ts';
 import { tintAt, type World, type GameEvent, type Intent } from '../model/index.ts';
+import { DROP_TRAILS, thievesIn } from '../sim/index.ts';
 import { computeDanger } from './danger.ts';
 
 // The entrances span the main path and both side routes.
@@ -109,6 +110,19 @@ export class Words {
         }
       }
       for (const event of events) {
+        if (event.type === 'foe-burst' && this.hollow) {
+          const left = thievesIn(world, HOLLOWS.indexOf(this.hollow));
+          if (left) {
+            this.place.textContent = `${this.hollow.name} · ${left} to go`;
+            this.placeUntil = world.phaseTime + 2.5;
+          }
+        }
+        if (event.type === 'hollow') {
+          const { name, colour } = HOLLOWS[event.n!]!;
+          this.place.textContent = name + ' is awake!';
+          this.place.style.setProperty('--fill', colour);
+          this.placeUntil = world.phaseTime + 3.5;
+        }
         if (event.type !== 'bloom' || world.boss.mood === 'freed') continue;
         const country = Math.round(tintAt(event.x, event.y));
         if (this.countries.has(country)) continue;
@@ -173,9 +187,10 @@ export class Words {
 
   /** Trails of spilled colour followed to the end, of all there are. */
   private trails({ drops }: World): string {
-    const all = new Set(drops.map(({ trail }) => trail));
+    const seen = new Set(drops.map(({ trail }) => trail));
     const open = new Set(drops.filter(({ takenAt }) => takenAt < 0).map(({ trail }) => trail));
-    return `${all.size - open.size}/${all.size}`;
+    // With the lap of honour in each hollow, also those you never saw.
+    return `${seen.size - open.size}/${DROP_TRAILS + HOLLOWS.length}`;
   }
 
   /** Give each hint a six-second window followed by thirty quiet seconds. */

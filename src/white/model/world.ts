@@ -187,8 +187,12 @@ export interface World {
   seed: number;
   nextId: number;
   top: Top;
-  /** Seconds since you were flung from the title toward the shore, or -1. Nobody can do anything meanwhile. */
+  /** Seconds since you were flung into the air, from the title or by a spring, or -1. Nobody can do anything meanwhile. */
   thrown: number;
+  /** From where to where you are being flung, and how long it takes. */
+  flight: { from: Vec; to: Vec; lasts: number };
+  /** For each of the HOLLOWS: when its last thief burst, or -1. */
+  clearedAt: number[];
   boss: Boss;
   foes: Foe[];
   stalks: Stalk[];

@@ -25,6 +25,9 @@ const TRAILS: readonly (readonly [number, number, number, number, number])[] = [
 /** The first groove has a ring of them, so that whirling round it is the obvious thing to do. */
 const RING = GROOVES[0]!;
 
+/** How many trails lie there from the start. The laps of honour come after them. */
+export const DROP_TRAILS = TRAILS.length + 1;
+
 export function makeDrops(): Drop[] {
   const drops: Drop[] = [];
   const add = (x: number, y: number, trail: number): void => {
