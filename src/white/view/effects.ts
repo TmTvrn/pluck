@@ -380,6 +380,10 @@ export class Effects implements Part {
     else if (type === 'foe-burst')
       // Same weighty stoneware care for a thief that bursts: crack, beat, tip outward & low away from hero, bounce once & ring.
       this.burst(x, y, Math.max(4, Math.round(10 * scale)), 13, tint, awayHero, 0, true, true);
+    else if (type === 'foe-rise') this.burst(x, y, Math.round(5 * scale), 7.5, new THREE.Color('#fff3e0'));
+    else if (type === 'foe-block')
+      // A few dull chips off the shield, and no light: it did nothing.
+      this.burst(x, y, 2, 5, new THREE.Color('#7b3ff2'), angle, 0, true);
     else if (type === 'foe-hit' || type === 'mote-burst')
       this.burst(x, y, Math.round(3 * scale), 5.5, tint, awayHero, 0, true);
     else if (type === 'boss-hit') this.burst(x, y, Math.round(4 * scale), 7, tint);
@@ -430,6 +434,13 @@ export class Effects implements Part {
     else if (type === 'rings-turn') this.wave(x, y, 460, 0.45, new THREE.Color('#6fd400'));
     else if (type === 'hurt') this.wave(x, y, 155, 0.42, new THREE.Color('#ff3d3d'));
     else if (type === 'throw' || type === 'slingshot') this.wave(x, y, 125, 0.36, new THREE.Color(MINT));
+    else if (type === 'boss-open') {
+      // Out of breath: one clear ring goes out from it. Now!
+      this.wave(x, y, 300, 0.5, new THREE.Color('#00b884'));
+      this.wave(x, y, 190, 0.42, new THREE.Color('#ffe08a'), false, false, -0.08);
+    } else if (type === 'foe-rise') this.wave(x, y, 115, 0.42, tint);
+    else if (type === 'foe-block') this.wave(x, y, 54, 0.2, new THREE.Color('#7b3ff2'));
+    else if (type === 'foe-gulp') this.wave(x, y, 95, 0.34, new THREE.Color('#ffae22'));
     else if (type === 'foe-warn') this.wave(x, y, 170, 0.5, new THREE.Color('#ff8a2a'));
   }
 

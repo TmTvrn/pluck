@@ -5,6 +5,7 @@ import { CameraRig } from './camera.ts';
 import { Critters } from './critters.ts';
 import { Drift } from './drift.ts';
 import { Drops } from './drops.ts';
+import { Coins } from './coins.ts';
 import { Effects } from './effects.ts';
 import { Foes } from './foes.ts';
 import { Ground, PaintTexture } from './ground.ts';
@@ -67,6 +68,7 @@ export class View {
       new Warnings(scene),
       new Streams(scene),
       new Effects(scene),
+      new Coins(scene),
     ];
     this.resize();
   }
