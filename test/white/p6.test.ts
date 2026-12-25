@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameEvent } from '../../src/white/model/index.ts';
 import { Sound } from '../../src/white/audio/index.ts';
-import { ALL_VOICES, mixEventsOffline, renderVoice } from '../../src/white/audio/synth.ts';
+import { ALL_VOICES, gainForEvent, mixEventsOffline, renderVoice } from '../../src/white/audio/synth.ts';
 import { Game } from '../../src/white/sim/index.ts';
 
 test('every white-world voice renders offline without clipping, silence, or end clicks', () => {
@@ -101,4 +101,31 @@ test('Sound coalesces 36 simultaneous arc-shed events into one collapse voice', 
   }));
   sound.update(game.world, sheds);
   assert.equal(bufferSources, 1, `expected 36 arc-sheds to coalesce into 1 voice, got ${bufferSources}`);
+});
+
+test('relative loudness: rapid shoot is softest while catch, arc-burst, drink and blast scale cleanly above it', () => {
+  const rmsOf = (type: GameEvent['type'], kind: Parameters<typeof renderVoice>[0], n = 1): number => {
+    const buf = renderVoice(kind, 16000, { chain: n, size: 0.7, seed: 5 });
+    const g = gainForEvent({ type, size: 0.7 });
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += (buf[i]! * g) ** 2;
+    return Math.sqrt(sum / buf.length);
+  };
+
+  const shoot = rmsOf('shoot', 'shoot');
+  const catches = Array.from({ length: 8 }, (_, i) => rmsOf('catch', 'catch', i + 1));
+  const arcBurst = rmsOf('arc-burst', 'glazeBurst');
+  const drink = rmsOf('boss-drink', 'drink');
+  const blast = rmsOf('boss-blast', 'blast');
+
+  for (const [i, c] of catches.entries()) {
+    assert.ok(shoot < c, `shoot (${shoot.toFixed(4)}) must be softer than catch #${i + 1} (${c.toFixed(4)})`);
+  }
+  assert.ok(
+    shoot < arcBurst,
+    `shoot (${shoot.toFixed(4)}) must be softer than arc-burst (${arcBurst.toFixed(4)})`,
+  );
+  assert.ok(shoot < drink, `shoot (${shoot.toFixed(4)}) must be softer than drink (${drink.toFixed(4)})`);
+  assert.ok(shoot < blast, `shoot (${shoot.toFixed(4)}) must be softer than blast (${blast.toFixed(4)})`);
+  assert.ok(arcBurst < blast * 1.4, 'blast should command the mix');
 });
