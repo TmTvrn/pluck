@@ -96,7 +96,13 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
   }
   for (const foe of world.foes)
     if (foe.life > 0 && Math.hypot(foe.x - shot.x, foe.y - shot.y) < foe.r + shot.r) {
-      hitFoe(world, foe, damage);
+      // Honeycomb's gatekeeper holds the gold bend. A return breaks the entire pot.
+      const returnToGuard = foe.id === -116 && shot.kind === 'thrown';
+      hitFoe(world, foe, returnToGuard ? foe.life : damage);
+      if (returnToGuard) {
+        world.top.spin = 1;
+        world.top.dashRest = 0;
+      }
       glance(world, shot, foe.x, foe.y);
       return true;
     }
