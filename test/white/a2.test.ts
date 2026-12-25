@@ -69,7 +69,11 @@ test('the Still flicks the top away, then falls asleep by 0.4 seconds', () => {
     if (tick === 16) {
       assert.ok(pupil.visible);
       assert.ok(hand().z > rest.z + 60, 'wrist snaps toward the departing top');
-      assert.ok(hand().y > rest.y + 40);
+      assert.ok(hand().y > 390, 'the wrist clears the crest under the title camera');
+      const up = new THREE.Vector3(1, 0, 0).applyQuaternion(
+        scene.getObjectByName('Still hand')!.getWorldQuaternion(new THREE.Quaternion()),
+      );
+      assert.ok(up.y > 0.9, 'the fingers point into the sky');
     }
   }
   assert.equal(pupil.visible, false);
