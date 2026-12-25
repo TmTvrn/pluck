@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { START, GROOVES } from '../../src/white/model/index.ts';
+import { Ground, PaintTexture } from '../../src/white/view/ground.ts';
 import { Game } from '../../src/white/sim/index.ts';
 import { CameraRig } from '../../src/white/view/camera.ts';
 
@@ -18,7 +20,7 @@ test('title clears the lettering, then the camera rises to read the shield and s
     rig.resize(aspect);
     settle();
     const tip = new THREE.Vector3(world.top.x, 0, world.top.y).project(rig.lens);
-    const ear = new THREE.Vector3(0, 460, -130).project(rig.lens);
+    const ear = new THREE.Vector3(START.x + 200, 460, START.y - 2460).project(rig.lens);
     assert.ok(tip.y < -0.35 && tip.y > -0.72, JSON.stringify({ aspect, tip }));
     assert.ok(ear.y > 0.1 && ear.y < 0.44 && Math.abs(ear.x) < 0.8, JSON.stringify({ aspect, ear }));
   }
@@ -71,5 +73,40 @@ test('the tall ear clears the upper edge on reveal, release and the final smile'
     const ear = new THREE.Vector3(0, 355, -130).project(rig.lens);
     assert.ok(ear.y < 0.96, `ear apex at ${ear.y} in ${mood} after ${since}s`);
     assert.ok(new THREE.Vector3(0, 0, y).project(rig.lens).y > -0.8);
+  }
+});
+
+test('a single contiguous strip covers the top at every groove and on the shore', () => {
+  const game = new Game();
+  const { world } = game;
+  const scene = new THREE.Scene();
+  const ground = new Ground(scene, new PaintTexture(world));
+  const mesh = scene.children[0] as THREE.Mesh<THREE.PlaneGeometry>;
+  const { geometry } = mesh;
+  const { widthSegments } = geometry.parameters;
+  const positions = geometry.getAttribute('position');
+  for (const aspect of [16 / 9, 9 / 19.5]) {
+    for (const spot of [START, ...GROOVES]) {
+      const rig = new CameraRig();
+      rig.resize(aspect);
+      Object.assign(world.top, { x: spot.x, y: spot.y });
+      world.phase = spot === START ? 'title' : 'play';
+      rig.update(world, [], 1 / 60, 0, false);
+      ground.update({
+        world,
+        events: [],
+        dt: 1 / 60,
+        time: 0,
+        focus: rig.focus,
+        lens: rig.lens,
+        calm: false,
+      });
+      const { start, count } = geometry.drawRange;
+      const first = start / (6 * widthSegments);
+      const end = (start + count) / (6 * widthSegments);
+      assert.ok(positions.getZ(first * (widthSegments + 1)) < spot.y);
+      assert.ok(positions.getZ(end * (widthSegments + 1)) > spot.y);
+      assert.ok(count / 3 < 130000, `too many floor triangles: ${count / 3}`);
+    }
   }
 });
