@@ -9,7 +9,7 @@ import { BOSS } from '../sim/index.ts';
 import { TIME, TINT_COLORS, awake, glow } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
-const HEIGHT = 46;
+const HEIGHT = 61;
 const ARC = TAU / BOSS.arcs;
 
 /** Clean concentric arc matching exact bolt-hit silhouette, with thinner gaps and soft pillowed top. */
@@ -43,7 +43,9 @@ function arcGeometry(r: number): THREE.BufferGeometry {
     const angNorm = clamp(ang / Math.max(0.05, half), -1, 1);
     const topFactor = smooth(HEIGHT * 0.55, HEIGHT, y);
     const crown = (1 - radialNorm * radialNorm) * 4.2 * topFactor;
-    pos.setY(i, y + crown);
+    // Small losses along the fired lip only. Never notch the circular hit boundary.
+    const wear = Math.max(0, Math.cos(0.37 * z + 0.25 * x) * Math.sin(0.43 * x - 0.08 * z));
+    pos.setY(i, y + crown - topFactor * Math.abs(radialNorm) * wear * 3.2);
     uv.setXY(i, x / 150, z / 150);
     // Edge proximity for darker, richer glaze pooling at the rims (no milky ridge whitening).
     rim[i] = clamp(Math.max(Math.abs(radialNorm), Math.abs(angNorm)), 0, 1);
@@ -78,7 +80,7 @@ varying vec3 vArcPos;`,
   vArcState = aArcState;
   vArcRim = aArcRim;
   vArcPos = position;
-  float creamFlare = (1.0 - aArcState.z) * smoothstep(28.0, 0.0, position.y) * 0.14;
+  float creamFlare = (1.0 - aArcState.z) * (1.0 - smoothstep(0.0, 28.0, position.y)) * 0.14;
   transformed.xz *= 1.0 + creamFlare;`,
       },
     },
@@ -92,7 +94,14 @@ varying vec3 vArcPos;`,
   float arcFlash = vArcState.y;
   // Handmade ceramic glaze pools slightly deeper and richer at the edges while keeping full saturated colour.
   float rimPool = smoothstep(0.66, 0.98, vArcRim);
-  diffuseColor.rgb *= mix(1.0, 0.8, rimPool);
+  // Dry buff clay breaks through at the worn edge and around the foot.
+  float foot = 1.0 - smoothstep(3.0, 19.0, vArcPos.y);
+  float tooth = sin(vArcPos.z * 0.27 + sin(vArcPos.x * 0.8)) * sin(vArcPos.y*0.7);
+  float worn = smoothstep(0.87, 1.03, vArcRim + tooth * 0.105) * smoothstep(49.0,61.0,vArcPos.y);
+  float bisque = max(foot, worn);
+  diffuseColor.rgb *= mix(1.0, 0.68, rimPool);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93,0.70,0.49), bisque*0.84);
+  roughnessFactor = mix(roughnessFactor,0.86,bisque);
 
   #ifdef USE_ROUGHNESSMAP
     float vein = texelRoughness.r;
@@ -114,7 +123,7 @@ varying vec3 vArcPos;`,
     float vein = 0.0;
   #endif
   float leak = smoothstep(0.22, 0.72, vein) * arcCracked * (0.85 + 0.25 * sin(uTime * 8.0 + vArcPos.x * 0.04));
-  totalEmissiveRadiance += diffuseColor.rgb * leak * 1.15 + vec3(1.0, 0.92, 0.78) * arcFlash * 0.9;
+  totalEmissiveRadiance += diffuseColor.rgb * leak * 1.15 + vec3(1.0, 0.92, 0.78) * arcFlash * 1.75;
 }`,
       },
     },
@@ -229,7 +238,7 @@ export class Shield implements Part {
       mesh.setColorAt(count, this.tempColor);
 
       const isCracked = arc.life < BOSS.arcLife ? 1 : 0;
-      const flash = arc.sinceHit < 0.06 ? 1 - arc.sinceHit / 0.06 : 0;
+      const flash = arc.sinceHit < 0.1 ? 1 - arc.sinceHit / 0.1 : 0;
       state[count * 3] = isCracked;
       state[count * 3 + 1] = flash;
       state[count * 3 + 2] = clamp(arc.grown, 0, 1);
