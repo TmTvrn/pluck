@@ -18,7 +18,7 @@ export class PaintTexture {
 
   constructor({ paint }: World) {
     this.pixels = new Uint8Array(paint.amount.length);
-    this.shown = new Float32Array(paint.amount.length);
+    this.shown = new Float32Array(paint.amount);
     const texture = new THREE.DataTexture(this.pixels, paint.columns, paint.rows, THREE.RedFormat);
     texture.minFilter = texture.magFilter = THREE.LinearFilter;
     texture.unpackAlignment = 1;
@@ -154,6 +154,14 @@ function floorMaterial(paint: PaintTexture): THREE.Material {
       },
     },
     fragment: {
+      before: {
+        opaque_fragment: `
+  // Keep clearcoat glints on the shore, but tint grazing reflections with ruby.
+  // Otherwise the low poster angle turns most of the pool milk-white.
+  float ruby = shore * gColour * (1. - edge);
+  outgoingLight = mix(outgoingLight,
+    vec3(.82 * outgoingLight.r + .08, outgoingLight.g * .19, outgoingLight.b * .27), ruby);`,
+      },
       after: {
         common: `${PAINT_GLSL}
 varying float vTint;
@@ -200,7 +208,10 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   float ragged = noise(vPlace.xz * .024 + warp * 1.4) * .62 + noise(vPlace.xz * .085) * .38;
   // A translucent band of pigment under a smooth, hot meniscus.
   float wet = raw + (ragged - .5) * .07;
-  gColour = smoothstep(.065, .60, wet);
+  float shore = smoothstep(1870., 2090., vPlace.z);
+  // The shore starts with a generous soft falloff. Concentrate that gradient
+  // in a narrow rim here, leaving the steeper edges of earned pools untouched.
+  gColour = smoothstep(.065 + .20 * shore, .60 - .20 * shore, wet);
 
   gGrad = grooveEval(vPlace.xz, gGroove);
 
@@ -211,6 +222,7 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   float blueWater = smoothstep(2.4, 3.1, vTint) * (1. - smoothstep(3.5, 4.1, vTint));
   float caustic = sin(vPlace.x * .038 + uTime * 2.1 + noise(vPlace.xz * .02) * 3.5) * cos(vPlace.z * .042 - uTime * 1.7);
   float landGrain = .82 + .32 * noise(vPlace.xz * .014) + .12 * noise(vPlace.xz * .14);
+  tint = mix(tint, vec3(.75, .005, .024), shore);
   tint *= mix(landGrain, .94 + .16 * caustic, blueWater);
   gTint = tint;
 
