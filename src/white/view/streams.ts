@@ -142,21 +142,25 @@ export class Streams implements Part {
     this.owed.set(id, owed);
   }
 
-  /** Bursting back out, to land where the colour lands. */
+  /** Bursting back out, to land where the colour lands — grand celebratory fountain when a whole hollow wakes. */
   private release({ type, x, y, size = 200, tint }: GameEvent, share: number): void {
     if (type !== 'bloom') return;
-    const count = Math.min(90, 6 + size / 8) * share;
+    const isHollow = size >= 340;
+    const count = Math.min(isHollow ? 140 : 90, (isHollow ? 36 : 6) + size / (isHollow ? 5.5 : 8)) * share;
     for (let i = 0; i < count; i++) {
-      const angle = Math.random() * TAU;
-      const away = size * (0.25 + 0.75 * Math.sqrt(Math.random()));
+      const angle = isHollow
+        ? (i / Math.max(1, count)) * TAU + (Math.random() - 0.5) * 0.18
+        : Math.random() * TAU;
+      const away =
+        size * (isHollow ? 0.45 + 0.72 * Math.sqrt(Math.random()) : 0.25 + 0.75 * Math.sqrt(Math.random()));
       const [toX, toY] = [x + Math.cos(angle) * away, y + Math.sin(angle) * away];
       const isOwn = tint !== undefined && i % 3 > 0;
       const drop = this.take(isOwn ? new THREE.Color(TINT_COLORS[TINTS[tint]!]) : pureGlazeAt(toX, toY));
-      drop.from.set(x, 30, y);
+      drop.from.set(x, isHollow ? 36 : 30, y);
       drop.to.set(toX, 2, toY);
-      drop.lasts = 0.35 + Math.random() * 0.45;
-      drop.size = 5 + Math.random() * 10;
-      drop.rise = 70 + Math.random() * 160;
+      drop.lasts = isHollow ? 0.55 + Math.random() * 0.55 : 0.35 + Math.random() * 0.45;
+      drop.size = isHollow ? 6.5 + Math.random() * 9.5 : 5 + Math.random() * 10;
+      drop.rise = isHollow ? 110 + Math.random() * 175 : 70 + Math.random() * 160;
       drop.swing = 0;
       drop.isStolen = false;
     }
