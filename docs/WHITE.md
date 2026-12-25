@@ -44,7 +44,8 @@ The picture to aim for is [`still-a`](art-exploration/results/still-a.png). What
 | **The big one** | A wide red lane, the colour sucked out of it | Two blades. Only when you have a clear line to its heart, which shows, and takes double | its first ring |
 | **Turning** | Lime arrows round the rings | The whole shield goes the other way | the first wound |
 
-- **On the way** are blank tops that duel you, rooted pods that spit something to catch, and springy stems that fling you.
+- **On the way** are blank tops that duel you, rooted pods that spit something to catch, bearers behind a shield that only a throw, a dash or a shot from behind gets past, runners worth chasing, and springy stems that fling you.
+- **Each hollow is a small arena** (`sim/thieves.ts`, `sim/hollows.ts`). Its thieves notice you together, attack in turns, and a second wave pops up when the first is nearly gone. Poppy Cup: feed a pod its own shot. Honeycomb: skittles. Fern Lake: skaters to cut off across the water.
 
 ### What comes from Star Castle
 

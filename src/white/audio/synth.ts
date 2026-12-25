@@ -497,6 +497,7 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
   switch (event.type) {
     case 'arc-hit':
     case 'foe-hit':
+    case 'foe-block':
     case 'comet-hit':
       return 'glazeTap';
     case 'arc-crack':
@@ -515,6 +516,7 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'drop':
       return 'ding';
     case 'catch':
+    case 'foe-gulp':
       return 'catch';
     case 'throw':
       return 'throw';
@@ -529,6 +531,7 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'slingshot':
       return 'slingshot';
     case 'stalk':
+    case 'foe-rise':
       return 'stalk';
     case 'wall':
       return event.size === 1 ? 'cupLand' : undefined;

@@ -47,6 +47,10 @@ export type EventType =
   | 'clash'
   | 'foe-hit'
   | 'foe-burst'
+  | 'foe-notice' // the thieves of a hollow, or a runner, have seen you. n: how many
+  | 'foe-rise' // one of a second wave pops up out of the ground
+  | 'foe-gulp' // a pod swallowed a shot thrown back at it, and will burst
+  | 'foe-block' // a bearer's shield took it. angle: where from
   | 'mote-burst'
   // The land
   | 'drop' // a spilled bead of colour taken. n: how many of its trail so far

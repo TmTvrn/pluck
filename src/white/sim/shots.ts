@@ -3,7 +3,7 @@ import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Shot, World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
 import { hitBoss } from './boss.ts';
-import { hitFoe } from './foes.ts';
+import { strikeFoe } from './foes.ts';
 import { splash } from './paint.ts';
 import { arcAt, hitArc } from './rings.ts';
 import { addToChain, fire, isTheirs, tell } from './shared.ts';
@@ -96,13 +96,7 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
   }
   for (const foe of world.foes)
     if (foe.life > 0 && Math.hypot(foe.x - shot.x, foe.y - shot.y) < foe.r + shot.r) {
-      // Honeycomb's gatekeeper holds the gold bend. A return breaks the entire pot.
-      const returnToGuard = foe.id === -116 && shot.kind === 'thrown';
-      hitFoe(world, foe, returnToGuard ? foe.life : damage);
-      if (returnToGuard) {
-        world.top.spin = 1;
-        world.top.dashRest = 0;
-      }
+      if (!strikeFoe(world, foe, shot, damage)) continue;
       glance(world, shot, foe.x, foe.y);
       return true;
     }

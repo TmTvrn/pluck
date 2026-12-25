@@ -36,8 +36,17 @@ const SCENES = {
   slope: `put(180, 1850, 420, -260); paint(-200, 2250, 420); paint(0, 2020, 260); w.step(0.35, { x: 0.8, y: -0.6 })`,
   bowl: `paint(300, 1700, 380); paint(560, 1480, 260); put(760, 1560, 560, 0); w.step(0.9, {})`,
   yours: `w.world.clearedAt[0] = 0.01; paint(-320, 7410, 950); w.world.foes.length = 0; put(-100, 7560, -320, -100); w.world.clearedAt[0] = w.world.time - 1; w.step(0.4, { x: -1 })`,
-  togo: `put(-320, 7560, 0, 0); w.world.foes.find((f) => f.id === -112).life = 0.5; w.world.foes.find((f) => f.id === -112).x = -320; w.world.foes.find((f) => f.id === -112).y = 7440; w.step(0.3, { y: -1, shoot: true })`,
-  cleared: `w.world.foes = w.world.foes.filter((f) => ![-110, -111, -113].includes(f.id)); put(-320, 7640, 0, 0); Object.assign(w.world.foes.find((f) => f.id === -112), { life: 0.5, x: -320, y: 7470 }); w.step(1.9, { x: 1, y: -0.2, shoot: true })`,
+  // The fights on the way.
+  popped: `paint(-320, 7410, 620); put(-320, 7640, 0, 0); w.world.foes = w.world.foes.filter((f) => f.id !== -112); w.world.shots.push({id: 9001, kind: 'thrown', x: -640, y: 7690, vx: -1200, vy: 0, r: 13, life: 1, age: 0}); w.step(0.38, {})`,
+  pins: `paint(465, 5430, 700); put(465, 5760, 0, 0); w.step(0.2, { y: -1 })`,
+  strike: `paint(465, 5430, 700); put(465, 5700, 0, -500); w.step(0.02, { y: -1, dash: true }); w.step(0.2, { y: -1 })`,
+  bearers: `paint(465, 5430, 700); put(200, 5480, 0, 0); second(1); w.step(1.95, (world) => { world.top.safe = 0.5; return {}; })`,
+  rising: `paint(-370, 3540, 700); put(-370, 3820, 0, 0); second(2); w.step(0.3, {})`,
+  charged: `paint(-320, 7410, 700); put(-320, 7700, 0, 0); w.world.foes = w.world.foes.filter((f) => f.id === -112); Object.assign(w.world.foes[0], { x: -320, y: 7430, alert: 1, rest: 0, since: 2 }); w.step(0.42, {})`,
+  spent: `paint(-320, 7410, 700); put(-320, 7700, 0, 0); w.world.foes = w.world.foes.filter((f) => f.id === -112); Object.assign(w.world.foes[0], { x: -200, y: 7600, mood: 'dizzy', since: 0 }); w.step(0.3, {})`,
+  hare: `put(-330, 6900, 0, -400); w.step(1.1, { y: -1 })`,
+  togo: `w.world.secondAt[0] = 0; put(-320, 7560, 0, 0); w.world.foes.find((f) => f.id === -112).life = 0.5; w.world.foes.find((f) => f.id === -112).x = -320; w.world.foes.find((f) => f.id === -112).y = 7440; w.step(0.3, { y: -1, shoot: true })`,
+  cleared: `w.world.secondAt[0] = 0; w.world.foes = w.world.foes.filter((f) => ![-110, -111, -113].includes(f.id)); put(-320, 7640, 0, 0); Object.assign(w.world.foes.find((f) => f.id === -112), { life: 0.5, x: -320, y: 7470 }); w.step(1.9, { x: 1, y: -0.2, shoot: true })`,
   comb: `w.world.clearedAt[1] = 0.01; paint(465, 5430, 950); w.world.foes.length = 0; put(700, 5560, -320, -100); w.step(0.2, { x: -1 })`,
   lakepad: `w.world.clearedAt[2] = 0.01; paint(-370, 3540, 950); w.world.foes.length = 0; put(-130, 3680, -420, -100); w.step(0.2, { x: -1 })`,
   sprung: `w.world.clearedAt[0] = 0.01; paint(-320, 7410, 950); w.world.foes.length = 0; put(-240, 7410, -320, 0); w.step(0.85, { x: -1 })`,
@@ -115,6 +124,8 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
       w.step(rings * 1.2 + 0.4, (world) => { Object.assign(world.top, { x: 0, y: 720, vx: 0, vy: 0, safe: 0.1 }); world.boss.rest = 9; world.boss.bored = 0; return {}; });
     };
     const warn = (act, seconds) => { Object.assign(w.world.boss, { mood: 'warning', act, since: 0, isLocked: false, bored: 0, isBare: act === 'blast', buds: act === 'motes' ? [2, 4, 6] : [] }); w.step(seconds, {}); };
+    // Bursts the first wave of a hollow, so that the second comes.
+    const second = (which) => { const m = [[-320, 7410], [465, 5430], [-370, 3540]][which]; const { x, y } = w.world.top; for (const f of w.world.foes) if (Math.hypot(f.home.x - m[0], f.home.y - m[1]) < 800) { w.world.shots.push({ id: 9000 - f.id, kind: 'bolt', x: f.x, y: f.y, vx: 0, vy: 1, r: 9, life: 1, age: 0 }); f.life = 0.5; } w.step(0.05, {}); Object.assign(w.world.top, { x, y, vx: 0, vy: 0 }); };
     const foesOff = () => { w.world.foes.length = 0; };
     const breakTo = (left) => w.world.boss.rings.forEach((ring, place) => ring.arcs.forEach((arc, i) => { if (place >= left || i % 3 === 0) Object.assign(arc, { life: 0, sinceHit: 0 }); }));
     const free = () => { Object.assign(w.world.boss, { mood: 'freed', since: 0 }); };
