@@ -103,7 +103,7 @@ function buildHand(skin: THREE.Material, r: number): THREE.Group {
   forearm.rotation.set(0.2, 0, Math.PI / 2 - 0.12);
   forearm.position.set(-r * 0.24, r * 0.19, -r * 0.08);
   const palm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.33, 28, 20), skin);
-  palm.scale.set(1.1, 0.6, 0.92);
+  palm.scale.set(1.21, 0.73, 1.09);
   palm.position.set(r * 0.16, r * 0.14, 0);
   hand.add(forearm, palm);
 
@@ -115,9 +115,26 @@ function buildHand(skin: THREE.Material, r: number): THREE.Group {
     [0.19, 0.86, 0.16],
   ] as const;
   for (const [zOff, len, yaw] of fingerOffsets) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.095, r * 0.35 * len, 6, 14), skin);
-    finger.rotation.set(0, yaw, Math.PI / 2 + 0.37);
-    finger.position.set(r * (0.42 + (1 - Math.abs(zOff) * 2) * 0.08), r * 0.11, r * zOff * 1.45);
+    // Bend the entire finger round its middle joint. Keep a broad first knuckle,
+    // narrow the crease just after it, then taper toward the tucked fingertip.
+    const shape = new THREE.CapsuleGeometry(0.098, 0.37 * len, 6, 14, 8);
+    const points = shape.getAttribute('position');
+    for (let i = 0; i < points.count; i++) {
+      const t = points.getY(i);
+      const girth = 1 + 0.16 * Math.exp(-((t + 0.08) ** 2) * 340) - 0.42 * t;
+      const angle = (t + 0.15) * 2.9;
+      const rad = 1 / 2.9 + points.getX(i) * girth;
+      points.setXYZ(
+        i,
+        r * (Math.sin(angle) * rad - 0.14),
+        r * (Math.cos(angle) * rad - 0.29),
+        -r * points.getZ(i) * girth,
+      );
+    }
+    shape.computeVertexNormals();
+    const finger = new THREE.Mesh(shape, skin);
+    finger.rotation.y = yaw;
+    finger.position.set(r * (0.47 - Math.abs(zOff) * 0.21), r * 0.174, r * zOff * 1.48);
     hand.add(finger);
   }
   const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.12, r * 0.19, 6, 14), skin);
@@ -221,15 +238,28 @@ export class Still implements Part {
     this.upperLip = new THREE.Mesh(lipGeo, skin);
     this.upperLip.rotation.set(0, Math.PI / 2, 0);
     this.upperLip.scale.set(1.12, 0.72, 0.85);
-    this.upperLip.position.set(r * 0.05, r * 0.01, 0);
+    this.upperLip.position.set(r * 0.13, r * 0.01, 0);
 
     this.lowerLip = new THREE.Mesh(lipGeo, skin);
     this.lowerLip.rotation.set(0, Math.PI / 2, Math.PI);
     this.lowerLip.scale.set(1.12, 0.72, 0.85);
-    this.lowerLip.position.set(r * 0.05, -r * 0.01, 0);
+    this.lowerLip.position.set(r * 0.13, -r * 0.01, 0);
 
     // Blazing heart sits deep inside the dark throat cavity, revealed when the mouth opens wide.
-    this.heart = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 24, 16), glow('#ff6d24', 2.4));
+    const heart = new THREE.Shape();
+    heart.moveTo(0, 0.08);
+    heart.bezierCurveTo(-0.11, 0.26, -0.32, 0.055, 0, -0.16);
+    heart.bezierCurveTo(0.32, 0.055, 0.11, 0.26, 0, 0.08);
+    const jewel = new THREE.ExtrudeGeometry(heart, {
+      depth: 0.032,
+      bevelSize: 0.018,
+      bevelThickness: 0.027,
+      bevelSegments: 3,
+      curveSegments: 12,
+    });
+    jewel.scale(r, r, r);
+    jewel.rotateY(Math.PI / 2);
+    this.heart = new THREE.Mesh(jewel, glow('#ffb332', 3.2));
     this.heart.position.set(r * 0.03, -r * 0.01, 0);
 
     this.mouth.add(this.throat, this.heart, this.upperLip, this.lowerLip);
@@ -386,12 +416,13 @@ export class Still implements Part {
     this.mouth.visible = !isFreed;
     const openFrac = clamp(this.mouthOpen, 0.0, 1.15);
     const lipSpread = openFrac * BOSS.r * 0.085;
+    this.mouth.position.x = BOSS.r * (0.99 + 0.09 * openFrac);
     this.upperLip.position.y = lipSpread;
     this.lowerLip.position.y = -lipSpread;
     this.upperLip.scale.set(1.12, 0.2 + openFrac * 0.68, 0.85);
     this.lowerLip.scale.set(1.12, 0.2 + openFrac * 0.68, 0.85);
     this.throat.visible = openFrac > 0.12;
-    this.throat.scale.set(0.35, 0.12 + openFrac * 0.72, 0.82 + openFrac * 0.35);
+    this.throat.scale.set(0.19, 0.12 + openFrac * 0.72, 0.82 + openFrac * 0.35);
     const throatMat = this.throat.material as THREE.MeshStandardMaterial;
     throatMat.emissiveIntensity = boss.isBare || isBlast ? 1.15 : 0.65;
 
@@ -401,7 +432,8 @@ export class Still implements Part {
       const pulse =
         boss.isBare || isBlast ? 1.05 + 0.18 * Math.sin(time * 22) : 0.78 + 0.08 * Math.sin(time * 6);
       this.heart.scale.setScalar(clamp((openFrac - 0.18) * 1.15, 0.28, 1.1) * pulse);
-      this.heart.position.x = BOSS.r * 0.01 + (boss.isBare || isBlast ? BOSS.r * 0.03 : 0);
+      this.heart.position.x = BOSS.r * (isBlast ? 0.104 : 0.081);
+      this.mouth.rotation.z = isBlast ? 0.26 : 0;
     }
 
     // Ear perks up in wonder/listening, pins back on wince/worry.

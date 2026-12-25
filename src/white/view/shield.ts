@@ -32,25 +32,22 @@ function arcGeometry(r: number): THREE.BufferGeometry {
 
   const pos = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
-  const rim = new Float32Array(pos.count);
+  const radius = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
     const rad = Math.hypot(x, z);
-    const ang = Math.atan2(z, x);
+
     const radialNorm = clamp((rad - r) / BOSS.arcHalf, -1, 1);
-    const angNorm = clamp(ang / Math.max(0.05, half), -1, 1);
+
     const topFactor = smooth(HEIGHT * 0.55, HEIGHT, y);
     const crown = (1 - radialNorm * radialNorm) * 4.2 * topFactor;
-    // Small losses along the fired lip only. Never notch the circular hit boundary.
-    const wear = Math.max(0, Math.cos(0.37 * z + 0.25 * x) * Math.sin(0.43 * x - 0.08 * z));
-    pos.setY(i, y + crown - topFactor * Math.abs(radialNorm) * wear * 3.2);
+    pos.setY(i, y + crown);
     uv.setXY(i, x / 150, z / 150);
-    // Edge proximity for darker, richer glaze pooling at the rims (no milky ridge whitening).
-    rim[i] = clamp(Math.max(Math.abs(radialNorm), Math.abs(angNorm)), 0, 1);
+    radius[i] = r;
   }
-  geometry.setAttribute('aArcRim', new THREE.BufferAttribute(rim, 1));
+  geometry.setAttribute('aArcRadius', new THREE.BufferAttribute(radius, 1));
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -72,13 +69,13 @@ function ringMaterial(): THREE.MeshPhysicalMaterial {
       after: {
         common: `
 attribute vec3 aArcState;
-attribute float aArcRim;
+attribute float aArcRadius;
 varying vec3 vArcState;
-varying float vArcRim;
+varying float vArcRadius;
 varying vec3 vArcPos;`,
         begin_vertex: `
   vArcState = aArcState;
-  vArcRim = aArcRim;
+  vArcRadius = aArcRadius;
   vArcPos = position;
   float creamFlare = (1.0 - aArcState.z) * (1.0 - smoothstep(0.0, 28.0, position.y)) * 0.14;
   transformed.xz *= 1.0 + creamFlare;`,
@@ -87,21 +84,19 @@ varying vec3 vArcPos;`,
     fragment: {
       after: {
         common:
-          'varying vec3 vArcState;\nvarying float vArcRim;\nvarying vec3 vArcPos;\nuniform float uTime;',
+          'varying vec3 vArcState;\nvarying float vArcRadius;\nvarying vec3 vArcPos;\nuniform float uTime;',
         roughnessmap_fragment: `
 {
   float arcCracked = vArcState.x;
   float arcFlash = vArcState.y;
-  // Handmade ceramic glaze pools slightly deeper and richer at the edges while keeping full saturated colour.
-  float rimPool = smoothstep(0.66, 0.98, vArcRim);
-  // Dry buff clay breaks through at the worn edge and around the foot.
-  float foot = 1.0 - smoothstep(3.0, 19.0, vArcPos.y);
-  float tooth = sin(vArcPos.z * 0.27 + sin(vArcPos.x * 0.8)) * sin(vArcPos.y*0.7);
-  float worn = smoothstep(0.87, 1.03, vArcRim + tooth * 0.105) * smoothstep(49.0,61.0,vArcPos.y);
-  float bisque = max(foot, worn);
-  diffuseColor.rgb *= mix(1.0, 0.68, rimPool);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93,0.70,0.49), bisque*0.84);
-  roughnessFactor = mix(roughnessFactor,0.86,bisque);
+  // Compute distance on the circular face itself. Interpolating edge distances across
+  // the long triangles of the lid paints a sawtooth through the middle of the glaze.
+  float edge = abs(length(vArcPos.xz) - vArcRadius);
+  float band = abs(edge - ${BOSS.arcHalf - 5}.0);
+  float aa = max(0.5, fwidth(edge));
+  float gold = (1.0 - smoothstep(0.0, aa + 1.6, band)) * smoothstep(55.0,60.0,vArcPos.y);
+  diffuseColor.rgb *= mix(1.0, 0.78, smoothstep(12.0,22.0,edge));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0,0.63,0.22), gold*0.8);
 
   #ifdef USE_ROUGHNESSMAP
     float vein = texelRoughness.r;
@@ -109,7 +104,7 @@ varying vec3 vArcPos;`,
     float vein = 0.0;
   #endif
   float fracture = smoothstep(0.28, 0.68, vein + 0.25 * sin(vArcPos.x * 0.09 + vArcPos.z * 0.09)) * arcCracked;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.99, 0.96, 0.91), fracture * 0.58);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.70, 0.49), fracture * 0.84);
   roughnessFactor = mix(roughnessFactor, 0.82, fracture * 0.7);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.96, 0.86), arcFlash);
 }`,
