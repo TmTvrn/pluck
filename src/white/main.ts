@@ -1,7 +1,7 @@
 // The first land, by itself: open white.html.
 //   ?qa=1  nothing moves by itself; window.__white moves it, for tests and pictures.
 import { Sound } from './audio/index.ts';
-import { SLOWEST, SLOWS, STOPS } from './feel.ts';
+import { SLOWEST, SLOWS, STOPS, pulseRumble } from './feel.ts';
 import type { Intent, World } from './model/index.ts';
 import { NO_INTENT } from './model/index.ts';
 import { Game, TICK } from './sim/index.ts';
@@ -32,10 +32,8 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
   while (unspent >= TICK) {
     game.tick(next);
     unspent -= TICK;
-    if (next.dash) {
-      next = { ...next, dash: false };
-      hands.spent();
-    }
+    hands.spent();
+    if (next.dash) next = { ...next, dash: false };
   }
   const events = game.takeEvents();
   for (const { type } of events) {
@@ -45,6 +43,7 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
   view.update(game.world, events, dt, calm.matches);
   if (isDrawn) view.draw();
   sound.update(game.world, events);
+  pulseRumble(events);
   words.update(game.world);
 }
 

@@ -1,4 +1,4 @@
-// The turning rings round the Still: thick, hand-formed porcelain arcs made of stolen colour.
+// The turning rings round the Still: thick, soft-edged porcelain arcs made of stolen colour.
 // Instanced per ring radius (3 InstancedMeshes total) to stay well within the draw-call budget.
 import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
@@ -12,9 +12,9 @@ import type { Frame, Part } from './part.ts';
 const HEIGHT = 46;
 const ARC = TAU / BOSS.arcs;
 
-/** One thick, soft-edged, hand-formed porcelain arc with organic rim undulation and a soft top crown. */
+/** One thick, soft-edged porcelain arc with subtle organic crowning so it reads as a ceramic toy, never a brick wall. */
 function arcGeometry(r: number): THREE.BufferGeometry {
-  const half = ARC / 2 - 0.026 - 5 / r;
+  const half = ARC / 2 - 0.024 - 5 / r;
   const shape = new THREE.Shape();
   shape.absarc(0, 0, r + BOSS.arcHalf - 8, -half, half, false);
   shape.absarc(0, 0, r - BOSS.arcHalf + 8, half, -half, true);
@@ -25,38 +25,25 @@ function arcGeometry(r: number): THREE.BufferGeometry {
     bevelSize: 8,
     bevelThickness: 8,
     bevelSegments: 5,
-    curveSegments: 16,
+    curveSegments: 14,
   });
   geometry.rotateX(Math.PI / 2);
   geometry.translate(0, HEIGHT - 8, 0);
 
-  // Hand-formed ceramic character: soft top crown, subtle wavy handmade edge, and inner/outer radial coords for glaze pooling.
+  // Subtle hand-formed pillow crown on the top surface.
   const pos = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
-  const rim = new Float32Array(pos.count * 2);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
     const rad = Math.hypot(x, z);
-    const ang = Math.atan2(z, x);
     const radialNorm = clamp((rad - r) / BOSS.arcHalf, -1, 1);
-    const angNorm = clamp(ang / Math.max(0.05, half), -1, 1);
     const topFactor = smooth(HEIGHT * 0.55, HEIGHT, y);
-
-    // Gentle organic wobble along the arc so it feels hand-thrown rather than stamped.
-    const wobble = Math.sin(ang * 13 + r * 0.05) * 1.4 + Math.cos(ang * 23 - r * 0.03) * 0.7;
-    const crown = (1 - radialNorm * radialNorm) * 4.8 * topFactor + wobble * topFactor;
-    const edgePinch = (1 - angNorm * angNorm * 0.12) * (1 + wobble * 0.004);
-    pos.setXYZ(i, x * edgePinch, y + crown, z * edgePinch);
+    const crown = (1 - radialNorm * radialNorm) * 4.5 * topFactor;
+    pos.setY(i, y + crown);
     uv.setXY(i, x / 150, z / 150);
-
-    // Pack edge-proximity (x) and top-ridge (y) so the shader can pool deeper glaze at the rim and thin it at the ridge.
-    const edgeProx = Math.max(Math.abs(radialNorm), Math.abs(angNorm));
-    rim[i * 2] = clamp(edgeProx, 0, 1);
-    rim[i * 2 + 1] = clamp(topFactor, 0, 1);
   }
-  geometry.setAttribute('aArcRim', new THREE.BufferAttribute(rim, 2));
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -69,22 +56,16 @@ function smooth(edge0: number, edge1: number, x: number): number {
 /** Shoots up past its height like thick cream pouring from the glaze, then settles. */
 const spring = (t: number): number => 1 - Math.exp(-5.5 * t) * Math.cos(8.5 * t);
 
-/** Awake wet-glazed arc material with darker glaze pooling at rims, thin ceramic ridge highlight, cracked leaks, and hit flash. */
+/** Awake wet-glazed arc material with per-instance cracked leakage, bisque chip edges, and impact flash. */
 function ringMaterial(): THREE.MeshPhysicalMaterial {
   return patchShader(awake('#ffffff'), {
     name: 'white-shield-arc',
     uniforms: { uTime: TIME },
     vertex: {
       after: {
-        common: `
-attribute vec3 aArcState;
-attribute vec2 aArcRim;
-varying vec3 vArcState;
-varying vec2 vArcRim;
-varying vec3 vArcPos;`,
+        common: 'attribute vec3 aArcState;\nvarying vec3 vArcState;\nvarying vec3 vArcPos;',
         begin_vertex: `
   vArcState = aArcState;
-  vArcRim = aArcRim;
   vArcPos = position;
   // While pouring up out of the floor, swell the base slightly like thick cream.
   float creamFlare = (1.0 - aArcState.z) * smoothstep(28.0, 0.0, position.y) * 0.14;
@@ -93,18 +74,11 @@ varying vec3 vArcPos;`,
     },
     fragment: {
       after: {
-        common: 'varying vec3 vArcState;\nvarying vec2 vArcRim;\nvarying vec3 vArcPos;\nuniform float uTime;',
+        common: 'varying vec3 vArcState;\nvarying vec3 vArcPos;\nuniform float uTime;',
         roughnessmap_fragment: `
 {
   float arcCracked = vArcState.x;
   float arcFlash = vArcState.y;
-  float rimPool = smoothstep(0.62, 0.98, vArcRim.x);
-  float ridgeThin = smoothstep(0.55, 0.92, vArcRim.x) * smoothstep(0.45, 0.95, vArcRim.y);
-
-  // Real glazed ceramics pool deeper/richer at the outer rim and thin slightly to warm bisque along the top shoulder.
-  diffuseColor.rgb *= mix(1.0, 0.78, rimPool * (1.0 - ridgeThin * 0.65));
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(0.98, 0.95, 0.89), 0.34), ridgeThin * 0.45);
-
   #ifdef USE_ROUGHNESSMAP
     float vein = texelRoughness.r;
   #else
@@ -141,14 +115,11 @@ export class Shield implements Part {
   private readonly stateAttrs: THREE.InstancedBufferAttribute[];
   private readonly buds: THREE.InstancedMesh;
   private readonly tintColors = TINTS.map((t) => new THREE.Color(TINT_COLORS[t]));
-  private readonly tempColor = new THREE.Color();
   private readonly matrix = new THREE.Matrix4();
   private readonly quat = new THREE.Quaternion();
-  private readonly tilt = new THREE.Quaternion();
   private readonly pos = new THREE.Vector3();
   private readonly scale = new THREE.Vector3();
   private readonly yAxis = new THREE.Vector3(0, 1, 0);
-  private readonly xAxis = new THREE.Vector3(1, 0, 0);
 
   constructor(scene: THREE.Scene) {
     const material = ringMaterial();
@@ -230,21 +201,16 @@ export class Shield implements Part {
       const angle = ring.turn + (slot + 0.5) * ARC;
       const out = ring.r - BOSS.ringRadii[place]! + arc.push;
       const rise = spring(arc.grown);
-      // Hand-made ceramic personality: each arc varies subtly in height, thickness, tilt and glaze warmth.
-      const seed = ((slot * 11 + place * 5) % 7) / 6 - 0.5;
-      const heightVar = 1 + seed * 0.1;
+      // Slight per-arc organic height personality so no two ceramic pieces feel stamped identically.
+      const heightVar = 0.97 + (0.06 * ((slot * 7 + place * 3) % 5)) / 4;
       const y = (Math.min(1, rise) - 1) * HEIGHT + 48 * Math.max(0, rise - 1);
 
       this.pos.set(boss.x + Math.cos(angle) * out, y, boss.y + Math.sin(angle) * out);
       this.quat.setFromAxisAngle(this.yAxis, -angle);
-      this.tilt.setFromAxisAngle(this.xAxis, seed * 0.045);
-      this.quat.multiply(this.tilt);
       this.scale.set(1, heightVar, 1);
       this.matrix.compose(this.pos, this.quat, this.scale);
       mesh.setMatrixAt(count, this.matrix);
-
-      this.tempColor.copy(baseColor).offsetHSL(seed * 0.014, 0, seed * 0.03);
-      mesh.setColorAt(count, this.tempColor);
+      mesh.setColorAt(count, baseColor);
 
       const isCracked = arc.life < BOSS.arcLife ? 1 : 0;
       const flash = arc.sinceHit < 0.06 ? 1 - arc.sinceHit / 0.06 : 0;

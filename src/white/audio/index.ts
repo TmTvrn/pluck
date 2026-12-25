@@ -13,7 +13,6 @@ export class Sound {
   private duck?: GainNode;
   private humOsc?: OscillatorNode;
   private humGain?: GainNode;
-  private bedOscs: OscillatorNode[] = [];
   private bedGain?: GainNode;
   private activeUntil: number[] = [];
   private seed = 1;
@@ -50,7 +49,7 @@ export class Sound {
     this.bedGain = context.createGain();
     this.bedGain.gain.value = 0;
     this.bedGain.connect(this.duck);
-    this.bedOscs = [196, 293.66, 392, 493.88].map((hz) => {
+    for (const hz of [196, 293.66, 392, 493.88]) {
       const osc = context.createOscillator();
       osc.type = 'sine';
       osc.frequency.value = hz;
@@ -58,8 +57,7 @@ export class Sound {
       g.gain.value = 0.04;
       osc.connect(g).connect(this.bedGain!);
       osc.start();
-      return osc;
-    });
+    }
   }
 
   toggle(): void {
