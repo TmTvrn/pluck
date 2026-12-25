@@ -23,6 +23,8 @@ export function updateFight(world: World, intent: Intent, dt: number): void {
     const [x, y] = [top.x + Math.cos(top.aim) * 30, top.y + Math.sin(top.aim) * 30];
     fire(world, 'bolt', x, y, top.aim, FIGHT.boltSpeed);
     tell(world, 'shoot', x, y, { angle: top.aim });
+    top.vx -= Math.cos(top.aim) * MOVE.shootRecoil;
+    top.vy -= Math.sin(top.aim) * MOVE.shootRecoil;
   }
 }
 
