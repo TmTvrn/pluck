@@ -148,6 +148,8 @@ function buildHand(skin: THREE.Material, r: number): THREE.Group {
 export class Still implements Part {
   private readonly body = new THREE.Group();
   private readonly head = new THREE.Group();
+  private readonly socket = new THREE.Group();
+  private readonly gaze = new THREE.Group();
   private readonly ear: THREE.Group;
   private readonly hand: THREE.Group;
   private readonly upperLid: THREE.Mesh;
@@ -169,6 +171,8 @@ export class Still implements Part {
   private readonly cometTint = new THREE.Color(TINT_COLORS.violet);
   private flinch = 0;
   private worry = 0;
+  private facing = 0;
+  private impactAge = 1;
   private open = 0;
   private squint = 0;
   private mouthOpen = 0.06;
@@ -276,21 +280,20 @@ export class Still implements Part {
     );
     this.smile = new THREE.Mesh(new THREE.TubeGeometry(smilePath, 24, 0.035 * r, 8), porcelain('#7f3542'));
 
-    this.head.add(
-      this.smile,
-      shell,
-      brow,
-      white,
-      this.irisMesh,
-      this.pupilMesh,
-      glint,
-      this.upperLid,
-      this.lowerLid,
-      this.mouth,
-      this.ear,
-    );
+    // The bead rolls in the socket, then the brow and finally the head follow it.
+    this.gaze.position.copy(eyeCenter);
+    for (const part of [this.irisMesh, this.pupilMesh, glint]) {
+      part.position.sub(eyeCenter);
+      this.gaze.add(part);
+    }
+    this.socket.name = 'Still eye';
+    this.socket.add(brow, white, this.gaze, this.upperLid, this.lowerLid);
+    this.head.add(this.smile, shell, this.socket, this.ear);
     this.head.position.y = r * 0.72;
     this.body.add(this.head, this.hand);
+    // Independent of the soft body so a locked shot never slips out of line.
+    this.mouth.name = 'Still mouth';
+    scene.add(this.mouth);
 
     // Only large silhouettes cast shadows; tiny eye parts and glowing heart skip the shadow pass.
     shell.castShadow = true;
@@ -308,7 +311,9 @@ export class Still implements Part {
   }
 
   update({ world: { boss }, events, dt, time, calm }: Frame): void {
+    this.impactAge += dt;
     for (const { type } of events) {
+      if (type === 'boss-hit') this.impactAge = 0;
       if (type === 'boss-hit' || type === 'boss-wound') this.flinch = 1;
       if (type === 'ring-gone' || type === 'arc-burst') this.worry = Math.max(this.worry, 0.85);
     }
@@ -363,10 +368,18 @@ export class Still implements Part {
 
     this.body.position.set(boss.x + jitterX, 0, boss.y + jitterZ);
     const sway = isFreed ? Math.sin(time * 2.1) * 0.12 : 0;
-    // Turn back toward the viewer even if the final hit came from behind.
-    const turn = Math.atan2(Math.cos(boss.gaze), Math.sin(boss.gaze));
-    this.body.rotation.set(0, -boss.gaze - relief * turn + sway, 0);
-    this.body.rotation.x = -0.09 * stretch;
+    // Map the full orbit onto the camera-facing half of the dome. A player
+    // crossing directly behind pulls the eye up over the brow, never out of view.
+    const tracking = 1 - stretch;
+    const side = Math.cos(boss.gaze) * tracking;
+    const back = Math.max(0, -Math.sin(boss.gaze)) * tracking;
+    const look = 0.96 * side;
+    this.facing += (look - this.facing) * (1 - Math.exp(-6 * dt));
+    this.body.rotation.set(-0.09 * stretch, -Math.PI / 2 + this.facing + sway, 0);
+    this.socket.rotation.y = clamp(look - this.facing, -0.36, 0.36);
+    this.socket.rotation.z = 0.23 * back;
+    const curiosity = !isWarning && !isReeling ? tracking * (1 - this.worry) : 0;
+    this.gaze.rotation.set(0, 0.29 * side, 0.54 * back + 0.1 * curiosity);
 
     this.irisMesh.visible = this.pupilMesh.visible = this.glint.visible = this.open > 0.3;
 
@@ -375,7 +388,12 @@ export class Still implements Part {
     this.lowerLid.rotation.z = -0.46 * this.open + this.squint * 0.15 + relief * 0.16 - this.flinch * 0.3;
 
     // Pupil dilates in wonder/drinking, narrows when aiming/locked.
-    const pupilScale = isFreed || isDrinking ? 1.18 : isAimShot && boss.isLocked ? 0.72 : 0.95;
+    const pupilScale =
+      isFreed || isDrinking
+        ? 1.18
+        : isAimShot && boss.isLocked
+          ? 0.72
+          : 0.95 + 0.12 * curiosity - 0.19 * this.worry;
     this.pupilMesh.scale.setScalar(pupilScale);
 
     // Stolen colours swirl in the iris and through the body's porcelain cracks, brightening as it fills up.
@@ -402,7 +420,17 @@ export class Still implements Part {
       (1 + 0.12 * blastGulp + 0.16 * gulp + puff + growPulse) * breath + 0.08 * this.flinch,
     );
     this.head.scale.y *= 1.14 - this.worry * 0.12 - (isReeling ? 0.16 : 0);
-    this.head.rotation.x = relief * 0.13 - this.worry * 0.16;
+    // A squash, an overshoot, then two diminishing ripples. Compensate along
+    // the other axes to conserve the volume of the porcelain shell.
+    const wobble =
+      calm || this.impactAge >= 1
+        ? 0
+        : 0.17 * Math.exp(-5.5 * this.impactAge) * Math.sin(31 * this.impactAge);
+    const spread = 1 / Math.sqrt(1 - wobble);
+    this.head.scale.x *= spread;
+    this.head.scale.z *= spread;
+    this.head.scale.y *= 1 - wobble;
+    this.head.rotation.x = relief * 0.13 - this.worry * 0.16 + 0.12 * curiosity + 0.55 * wobble;
     this.head.rotation.z =
       0.14 * stretch +
       (isBlast ? 0.16 * wind : 0) -
@@ -416,7 +444,15 @@ export class Still implements Part {
     this.mouth.visible = !isFreed;
     const openFrac = clamp(this.mouthOpen, 0.0, 1.15);
     const lipSpread = openFrac * BOSS.r * 0.085;
-    this.mouth.position.x = BOSS.r * (0.99 + 0.09 * openFrac);
+    const reach = boss.r * this.body.scale.x;
+    this.mouth.position.set(
+      boss.x + Math.cos(boss.gaze) * reach,
+      0.7 * reach,
+      boss.y + Math.sin(boss.gaze) * reach,
+    );
+    this.mouth.rotation.set(0, -boss.gaze, isBlast ? 0.26 : 0);
+    this.mouth.scale.copy(this.body.scale);
+    this.upperLip.position.x = this.lowerLip.position.x = BOSS.r * (0.13 + 0.08 * openFrac);
     this.upperLip.position.y = lipSpread;
     this.lowerLip.position.y = -lipSpread;
     this.upperLip.scale.set(1.12, 0.2 + openFrac * 0.68, 0.85);
@@ -433,12 +469,12 @@ export class Still implements Part {
         boss.isBare || isBlast ? 1.05 + 0.18 * Math.sin(time * 22) : 0.78 + 0.08 * Math.sin(time * 6);
       this.heart.scale.setScalar(clamp((openFrac - 0.18) * 1.15, 0.28, 1.1) * pulse);
       this.heart.position.x = BOSS.r * (isBlast ? 0.104 : 0.081);
-      this.mouth.rotation.z = isBlast ? 0.26 : 0;
     }
 
     // Ear perks up in wonder/listening, pins back on wince/worry.
     this.ear.rotation.z = -0.18 + (isFreed || isDrinking ? 0.18 : 0) - this.flinch * 0.35 - this.worry * 0.16;
-    this.ear.rotation.y = 0.22 + Math.sin(time * (isAsleep ? 1.05 : 2.5)) * 0.06;
+    this.ear.rotation.x = -0.14 - 0.28 * stretch + 0.18 * curiosity - 0.32 * this.worry + wobble;
+    this.ear.rotation.y = 0.22 + this.socket.rotation.y + Math.sin(time * (isAsleep ? 1.05 : 2.5)) * 0.06;
 
     // Folded hand rests on the floor when bare, and leans warmly on top of the inner ring rim when rings are up.
     const curl = this.worry + (isGrowingSoon ? 1 - boss.growIn : 0);
