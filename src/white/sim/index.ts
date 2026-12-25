@@ -1,4 +1,10 @@
 export { Game, TICK } from './game.ts';
-export { paintAt } from './paint.ts';
 export { hasClearLine, ringsWanted } from './rings.ts';
 export * from './tuning.ts';
+// The steps by themselves, for the lands that come after this one.
+export { updateFight } from './fight.ts';
+export { hurtTop } from './hurt.ts';
+export { paintAt, splash, spread, updatePaint } from './paint.ts';
+export { addToChain, chance, fire, tell } from './shared.ts';
+export { updateShots } from './shots.ts';
+export { makeTop, updateTop } from './top.ts';

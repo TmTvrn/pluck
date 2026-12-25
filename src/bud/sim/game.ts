@@ -1,0 +1,289 @@
+// The Bud: a flower of heavy petals round something shy. It opens and shuts in a rhythm you learn.
+//   shut       a wall. Bolts are swallowed and thrown back at you: catch those and throw them to crack a petal
+//   swelling   the floor shows where the petals will fall; then they slam down, from the outside in
+//   open       its heart shows. Shoot it, or dash through a petal to tear it off for good. It aims back at you
+//   folding    a tremble, then petals fold from the inside out and flip you off
+// It borrows the first land: its movement, shots, colour and arena. world.boss stands in for the heart, so that
+// camera, sound, aim and warnings understand it.
+import type { GameEvent, Intent, World } from '../../white/model/index.ts';
+import {
+  BOSS,
+  Game,
+  MOVE,
+  TICK,
+  addToChain,
+  chance,
+  fire,
+  hurtTop,
+  makeTop,
+  splash,
+  spread,
+  tell,
+  updateFight,
+  updatePaint,
+  updateShots,
+  updateTop,
+} from '../../white/sim/index.ts';
+import type { Layer } from './petals.ts';
+import { makeLayer, middleOf, movePetals, strikePetal, touchPetals, wallAt } from './petals.ts';
+import { BUD } from './tuning.ts';
+
+export interface Flower {
+  mood: 'asleep' | 'shut' | 'swelling' | 'open' | 'folding' | 'reeling' | 'freed';
+  /** Seconds in this mood. */
+  since: number;
+  /** From the inside out. */
+  layers: Layer[];
+  /** It has already aimed since it opened. */
+  hasAimed: boolean;
+}
+
+/** You arrive at the south of its bowl. */
+const ENTRY = { x: 0, y: 700 };
+
+export class BudGame {
+  readonly world: World;
+  readonly flower: Flower = { mood: 'asleep', since: 0, layers: [makeLayer(0)], hasAimed: false };
+
+  constructor(seed = 11) {
+    const { world } = new Game(seed);
+    this.world = world;
+    world.foes.length = world.stalks.length = 0;
+    world.paint.amount.fill(0);
+    world.paint.share = 0;
+    spread(world, 0, 0, 1000, 0.5);
+    spread(world, ENTRY.x, ENTRY.y, 330, 1);
+    world.paint.best = 10;
+    this.flower.layers[0]!.grown = 1;
+    Object.assign(world.top, makeTop(ENTRY), { rest: 3 });
+    Object.assign(world.boss, { life: BUD.heartLife[0]!, act: 'fan' });
+    world.events.length = 0;
+  }
+
+  start(): void {
+    this.world.phase = 'play';
+    this.world.phaseTime = 0;
+    Object.assign(this.world.top, makeTop(ENTRY), { rest: 3 });
+  }
+
+  takeEvents(): GameEvent[] {
+    return this.world.events.splice(0);
+  }
+
+  tick(intent: Intent): void {
+    const { world, flower } = this;
+    world.time += TICK;
+    world.phaseTime += TICK;
+    if (world.phase === 'title') return;
+    updateTop(world, intent, TICK);
+    updateFight(world, intent, TICK);
+    flower.since += TICK;
+    world.boss.since += TICK;
+    this.keepTime();
+    // Nothing turns while the floor is showing what will be hit, nor while it lies open.
+    const isStill =
+      flower.mood === 'open' || (flower.mood === 'swelling' && flower.since > BUD.swell - BUD.still);
+    movePetals(world, flower.layers, isStill ? 0 : 1, TICK);
+    if (flower.mood !== 'freed') {
+      touchPetals(world, flower.layers, TICK);
+      this.touchHeart();
+      this.strike();
+    }
+    updateShots(world, TICK);
+    updatePaint(world, TICK);
+  }
+
+  private become(mood: Flower['mood']): void {
+    this.flower.mood = mood;
+    this.flower.since = 0;
+  }
+
+  private keepTime(): void {
+    const { world, flower } = this;
+    const { boss, top } = world;
+    const { mood, since, layers } = flower;
+    const last = (layers.length - 1) * BUD.apart;
+    if (mood === 'asleep') {
+      if (Math.hypot(top.x, top.y) > 600 && !world.shots.length) return;
+      this.rest('awake');
+      this.become('shut');
+      flower.since = BUD.shut[0]! - 1;
+      tell(world, 'boss-wake', 0, 0);
+    } else if (mood === 'shut') {
+      if (since < BUD.shut[boss.wounds]!) return;
+      this.become('swelling');
+      tell(world, 'boss-warn', 0, 0, { act: 'fan' });
+    } else if (mood === 'swelling') {
+      // From the outside in, so that no petal ever falls on another.
+      layers.forEach((layer, i) => {
+        const at = BUD.swell + (layers.length - 1 - i) * BUD.apart;
+        if (layer.isOpening || since < at) return;
+        layer.isOpening = true;
+        tell(world, 'stalk', 0, 0, { size: 0.8 });
+      });
+      if (since < BUD.swell + last) return;
+      this.become('open');
+      flower.hasAimed = false;
+    } else if (mood === 'open') {
+      this.takeAim();
+      if (since < BUD.open[boss.wounds]!) return;
+      this.rest('awake');
+      this.become('folding');
+      tell(world, 'rings-warn', 0, 0);
+    } else if (mood === 'folding') {
+      layers.forEach((layer, i) => {
+        if (since >= BUD.tremble + i * BUD.apart) layer.isOpening = false;
+      });
+      if (since < BUD.tremble + last + 0.2) return;
+      this.become('shut');
+      if (boss.wounds) this.sowSeeds();
+    } else if (mood === 'reeling') {
+      if (since < boss.reelFor) return;
+      this.rest('awake');
+      if (layers.length) {
+        this.become('open');
+        flower.hasAimed = true;
+        return;
+      }
+      for (let place = 0; place <= boss.wounds; place++) layers.push(makeLayer(place));
+      this.become('shut');
+      flower.since = -BUD.grow;
+      tell(world, 'ring-grow', 0, 0, { size: layers.at(-1)!.r });
+    } else if (mood === 'freed' && world.phase === 'play' && since > 5) {
+      world.phase = 'won';
+      world.phaseTime = 0;
+      tell(world, 'won', 0, 0);
+    }
+  }
+
+  /** The heart follows you, locks, shows its lanes, and then spits: the first land's fan. */
+  private takeAim(): void {
+    const { world, flower } = this;
+    const { boss, top } = world;
+    if (boss.mood === 'awake') {
+      if (flower.hasAimed || flower.since < BUD.aimAfter) return;
+      flower.hasAimed = true;
+      Object.assign(boss, { mood: 'warning', act: 'fan', since: 0, isLocked: false });
+      tell(world, 'boss-warn', 0, 0, { act: 'fan' });
+    }
+    if (boss.mood !== 'warning') return;
+    const count = BUD.fan[boss.wounds]!;
+    if (!boss.isLocked) {
+      boss.gaze = Math.atan2(top.y, top.x);
+      boss.lanes = Array.from({ length: count }, (_, i) => boss.gaze + (i - (count - 1) / 2) * BOSS.fanApart);
+      if (boss.since < BOSS.warn.fan - BOSS.locked.fan) return;
+      boss.isLocked = true;
+      tell(world, 'boss-lock', 0, 0, { act: 'fan' });
+    }
+    if (boss.since < BOSS.warn.fan) return;
+    for (const lane of boss.lanes)
+      fire(world, 'pellet', Math.cos(lane) * boss.r, Math.sin(lane) * boss.r, lane, BOSS.fanSpeed);
+    tell(world, 'boss-spit', 0, 0, { angle: boss.gaze });
+    this.rest('awake');
+  }
+
+  /** From its first wound on, every time it folds two seeds drift off and look for you. */
+  private sowSeeds(): void {
+    const { world, flower } = this;
+    const layer = flower.layers.at(-1)!;
+    const first = Math.floor(chance(world) * layer.petals.length);
+    for (let i = 0; i <= world.boss.wounds; i++) {
+      const slot =
+        (first + Math.round((i * layer.petals.length) / (world.boss.wounds + 1))) % layer.petals.length;
+      if (layer.petals[slot]!.life <= 0) continue;
+      const angle = middleOf(layer, slot);
+      const out = layer.r + 50;
+      fire(world, 'mote', Math.cos(angle) * out, Math.sin(angle) * out, angle, BOSS.moteSpeed);
+    }
+    tell(world, 'boss-spit', 0, 0, { act: 'motes' });
+  }
+
+  private rest(mood: World['boss']['mood']): void {
+    const { boss } = this.world;
+    Object.assign(boss, { mood, since: 0, isLocked: false });
+    boss.lanes.length = 0;
+  }
+
+  private touchHeart(): void {
+    const { top, boss } = this.world;
+    const away = Math.hypot(top.x, top.y) || 1;
+    if (top.down >= 0 || away > boss.r + MOVE.r) return;
+    const clear = boss.r + MOVE.r + 1;
+    [top.x, top.y] = [(top.x / away) * clear, (top.y / away) * clear];
+    hurtTop(this.world, 0, 0);
+  }
+
+  /** Yours against the petals and the heart, before anything else gets to move them. */
+  private strike(): void {
+    const { world, flower } = this;
+    // Hits add shots and may clear them all, so go through a copy and take out only what was used up.
+    const spent = new Set(
+      [...world.shots].filter((shot) => {
+        if (shot.kind !== 'bolt' && shot.kind !== 'thrown') return false;
+        const isInward = shot.x * shot.vx + shot.y * shot.vy < 0;
+        const wall = isInward ? wallAt(flower.layers, shot.x, shot.y, shot.r) : undefined;
+        if (wall) strikePetal(world, wall.layer, wall.slot, shot.x, shot.y, shot.kind === 'thrown');
+        else if (Math.hypot(shot.x, shot.y) < world.boss.r + shot.r + 14)
+          this.hitHeart(shot.kind === 'thrown');
+        else return false;
+        return true;
+      }),
+    );
+    if (spent.size) world.shots = world.shots.filter((shot) => !spent.has(shot));
+  }
+
+  private hitHeart(isThrown: boolean): void {
+    const { world, flower } = this;
+    const { boss } = world;
+    if (flower.mood === 'asleep' || flower.mood === 'freed' || !flower.layers.length) return;
+    const isCounter = isThrown && boss.mood === 'warning';
+    boss.life -= (isThrown ? 3 : 1) * (isCounter ? 2 : 1);
+    addToChain(world);
+    tell(world, 'boss-hit', 0, 0, { n: Math.max(0, boss.life), angle: boss.gaze });
+    if (boss.life <= 0) this.wound();
+    else if (isCounter) {
+      tell(world, 'boss-counter', 0, 0, { act: boss.act });
+      boss.reelFor = BUD.counterReel;
+      this.rest('reeling');
+      this.become('reeling');
+    }
+  }
+
+  /** Every petal flies, and a third of its colour with them. */
+  private wound(): void {
+    const { world, flower } = this;
+    const { boss, top } = world;
+    boss.wounds++;
+    boss.full = 1 - boss.wounds / BOSS.wounds;
+    for (const layer of flower.layers)
+      layer.petals.forEach(({ life }, slot) => {
+        if (life <= 0) return;
+        const angle = middleOf(layer, slot);
+        const out = layer.r + layer.long * layer.open * 0.5;
+        const more = { ring: layer.place, slot, angle, tint: layer.tint };
+        tell(world, 'arc-shed', Math.cos(angle) * out, Math.sin(angle) * out, more);
+      });
+    flower.layers.length = 0;
+    splash(world, 0, 0, 420 + 150 * boss.wounds);
+    if (boss.wounds >= BOSS.wounds) {
+      world.shots.length = 0;
+      this.rest('freed');
+      this.become('freed');
+      tell(world, 'boss-freed', 0, 0);
+      // One last time it opens, for joy.
+      for (let place = 0; place < BUD.layers.length; place++)
+        flower.layers.push({ ...makeLayer(place), isOpening: true, grown: -0.5 * place });
+      return;
+    }
+    tell(world, 'boss-wound', 0, 0, { n: boss.wounds });
+    boss.life = BUD.heartLife[boss.wounds]!;
+    boss.reelFor = BUD.reel;
+    const away = Math.hypot(top.x, top.y) || 1;
+    if (away < 460) {
+      [top.vx, top.vy] = [(top.x / away) * 900, (top.y / away) * 900];
+      top.safe = Math.max(top.safe, 1);
+    }
+    this.rest('reeling');
+    this.become('reeling');
+  }
+}

@@ -30,7 +30,16 @@ export class View {
   private readonly lens: FinalLens;
   private time = 0;
 
-  constructor(canvas: HTMLCanvasElement, world: World) {
+  /** `creature` puts something else where the Still and its land's thieves would be. */
+  constructor(
+    canvas: HTMLCanvasElement,
+    world: World,
+    creature: (scene: THREE.Scene) => Part[] = (scene) => [
+      new Still(scene),
+      new Shield(scene),
+      new Foes(scene),
+    ],
+  ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
@@ -47,9 +56,7 @@ export class View {
       new Mounds(scene, paint),
       new Water(scene, paint),
       new Drift(scene, paint),
-      new Still(scene),
-      new Shield(scene),
-      new Foes(scene),
+      ...creature(scene),
       new Critters(scene),
       new Hero(scene),
       new Shots(scene),
