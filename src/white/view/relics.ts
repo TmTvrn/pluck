@@ -65,7 +65,8 @@ export class Relics implements Part {
     const random = seededRandom(41);
     const breaks: Break[] = [];
     const [glazed, snapped] = [wakes(porcelain('#f7f1e6'), paint, true), wakes(broken(), paint, false)];
-    for (const circle of CIRCLES) scene.add(...buildStones(circle, glazed, snapped, random, breaks));
+    for (const circle of CIRCLES)
+      for (const mesh of buildStones(circle, glazed, snapped, random, breaks)) scene.add(mesh);
     const [shape, gem] = [crystalGeometry(), crystalMaterial(paint)];
     for (let from = BOUNDS.y0 - 200; from < BOUNDS.y1 + 200; from += DEEP)
       scene.add(plantCrystals(shape, gem, from, random, breaks));

@@ -169,7 +169,7 @@ export function leaveSome(world: World): void {
   spread(world, START.x, START.y, 400, 1);
   // The new hollows are almost drained already. Leave a glint at every thief.
   for (const { x, y } of world.foes) spread(world, x, y, y > 2400 ? 100 : FOES.drinks - 70, 0.8);
-  spread(world, -200, 2250, 190, 0.85);
+  spread(world, -200, 2280, 400, 1);
   spread(world, world.boss.x, world.boss.y, 860, 1);
   world.paint.best = Math.floor(world.paint.share * 10);
   world.events.length = 0;

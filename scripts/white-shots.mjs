@@ -24,8 +24,9 @@ if (!process.env.PLUCK_LOCKED && spawnSync('which', ['flock']).status === 0) {
 /** Each sets the stage with plain changes to the world, then plays on for a moment. Runs inside the page. */
 const SCENES = {
   title: `w.world.phase = 'title'; w.step(0.4, {})`,
-  start: `w.step(0.1, {})`,
-  shore: `w.step(0.4, { x: 1, y: -0.6 })`,
+  flung: `w.launch(); w.step(1.3, {})`,
+  start: `w.start(); w.step(0.1, {})`,
+  shore: `w.start(); w.step(0.4, { x: 1, y: -0.6 })`,
   poppy: `paint(-320, 7410, 670); put(-305, 7890, 310, -60); w.step(0.28, { x: 1 })`,
   honey: `paint(465, 5430, 750); put(470, 5940, -320, -40); w.step(0.25, { x: -1 })`,
   fern: `paint(-370, 3540, 700); put(-220, 4010, 280, -55); w.step(0.25, { x: 1 })`,
