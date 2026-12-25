@@ -135,7 +135,9 @@ test('the Fern pod calls its skater from beyond ordinary sight with a separate w
     const [skater, pod] = foes;
     Object.assign(top, { x: pod!.x + 80, y: pod!.y });
     if (!paired) foes.pop();
-    for (let i = 0; i < 48; i++) game.tick(NO_INTENT);
+    // They look up first and only then attack: hence a second, not at once. The skater races round the lake meanwhile.
+    Object.assign(skater!, { x: -223, y: 3917 });
+    for (let i = 0; i < 126; i++) game.tick(NO_INTENT);
     const warns = game.takeEvents().filter((e) => e.type === 'foe-warn');
     assert.equal(warns.length, paired ? 2 : 0);
     assert.equal(skater!.mood, paired ? 'warning' : 'idle');

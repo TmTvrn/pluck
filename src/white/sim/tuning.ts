@@ -145,6 +145,55 @@ export const FOES = {
   podSees: 620,
   podEvery: 2.6,
   podLife: 5,
+  bearerLife: 8,
+  runnerLife: 8,
+  /** Thieves of a hollow take this much more, so that its own trick beats plain shooting. */
+  hollowLife: 6,
+  /** Pods most of all: they are there to be fed. */
+  hollowPod: 16,
+  /** What is left of a throw turns to the next thief this near. */
+  passOn: 720,
+  /** A dash into one; and how hard one lands on another: at least this much, one more for each step of speed. */
+  dashHit: 4,
+  bowlHit: 2,
+  bowlStep: 90,
+  /** Winding up a charge, and the last part of it in which the aim no longer moves. */
+  warn: 0.55,
+  locked: 0.17,
+  charge: 0.9,
+  /** Reeling from a blow, when bolts count double; and for how long after a charge that met nothing. */
+  dizzy: 1.4,
+  spent: 0.85,
+  dizzyHit: 2,
+  /** Nobody attacks you while you are still on the shore. */
+  shore: 8330,
+  /** One bursts: those this near get a fright, for so long, and lose their turn. */
+  frightNear: 430,
+  fright: 0.8,
+  /** A pod that has swallowed a thrown shot swells for so long, then flings this many seeds at the others. */
+  stuffed: 0.42,
+  seeds: 8,
+  /** Popping up out of the ground. */
+  rise: 0.7,
+  /** One knocked away by a dash flies at another that is roughly on its way: how far off, and how wide an angle. */
+  bowlReach: 560,
+  bowlHelp: 0.7,
+  /** A bearer: how far round its shield reaches, how fast it turns, walks, and shoves. */
+  shieldHalf: 1.15,
+  shieldTurn: 1.5,
+  bearerWalk: 130,
+  bearerSees: 330,
+  bearerWarn: 0.7,
+  bearerShove: 640,
+  bearerRest: 1.6,
+  /** Round Fern Lake: how wide, and how fast before and after they have seen you. */
+  skateR: 405,
+  skate: 260,
+  skateFast: 430,
+  /** A runner bolts when you are this near, a little slower than you, and waits when you fall this far behind. */
+  runnerSees: 430,
+  runner: 465,
+  runnerWaits: 640,
   /** How far round it a thief sucks the colour up, how fast, and how much bursts back out of it. */
   drinks: 270,
   drinkRate: 0.05,
@@ -154,6 +203,17 @@ export const FOES = {
 /** A hollow whose thieves are all gone. */
 export const HOLLOW = {
   r: 800,
+  /** Its thieves see you all at once this near its middle, and lose interest this far off. */
+  sees: 690,
+  forgets: 1050,
+  /** From seeing you to the first attack, and between the first of each of them. */
+  first: 0.7,
+  /** With this many left standing, the second wave pops up. */
+  nearly: 1,
+  /** For each hollow: seconds between two attacks, how many may be at it at once, and how fast they charge. */
+  gap: [1.1, 1.05, 0.85],
+  atOnce: [1, 1, 2],
+  charge: [560, 620, 690],
   /** Drops in its lap of honour. */
   lap: 14,
   /** Seconds before its spring can be used, how near you must come, and how long the flight takes. */

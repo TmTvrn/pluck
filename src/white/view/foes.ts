@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { Foe } from '../model/index.ts';
+import { FOES } from '../sim/index.ts';
 import { INK, TIME, awake, broken, glow, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 import { tintColor } from './plants.ts';
@@ -21,6 +22,14 @@ interface FoeVisual {
   slurp: THREE.Mesh;
   spinRoot?: THREE.Object3D;
   crest?: THREE.Mesh;
+  /** A bearer's shield. */
+  shield?: THREE.Mesh;
+  /** The way it is about to charge. */
+  mark: THREE.Mesh;
+  /** Three little stars round a dizzy head. */
+  stars: THREE.Mesh;
+  /** 1 just after a blow, then ringing out. */
+  jolt: number;
 }
 
 /** Porcelain belly that turns glassy and shows liquid stolen colour sloshing inside as `foe.full` rises. */
@@ -93,6 +102,119 @@ const mouthGeo = new THREE.TorusGeometry(12.5, 4.8, 12, 24);
 const spikeGeo = new THREE.ConeGeometry(6.8, 24, 5);
 const chipGeo = new THREE.DodecahedronGeometry(6.5, 0);
 const hotGeo = new THREE.SphereGeometry(7.2, 16, 12);
+/** A plump pear, tall enough to peep over its shield. */
+const bearerGeo = new THREE.LatheGeometry(
+  [
+    [0, 2],
+    [17, 4],
+    [28, 15],
+    [28, 30],
+    [21, 46],
+    [17, 58],
+    [9, 67],
+    [0, 69],
+  ].map(([x, y]) => new THREE.Vector2(x, y)),
+  32,
+);
+/** Paints a shape in rings: which colour goes with how far from its middle a corner lies. */
+function painted(shape: THREE.BufferGeometry, pick: (away: number) => string): THREE.BufferGeometry {
+  const flat = shape.toNonIndexed();
+  flat.computeVertexNormals();
+  const at = flat.getAttribute('position');
+  const colours = new Float32Array(at.count * 3);
+  const colour = new THREE.Color();
+  for (let i = 0; i < at.count; i += 3) {
+    let away = 0;
+    for (let k = i; k < i + 3; k++) away += Math.hypot(at.getX(k), at.getZ(k)) / 3;
+    colour.set(pick(away));
+    for (let k = i; k < i + 3; k++) colour.toArray(colours, k * 3);
+  }
+  return flat.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+}
+/** One thick domed cell, facing +x: a violet rim, a cream face and a violet boss in the middle. */
+const shieldGeo = painted(
+  new THREE.LatheGeometry(
+    [
+      [0, -4],
+      [34, -6],
+      [43, -2],
+      [44, 5],
+      [38, 11],
+      [32, 8],
+      [31, 7],
+      [14, 13],
+      [13, 13],
+      [11, 19],
+      [0, 21],
+    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    6,
+  ),
+  (away) => (away > 25.5 || away < 12 ? '#7b3ff2' : '#fff3dc'),
+)
+  .rotateY(Math.PI / 6)
+  .rotateZ(-Math.PI / 2);
+/** A fat arrow from 0 to 1 along +x, lying on the floor: orange, with a cream edge that shows on any colour. */
+const markGeo = (() => {
+  const arrow = (grow: number): THREE.Shape =>
+    new THREE.Shape(
+      [
+        [0.1 - grow / 300, -13 - grow],
+        [0.8 - grow / 300, -17 - grow],
+        [0.8 - grow / 300, -36 - grow * 1.7],
+        [1 + grow / 170, 0],
+        [0.8 - grow / 300, 36 + grow * 1.7],
+        [0.8 - grow / 300, 17 + grow],
+        [0.1 - grow / 300, 13 + grow],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+    );
+  const parts = [new THREE.ShapeGeometry(arrow(6)), new THREE.ShapeGeometry(arrow(0))].map((part) =>
+    part.toNonIndexed(),
+  );
+  const points = parts.flatMap((part) => [...part.getAttribute('position').array]);
+  const edge = parts[0]!.getAttribute('position').count;
+  const colours = Array.from({ length: points.length / 3 }, (_, i) =>
+    new THREE.Color(i < edge ? '#fff3dc' : '#ff6a00').toArray(),
+  ).flat();
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(colours, 3))
+    .rotateX(-Math.PI / 2);
+})();
+const starsGeo = (() => {
+  const beads = [0, 1, 2].map((i) =>
+    new THREE.OctahedronGeometry(6.5).translate(
+      Math.cos((i * Math.PI * 2) / 3) * 30,
+      0,
+      Math.sin((i * Math.PI * 2) / 3) * 30,
+    ),
+  );
+  const all = new THREE.BufferGeometry();
+  const points = beads.flatMap((bead) => [...bead.getAttribute('position').array]);
+  return all.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+})();
+const starsGlaze = new THREE.MeshBasicMaterial({ color: '#ffd23e', toneMapped: false });
+const markGlaze = new THREE.MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.75,
+  depthWrite: false,
+  toneMapped: false,
+});
+
+function shieldGlaze(): THREE.MeshPhysicalMaterial {
+  const glaze = awake('#ffffff');
+  glaze.vertexColors = true;
+  return glaze;
+}
+
+/** What every thief has besides its body, unseen until it is needed. */
+function extras(): Pick<FoeVisual, 'mark' | 'stars' | 'jolt'> {
+  const mark = new THREE.Mesh(markGeo, markGlaze.clone());
+  const stars = new THREE.Mesh(starsGeo, starsGlaze);
+  mark.visible = stars.visible = false;
+  return { mark, stars, jolt: 0 };
+}
+
 const slurpGeo = new THREE.RingGeometry(24, 42, 32);
 
 function makeSlurp(tint: THREE.Color): THREE.Mesh {
@@ -130,8 +252,9 @@ export const FOE_BUILDERS: Record<Foe['kind'], FoeBuilder> = {
     hot.position.set(0, 47, 0);
     const slurp = makeSlurp(tint);
     const group = new THREE.Group();
-    group.add(spinning, hot, slurp);
-    return { group, bellyUniforms: uniforms, belly, hot, slurp, spinRoot: spinning };
+    const more = extras();
+    group.add(spinning, hot, slurp, more.mark, more.stars);
+    return { group, bellyUniforms: uniforms, belly, hot, slurp, spinRoot: spinning, ...more };
   },
   pod(tint) {
     const { material, uniforms } = thiefBellyMaterial(-30, 60);
@@ -147,16 +270,38 @@ export const FOE_BUILDERS: Record<Foe['kind'], FoeBuilder> = {
     hot.position.set(27, 30, 0);
     const slurp = makeSlurp(tint);
     const group = new THREE.Group();
-    group.add(belly, mouth, hot, slurp);
-    return { group, bellyUniforms: uniforms, belly, hot, slurp };
+    const more = extras();
+    group.add(belly, mouth, hot, slurp, more.mark, more.stars);
+    return { group, bellyUniforms: uniforms, belly, hot, slurp, ...more };
+  },
+  bearer(tint) {
+    const { material, uniforms } = thiefBellyMaterial(2, 67);
+    uniforms.uFoeTint.value.copy(tint);
+    const belly = new THREE.Mesh(bearerGeo, material);
+    const shield = new THREE.Mesh(shieldGeo, shieldGlaze());
+    for (const part of [belly, shield]) part.castShadow = part.receiveShadow = true;
+    const hot = new THREE.Mesh(hotGeo, glow('#ff6a28', 2.0));
+    hot.position.set(0, 72, 0);
+    const slurp = makeSlurp(tint);
+    const more = extras();
+    const group = new THREE.Group();
+    group.add(belly, shield, hot, slurp, more.mark, more.stars);
+    return { group, bellyUniforms: uniforms, belly, hot, slurp, shield, ...more };
   },
 };
 
-// Room for all 28 thieves in the long land, even if every rival converges.
-const MAX_THIEVES = 32;
+// Room for every thief in the long land, even if they all converge.
+const MAX_THIEVES = 48;
 const MAX_EYES = MAX_THIEVES * 2;
 const MAX_SPIKES = MAX_THIEVES * 4;
-const ORCHARD_THIEF = -109;
+/** Leaf ears: these run from you with something worth having. */
+const HARES = [-109, -130, -131];
+/** How far out the eyes sit, how high, and how far to either side. */
+const EYES: Record<Foe['kind'], { ring: number; high: number; apart: number }> = {
+  rival: { ring: 17, high: 33, apart: 0.58 },
+  pod: { ring: 21, high: 22, apart: 0.7 },
+  bearer: { ring: 18, high: 57, apart: 0.55 },
+};
 const leaf = new THREE.OctahedronGeometry(1);
 function sprout(group: THREE.Group): void {
   const glaze = awake('#97d627');
@@ -176,7 +321,7 @@ const SKATER = -123;
 const CALLER = -125;
 
 function dress(vis: FoeVisual, id: number): void {
-  if (id === ORCHARD_THIEF) sprout(vis.group);
+  if (HARES.includes(id)) sprout(vis.group);
   if (id === PULLER) {
     // A rolled trumpet lip, open all the way to the hot pellet in the throat.
     const profile = [
@@ -259,11 +404,18 @@ export class Foes implements Part {
     scene.add(this.spikes, this.eyes);
   }
 
-  update({ world, time, lens }: Frame): void {
+  update({ world, events, time, dt, lens }: Frame): void {
     this.frustum.setFromProjectionMatrix(
       this.matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse),
     );
     this.live.clear();
+    for (const { type, x, y } of events)
+      if (type === 'foe-hit' || type === 'foe-block')
+        for (const foe of world.foes)
+          if (Math.hypot(foe.x - x, foe.y - y) < 60) {
+            const vis = this.shown.get(foe.id);
+            if (vis) vis.jolt = 1;
+          }
     let spikeCount = 0;
     let eyeCount = 0;
     for (const foe of world.foes) {
@@ -283,25 +435,30 @@ export class Foes implements Part {
         this.scene.add(vis.group);
       }
       vis.group.visible = true;
+      vis.jolt *= Math.exp(-7 * dt);
       this.pose(vis, foe, time);
 
       // The eyes ride above the liquid and pinch shut with each long gulp.
       vis.group.updateMatrixWorld(true);
-      const rival = foe.kind === 'rival';
-      const blink = Math.max(0, Math.cos(time * 3 + foe.id)) ** 38;
-      const aim = rival ? Math.atan2(world.top.y - foe.y, world.top.x - foe.x) : 0;
-      const puff = vis.belly.scale.x;
+      const { ring, high, apart } = EYES[foe.kind];
+      const isDizzy = foe.mood === 'dizzy';
+      const isWide = foe.fright > 0 || foe.mood === 'stuffed' || (foe.alert >= 0 && foe.alert < 0.6);
+      const blink = isWide ? 0 : Math.max(0, Math.cos(time * 3 + foe.id)) ** 38;
+      // They watch you. A dizzy one's go round and round.
+      const watches = Math.atan2(world.top.y - foe.y, world.top.x - foe.x);
+      const aim = isDizzy ? time * 9 : foe.kind === 'rival' ? watches : 0;
+      const { x: puff, y: tall } = vis.belly.scale;
       for (let side = -1; side <= 1 && eyeCount < MAX_EYES; side += 2) {
-        const angle = aim + side * (rival ? 0.58 : 0.7);
-        const reach = (rival ? 17 : 21) * puff;
+        const angle = aim + side * apart;
         this.pos.set(
-          Math.cos(angle) * reach,
-          (rival ? 0 : 24) + (rival ? 33 : 22) * vis.belly.scale.y,
-          Math.sin(angle) * reach,
+          Math.cos(angle) * ring * puff,
+          vis.belly.position.y + high * tall,
+          Math.sin(angle) * ring * puff,
         );
         this.euler.set(0, -aim, side * (foe.mood === 'warning' ? 0.55 : 0), 'YXZ');
         this.quat.setFromEuler(this.euler);
-        this.scale.set(5, (foe.mood === 'dizzy' ? 2 : 8) * (1 - 0.85 * blink), 5);
+        if (isWide) this.scale.set(6, 11, 8);
+        else this.scale.set(5, (isDizzy ? 4 : 8) * (1 - 0.85 * blink), 5);
         this.local.compose(this.pos, this.quat, this.scale);
         this.matrix.multiplyMatrices(vis.group.matrixWorld, this.local);
         this.eyes.setMatrixAt(eyeCount++, this.matrix);
@@ -331,30 +488,80 @@ export class Foes implements Part {
   }
 
   private pose(vis: FoeVisual, foe: Foe, time: number): void {
-    const { group, bellyUniforms, belly, hot, slurp, spinRoot } = vis;
-    bellyUniforms.uFoeFull.value = clamp(foe.full, 0, 1);
-    bellyUniforms.uFoeDrink.value = foe.isDrinking ? 1 : 0;
+    const { group, bellyUniforms, belly, hot, slurp, spinRoot, shield, mark, stars, jolt } = vis;
+    const isStuffed = foe.mood === 'stuffed';
+    const stuffing = isStuffed ? clamp(foe.since / FOES.stuffed, 0, 1) : 0;
+    bellyUniforms.uFoeFull.value = isStuffed ? 1 : clamp(foe.full, 0, 1);
+    bellyUniforms.uFoeDrink.value = foe.isDrinking || isStuffed ? 1 : 0;
 
-    // Swells and gulps rhythmically as it drinks colour out of the ground.
-    const fullnessSwell = 1 + foe.full * 0.14;
-    const gulp = foe.isDrinking ? 0.085 * Math.sin(time * 10 + foe.id) : 0;
-    belly.scale.set(fullnessSwell + gulp, fullnessSwell - gulp * 0.85, fullnessSwell + gulp);
+    // Swells and gulps rhythmically as it drinks colour out of the ground; swallows hard on its own shot.
+    const fullnessSwell = 1 + foe.full * 0.14 + 0.5 * stuffing;
+    const gulp = isStuffed
+      ? 0.14 * Math.sin(foe.since * 42)
+      : foe.isDrinking
+        ? 0.085 * Math.sin(time * 10 + foe.id)
+        : 0;
+    // A blow squashes it; fright stretches it thin.
+    const squash = 0.24 * jolt * Math.cos(jolt * 9) - (foe.fright > 0 ? 0.16 : 0);
+    belly.scale.set(
+      fullnessSwell + gulp + squash,
+      fullnessSwell - gulp * 0.85 - squash,
+      fullnessSwell + gulp + squash,
+    );
 
-    slurp.visible = foe.isDrinking;
-    if (foe.isDrinking) {
-      const pulse = 0.85 + 0.25 * Math.sin(time * 12 + foe.id);
-      slurp.scale.setScalar(pulse);
-    }
+    const isRising = foe.mood === 'rising';
+    const rise = isRising ? clamp(foe.since / FOES.rise, 0, 1) : 1;
+    slurp.visible = foe.isDrinking || isRising;
+    if (isRising) slurp.scale.setScalar(0.4 + 1.5 * rise);
+    else if (foe.isDrinking) slurp.scale.setScalar(0.85 + 0.25 * Math.sin(time * 12 + foe.id));
 
-    const wind = foe.mood === 'warning' ? clamp(foe.since / 0.55, 0, 1) : 0;
-    group.position.set(foe.x, 0, foe.y);
+    const isRooted = foe.kind === 'pod';
+    const windUp = isRooted ? 0.65 : foe.kind === 'bearer' ? FOES.bearerWarn : FOES.warn;
+    const wind = foe.mood === 'warning' ? clamp(foe.since / windUp, 0, 1) : 0;
+    const isDizzy = foe.mood === 'dizzy';
+    // Pops up past its height and settles; jumps when it sees you, and higher when a neighbour bursts.
+    const out = isRising ? -80 * Math.exp(-6 * rise) * Math.cos(8 * rise) : 0;
+    const seen = foe.alert - (-foe.id % 4) * 0.07;
+    const hop = (since: number, lasts: number, high: number): number =>
+      since > 0 && since < lasts ? high * Math.sin((Math.PI * since) / lasts) : 0;
+    const jump = Math.max(hop(seen, 0.36, 40), hop(FOES.fright - foe.fright, 0.34, foe.fright > 0 ? 46 : 0));
+    const tremble = foe.fright > 0 ? 2.5 * Math.sin(time * 70 + foe.id) : 0;
+    group.position.set(foe.x + tremble, isRising && foe.since <= 0 ? -200 : out + jump, foe.y);
     if (foe.kind === 'rival') {
-      const lean = foe.mood === 'dizzy' ? 0.36 : 0.1 + 0.24 * wind;
-      group.rotation.set(Math.sin(time * 6 + foe.id) * lean, 0, Math.cos(time * 6 + foe.id) * lean);
+      const lean = isDizzy ? 0.42 : 0.1 + 0.24 * wind;
+      const pace = isDizzy ? 9 : 6;
+      group.rotation.set(Math.sin(time * pace + foe.id) * lean, 0, Math.cos(time * pace + foe.id) * lean);
       if (spinRoot) spinRoot.rotation.y = -foe.turn;
     } else {
-      group.rotation.y = -foe.angle;
-      group.scale.set(1 - 0.15 * wind, 1 + 0.25 * wind, 1 - 0.15 * wind);
+      const lean = isDizzy ? 0.3 : 0;
+      group.rotation.set(Math.sin(time * 9) * lean, -foe.angle, Math.cos(time * 9) * lean, 'YXZ');
+      if (isRooted) group.scale.set(1 - 0.15 * wind, 1 + 0.25 * wind, 1 - 0.15 * wind);
+    }
+    if (shield) {
+      // Drawn back to shove, thrust out in the shove, and flat on the ground when it has been knocked over.
+      const isShoving = foe.mood === 'charging';
+      shield.position.set(
+        isDizzy ? 46 : 36 - 9 * wind + (isShoving ? 9 : 0) - 8 * jolt,
+        isDizzy ? 8 : 27 + 4 * wind,
+        0,
+      );
+      shield.rotation.set(0, 0, isDizzy ? Math.PI / 2 : 0.12 + 0.2 * jolt);
+    }
+    stars.visible = isDizzy;
+    if (isDizzy) {
+      stars.position.y = (foe.kind === 'bearer' ? 78 : 60) + 4 * Math.sin(time * 11);
+      stars.rotation.y = -time * 7;
+    }
+    mark.visible = foe.mood === 'warning' && !isRooted;
+    if (mark.visible) {
+      // Flat on the floor whichever way it leans. It fills out, and turns solid once the aim is fixed.
+      this.quat.copy(group.quaternion).invert();
+      mark.position.set(0, 24, 0).applyQuaternion(this.quat);
+      this.euler.set(0, -foe.angle, 0);
+      mark.quaternion.setFromEuler(this.euler).premultiply(this.quat);
+      const isLocked = foe.since > windUp - FOES.locked;
+      mark.scale.set(110 + 250 * Math.min(1, wind * 1.4), 1, isLocked ? 1 : 0.35 + 0.5 * wind);
+      (mark.material as THREE.MeshBasicMaterial).opacity = isLocked ? 0.95 : 0.35 + 0.3 * wind;
     }
     const crest = vis.crest;
     if (crest) {
@@ -371,6 +578,7 @@ export class Foes implements Part {
         crest.scale.x = side;
       }
     }
+    hot.visible = !isStuffed;
     hot.scale.setScalar(1 + 0.9 * wind + foe.full * 0.2);
   }
 }

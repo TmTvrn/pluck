@@ -132,15 +132,24 @@ export interface Boss extends Vec {
 
 export interface Foe extends Vec {
   id: number;
-  /** rival: a blank top that duels you. pod: a rooted thing that spits. */
-  kind: 'rival' | 'pod';
+  /** rival: a blank top that duels you. pod: a rooted thing that spits. bearer: hides behind a shield it turns to you. */
+  kind: 'rival' | 'pod' | 'bearer';
   home: Vec;
   vx: number;
   vy: number;
   r: number;
   life: number;
-  mood: 'idle' | 'warning' | 'charging' | 'dizzy';
+  /** rising: popping up out of the ground. stuffed: it has swallowed a shot thrown back at it, and is about to burst. */
+  mood: 'idle' | 'warning' | 'charging' | 'dizzy' | 'rising' | 'stuffed';
   since: number;
+  /** Seconds before it may attack again. Thieves of a hollow take turns. */
+  rest: number;
+  /** Seconds of fright left: a neighbour has burst. */
+  fright: number;
+  /** Seconds since it noticed you, or -1. */
+  alert: number;
+  /** How many points of its way a runner has passed. */
+  leg: number;
   angle: number;
   turn: number;
   /** 0..1. How much stolen colour it is holding. It bursts back out. */
@@ -193,6 +202,8 @@ export interface World {
   flight: { from: Vec; to: Vec; lasts: number };
   /** For each of the HOLLOWS: when its last thief burst, or -1. */
   clearedAt: number[];
+  /** For each of the HOLLOWS: when its second wave popped up, or -1. */
+  secondAt: number[];
   boss: Boss;
   foes: Foe[];
   stalks: Stalk[];

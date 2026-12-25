@@ -35,6 +35,7 @@ export class Game {
       thrown: -1,
       flight: { from: OVERLOOK, to: START, lasts: FLIGHT },
       clearedAt: HOLLOWS.map(() => -1),
+      secondAt: HOLLOWS.map(() => -1),
       boss: makeBoss(),
       foes: makeFoes(),
       stalks: makeStalks(),
