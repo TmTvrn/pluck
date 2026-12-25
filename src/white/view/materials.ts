@@ -234,6 +234,8 @@ const PORCELAIN_PATCH_LIGHTS = /* glsl */ `
   if (glazeRich > 0.25) {
     float luma = dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114));
     reflectedLight.directDiffuse = mix(vec3(luma), reflectedLight.directDiffuse, 1.0 + 0.16 * glazeRich);
+    // The reflected sky leaves pigment visible even inside the cast shadow.
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * glazeRich * (0.075 + 0.13 * glazeFresnel);
     reflectedLight.indirectSpecular += vec3(0.96, 0.97, 1.0) * glazeFresnel * 0.11;
   } else {
     vec3 pearl = mix(vec3(0.94, 0.92, 1.03), vec3(1.03, 0.98, 0.9), smoothstep(-0.15, 0.45, glazeNdotL));
