@@ -41,6 +41,11 @@ function aim(world: World, intent: Intent, dt: number): void {
   const isPushing = Math.hypot(intent.x, intent.y) > 0.15;
   const facing = isPushing ? Math.atan2(intent.y, intent.x) : top.aim;
   const inGroove = top.groove >= 0;
+  // A return timed to the wind-up follows the groove inward, even as a mote crosses your sights.
+  if (inGroove && top.isOpen && top.held && !intent.hold && world.boss.mood === 'warning') {
+    top.aim = Math.atan2(world.boss.y - top.y, world.boss.x - top.x);
+    return;
+  }
   // In a groove or standing still while firing/catching, acquire the nearest threat; when pushing, stay ahead of you.
   const cone =
     inGroove || (!isPushing && (intent.shoot || top.isOpen))
@@ -103,6 +108,7 @@ function catchShots(world: World, dt: number): void {
 
 function throwAll(world: World): void {
   const { top } = world;
+  const counter = world.boss.mood === 'warning';
   const isFull = top.held >= FIGHT.mostHeld;
   const spread = isFull ? 0.022 : 0.035;
   const speed = isFull ? FIGHT.thrownSpeed * 1.18 : FIGHT.thrownSpeed;
@@ -111,8 +117,9 @@ function throwAll(world: World): void {
     const side = top.aim + Math.PI / 2;
     const [x, y] = [top.x + Math.cos(side) * across * 14, top.y + Math.sin(side) * across * 14];
     const shot = fire(world, 'thrown', x, y, top.aim + across * spread, speed);
-    // A full catch sends a focused piercing volley that punches right through a broken arc.
-    if (isFull && Math.abs(across) <= 1.5) shot.life = 2;
+    // Time the return to the tell and the centre punches through one extra layer.
+    if (counter && Math.abs(across) <= 0.5) shot.life++;
+    if (isFull && Math.abs(across) <= 1.5) shot.life++;
   }
   if (isFull) top.spin = Math.min(1, top.spin + 0.14);
   top.vx -= Math.cos(top.aim) * (26 * top.held + (isFull ? 60 : 0));
