@@ -16,7 +16,7 @@ const smooth = (edge0: number, edge1: number, x: number): number => {
 };
 
 export class CameraRig {
-  readonly lens = new THREE.PerspectiveCamera(30, 1, 60, 9000);
+  readonly lens = new THREE.PerspectiveCamera(30, 1, 60, 4900);
   readonly focus = { x: 0, y: 0 };
   private elevation = TRAVEL;
   private distance = NEAR;

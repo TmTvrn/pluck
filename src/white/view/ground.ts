@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { patchShader } from '../../view/materials/index.ts';
 import type { World } from '../model/index.ts';
-import { BOUNDS, GROOVES, GROOVE_HALF, TINTS, heightAt, tintAt } from '../model/index.ts';
+import { BOUNDS, GROOVES, GROOVE_HALF, START, TINTS, heightAt, tintAt } from '../model/index.ts';
 import { TIME, TINT_COLORS, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
@@ -82,6 +82,9 @@ function roundBanks(base: Float32Array, columns: number): void {
 }
 
 export class Ground implements Part {
+  private readonly geometry: THREE.PlaneGeometry;
+  private readonly ray = new THREE.Vector3();
+
   constructor(scene: THREE.Scene, paint: PaintTexture) {
     const width = BOUNDS.x1 - BOUNDS.x0 + MARGIN * 2;
     const depth = BOUNDS.y1 - BOUNDS.y0 + MARGIN * 2;
@@ -91,6 +94,7 @@ export class Ground implements Part {
       Math.round(width / STEP),
       Math.round(depth / STEP),
     );
+    this.geometry = geometry;
     geometry.rotateX(-Math.PI / 2);
     geometry.translate((BOUNDS.x0 + BOUNDS.x1) / 2, 0, (BOUNDS.y0 + BOUNDS.y1) / 2);
     const place = geometry.getAttribute('position');
@@ -133,7 +137,30 @@ export class Ground implements Part {
     scene.add(mesh);
   }
 
-  update(): void {}
+  update({ lens }: Frame): void {
+    // The plane index runs across x, one row at a time. Project the frustum
+    // down to the lowest possible groove and submit only intersecting rows.
+    // Keep sky-facing rays at the fog cutoff so the horizon stays continuous.
+    const eye = lens.position;
+    let back = eye.z;
+    let front = eye.z;
+    for (let i = 0; i < 4; i++) {
+      const ray = this.ray
+        .set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 1)
+        .unproject(lens)
+        .sub(eye);
+      const reach = ray.y < 0 ? Math.min(1, (eye.y + 32) / -ray.y) : 1;
+      back = Math.min(back, eye.z + reach * ray.z);
+      front = Math.max(front, eye.z + reach * ray.z);
+    }
+    const { widthSegments, heightSegments, height } = this.geometry.parameters;
+    const step = height / heightSegments;
+    const origin = BOUNDS.y0 - MARGIN;
+    const first = Math.max(0, Math.floor((back - origin) / step) - 1);
+    const end = Math.min(heightSegments, Math.ceil((front - origin) / step) + 1);
+    const row = widthSegments * 6;
+    this.geometry.setDrawRange(first * row, Math.max(0, end - first) * row);
+  }
 }
 
 function floorMaterial(paint: PaintTexture): THREE.Material {
@@ -186,6 +213,7 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   for (int i = 0; i < ${GROOVES.length}; i++) {
     vec3 g = uGrooves[i];
     vec2 rel = p - g.xy;
+    if (abs(rel.y) > g.z + ${(1.75 * GROOVE_HALF).toFixed(1)}) continue;
     float dist = max(length(rel), 0.001);
     float signedOff = dist - g.z;
     float off = abs(signedOff) / ${GROOVE_HALF.toFixed(1)};
@@ -208,7 +236,7 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   float ragged = noise(vPlace.xz * .024 + warp * 1.4) * .62 + noise(vPlace.xz * .085) * .38;
   // A translucent band of pigment under a smooth, hot meniscus.
   float wet = raw + (ragged - .5) * .07;
-  float shore = smoothstep(1870., 2090., vPlace.z);
+  float shore = smoothstep(${(START.y - 460).toFixed(1)}, ${(START.y - 240).toFixed(1)}, vPlace.z);
   // The shore starts with a generous soft falloff. Concentrate that gradient
   // in a narrow rim here, leaving the steeper edges of earned pools untouched.
   gColour = smoothstep(.065 + .20 * shore, .60 - .20 * shore, wet);
