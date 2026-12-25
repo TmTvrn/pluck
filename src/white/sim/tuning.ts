@@ -93,6 +93,7 @@ export const BOSS = {
   arcHalf: 22,
   /** A burst arc grows back after this long. */
   regrow: 20,
+  firstSpeed: 350,
   shotSpeed: 560,
   shotGap: 0.16,
   fanSpeed: 380,
@@ -110,7 +111,7 @@ export const BOSS = {
   restByWound: [1.55, 1.2, 0.95] as readonly number[],
   rest: 1.35,
   /** How long it must see you through its shield before the big one, how wide that is, and how long it lasts. */
-  clearFor: 0.45,
+  clearFor: 0.25,
   blastHalf: 62,
   blastFor: 0.55,
   /** At least this long between two of them. */

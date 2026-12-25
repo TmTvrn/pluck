@@ -21,6 +21,9 @@ export class Sound {
   private readonly cache = new Map<string, AudioBuffer[]>();
   private readonly pending: VoiceKind[] = [];
   private pick = 0;
+  private courierAlive = false;
+  private courierFleeing = false;
+  private courierChirpAt = -1;
 
   /** Browsers keep quiet until a key is pressed. */
   unlock(): void {
@@ -90,6 +93,7 @@ export class Sound {
     this.warmCache(2);
     const now = this.context.currentTime;
     this.updateBeds(world, now);
+    this.updateCourier(world, now);
 
     // Coalesce up to 36 simultaneous arc-shed events into one glorious ceramic collapse.
     let sawShed = false;
@@ -101,19 +105,57 @@ export class Sound {
       }
       const kind = voiceForEvent(event);
       if (!kind) continue;
-      this.activeUntil = this.activeUntil.filter((until) => until > now);
-      if (this.activeUntil.length >= MAX_VOICES) break;
-      const chain = event.type === 'catch' ? (event.n ?? 1) : world.chain;
-      const buffer = this.getBuffer(kind, chain, event.size);
-      const src = this.context.createBufferSource();
-      src.buffer = buffer;
-      const gain = this.context.createGain();
-      gain.gain.value = gainForEvent(event);
-      src.connect(gain).connect(event.type === 'boss-blast' ? this.out! : this.duck);
-      src.start(now);
-      src.stop(now + buffer.duration);
-      this.activeUntil.push(now + buffer.duration);
+      const chain =
+        event.type === 'arc-shed'
+          ? 3 - (event.ring ?? 0)
+          : event.type === 'catch'
+            ? (event.n ?? 1)
+            : world.chain;
+      this.playVoice(kind, chain, gainForEvent(event), now, event.size, event.type === 'boss-blast');
     }
+  }
+
+  private playVoice(
+    kind: VoiceKind,
+    chain: number,
+    level: number,
+    now: number,
+    size?: number,
+    bypassDuck = false,
+  ): void {
+    if (!this.context || !this.duck || !this.out) return;
+    this.activeUntil = this.activeUntil.filter((until) => until > now);
+    if (this.activeUntil.length >= MAX_VOICES) return;
+    const buffer = this.getBuffer(kind, chain, size);
+    const src = this.context.createBufferSource();
+    src.buffer = buffer;
+    const gain = this.context.createGain();
+    gain.gain.value = level;
+    src.connect(gain).connect(bypassDuck ? this.out : this.duck);
+    src.start(now);
+    src.stop(now + buffer.duration);
+    this.activeUntil.push(now + buffer.duration);
+  }
+
+  /** Voices A5's orchard courier (id -109): leaf-bell trill when startled/fleeing, colour-cache chime on burst. */
+  private updateCourier(world: World, now: number): void {
+    const courier = world.foes.find((f) => f.id === -109);
+    const alive = !!courier && courier.life > 0;
+    if (this.courierAlive && !alive) {
+      this.playVoice('courierBurst', 1, 0.78, now);
+      this.courierAlive = false;
+      this.courierFleeing = false;
+      return;
+    }
+    this.courierAlive = alive;
+    if (!alive || !courier) return;
+    const fleeing = courier.angle < 0 && courier.mood === 'idle';
+    const near = Math.hypot(world.top.x - courier.x, world.top.y - courier.y) < 620;
+    if (fleeing && (!this.courierFleeing || (near && world.time - this.courierChirpAt > 1.25))) {
+      this.playVoice('courierFlee', 1, 0.56, now);
+      this.courierChirpAt = world.time;
+    }
+    this.courierFleeing = fleeing;
   }
 
   private warmCache(budget: number): void {
@@ -129,7 +171,8 @@ export class Sound {
       kind === 'catch' ||
       kind === 'glazeTap' ||
       kind === 'glazeCrack' ||
-      kind === 'glazeBurst';
+      kind === 'glazeBurst' ||
+      kind === 'shedCollapse';
     const step = pitched ? Math.min(12, Math.max(1, chain)) : 1;
     const key = pitched ? `${kind}:${step}` : kind;
     const list = this.ensureCached(key, kind, step, size ?? 0.7);
