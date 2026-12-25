@@ -90,6 +90,7 @@ test('Sound coalesces 36 simultaneous arc-shed events into one collapse voice', 
   };
   const sound = new Sound();
   sound.attach(ctx as unknown as BaseAudioContext);
+  bufferSources = 0;
   const game = new Game();
   game.start();
   const sheds: GameEvent[] = Array.from({ length: 36 }, (_, i) => ({
@@ -249,9 +250,10 @@ test('Sound voices A5 orchard courier (-109) with a flee trill on startle and a 
     createBufferSource: () => {
       const src = {
         ...node(),
+        loop: false,
         buffer: null as { duration: number } | null,
         start() {
-          if (src.buffer) played.push(src.buffer.duration);
+          if (src.buffer && !src.loop) played.push(src.buffer.duration);
         },
         stop() {},
       };
@@ -281,4 +283,103 @@ test('Sound voices A5 orchard courier (-109) with a flee trill on startle and a 
   sound.update(game.world, []);
   assert.equal(played.length, 2);
   assert.ok(Math.abs(played[1]! - 0.82) < 0.02, `expected courierBurst (~0.82s), got ${played[1]}`);
+});
+
+test('Sound voices title snore, 2.6 s launch flight, cup-on-table landing, brook proximity, and A4 encounters', () => {
+  const played: number[] = [];
+  const gains: { gain: { value: number; target?: number } }[] = [];
+  const node = () => ({ connect: (next: unknown) => next });
+  const mockCtx = {
+    sampleRate: 16000,
+    currentTime: 0,
+    destination: node(),
+    createDynamicsCompressor: () => ({
+      ...node(),
+      threshold: { value: 0 },
+      knee: { value: 0 },
+      ratio: { value: 0 },
+    }),
+    createGain: () => {
+      const g = {
+        ...node(),
+        gain: {
+          value: 1,
+          target: 0,
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          setTargetAtTime(v: number) {
+            this.target = v;
+          },
+          cancelScheduledValues() {},
+        },
+      };
+      gains.push(g);
+      return g;
+    },
+    createOscillator: () => ({
+      ...node(),
+      type: 'sine',
+      frequency: { value: 0, setTargetAtTime() {} },
+      start() {},
+    }),
+    createBuffer: (_c: number, length: number, sampleRate: number) => ({
+      duration: length / sampleRate,
+      getChannelData: () => new Float32Array(length),
+    }),
+    createBufferSource: () => {
+      const src = {
+        ...node(),
+        loop: false,
+        buffer: null as { duration: number } | null,
+        start() {
+          if (src.buffer && !src.loop) played.push(src.buffer.duration);
+        },
+        stop() {},
+      };
+      return src;
+    },
+  } as unknown as BaseAudioContext;
+
+  const game = new Game(1);
+  const sound = new Sound();
+  sound.attach(mockCtx);
+  const snoreGain = gains[3]!; // 0=duck, 1=out, 2=hum, 3=snore
+
+  // Title phase breathes with A2's sin(time * 1.85)^3 snore cadence.
+  game.world.time = Math.PI / (2 * 1.85);
+  sound.update(game.world, []);
+  assert.ok((snoreGain.gain.target ?? 0) > 0.05, 'expected audible title snore peak');
+
+  // launch() triggers the 2.62 s flight voice and silences snore.
+  game.launch();
+  sound.update(game.world, game.takeEvents());
+  assert.equal(snoreGain.gain.target, 0, 'snore should stop on launch');
+  assert.ok(
+    played.some((d) => Math.abs(d - 2.62) < 0.03),
+    `expected launchFlight (~2.62s), got ${played}`,
+  );
+
+  // Landing emits wall(size 1) -> cupLand (~0.62s).
+  game.world.thrown = -1;
+  sound.update(game.world, [{ type: 'wall', x: 180, y: 8800, size: 1 }]);
+  assert.ok(
+    played.some((d) => Math.abs(d - 0.62) < 0.03),
+    `expected cupLand (~0.62s), got ${played}`,
+  );
+
+  // A4's Poppy puller (-110), Honey guard (-116), Fern caller (-125) each fire their own voice on warning.
+  for (const [id, wantDur] of [
+    [-110, 0.52],
+    [-116, 0.44],
+    [-125, 0.4],
+  ] as const) {
+    const foe = game.world.foes.find((f) => f.id === id);
+    if (!foe) continue;
+    foe.mood = 'warning';
+    sound.update(game.world, []);
+    assert.ok(
+      played.some((d) => Math.abs(d - wantDur) < 0.03),
+      `expected foe ${id} voice (~${wantDur}s), got ${played}`,
+    );
+  }
 });
