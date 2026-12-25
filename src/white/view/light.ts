@@ -16,9 +16,9 @@ const BOUNCE_AWAKE = new THREE.Color('#c8bdd4');
 const MIN_SHADOW_RADIUS = 9;
 
 export class Light implements Part {
-  private readonly sun = new THREE.DirectionalLight('#ffebd0', 1.78);
-  private readonly rim = new THREE.DirectionalLight('#cad6ff', 0.22);
-  private readonly sky = new THREE.HemisphereLight('#b6b8ff', '#9c96c2', 0.42);
+  private readonly sun = new THREE.DirectionalLight('#fff0d4', 1.94);
+  private readonly rim = new THREE.DirectionalLight('#fff2e0', 0.24);
+  private readonly sky = new THREE.HemisphereLight('#d6daff', '#a29ac6', 0.46);
   private readonly scene: THREE.Scene;
   private readonly checked = new WeakSet<THREE.Object3D>();
 
@@ -32,8 +32,8 @@ export class Light implements Part {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 1.6;
     const box = sun.shadow.camera;
-    // Tight around the camera focus so shadows stay crisp and off-screen bank props are culled from the shadow pass.
-    [box.left, box.right, box.top, box.bottom, box.near, box.far] = [-820, 820, 740, -740, 100, 4600];
+    // Covers the full ~1000-unit fight half-width with margin so side shadows never clip or pop in.
+    [box.left, box.right, box.top, box.bottom, box.near, box.far] = [-1100, 1100, 920, -920, 100, 4800];
 
     rim.position.copy(TOWARD_RIM).multiplyScalar(1800);
     scene.add(sun, sun.target, rim, rim.target, this.sky);
@@ -42,7 +42,7 @@ export class Light implements Part {
     // Keep fog well beyond the play bowl so colours in the upper half of the screen never wash pale.
     scene.fog = new THREE.Fog(AIR_BLANK, 2600, 5800);
     scene.environment = studio(renderer);
-    scene.environmentIntensity = 0.44;
+    scene.environmentIntensity = 0.49;
   }
 
   /** Lets adaptive quality trade shadow map resolution on slow machines. */
@@ -56,9 +56,13 @@ export class Light implements Part {
   update({ world, focus }: Frame): void {
     this.pruneShadowCasters();
     const share = world.paint.share;
-    this.sun.target.position.set(focus.x, 0, focus.y - 120);
+    // Snap the shadow target to shadow-texel steps so shadows never shimmer as the camera glides.
+    const texel = 2200 / this.sun.shadow.mapSize.x;
+    const tx = Math.round(focus.x / texel) * texel;
+    const tz = Math.round((focus.y - 120) / texel) * texel;
+    this.sun.target.position.set(tx, 0, tz);
     this.sun.position.copy(this.sun.target.position).addScaledVector(TOWARD_SUN, 2400);
-    this.sun.intensity = 1.78 + share * 0.14;
+    this.sun.intensity = 1.94 + share * 0.14;
 
     this.rim.target.position.copy(this.sun.target.position);
     this.rim.position.copy(this.sun.target.position).addScaledVector(TOWARD_RIM, 1800);
@@ -68,7 +72,7 @@ export class Light implements Part {
     air.copy(AIR_BLANK).lerp(AIR_AWAKE, share * 0.6);
     this.scene.fog!.color.copy(air);
     this.sky.groundColor.copy(BOUNCE_BLANK).lerp(BOUNCE_AWAKE, share * 0.55);
-    this.scene.environmentIntensity = 0.44 + share * 0.06;
+    this.scene.environmentIntensity = 0.49 + share * 0.06;
   }
 
   /** Strips shadow casting from glowing pieces and tiny decorative sub-parts to keep draw calls within budget. */
