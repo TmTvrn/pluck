@@ -1,0 +1,361 @@
+// Pure offline porcelain & Star Castle synthesis. Deterministic, zero clicks, zero clipping, testable in Node.
+import { TAU, clamp, seededRandom } from '../../math/index.ts';
+import type { BossAct, GameEvent } from '../model/index.ts';
+
+/** A warm pentatonic ladder: 12 steps so a run of hits climbs in tune toward a jackpot. */
+export const LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28] as const;
+
+export type VoiceKind =
+  | 'ding'
+  | 'glazeTap'
+  | 'glazeCrack'
+  | 'glazeBurst'
+  | 'grooveIn'
+  | 'dash'
+  | 'slingshot'
+  | 'stalk'
+  | 'shoot'
+  | 'ricochet'
+  | 'catch'
+  | 'throw'
+  | 'hurt'
+  | 'lock'
+  | 'warnShot'
+  | 'warnFan'
+  | 'warnMotes'
+  | 'warnComet'
+  | 'warnBlast'
+  | 'drink'
+  | 'blast'
+  | 'shedCollapse'
+  | 'counter'
+  | 'wound'
+  | 'freed';
+
+export const ALL_VOICES: readonly VoiceKind[] = [
+  'ding',
+  'glazeTap',
+  'glazeCrack',
+  'glazeBurst',
+  'grooveIn',
+  'dash',
+  'slingshot',
+  'stalk',
+  'shoot',
+  'ricochet',
+  'catch',
+  'throw',
+  'hurt',
+  'lock',
+  'warnShot',
+  'warnFan',
+  'warnMotes',
+  'warnComet',
+  'warnBlast',
+  'drink',
+  'blast',
+  'shedCollapse',
+  'counter',
+  'wound',
+  'freed',
+];
+
+export interface VoiceOptions {
+  hz?: number;
+  chain?: number;
+  size?: number;
+  seed?: number;
+}
+
+const env = (t: number, dur: number, attack = 0.005): number => {
+  const up = Math.min(1, t / Math.max(0.001, attack));
+  const down = Math.exp((-4.8 * Math.max(0, t - attack)) / Math.max(0.01, dur - attack));
+  const tail = t > dur - 0.01 ? Math.max(0, (dur - t) / 0.01) : 1;
+  return up * down * tail;
+};
+
+/** Renders a single procedural voice into a Float32Array bounded cleanly within [-0.95, 0.95]. */
+export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = {}): Float32Array {
+  const rng = seededRandom(opts.seed ?? 7);
+  const size = clamp(opts.size ?? 0.6, 0.15, 1);
+  const chain = opts.chain ?? 1;
+  const step = LADDER[Math.min(LADDER.length - 1, Math.max(0, chain - 1))]!;
+  const baseHz = opts.hz ?? 392 * 2 ** (step / 12);
+
+  const dur = durationOf(kind);
+  const len = Math.max(16, Math.ceil(rate * dur));
+  const out = new Float32Array(len);
+
+  let phase1 = 0;
+  let phase2 = 0;
+  let phase3 = 0;
+  let lp = 0;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / rate;
+    const u = t / dur;
+    const noise = rng() * 2 - 1;
+    let s = 0;
+
+    if (kind === 'ding' || kind === 'catch') {
+      const f = kind === 'catch' ? baseHz * 1.25 : baseHz;
+      const e = env(t, dur, 0.004);
+      s =
+        (Math.sin(TAU * f * t) +
+          0.35 * Math.sin(TAU * f * 2.76 * t) * Math.exp(-t * 8) +
+          0.14 * Math.sin(TAU * f * 5.4 * t) * Math.exp(-t * 14)) *
+        e;
+      // Top of a run (or brave late catch) adds a warm octave shimmer.
+      if (chain >= 8 || (kind === 'catch' && size >= 0.95))
+        s += 0.35 * Math.sin(TAU * f * 2 * t) * env(t, dur, 0.015);
+    } else if (kind === 'glazeTap' || kind === 'glazeCrack') {
+      const f = kind === 'glazeTap' ? baseHz * 1.15 : baseHz * 0.92;
+      s = (Math.sin(TAU * f * t) + 0.45 * Math.sin(TAU * f * 3.12 * t)) * env(t, dur, 0.002);
+      if (kind === 'glazeCrack') {
+        lp += (noise - lp) * 0.35;
+        s += lp * 0.45 * env(Math.max(0, t - 0.02), dur * 0.6, 0.002);
+      }
+    } else if (kind === 'glazeBurst') {
+      lp += (noise - lp) * 0.45;
+      s =
+        Math.sin(TAU * baseHz * t) * env(t, dur * 0.65, 0.003) * 0.55 + lp * env(t, dur * 0.45, 0.002) * 0.6;
+      // Tinkling ceramic shards landing after the burst.
+      for (let k = 0; k < 3; k++) {
+        const dt = t - (0.06 + k * 0.055);
+        if (dt > 0) s += Math.sin(TAU * (1500 + k * 420) * dt) * env(dt, 0.14, 0.002) * 0.22;
+      }
+    } else if (kind === 'grooveIn') {
+      // Soft glazed-ceramic click & seat into the trough.
+      const f = 520 + 240 * size;
+      s = (Math.sin(TAU * f * t) * 0.6 + Math.sin(TAU * f * 2.4 * t) * 0.25) * env(t, dur, 0.002);
+    } else if (kind === 'dash' || kind === 'slingshot') {
+      const f = (kind === 'slingshot' ? 110 : 160) * 2 ** (u * (kind === 'slingshot' ? 2.2 : 1.5));
+      phase1 += (TAU * f) / rate;
+      const sub = kind === 'slingshot' ? Math.sin(TAU * 68 * t) * env(t, 0.16, 0.004) * 0.65 : 0;
+      s = Math.sin(phase1) * env(t, dur, 0.005) * 0.55 + sub;
+    } else if (kind === 'stalk') {
+      const f = 220 * (1 + 0.65 * Math.sin(TAU * 7.5 * t) * Math.exp(-t * 5));
+      phase1 += (TAU * f) / rate;
+      s = Math.sin(phase1) * env(t, dur, 0.004) * (0.5 + 0.4 * size);
+    } else if (kind === 'shoot') {
+      const f = 920 * 2 ** (-u * 1.15);
+      phase1 += (TAU * f) / rate;
+      s = Math.sin(phase1) * env(t, dur, 0.002) * 0.45;
+    } else if (kind === 'ricochet') {
+      const f = 1480 * 2 ** (u * 0.35);
+      phase1 += (TAU * f) / rate;
+      s = Math.sin(phase1) * env(t, dur, 0.001) * 0.38;
+    } else if (kind === 'throw') {
+      const f = 210 * 2 ** (u * 1.9);
+      phase1 += (TAU * f) / rate;
+      s = (Math.sin(phase1) + 0.35 * Math.sin(phase1 * 2)) * env(t, dur, 0.004) * 0.6;
+    } else if (kind === 'hurt') {
+      const f = 190 * 2 ** (-u * 1.8);
+      phase1 += (TAU * f) / rate;
+      lp += (noise - lp) * 0.18;
+      s = (Math.sin(phase1) * 0.65 + lp * 0.45) * env(t, dur, 0.004);
+    } else if (kind === 'lock') {
+      // Short, certain dry rack at the moment any attack locks.
+      lp += (noise - lp) * 0.6;
+      s = (Math.sin(TAU * 1320 * t) * 0.55 + lp * 0.45) * env(t, dur, 0.001);
+    } else if (kind === 'warnShot') {
+      const f = 240 * 2 ** (u * 1.3);
+      phase1 += (TAU * f) / rate;
+      s = Math.sin(phase1) * env(t, dur, 0.02) * 0.5;
+    } else if (kind === 'warnFan') {
+      const f = 220 * 2 ** (u * 1.1);
+      phase1 += (TAU * f) / rate;
+      phase2 += (TAU * f * 1.25) / rate;
+      s = (Math.sin(phase1) + 0.5 * Math.sin(phase2)) * env(t, dur, 0.02) * 0.42;
+    } else if (kind === 'warnMotes') {
+      const f = 520 + 180 * Math.sin(TAU * 14 * t);
+      phase1 += (TAU * f) / rate;
+      s = Math.sin(phase1) * env(t, dur, 0.015) * 0.45;
+    } else if (kind === 'warnComet') {
+      const f = 92 * 2 ** (u * 1.7) + 18 * Math.sin(TAU * 8 * t);
+      phase1 += (TAU * f) / rate;
+      s = (Math.sin(phase1) + 0.35 * Math.sin(phase1 * 1.5)) * env(t, dur, 0.03) * 0.55;
+    } else if (kind === 'warnBlast') {
+      const f = 78 * 2 ** (u * 2.2);
+      phase1 += (TAU * f) / rate;
+      phase2 += (TAU * 52) / rate;
+      s = (Math.sin(phase1) * 0.55 + Math.sin(phase2) * 0.45) * env(t, dur, 0.04) * 0.65;
+    } else if (kind === 'drink') {
+      // Great inhale drawing everything in, then a hushed beat of stillness at the end.
+      const inhale = u < 0.84 ? Math.sin((u / 0.84) * Math.PI) : 0;
+      const f = 55 * 2 ** (Math.min(1, u / 0.84) * 3.1);
+      phase1 += (TAU * f) / rate;
+      lp += (noise - lp) * (0.04 + 0.28 * Math.min(1, u / 0.84));
+      s = (Math.sin(phase1) * 0.45 + lp * 0.65) * inhale;
+    } else if (kind === 'blast') {
+      lp += (noise - lp) * (0.35 - 0.2 * u);
+      const sub = Math.sin(TAU * (62 - 22 * u) * t);
+      s = (lp * 0.65 + sub * 0.55) * env(t, dur, 0.008);
+    } else if (kind === 'shedCollapse') {
+      // One glorious cascading ceramic collapse instead of 36 overlapping clips.
+      lp += (noise - lp) * 0.3;
+      let cascade = lp * env(t, dur * 0.8, 0.01) * 0.45;
+      for (let k = 0; k < 6; k++) {
+        const dt = t - k * 0.075;
+        if (dt > 0) cascade += Math.sin(TAU * (780 + k * 190) * dt) * env(dt, 0.22, 0.003) * 0.22;
+      }
+      s = cascade;
+    } else if (kind === 'counter' || kind === 'wound' || kind === 'freed') {
+      const root = kind === 'counter' ? 523.25 : kind === 'wound' ? 293.66 : 261.63;
+      const ratios = kind === 'freed' ? [1, 1.25, 1.5, 2, 2.25] : [1, 1.5, 2];
+      phase1 += (TAU * root) / rate;
+      phase2 += (TAU * root * ratios[1]!) / rate;
+      phase3 += (TAU * root * ratios[2]!) / rate;
+      let chord = Math.sin(phase1) + 0.6 * Math.sin(phase2) + 0.45 * Math.sin(phase3);
+      if (kind === 'freed')
+        chord += 0.35 * Math.sin(TAU * root * 2 * t) + 0.25 * Math.sin(TAU * root * 2.25 * t);
+      s = chord * 0.36 * env(t, dur, 0.01);
+    }
+
+    out[i] = Math.tanh(s * 0.95);
+  }
+  return out;
+}
+
+export function durationOf(kind: VoiceKind): number {
+  switch (kind) {
+    case 'shoot':
+    case 'ricochet':
+      return 0.06;
+    case 'lock':
+      return 0.09;
+    case 'grooveIn':
+      return 0.11;
+    case 'glazeTap':
+    case 'dash':
+      return 0.18;
+    case 'glazeCrack':
+    case 'throw':
+      return 0.24;
+    case 'slingshot':
+    case 'stalk':
+    case 'ding':
+    case 'catch':
+      return 0.34;
+    case 'glazeBurst':
+    case 'hurt':
+      return 0.42;
+    case 'warnShot':
+    case 'warnMotes':
+      return 0.55;
+    case 'warnFan':
+    case 'blast':
+    case 'shedCollapse':
+    case 'counter':
+      return 0.68;
+    case 'warnComet':
+    case 'warnBlast':
+    case 'wound':
+      return 0.92;
+    case 'drink':
+      return 1.65;
+    case 'freed':
+      return 1.8;
+  }
+}
+
+export function warnVoiceFor(act?: BossAct): VoiceKind {
+  if (act === 'fan') return 'warnFan';
+  if (act === 'motes') return 'warnMotes';
+  if (act === 'comet') return 'warnComet';
+  if (act === 'blast') return 'warnBlast';
+  return 'warnShot';
+}
+
+/** Maps a simulation event to its voice kind, or undefined if silent. */
+export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
+  switch (event.type) {
+    case 'arc-hit':
+    case 'foe-hit':
+    case 'comet-hit':
+      return 'glazeTap';
+    case 'arc-crack':
+      return 'glazeCrack';
+    case 'arc-burst':
+    case 'foe-burst':
+    case 'comet-burst':
+      return 'glazeBurst';
+    case 'arc-shed':
+      return 'shedCollapse';
+    case 'boss-hit':
+    case 'blade-back':
+    case 'milestone':
+    case 'comet-through':
+    case 'rings-warn':
+      return 'ding';
+    case 'catch':
+      return 'catch';
+    case 'throw':
+      return 'throw';
+    case 'shoot':
+      return 'shoot';
+    case 'ricochet':
+      return 'ricochet';
+    case 'groove-in':
+      return 'grooveIn';
+    case 'dash':
+      return 'dash';
+    case 'slingshot':
+      return 'slingshot';
+    case 'stalk':
+      return 'stalk';
+    case 'hurt':
+    case 'topple':
+      return 'hurt';
+    case 'boss-warn':
+      return warnVoiceFor(event.act);
+    case 'boss-lock':
+      return 'lock';
+    case 'boss-drink':
+      return 'drink';
+    case 'boss-blast':
+      return 'blast';
+    case 'boss-counter':
+      return 'counter';
+    case 'boss-wound':
+    case 'ring-gone':
+      return 'wound';
+    case 'boss-freed':
+    case 'won':
+      return 'freed';
+    case 'boss-spit':
+    case 'ring-warn':
+    case 'ring-grow':
+    case 'rings-turn':
+      return 'throw';
+    default:
+      return undefined;
+  }
+}
+
+/** Offline stress mixer: renders a batch of simultaneous events through a soft limiter, always under full scale. */
+export function mixEventsOffline(events: readonly GameEvent[], rate = 16000, chain = 4): Float32Array {
+  let sawShed = false;
+  const rendered: Float32Array[] = [];
+  let maxLen = 1;
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i]!;
+    if (event.type === 'arc-shed') {
+      if (sawShed) continue;
+      sawShed = true;
+    }
+    const kind = voiceForEvent(event);
+    if (!kind) continue;
+    const buf = renderVoice(kind, rate, { chain, size: event.size, seed: i + 1 });
+    rendered.push(buf);
+    if (buf.length > maxLen) maxLen = buf.length;
+    if (rendered.length >= 24) break;
+  }
+  const mix = new Float32Array(maxLen);
+  const scale = rendered.length > 1 ? 0.55 / Math.sqrt(rendered.length) : 0.85;
+  for (const buf of rendered) {
+    for (let i = 0; i < buf.length; i++) mix[i]! += buf[i]! * scale;
+  }
+  for (let i = 0; i < mix.length; i++) mix[i] = Math.tanh(mix[i]!);
+  return mix;
+}
