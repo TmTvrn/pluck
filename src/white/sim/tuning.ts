@@ -1,5 +1,5 @@
 // Every number that decides how it feels. Units: ground units and seconds.
-import type { EventType } from '../model/index.ts';
+import type { BossAct, EventType } from '../model/index.ts';
 
 export const MOVE = {
   /** Running speed, and how fast you get there, turn round, and stop. */
@@ -100,10 +100,46 @@ export const BOSS = {
   drinkFrom: 900,
   drinkPull: 520,
   /** Hits for each of its three wounds. */
-  lifePerWound: [22, 36, 50],
+  lifePerWound: [72, 78, 92],
   wounds: 3,
   /** It starts bare. This many hits make it grow its first ring; each wound adds another. */
-  firstRing: 6,
+  firstRing: 30,
+  /** What each thing you hit it with is worth while its mouth is shut, and while it is open or you meet it winding up. */
+  shut: { bolt: 0.5, thrown: 1, ram: 0.25 },
+  soft: { bolt: 1.5, thrown: 2, ram: 1.5 },
+  /** Seconds nothing can touch you after ramming it shut. Open, it is what every ram gives. */
+  shutSafe: 0.3,
+  /** What is left of a bolt that has flown further than this. */
+  boltReach: 440,
+  tired: 0.4,
+  /** A ram down its throat makes it swallow: its mouth stays open no longer than this. */
+  afterRam: 0.4,
+  /**
+   * Its attacks in each phase: one or two acts, then a breath with its mouth open. The first `lessons` come in this order,
+   * the rest by chance, never the same twice running. The big one is in none of them: it comes when you open a way out.
+   */
+  attacks: [
+    [['shot', 'shot'], ['shot', 'shot'], ['fan'], ['shot', 'fan']],
+    [['fan', 'shot'], ['motes'], ['comet'], ['shot', 'fan'], ['motes', 'shot']],
+    [
+      ['fan', 'fan'],
+      ['comet', 'fan'],
+      ['motes', 'shot', 'shot'],
+      ['shot', 'fan', 'shot'],
+      ['comet', 'shot'],
+    ],
+  ] as readonly (readonly (readonly BossAct[])[])[],
+  lessons: [3, 3, 2],
+  /** Seconds between two acts of one attack, by phase. */
+  beat: [0.45, 0.3, 0.12],
+  /** The longest it waits for what it threw to reach you. */
+  landing: 1.5,
+  /** How long it stands open: you got out of the way, or you caught some of it. If it hit you it only smirks this long. */
+  openMissed: 1.2,
+  openCaught: 2.1,
+  smirk: 0.7,
+  /** Its shield turns this much slower meanwhile, so that a gap stays a gap. */
+  openTurn: 0.25,
   ringWarn: 0.85,
   /** From its first wound on, the rings turn the other way this often, after this much warning. */
   turnEvery: 7,
@@ -117,6 +153,8 @@ export const BOSS = {
   regrow: 20,
   firstSpeed: 350,
   shotSpeed: 560,
+  /** How its shots quicken, phase by phase. */
+  shotPace: [0.8, 1, 1.1],
   shotGap: 0.16,
   fanSpeed: 380,
   fanApart: 0.24,
@@ -124,14 +162,16 @@ export const BOSS = {
   comet: { life: 6, speed: 340, least: 130, drag: 0.35, turn: 1.9, lasts: 6.5, worth: 4 },
   /** Seconds of going nowhere before it loses patience. */
   boredom: 2.4,
-  /** How well it guesses where you will be: 0 not at all, 1 perfectly. */
-  lead: 0.85,
+  /** How well it guesses where you will be: 0 not at all, 1 perfectly. Going round and round for ever must not save you. */
+  lead: 1,
+  blastLead: 0.9,
+  /** Seconds it takes to notice that you go another way. */
+  notices: 0.25,
   /** Winding up, from the first sign to the act; for the last part of it the aim is locked. */
   warn: { shot: 0.78, fan: 0.92, motes: 0.78, comet: 1.05, blast: 1.35 },
   locked: { shot: 0.34, fan: 0.42, motes: 0.32, comet: 0.44, blast: 0.58 },
-  /** Rest between acts for each of the three characters: drowsy, curious, frightened. */
-  restByWound: [1.55, 1.2, 0.95] as readonly number[],
-  rest: 1.35,
+  /** Rest between attacks for each of the three characters: drowsy, curious, frightened. */
+  restByWound: [0.7, 0.5, 0.3] as readonly number[],
   /** How long it must see you through its shield before the big one, how wide that is, and how long it lasts. */
   clearFor: 0.25,
   blastHalf: 62,
@@ -139,8 +179,8 @@ export const BOSS = {
   /** At least this long between two of them. */
   blastEvery: 5,
   reel: 1.7,
-  /** Reeling from a thrown shot that met it while it was winding up. */
-  counterReel: 0.9,
+  /** Reeling, mouth open, from a thrown shot or a ram that met it while it was winding up. */
+  counterReel: 1.5,
 };
 export const FOES = {
   rivalSees: 400,

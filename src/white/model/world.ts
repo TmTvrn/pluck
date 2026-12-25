@@ -130,6 +130,26 @@ export interface Boss extends Vec {
   hasSpare: boolean;
   /** Heart showing: it takes double. */
   isBare: boolean;
+  /** Seconds it still stands there panting, mouth open, after an attack that missed you. The moment to strike. */
+  open: number;
+  /** How fast you go round it, in radians a second, as far as it can tell: it is slow to notice that you turned. */
+  pace: number;
+  /** The attack it is in the middle of. */
+  plan: {
+    /** Acts still to come. */
+    next: BossAct[];
+    /** Which attack of this phase it is, and how many there have been. */
+    pick: number;
+    turns: number;
+    /** Seconds since the last act of it, while what it threw is on its way to you, or -1. */
+    landing: number;
+    /** What you made of it so far. */
+    caught: boolean;
+    isHurt: boolean;
+    /** Your blades and catches a tick ago, to notice. */
+    blades: number;
+    held: number;
+  };
 }
 
 export interface Foe extends Vec {

@@ -22,7 +22,8 @@ function duel(wounds = 2) {
 test('last hit clears hostile shots immediately, then the shield collapses outside in', () => {
   const game = duel();
   const { boss, top, shots } = game.world;
-  boss.life = 1;
+  // Less than a bolt does while its mouth is shut.
+  boss.life = 0.4;
   shots.push(
     { id: 100, kind: 'bolt', x: 0, y: 100, vx: 0, vy: -1000, age: 0, life: 1, r: 9 },
     { id: 101, kind: 'pellet', x: top.x, y: top.y, vx: 0, vy: 100, age: 0, life: 1, r: 13 },

@@ -37,6 +37,9 @@ export function makeBoss(): Boss {
     full: 0.3,
     hasSpare: true,
     isBare: false,
+    open: 0,
+    pace: 0,
+    plan: { next: [], pick: -1, turns: 0, landing: -1, caught: false, isHurt: false, blades: 6, held: 0 },
   };
 }
 
@@ -44,6 +47,7 @@ const become = (boss: Boss, mood: Boss['mood']): void => {
   boss.mood = mood;
   boss.since = 0;
   boss.isBare = mood === 'warning' && boss.act === 'blast';
+  boss.open = 0;
   if (mood !== 'warning') {
     boss.isLocked = false;
     boss.lanes.length = boss.buds.length = 0;
@@ -78,19 +82,25 @@ export function updateBoss(world: World, dt: number): void {
   if (boss.mood === 'drinking') return drink(world, away, dt);
   look(world, away, dt);
   const rammed = touchBoss(world);
-  // Met while it winds up, it loses its aim, as with a shot thrown back.
-  if (rammed) hitBoss(world, rammed, true);
+  if (rammed) {
+    // Against a shut mouth you bounce off with less cover.
+    if (!boss.isBare) top.safe = Math.min(top.safe, BOSS.shutSafe);
+    hitBoss(world, rammed, 'ram');
+  }
   const canSee = isUp && away < 920;
   const isOpen = boss.rings.length > 0 && hasClearLine(world, top);
   boss.clear = canSee && isOpen ? boss.clear + dt : 0;
   updateBoredom(world, away, canSee, dt);
+  watchYou(world);
   fireRow(world, dt);
 
   // Hold back briefly right after you rise so you always get your bearings.
   const justRisen = top.safe > 0.5 && top.safe <= 2.1;
   if (boss.mood === 'awake') {
     if (boss.shotsLeft <= 0 && !justRisen) boss.rest -= dt;
-    if (canSee && !justRisen && boss.shotsLeft <= 0) {
+    if (boss.open > 0) pant(boss, dt);
+    else if (boss.plan.landing >= 0) land(world, away, dt);
+    else if (canSee && !justRisen && boss.shotsLeft <= 0) {
       const next = choose(world);
       if (next) warn(world, next);
     }
@@ -104,7 +114,10 @@ export function updateBoss(world: World, dt: number): void {
   } else if (boss.mood === 'blasting') {
     blast(world, dt);
     if (boss.since > BOSS.blastFor) settle(boss);
-  } else if (boss.since > boss.reelFor) settle(boss);
+  } else if (boss.since > boss.reelFor) {
+    become(boss, 'awake');
+    boss.rest = BOSS.restByWound[boss.wounds]!;
+  }
 }
 
 /** Its first breath: the colour of the whole bowl goes into it, and you are drawn a little way too. */
@@ -125,23 +138,27 @@ function drink(world: World, away: number, dt: number): void {
 /** Its eye is always on you, a little ahead of you for shots, until it locks. */
 function look(world: World, away: number, dt: number): void {
   const { boss, top } = world;
+  const pace = ((top.x - boss.x) * top.vy - (top.y - boss.y) * top.vx) / (away * away);
+  boss.pace += (pace - boss.pace) * (1 - Math.exp(-dt / BOSS.notices));
   if (boss.isLocked || boss.mood === 'blasting' || boss.shotsLeft > 0) return;
   const toTop = Math.atan2(top.y - boss.y, top.x - boss.x);
-  const isLeading = boss.mood === 'warning' && (boss.act === 'shot' || boss.act === 'fan');
-  const wanted = isLeading ? toTop + leadOn(world, away) : toTop;
-  const turn = isLeading && opening(boss) ? 8 : 4;
+  const isLeading = boss.mood === 'warning' && boss.act !== 'comet' && boss.act !== 'motes';
+  const wanted = isLeading ? toTop + leadOn(boss, away) : toTop;
+  const turn = isLeading ? 8 : 4;
   boss.gaze += clamp(shortestTurn(boss.gaze, wanted), -turn * dt, turn * dt);
 }
 
 // Before the first pellet the row timer has never been armed.
 const opening = (boss: Boss): boolean => boss.wounds === 0 && boss.shotRest < 0;
 
+const shotSpeed = ({ wounds }: Boss): number => BOSS.shotSpeed * BOSS.shotPace[wounds]!;
+
 /** How far round you will have gone by the time its shot gets there. */
-function leadOn({ boss, top }: World, away: number): number {
-  const round = ((top.x - boss.x) * top.vy - (top.y - boss.y) * top.vx) / (away * away);
-  const speed = opening(boss) ? BOSS.firstSpeed : boss.act === 'shot' ? BOSS.shotSpeed : BOSS.fanSpeed;
+function leadOn(boss: Boss, away: number): number {
   const wait = Math.max(0, BOSS.warn[boss.act] - boss.since);
-  return round * (wait + Math.max(0, away - boss.r) / speed) * BOSS.lead;
+  if (boss.act === 'blast') return boss.pace * wait * BOSS.blastLead;
+  const speed = opening(boss) ? BOSS.firstSpeed : boss.act === 'shot' ? shotSpeed(boss) : BOSS.fanSpeed;
+  return boss.pace * (wait + Math.max(0, away - boss.r) / speed) * BOSS.lead;
 }
 
 /** Going nowhere, or firing from one spot, wakes its impatience faster. */
@@ -156,27 +173,80 @@ function updateBoredom({ boss, top }: World, away: number, canSee: boolean, dt: 
 const count = ({ shots }: World, kind: 'mote' | 'comet'): number =>
   shots.filter((shot) => shot.kind === kind).length;
 
-/** What it does next. Never the same twice running, and never stacks two un-escapable threats at once. */
+/** Whether its attack got you, or you caught some of it. */
+function watchYou({ boss: { plan }, top }: World): void {
+  const blades = top.blades.filter(Boolean).length;
+  if (blades < plan.blades || top.down >= 0) plan.isHurt = true;
+  if (top.held > plan.held) plan.caught = true;
+  plan.blades = blades;
+  plan.held = top.held;
+}
+
+/** The attack is spent. Once what it threw has reached you, it is out of breath: longer if you caught some of it. */
+function land(world: World, away: number, dt: number): void {
+  const { boss, shots, top } = world;
+  const { plan } = boss;
+  plan.landing += dt;
+  const isComing = shots.some(
+    ({ kind, x, y }) => kind === 'pellet' && Math.hypot(x - boss.x, y - boss.y) < away + 40,
+  );
+  if (isComing && plan.landing < BOSS.landing) return;
+  plan.landing = -1;
+  boss.rest = BOSS.restByWound[boss.wounds]!;
+  if (plan.isHurt || top.down >= 0) {
+    boss.rest = BOSS.smirk;
+    return;
+  }
+  boss.open = plan.caught ? BOSS.openCaught : BOSS.openMissed;
+  boss.isBare = true;
+  tell(world, 'boss-open', boss.x, boss.y, { size: boss.open / BOSS.openCaught });
+}
+
+function pant(boss: Boss, dt: number): void {
+  boss.open = Math.max(0, boss.open - dt);
+  boss.isBare = boss.open > 0;
+}
+
+/** What it does next: the next act of its attack, or a new one. Never stacks two un-escapable threats at once. */
 function choose(world: World): BossAct | undefined {
   const { boss, top } = world;
-  if (opening(boss)) return boss.rest <= 0 ? 'shot' : undefined;
+  const { plan } = boss;
+  if (opening(boss)) {
+    if (boss.rest > 0) return undefined;
+    plan.next = ['shot']; // To throw the first one back into.
+    return 'shot';
+  }
   const hasComet = count(world, 'comet') > 0;
   const cometClose = world.shots.some(
     (shot) => shot.kind === 'comet' && Math.hypot(shot.x - top.x, shot.y - top.y) < 300,
   );
   // Never fire the big blast while a ring is growing and shoving you, or while a comet is on top of you.
-  if (boss.clear > BOSS.clearFor && boss.sinceBlast > BOSS.blastEvery && boss.growIn < 0 && !cometClose)
+  if (boss.clear > BOSS.clearFor && boss.sinceBlast > BOSS.blastEvery && boss.growIn < 0 && !cometClose) {
+    // It takes all its breath, except at the very end: there you had better not stand still after it.
+    plan.next = boss.wounds > 1 ? ['fan'] : [];
     return 'blast';
+  }
   if (boss.bored >= 1 && !hasComet) return 'comet';
   if (boss.rest > 0) return undefined;
-  const can: BossAct[] = ['shot'];
-  if (boss.rings.length && !cometClose) can.push('fan');
-  if (boss.wounds > 0 && count(world, 'mote') < 3 && boss.rings.at(-1)?.arcs.some((arc) => arc.life > 0))
-    can.push('motes');
-  if (boss.wounds > 0 && !hasComet) can.push('comet');
-  const fresh = can.filter((each) => each !== boss.act);
-  const from = fresh.length ? fresh : can;
-  return from[Math.floor(chance(world) * from.length)];
+  if (!plan.next.length) plan.next = [...newAttack(world)];
+  const act = plan.next.shift()!;
+  if (act === 'comet' && hasComet) return 'fan';
+  const canBud = count(world, 'mote') < 3 && boss.rings.at(-1)?.arcs.some((arc) => arc.life > 0);
+  if (act === 'motes' && !canBud) return 'fan';
+  return act === 'fan' && !boss.rings.length ? 'shot' : act;
+}
+
+/** Each phase first shows what it has, one thing at a time, and then mixes it up. */
+function newAttack(world: World): readonly BossAct[] {
+  const { plan, wounds } = world.boss;
+  const all = BOSS.attacks[wounds]!;
+  let pick = plan.turns;
+  if (pick >= BOSS.lessons[wounds]!) {
+    pick = Math.floor(chance(world) * (all.length - 1));
+    if (pick >= plan.pick) pick++;
+  }
+  Object.assign(plan, { pick, turns: plan.turns + 1, caught: false, isHurt: false });
+  return all[pick]!;
 }
 
 function warn(world: World, act: BossAct): void {
@@ -209,9 +279,11 @@ function pickBuds({ boss, top }: World): number[] {
     .slice(0, 1 + boss.wounds);
 }
 
+/** On to the next act, or, after the last one, see what came of it. */
 function settle(boss: Boss): void {
   become(boss, 'awake');
-  boss.rest = BOSS.restByWound[boss.wounds] ?? BOSS.rest;
+  boss.rest = BOSS.beat[boss.wounds]!;
+  if (!boss.plan.next.length) boss.plan.landing = 0;
   boss.clear = 0;
 }
 
@@ -252,7 +324,7 @@ function fireRow(world: World, dt: number): void {
   if (boss.shotRest > 0) return;
   const lane = boss.lanes[0] ?? boss.gaze;
   const [x, y] = [boss.x + Math.cos(lane) * boss.r, boss.y + Math.sin(lane) * boss.r];
-  fire(world, 'pellet', x, y, lane, first ? BOSS.firstSpeed : BOSS.shotSpeed);
+  fire(world, 'pellet', x, y, lane, first ? BOSS.firstSpeed : shotSpeed(boss));
   // The next tell opens while the first catch is coming home.
   if (first) boss.rest = 0.85;
   boss.shotRest = BOSS.shotGap;
@@ -288,24 +360,33 @@ function blast(world: World, dt: number): void {
   if (along > 0 && along < reach && across < BOSS.blastHalf + MOVE.r) hurtTop(world, boss.x, boss.y, 2);
 }
 
-export function hitBoss(world: World, damage: number, isThrown = false): void {
+/** Shut, it is hard: bolts only chip at it and a ram loses half. What you caught it always feels. */
+export function hitBoss(world: World, damage: number, by: keyof typeof BOSS.shut): void {
   const { boss } = world;
   if (boss.mood === 'freed' || boss.mood === 'asleep' || boss.mood === 'drinking') return;
   if (boss.wounds >= BOSS.wounds) return;
-  const isCounter = isThrown && boss.mood === 'warning';
-  boss.life -= damage * (boss.isBare || isCounter ? 2 : 1);
+  // Its own shot thrown back stops any wind-up. A ram only stops the big one, straight down its throat.
+  const isCounter = boss.mood === 'warning' && (by === 'thrown' || (by === 'ram' && boss.isBare));
+  const isSoft = boss.isBare || isCounter;
+  const felt = damage * (isSoft ? BOSS.soft[by] : BOSS.shut[by]);
+  boss.life -= felt;
   // Fresh from a wound it cannot be wounded again until it has its breath back.
   if (boss.mood === 'reeling' && boss.reelFor === BOSS.reel)
     boss.life = Math.max(boss.life, BOSS.lifePerWound[boss.wounds]! * 0.6);
   addToChain(world);
-  tell(world, 'boss-hit', boss.x, boss.y, { n: Math.max(0, boss.life), angle: boss.gaze });
+  const size = Math.min(1, felt / 2);
+  tell(world, 'boss-hit', boss.x, boss.y, { n: Math.max(0, boss.life), angle: boss.gaze, size });
   if (boss.life <= 0) wound(world);
   else if (isCounter) {
     tell(world, 'boss-counter', boss.x, boss.y, { act: boss.act });
     splash(world, boss.x, boss.y, 260);
     boss.reelFor = BOSS.counterReel;
     become(boss, 'reeling');
-  }
+    boss.isBare = true;
+    // Whatever was to follow is forgotten.
+    boss.plan.next.length = 0;
+    boss.plan.landing = -1;
+  } else if (by === 'ram') boss.open = Math.min(boss.open, BOSS.afterRam);
 }
 
 /** Everything it was hiding behind flies off, and with it a third of the colour it stole. */
@@ -313,6 +394,7 @@ function wound(world: World): void {
   const { boss, top } = world;
   boss.wounds++;
   boss.shotsLeft = 0;
+  Object.assign(boss.plan, { next: [], pick: -1, turns: 0, landing: -1 });
   boss.full = 1 - boss.wounds / BOSS.wounds;
   boss.growIn = -1;
   if (boss.wounds >= BOSS.wounds) {

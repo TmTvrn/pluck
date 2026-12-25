@@ -42,8 +42,9 @@ function aim(world: World, intent: Intent, dt: number): void {
   const isPushing = Math.hypot(intent.x, intent.y) > 0.15;
   const facing = isPushing ? Math.atan2(intent.y, intent.x) : top.aim;
   const inGroove = top.groove >= 0;
-  // A return timed to the wind-up follows the groove inward, even as a mote crosses your sights.
-  if (inGroove && top.isOpen && top.held && !intent.hold && world.boss.mood === 'warning') {
+  // A return timed to the wind-up or the open mouth follows the groove inward, even as a mote crosses your sights.
+  const isRipe = world.boss.mood === 'warning' || world.boss.isBare;
+  if (inGroove && top.isOpen && top.held && !intent.hold && isRipe) {
     top.aim = Math.atan2(world.boss.y - top.y, world.boss.x - top.x);
     return;
   }
@@ -109,7 +110,7 @@ function catchShots(world: World, dt: number): void {
 
 function throwAll(world: World): void {
   const { top } = world;
-  const counter = world.boss.mood === 'warning';
+  const counter = world.boss.mood === 'warning' || world.boss.isBare;
   const isFull = top.held >= FIGHT.mostHeld;
   const spread = isFull ? 0.022 : 0.035;
   const speed = isFull ? FIGHT.thrownSpeed * 1.18 : FIGHT.thrownSpeed;

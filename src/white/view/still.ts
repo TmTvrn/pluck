@@ -175,6 +175,8 @@ export class Still implements Part {
   private fear = 0;
   private facing = 0;
   private impactAge = 1;
+  /** How far its mouth hangs open while it is out of breath. */
+  private gape = 1;
   private open = 0;
   private squint = 0;
   private mouthOpen = 0.06;
@@ -330,9 +332,11 @@ export class Still implements Part {
     const snore = phase === 'title' ? Math.max(0, Math.sin(time * 1.85)) ** 3 : 0;
     const flutter = calm ? 0 : snore * Math.sin(time * 34);
     this.impactAge += dt;
-    for (const { type } of events) {
-      if (type === 'boss-hit') this.impactAge = 0;
-      if (type === 'boss-hit' || type === 'boss-wound') this.flinch = 1;
+    for (const { type, size = 1 } of events) {
+      // Shut, it hardly notices a bolt. Open, every one goes home.
+      const force = type === 'boss-hit' ? 0.25 + 0.75 * size : type === 'boss-wound' ? 1 : 0;
+      if (type === 'boss-hit' && size > 0.6) this.impactAge = 0;
+      this.flinch = Math.max(this.flinch, force);
       if (type === 'ring-gone' || type === 'arc-burst') this.worry = Math.max(this.worry, 0.85);
     }
     this.flinch *= Math.exp(-8 * dt);
@@ -343,6 +347,9 @@ export class Still implements Part {
     const isWarning = boss.mood === 'warning';
     const isReeling = boss.mood === 'reeling';
     const isFreed = boss.mood === 'freed';
+    // Out of breath: it slumps, mouth wide open, and heaves.
+    const isPanting = boss.isBare && !isWarning && boss.mood !== 'blasting' && !isFreed;
+    const pant = isPanting && !calm ? Math.sin(time * 13) : 0;
     const isBlast = (isWarning && boss.act === 'blast') || boss.mood === 'blasting';
     const isAimShot = isWarning && (boss.act === 'shot' || boss.act === 'fan');
     const isComet = isWarning && boss.act === 'comet';
@@ -361,7 +368,9 @@ export class Still implements Part {
         : isFreed
           ? 0.95
           : isDrinking || isBlast || boss.isBare
-            ? 1.22
+            ? isPanting
+              ? 0.7
+              : 1.22
             : isAimShot
               ? 0.62
               : 0.9;
@@ -443,7 +452,14 @@ export class Still implements Part {
       (1 + 0.16 * blastGulp + 0.15 * gulp + puff * 0.6) * breath - 0.14 * this.flinch,
       (1 + 0.12 * blastGulp + 0.16 * gulp + puff + growPulse) * breath + 0.08 * this.flinch,
     );
-    this.head.scale.y *= 1.14 + 0.065 * snore - 0.05 * wrist - this.worry * 0.12 - (isReeling ? 0.16 : 0);
+    this.head.scale.y *=
+      1.14 +
+      0.065 * snore -
+      0.05 * wrist -
+      this.worry * 0.12 -
+      (isReeling ? 0.16 : isPanting ? 0.1 : 0) -
+      0.055 * pant;
+    this.head.scale.x *= 1 + 0.04 * pant;
     // A squash, an overshoot, then two diminishing ripples. Compensate along
     // the other axes to conserve the volume of the porcelain shell.
     const wobble =
@@ -477,7 +493,8 @@ export class Still implements Part {
       boss.y + Math.sin(boss.gaze) * reach,
     );
     this.mouth.rotation.set(0, -boss.gaze, isBlast ? 0.26 : 0);
-    this.mouth.scale.copy(this.body.scale);
+    this.gape += ((isPanting ? 1.5 : 1) - this.gape) * ease;
+    this.mouth.scale.copy(this.body.scale).multiplyScalar(this.gape + 0.08 * pant);
     this.upperLip.position.x = this.lowerLip.position.x = BOSS.r * (0.13 + 0.08 * openFrac);
     this.upperLip.position.y = lipSpread;
     this.lowerLip.position.y = -lipSpread;

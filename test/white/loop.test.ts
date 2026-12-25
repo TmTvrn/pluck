@@ -57,6 +57,8 @@ test('a hollow is a jackpot: the prize and the pot, times the combo, at once', (
   const [thief] = new Game().world.foes.filter(({ id }) => id === -112);
   const { x, y } = HOLLOWS[0]!;
   Object.assign(game.world.top, { x: x + 200, y });
+  // Its second wave has been and gone: this is the last one.
+  game.world.secondAt[0] = 0;
   game.world.foes.push(Object.assign(thief!, { x, y, home: { x, y }, life: 0.5 }));
   const events = run(game, 1, { ...NO_INTENT, shoot: true });
   const jackpot = events.find(({ type }) => type === 'jackpot');

@@ -115,7 +115,9 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
     return true;
   }
   if (Math.hypot(shot.x - boss.x, shot.y - boss.y) > boss.r + shot.r) return false;
-  hitBoss(world, damage, shot.kind === 'thrown');
+  // A bolt from far out arrives tired. Come closer.
+  const isTired = shot.kind === 'bolt' && shot.age * FIGHT.boltSpeed > BOSS.boltReach;
+  hitBoss(world, isTired ? damage * BOSS.tired : damage, shot.kind === 'thrown' ? 'thrown' : 'bolt');
   if (boss.wounds < BOSS.wounds) glance(world, shot, boss.x, boss.y);
   return true;
 }
