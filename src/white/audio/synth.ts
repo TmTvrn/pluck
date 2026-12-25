@@ -333,6 +333,43 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
   }
 }
 
+/** Per-event playback gain so rapid fire (7/s) stays softest while bursts, drink and blast command the mix. */
+export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
+  switch (event.type) {
+    case 'shoot':
+      return 0.16;
+    case 'ricochet':
+      return 0.22;
+    case 'groove-in':
+      return 0.34;
+    case 'catch':
+      return event.size && event.size >= 0.95 ? 0.54 : 0.44;
+    case 'arc-hit':
+    case 'arc-crack':
+    case 'foe-hit':
+    case 'comet-hit':
+    case 'boss-hit':
+      return 0.46;
+    case 'arc-burst':
+    case 'foe-burst':
+    case 'comet-burst':
+    case 'throw':
+    case 'slingshot':
+    case 'stalk':
+      return 0.68;
+    case 'boss-drink':
+    case 'boss-blast':
+    case 'boss-wound':
+    case 'boss-counter':
+    case 'boss-freed':
+    case 'arc-shed':
+    case 'hurt':
+      return 0.88;
+    default:
+      return 0.52;
+  }
+}
+
 /** Offline stress mixer: renders a batch of simultaneous events through a soft limiter, always under full scale. */
 export function mixEventsOffline(events: readonly GameEvent[], rate = 16000, chain = 4): Float32Array {
   let sawShed = false;

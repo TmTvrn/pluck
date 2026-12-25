@@ -1,10 +1,12 @@
-// Sound made from nothing. Hears events and world state; nothing else calls it.
+// Sound made from nothing. Pre-renders porcelain voice variants in small batches so live play never stalls.
 import { clamp } from '../../math/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
-import { renderVoice, voiceForEvent } from './synth.ts';
+import type { VoiceKind } from './synth.ts';
+import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
 
 const MASTER_GAIN = 0.34;
 const MAX_VOICES = 24;
+const VARIANTS = 2;
 
 export class Sound {
   isMuted = false;
@@ -15,7 +17,9 @@ export class Sound {
   private humGain?: GainNode;
   private bedGain?: GainNode;
   private activeUntil: number[] = [];
-  private seed = 1;
+  private readonly cache = new Map<string, AudioBuffer[]>();
+  private readonly pending: VoiceKind[] = [];
+  private pick = 0;
 
   /** Browsers keep quiet until a key is pressed. */
   unlock(): void {
@@ -23,9 +27,13 @@ export class Sound {
     if ('resume' in this.context!) void (this.context as AudioContext).resume();
   }
 
-  /** Attaches any BaseAudioContext (real or mock) so tests can exercise voice budgeting directly. */
+  /** Attaches any BaseAudioContext (real or mock) and queues pre-rendering across upcoming frames. */
   attach(context: BaseAudioContext): void {
     this.context = context;
+    this.cache.clear();
+    this.pending.length = 0;
+    this.pending.push(...ALL_VOICES);
+
     const limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -6;
     limiter.knee.value = 12;
@@ -55,7 +63,7 @@ export class Sound {
       osc.frequency.value = hz;
       const g = context.createGain();
       g.gain.value = 0.04;
-      osc.connect(g).connect(this.bedGain!);
+      osc.connect(g).connect(this.bedGain);
       osc.start();
     }
   }
@@ -67,6 +75,8 @@ export class Sound {
 
   update(world: World, events: readonly GameEvent[]): void {
     if (!this.context || !this.duck || this.isMuted) return;
+    // Pre-build 2 voice kinds per frame after unlock so heavy voices like drink/freed never hitch mid-play.
+    this.warmCache(2);
     const now = this.context.currentTime;
     this.updateBeds(world, now);
 
@@ -82,22 +92,52 @@ export class Sound {
       if (!kind) continue;
       this.activeUntil = this.activeUntil.filter((until) => until > now);
       if (this.activeUntil.length >= MAX_VOICES) break;
-      const data = renderVoice(kind, Math.min(22050, this.context.sampleRate), {
-        chain: event.type === 'catch' ? (event.n ?? 1) : world.chain,
-        size: event.size,
-        seed: this.seed++,
-      });
-      const buffer = this.context.createBuffer(1, data.length, Math.min(22050, this.context.sampleRate));
-      buffer.getChannelData(0).set(data);
+      const chain = event.type === 'catch' ? (event.n ?? 1) : world.chain;
+      const buffer = this.getBuffer(kind, chain, event.size);
       const src = this.context.createBufferSource();
       src.buffer = buffer;
       const gain = this.context.createGain();
-      gain.gain.value = event.type === 'shoot' ? 0.24 : 0.72;
+      gain.gain.value = gainForEvent(event);
       src.connect(gain).connect(event.type === 'boss-blast' ? this.out! : this.duck);
       src.start(now);
       src.stop(now + buffer.duration);
       this.activeUntil.push(now + buffer.duration);
     }
+  }
+
+  private warmCache(budget: number): void {
+    for (let i = 0; i < budget && this.pending.length; i++) {
+      const kind = this.pending.shift()!;
+      this.ensureCached(kind, kind, 1, 0.7);
+    }
+  }
+
+  private getBuffer(kind: VoiceKind, chain: number, size?: number): AudioBuffer {
+    const pitched =
+      kind === 'ding' ||
+      kind === 'catch' ||
+      kind === 'glazeTap' ||
+      kind === 'glazeCrack' ||
+      kind === 'glazeBurst';
+    const step = pitched ? Math.min(12, Math.max(1, chain)) : 1;
+    const key = pitched ? `${kind}:${step}` : kind;
+    const list = this.ensureCached(key, kind, step, size ?? 0.7);
+    return list[this.pick++ % list.length]!;
+  }
+
+  private ensureCached(key: string, kind: VoiceKind, chain: number, size: number): AudioBuffer[] {
+    const existing = this.cache.get(key);
+    if (existing) return existing;
+    const rate = Math.min(22050, this.context!.sampleRate);
+    const built: AudioBuffer[] = [];
+    for (let v = 0; v < VARIANTS; v++) {
+      const data = renderVoice(kind, rate, { chain, size, seed: v * 17 + chain * 3 + 1 });
+      const buffer = this.context!.createBuffer(1, data.length, rate);
+      buffer.getChannelData(0).set(data);
+      built.push(buffer);
+    }
+    this.cache.set(key, built);
+    return built;
   }
 
   private updateBeds({ top, paint, phase }: World, now: number): void {
