@@ -228,6 +228,7 @@ interface Piece {
   bounces: number;
   ringOnLand: boolean;
   heavy: boolean;
+  ram: boolean;
   born: number;
 }
 interface Wave {
@@ -273,6 +274,7 @@ export class Effects implements Part {
         bounces: 0,
         ringOnLand: false,
         heavy: false,
+        ram: false,
         born: 0,
       });
     }
@@ -369,8 +371,11 @@ export class Effects implements Part {
       this.burst(x, y, Math.round(3 * scale), 6, new THREE.Color(TINT_COLORS.violet));
     else if (type === 'boss-counter')
       this.burst(x, y, Math.round(12 * scale), 13, new THREE.Color('#ffd23e'), undefined, 0, false, true);
-    else if (type === 'ram') this.burst(x, y, Math.round(14 * scale), 9, new THREE.Color('#fff3b0'));
-    else if (type === 'arc-crack' || type === 'arc-hit')
+    else if (type === 'ram') {
+      const power = clamp(((n ?? 4) - 2) / 10, 0, 1);
+      const backAngle = angle === undefined ? awayHero : angle + Math.PI;
+      this.ramBurst(x, y, power, backAngle, tint, scale);
+    } else if (type === 'arc-crack' || type === 'arc-hit')
       this.burst(x, y, Math.round(3 * scale), 6.2, tint, angle, ringWay * 70);
     else if (type === 'foe-burst')
       // Same weighty stoneware care for a thief that bursts: crack, beat, tip outward & low away from hero, bounce once & ring.
@@ -404,14 +409,94 @@ export class Effects implements Part {
       this.wave(x, y, 105 + count * 4, 0.42, new THREE.Color('#ffe670'), false, false, -0.09);
     } else if (type === 'boss-counter') this.wave(x, y, 420, 0.52, new THREE.Color('#ffd23e'));
     else if (type === 'ram') {
-      this.wave(x, y, 330, 0.4, new THREE.Color('#fff3b0'));
-      this.wave(x, y, 210, 0.5, new THREE.Color(MINT), false, false, -0.07);
+      const power = clamp(((n ?? 4) - 2) / 10, 0, 1);
+      // High-contrast sunlit gold + vivid mint shockwaves that read vividly on bright white porcelain and scale with n.
+      this.wave(x, y, 320 + power * 270, 0.36 + power * 0.14, new THREE.Color('#ffd23e'), true);
+      this.wave(x, y, 220 + power * 180, 0.4 + power * 0.12, new THREE.Color(MINT), false, false, -0.045);
+      if (power >= 0.4) {
+        this.wave(
+          x,
+          y,
+          165 + power * 150,
+          0.32 + power * 0.08,
+          new THREE.Color('#ffae22'),
+          false,
+          false,
+          -0.09,
+        );
+      }
     } else if (type === 'charged') this.wave(x, y, 120, 0.32, new THREE.Color('#00c98a'));
     else if (type === 'ring-grow') this.wave(x, y, size + 90, 0.48, new THREE.Color('#ffae00'));
     else if (type === 'rings-turn') this.wave(x, y, 460, 0.45, new THREE.Color('#6fd400'));
     else if (type === 'hurt') this.wave(x, y, 155, 0.42, new THREE.Color('#ff3d3d'));
     else if (type === 'throw' || type === 'slingshot') this.wave(x, y, 125, 0.36, new THREE.Color(MINT));
     else if (type === 'foe-warn') this.wave(x, y, 170, 0.5, new THREE.Color('#ff8a2a'));
+  }
+
+  /** Explosive, short-lived backward cone of ceramic splinters for a charged ram — bigger with `n` (2..12). */
+  private ramBurst(
+    x: number,
+    y: number,
+    power: number,
+    backAngle: number,
+    tint: THREE.Color,
+    scale: number,
+  ): void {
+    const count = Math.max(6, Math.round((9 + power * 13) * scale));
+    const baseSize = 9.5 + power * 8.5;
+    const goldFlash = new THREE.Color('#ffd23e');
+    const goldBright = new THREE.Color('#ffae22');
+    const mintSpark = new THREE.Color(MINT);
+
+    for (let i = 0; i < count; i++) {
+      const index = this.allocPiece();
+      const piece = this.pieces[index]!;
+      const frac = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const spread = 1.2 + power * 0.35;
+      const dir = backAngle + frac * spread + (Math.random() - 0.5) * 0.22;
+
+      const tier = i % 3;
+      const sizeMult =
+        i < 3
+          ? 1.28 + Math.random() * 0.24
+          : i < Math.ceil(count * 0.6)
+            ? 0.86 + Math.random() * 0.26
+            : 0.48 + Math.random() * 0.22;
+      const sz = baseSize * sizeMult;
+
+      const speed = 380 + power * 290 + tier * 145 + Math.random() * 90;
+      const spawnOut = 24 + tier * 26 + Math.random() * 14;
+      piece.at.set(
+        x + Math.cos(dir) * spawnOut + (Math.random() - 0.5) * 14,
+        28 + tier * 8 + Math.random() * 18,
+        y + Math.sin(dir) * spawnOut + (Math.random() - 0.5) * 14,
+      );
+      piece.speed.set(Math.cos(dir) * speed, 185 + power * 120 + Math.random() * 110, Math.sin(dir) * speed);
+      piece.rot.set((Math.random() - 0.5) * 0.5, dir, (Math.random() - 0.5) * 0.5);
+      const tumble = 4.6 + power * 2.4 + Math.random() * 3.2;
+      piece.turn.set(Math.sin(dir) * tumble, (Math.random() - 0.5) * tumble * 0.8, -Math.cos(dir) * tumble);
+      piece.restTiltX = (Math.random() < 0.5 ? -1 : 1) * (0.26 + Math.random() * 0.22);
+      piece.restTiltZ = (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.18);
+      // Sleek, sharp ceramic splinter silhouette flying back along the entry line.
+      piece.scale.set(
+        sz * (1.42 + Math.random() * 0.44),
+        sz * (0.92 + Math.random() * 0.2),
+        sz * (0.44 + Math.random() * 0.2),
+      );
+      const col = i % 4 === 0 ? goldFlash : i % 4 === 1 ? goldBright : i % 4 === 2 ? mintSpark : tint;
+      piece.color.copy(col);
+      piece.heavy = false;
+      piece.ram = true;
+      piece.hold = 0;
+      piece.bounces = 0;
+      piece.ringOnLand = false;
+      // Short, punchy lifetime so the ram explodes dramatically and clears fast.
+      piece.maxLeft = 0.5 + power * 0.22 + Math.random() * 0.14;
+      piece.left = piece.maxLeft;
+      piece.born = ++this.seq;
+      this.rubble.setColorAt(index, col);
+    }
+    this.rubble.instanceColor!.needsUpdate = true;
   }
 
   private burst(
@@ -483,6 +568,7 @@ export class Effects implements Part {
       );
       piece.color.copy(color);
       piece.heavy = weighty || lowAway;
+      piece.ram = false;
       // Crack-beat: heavy chunks hang & fracture apart for a brief beat before tipping and falling.
       piece.hold = weighty ? 0.055 + Math.random() * 0.04 : 0;
       piece.bounces = 0;
@@ -567,17 +653,19 @@ export class Effects implements Part {
           }
         }
 
-        // Always keep a clean clear halo around the hero so shards never hide the spinning top.
-        const hx = piece.at.x - top.x;
-        const hz = piece.at.z - top.y;
-        const hDist = Math.hypot(hx, hz);
-        if (hDist < HERO_CLEAR) {
-          piece.at.y = Math.min(piece.at.y, 8);
-          piece.left -= dt * 3.2;
-          if (hDist > 0.1) {
-            const push = (HERO_CLEAR - hDist) * 0.42;
-            piece.at.x += (hx / hDist) * push;
-            piece.at.z += (hz / hDist) * push;
+        // Always keep a clean clear halo around the hero so shards never hide the spinning top (let airborne ram splinters soar out first).
+        if (!(piece.ram && piece.bounces === 0 && piece.at.y > 24)) {
+          const hx = piece.at.x - top.x;
+          const hz = piece.at.z - top.y;
+          const hDist = Math.hypot(hx, hz);
+          if (hDist < HERO_CLEAR) {
+            piece.at.y = Math.min(piece.at.y, 8);
+            piece.left -= dt * 3.2;
+            if (hDist > 0.1) {
+              const push = (HERO_CLEAR - hDist) * 0.42;
+              piece.at.x += (hx / hDist) * push;
+              piece.at.z += (hz / hDist) * push;
+            }
           }
         }
 
