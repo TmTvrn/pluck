@@ -29,7 +29,6 @@ export class CameraRig {
   private dip = 0;
   private speedBreath = 0;
   private isPlaced = false;
-  private poster = 0;
 
   update(world: World, events: readonly GameEvent[], dt: number, time: number, calm: boolean): void {
     const { top, boss } = world;
@@ -38,6 +37,13 @@ export class CameraRig {
     // Smoothly transition from narrow pass (squeeze) to the open hollow (reveal).
     const isFighting = boss.mood !== 'asleep' && boss.mood !== 'freed';
     const title = world.phase === 'title';
+    // Track the simulated flight directly: the usual spring lags by an entire
+    // screen at launch speed, and carries that error through the landing.
+    const flying = world.thrown >= 0;
+    const progress = flying ? clamp(world.thrown / 2.6, 0, 1) : 0;
+    const flight = 4 * progress * (1 - progress);
+    const liftOff = smooth(0, calm ? 0.96 : 0.62, world.thrown);
+    const climb = flight * flight;
     const ending = boss.mood === 'freed' ? smooth(0, 5.5, boss.since) : 0;
     const fight = isFighting ? smooth(1120, 740, away) : 0;
     const reveal = boss.mood === 'asleep' ? smooth(910, 790, away) : 0;
@@ -49,7 +55,7 @@ export class CameraRig {
     const squeeze = boss.mood === 'asleep' && top.y > 420 ? inPass * narrow : 0;
 
     // Smooth velocity look-ahead separately so sudden bounces or reversals never jerk the view.
-    const leadScale = calm ? 0.08 : 0.22;
+    const leadScale = flying ? 0 : calm ? 0.08 : 0.22;
     const maxLead = calm ? 55 : 155;
     let rawLeadX = top.vx * leadScale;
     let rawLeadY = top.vy * leadScale;
@@ -65,7 +71,7 @@ export class CameraRig {
     // Gently frame the nearest active foe when outside the boss fight so threats never blindside you.
     let threatX = 0;
     let threatY = 0;
-    if (hollow < 0.8) {
+    if (!flying && hollow < 0.8) {
       let bestCost = 680;
       for (const foe of world.foes) {
         const dx = foe.x - top.x;
@@ -106,17 +112,17 @@ export class CameraRig {
     const desiredDistance = baseDistance * narrowBoost;
 
     const rate = calm ? 2.6 : 3.6;
-    const share = this.isPlaced ? 1 - Math.exp(-rate * dt) : 1;
-    const distShare = this.isPlaced ? share * 0.75 : 1;
+    const share = this.isPlaced && !flying ? 1 - Math.exp(-rate * dt) : 1;
+    const distShare = this.isPlaced && !flying ? share * 0.75 : 1;
     // Drop at the lip of the hollow, then rise to read the attack lanes.
     const degrees = TRAVEL + 4 * fight - 7 * reveal - 9 * ending;
     const floor = 16 + this.lens.fov * 0.4;
-    this.elevation += (Math.max(degrees, floor) - this.elevation) * distShare;
+    this.elevation += (Math.max(degrees, floor) + climb * (calm ? 12 : 29) - this.elevation) * distShare;
     const elevation = THREE.MathUtils.degToRad(this.elevation);
     this.isPlaced = true;
     this.focus.x += (targetX - this.focus.x) * share;
     this.focus.y += (targetY - this.focus.y) * share;
-    this.distance += (desiredDistance - this.distance) * distShare;
+    this.distance += (desiredDistance + climb * (calm ? 790 : 1280) - this.distance) * distShare;
 
     // Keep the player comfortably inside the safe inner frame at every aspect ratio.
     const halfH = this.distance * Math.tan((this.lens.fov * Math.PI) / 360);
@@ -213,18 +219,21 @@ export class CameraRig {
     this.lens.position.set(sx, Math.sin(elevation) * dist, sy + Math.cos(elevation) * dist);
     // Title poster. The wordmark occupies the upper quarter; sight just above
     // the skyline to stack the distant ear, jewel and point below it.
-    this.poster = title ? 1 : Math.max(0, this.poster - dt / (calm ? 0.95 : 0.62));
-    const blend = smooth(0, 1, this.poster);
+    const blend = title ? 1 : flying ? 1 - liftOff : 0;
+    const airborne = 300 * flight;
+    // At takeoff keep the jewel in the close-up. Once overhead, let it rise
+    // above the centre so there is space to see its shadow far below it.
+    this.lens.position.y += airborne * 0.36;
     const tall = smooth(1.2, 0.5, this.lens.aspect);
     const span = 417 - 48 * tall;
     const lift = 55 + 53 * tall;
     const side = 116 - 88 * tall;
     this.lens.position.x += blend * (top.x + side - this.lens.position.x);
-    this.lens.position.y += blend * (lift - this.lens.position.y);
+    this.lens.position.y += blend * (lift + airborne - this.lens.position.y);
     this.lens.position.z += blend * (top.y + span - this.lens.position.z);
     this.lens.lookAt(
       sx + blend * (top.x + 33 - 22 * tall - sx),
-      (lift + 17 - 10 * tall) * blend,
+      (lift + 17 - 10 * tall + airborne) * blend + airborne * 0.36 * (1 - blend),
       sy + blend * (top.y - sy),
     );
     this.lens.updateMatrixWorld();

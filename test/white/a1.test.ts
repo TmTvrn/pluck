@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { START, GROOVES } from '../../src/white/model/index.ts';
+import { START, GROOVES, NO_INTENT } from '../../src/white/model/index.ts';
 import { Ground, PaintTexture } from '../../src/white/view/ground.ts';
 import { Game } from '../../src/white/sim/index.ts';
 import { CameraRig } from '../../src/white/view/camera.ts';
@@ -109,4 +109,32 @@ test('a single contiguous strip covers the top at every groove and on the shore'
       assert.ok(count / 3 < 130000, `too many floor triangles: ${count / 3}`);
     }
   }
+});
+
+test('the camera follows the full launch arc, relaxing into play without overshoot', () => {
+  for (const calm of [true, false])
+    for (const aspect of [16 / 9, 9 / 19.5]) {
+      const game = new Game();
+      const { world } = game;
+      const rig = new CameraRig();
+      rig.resize(aspect);
+      rig.update(world, [], 0, 0, calm);
+      game.launch();
+      let apex = 0;
+      for (let i = 0; i < 160; i++) {
+        game.tick(NO_INTENT);
+        game.tick(NO_INTENT);
+        rig.update(world, game.takeEvents(), 1 / 60, i / 60, calm);
+        const p = Math.max(0, world.thrown / 2.6);
+        const hero = new THREE.Vector3(world.top.x, 1200 * p * (1 - p) + 28, world.top.y).project(rig.lens);
+        assert.ok(
+          Math.abs(hero.y) < 0.76 && Math.abs(hero.x) < 0.76,
+          JSON.stringify({ calm, aspect, i, hero }),
+        );
+        apex = Math.max(apex, rig.lens.position.y);
+      }
+      assert.ok(apex > (calm ? 1500 : 2300));
+      assert.ok(rig.lens.position.y < 1100);
+      assert.ok(Math.abs(rig.focus.y - START.y) < 70);
+    }
 });
