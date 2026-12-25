@@ -53,6 +53,8 @@ export type EventType =
   | 'drops-all' // the last of a trail. n: how many there were
   | 'bloom' // a big splash of colour. size: radius
   | 'blanch' // colour taken away. size: radius
+  | 'hollow' // the last thief of a hollow has burst and it is yours. n: which
+  | 'spring' // the spring of a hollow throws you to the next. n: which, angle: where to
   | 'milestone' // n: tenths of the land in colour
   | 'won';
 

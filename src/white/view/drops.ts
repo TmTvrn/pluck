@@ -6,7 +6,7 @@ import { heightAt, tintAt } from '../model/index.ts';
 import { awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
-const MOST = 128;
+const MOST = 176;
 const R = 18;
 /** Seconds a taken one needs to reach you. */
 const LEAP = 0.24;
@@ -21,7 +21,8 @@ export class Drops implements Part {
   private readonly beads: THREE.InstancedMesh;
   private readonly glows: THREE.InstancedMesh;
   private readonly place = new THREE.Object3D();
-  private isTinted = false;
+  /** How many already have their colour. More come when a hollow is cleared. */
+  private tinted = 0;
 
   constructor(scene: THREE.Scene) {
     // A bead drawn up to a soft point.
@@ -92,7 +93,7 @@ void main() {
     const { place } = this;
     for (let i = 0; i < count; i++) {
       const drop = drops[i]!;
-      if (!this.isTinted) {
+      if (i >= this.tinted) {
         const tint = COLORS[Math.round(tintAt(drop.x, drop.y))]!;
         this.beads.setColorAt(i, tint);
         this.glows.setColorAt(i, tint);
@@ -119,7 +120,8 @@ void main() {
       this.glows.setMatrixAt(i, place.matrix);
     }
     this.beads.instanceMatrix.needsUpdate = this.glows.instanceMatrix.needsUpdate = true;
-    if (!this.isTinted) this.beads.instanceColor!.needsUpdate = this.glows.instanceColor!.needsUpdate = true;
-    this.isTinted = true;
+    if (this.tinted !== count)
+      this.beads.instanceColor!.needsUpdate = this.glows.instanceColor!.needsUpdate = true;
+    this.tinted = count;
   }
 }

@@ -3,6 +3,7 @@ import type { Foe, World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
 import { splash } from './paint.ts';
 import { addToChain, fire, tell } from './shared.ts';
+import { clearHollow } from './hollows.ts';
 import { hurtTop } from './hurt.ts';
 import { FOES, MOVE, RAM } from './tuning.ts';
 
@@ -217,7 +218,7 @@ function updatePod(world: World, foe: Foe): void {
 /** Two tops meeting: speed, angle and spin decide the clash; both are flung. Dashing always wins. */
 function touch(world: World, foe: Foe): void {
   const { top } = world;
-  if (top.down >= 0) return;
+  if (top.down >= 0 || world.thrown >= 0) return;
   const [dx, dy] = [top.x - foe.x, top.y - foe.y];
   const away = Math.hypot(dx, dy) || 1;
   const over = foe.r + MOVE.r - away;
@@ -260,6 +261,7 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
   splash(world, foe.x, foe.y, release * (0.65 + 0.55 * foe.full));
   world.top.spin = Math.min(1, world.top.spin + 0.1);
   tell(world, 'foe-burst', foe.x, foe.y);
+  clearHollow(world, foe);
   // The sentry's last cell splits open and releases the honey stored inside the comb.
   if (foe.id === -116) {
     splash(world, 465, 5430, 590);

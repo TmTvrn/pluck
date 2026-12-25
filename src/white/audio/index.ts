@@ -169,7 +169,7 @@ export class Sound {
 
     // Trigger the 2.6 s grunt -> wrist flick -> wind rush flight sound once when launch() begins.
     const isThrown = world.thrown >= 0;
-    if (isThrown && !this.wasThrown) this.playVoice('launchFlight', 1, 0.84, now);
+    if (isThrown && !this.wasThrown && world.flight.lasts > 2) this.playVoice('launchFlight', 1, 0.84, now);
     this.wasThrown = isThrown;
 
     // Coalesce up to 36 simultaneous arc-shed events into one glorious ceramic collapse.

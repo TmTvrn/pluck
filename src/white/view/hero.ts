@@ -27,8 +27,6 @@ export function bladeGeometry(): THREE.BufferGeometry {
 }
 
 const STEPS = 8;
-// In seconds, matching Game.fly's private FLIGHT.
-const FLIGHT = 2.6;
 
 function flightShadow() {
   const geometry = new THREE.CircleGeometry(43, 32);
@@ -280,7 +278,7 @@ export class Hero implements Part {
     this.spinning.position.y = flying ? -25 : 0;
     if (flying) {
       // End-over-end about the belt, not the point. Ease out upright before impact.
-      const t = clamp(world.thrown / FLIGHT, 0, 1);
+      const t = clamp(world.thrown / world.flight.lasts, 0, 1);
       const arc = 4 * t * (1 - t);
       this.body.position.y = 27 + 300 * arc;
       const roll = calm ? 0.15 * arc : 6 * Math.PI * t * t * (3 - 2 * t);

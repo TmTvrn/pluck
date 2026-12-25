@@ -17,6 +17,7 @@ import type { Frame, Part } from './part.ts';
 import { Plants } from './plants.ts';
 import { Relics } from './relics.ts';
 import { Shield } from './shield.ts';
+import { Springs } from './springs.ts';
 import { Shots } from './shots.ts';
 import { Still } from './still.ts';
 import { Streams } from './streams.ts';
@@ -58,6 +59,7 @@ export class View {
       new Water(scene, paint),
       new Drift(scene, paint),
       new Drops(scene),
+      new Springs(scene),
       ...creature(scene),
       new Critters(scene),
       new Hero(scene),
