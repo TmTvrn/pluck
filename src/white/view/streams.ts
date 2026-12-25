@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { TAU } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
-import { TINTS, tintAt } from '../model/index.ts';
-import { BOSS, FOES, paintAt } from '../sim/index.ts';
-import { TINT_COLORS, awake } from './materials.ts';
+import { LAKE, TINTS, tintAt } from '../model/index.ts';
+import { BOSS, FOES, MOVE, paintAt } from '../sim/index.ts';
+import { MINT, TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
 const DROPS = 520;
@@ -76,6 +76,8 @@ interface Drop {
   rise: number;
   swing: number;
   isStolen: boolean;
+  /** Rim spray and close bead pops start right at the top and stay small, so they skip PLAYER_CLEAR deflection. */
+  skipClear: boolean;
 }
 
 export class Streams implements Part {
@@ -92,7 +94,17 @@ export class Streams implements Part {
     for (let i = 0; i < DROPS; i++) {
       this.mesh.setColorAt(i, new THREE.Color('#fff'));
       const [from, to] = [new THREE.Vector3(), new THREE.Vector3()];
-      this.drops.push({ from, to, age: 1, lasts: 1, size: 0, rise: 0, swing: 0, isStolen: true });
+      this.drops.push({
+        from,
+        to,
+        age: 1,
+        lasts: 1,
+        size: 0,
+        rise: 0,
+        swing: 0,
+        isStolen: true,
+        skipClear: false,
+      });
     }
     scene.add(this.mesh);
   }
@@ -103,12 +115,47 @@ export class Streams implements Part {
     for (const foe of world.foes)
       if (foe.isDrinking && Math.hypot(foe.x - focus.x, foe.y - focus.y) < 1300)
         this.steal(world, foe.id, foe, 26, FOES.drinks, 20 * share * dt);
-    const { boss } = world;
+    const { boss, top } = world;
     if (boss.mood === 'drinking') this.steal(world, 0, boss, 52, BOSS.drinkFrom, 420 * share * dt);
     else if (boss.mood === 'warning' && boss.act === 'blast')
       this.steal(world, 0, boss, 52, 800, 120 * share * dt, boss.gaze);
     else if (boss.mood === 'awake') this.steal(world, 0, boss, 52, 700, 26 * share * dt);
-    this.move(dt, world.top.x, world.top.y);
+
+    // Skating over Fern Lake: fling glossy aqua water droplets off the rim of a fast top.
+    const lakeDist = Math.hypot(top.x - LAKE.x, top.y - LAKE.y);
+    const speed = Math.hypot(top.vx, top.vy);
+    if (lakeDist < LAKE.r - 10 && speed > 210) this.lakeSpray(top, speed, share * dt);
+
+    this.move(dt, top.x, top.y);
+  }
+
+  /** Flings crisp aqua water droplets tangentially off the rim of a fast top skating across Fern Lake. */
+  private lakeSpray(
+    top: { x: number; y: number; vx: number; vy: number },
+    speed: number,
+    dtShare: number,
+  ): void {
+    let owed = (this.owed.get(-1) ?? 0) + (speed / 440) * 32 * dtShare;
+    const travel = Math.atan2(top.vy, top.vx);
+    for (; owed >= 1; owed--) {
+      const side = Math.random() < 0.5 ? 1 : -1;
+      const rimAngle = travel + side * (1.25 + (Math.random() - 0.5) * 0.55);
+      const flingAngle = rimAngle + side * (0.45 + Math.random() * 0.45);
+      const rim = MOVE.r * 0.96;
+      const fx = top.x + Math.cos(rimAngle) * rim;
+      const fz = top.y + Math.sin(rimAngle) * rim;
+      const reach = 38 + Math.random() * 58 + (speed / 700) * 28;
+      const drop = this.take(new THREE.Color(Math.random() < 0.45 ? '#b4f9ff' : '#4ce5f5'));
+      drop.from.set(fx, 6, fz);
+      drop.to.set(fx + Math.cos(flingAngle) * reach, 2, fz + Math.sin(flingAngle) * reach);
+      drop.lasts = 0.22 + Math.random() * 0.14;
+      drop.size = 3.2 + Math.random() * 2.4;
+      drop.rise = 16 + Math.random() * 22;
+      drop.swing = 0;
+      drop.isStolen = false;
+      drop.skipClear = true;
+    }
+    this.owed.set(-1, owed);
   }
 
   /** Lifts drops off coloured ground near a thief and sends them into it. */
@@ -138,12 +185,54 @@ export class Streams implements Part {
       drop.rise = lane === undefined ? 40 + Math.random() * 55 : 14 + Math.random() * 20;
       drop.swing = lane === undefined ? away * 0.35 : (sideBias > 0 ? 1 : -1) * (35 + Math.random() * 35);
       drop.isStolen = true;
+      drop.skipClear = false;
     }
     this.owed.set(id, owed);
   }
 
-  /** Bursting back out, to land where the colour lands — grand celebratory fountain when a whole hollow wakes. */
-  private release({ type, x, y, size = 200, tint }: GameEvent, share: number): void {
+  /** Bursting back out, to land where the colour lands — plus wet bead pops and happy trail-complete reward bursts. */
+  private release({ type, x, y, size = 200, n = 1, tint }: GameEvent, share: number): void {
+    if (type === 'drop') {
+      const step = Math.min(8, Math.max(0, n - 1));
+      const count = Math.max(2, Math.round((4 + step * 0.9) * share));
+      const base = tint === undefined ? pureGlazeAt(x, y) : new THREE.Color(TINT_COLORS[TINTS[tint]!]);
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * TAU + (Math.random() - 0.5) * 0.45;
+        const away = 22 + step * 7 + Math.random() * 22;
+        const drop = this.take(base.clone());
+        drop.from.set(x, 10, y);
+        drop.to.set(x + Math.cos(angle) * away, 2, y + Math.sin(angle) * away);
+        drop.lasts = 0.24 + step * 0.02 + Math.random() * 0.1;
+        drop.size = 3.6 + step * 0.42 + Math.random() * 1.8;
+        drop.rise = 28 + step * 7 + Math.random() * 18;
+        drop.swing = 0;
+        drop.isStolen = false;
+        drop.skipClear = true;
+      }
+      return;
+    }
+
+    if (type === 'drops-all') {
+      // Happy sunlit mint, warm gold & pure glaze reward shower (clearly joyful, never danger).
+      const count = Math.max(10, Math.round((22 + Math.min(10, n)) * share));
+      const own = tint === undefined ? pureGlazeAt(x, y) : new THREE.Color(TINT_COLORS[TINTS[tint]!]);
+      const rewardPalette = [new THREE.Color(MINT), new THREE.Color('#ffe466'), own];
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * TAU + (Math.random() - 0.5) * 0.22;
+        const away = 68 + Math.random() * 105;
+        const drop = this.take(rewardPalette[i % rewardPalette.length]!.clone());
+        drop.from.set(x, 16, y);
+        drop.to.set(x + Math.cos(angle) * away, 2, y + Math.sin(angle) * away);
+        drop.lasts = 0.42 + Math.random() * 0.24;
+        drop.size = 5.2 + Math.random() * 4.2;
+        drop.rise = 75 + Math.random() * 82;
+        drop.swing = 0;
+        drop.isStolen = false;
+        drop.skipClear = true;
+      }
+      return;
+    }
+
     if (type !== 'bloom') return;
     const isHollow = size >= 340;
     const count = Math.min(isHollow ? 140 : 90, (isHollow ? 36 : 6) + size / (isHollow ? 5.5 : 8)) * share;
@@ -163,6 +252,7 @@ export class Streams implements Part {
       drop.rise = isHollow ? 110 + Math.random() * 175 : 70 + Math.random() * 160;
       drop.swing = 0;
       drop.isStolen = false;
+      drop.skipClear = false;
     }
   }
 
@@ -209,7 +299,7 @@ export class Streams implements Part {
 
 /** Where a drop is, `t` of the way through its flight, smoothly parting around the player so they are never hidden. */
 function where(
-  { from, to, rise, swing, isStolen }: Drop,
+  { from, to, rise, swing, isStolen, skipClear }: Drop,
   t: number,
   out: THREE.Vector3,
   topX: number,
@@ -224,6 +314,7 @@ function where(
   out.x += (-dz / away) * swing * arch;
   out.z += (dx / away) * swing * arch;
 
+  if (skipClear) return;
   // Part drops smoothly outside PLAYER_CLEAR so the spinning top always stays completely readable.
   const px = out.x - topX;
   const pz = out.z - topY;

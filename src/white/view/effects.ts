@@ -350,7 +350,7 @@ export class Effects implements Part {
   }
 
   private react(
-    { type, x, y, size = 0.5, angle, tint: own }: GameEvent,
+    { type, x, y, size = 0.5, angle, n, tint: own }: GameEvent,
     ringWay: 1 | -1,
     top: { x: number; y: number },
     calm: boolean,
@@ -392,6 +392,15 @@ export class Effects implements Part {
       } else {
         this.wave(x, y, size * 1.15, 0.82, tint, true);
       }
+    } else if (type === 'drop') {
+      // Crisp wet pop ring that grows livelier as trail count `n` climbs.
+      const step = clamp((n ?? 1) - 1, 0, 8);
+      this.wave(x, y, 42 + step * 9, 0.24 + step * 0.02, tint);
+    } else if (type === 'drops-all') {
+      // Happy sunlit mint + warm gold reward burst (clearly a reward, never warning danger).
+      const count = clamp(n ?? 5, 1, 10);
+      this.wave(x, y, 155 + count * 9, 0.56, new THREE.Color('#2ee8b0'), true);
+      this.wave(x, y, 105 + count * 4, 0.42, new THREE.Color('#ffe670'), false, false, -0.09);
     } else if (type === 'boss-counter') this.wave(x, y, 420, 0.52, new THREE.Color('#ffd23e'));
     else if (type === 'ring-grow') this.wave(x, y, size + 90, 0.48, new THREE.Color('#ffae00'));
     else if (type === 'rings-turn') this.wave(x, y, 460, 0.45, new THREE.Color('#6fd400'));
