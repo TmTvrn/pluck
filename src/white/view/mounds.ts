@@ -8,6 +8,7 @@ import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { TIME, TINT_COLORS, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
+import { isInBrook } from './water.ts';
 
 /** One family: a middle, how far it spreads, its tallest, how many. */
 interface Family {
@@ -155,7 +156,7 @@ function raise(
         const tall = tallest * (i ? 0.34 + random() * 0.42 : 1);
         const wide = tall * (0.86 + random() * 0.4);
         // All of it, at its fullest, stays off the floor. Never tall in front of a floor you must see.
-        if (outside(x, y) < wide + 30) continue;
+        if (outside(x, y) < wide + 30 || isInBrook(x, y, wide * 0.8)) continue;
         if (tall > 30 && [0, 150, 320, 520].some((back) => outside(x, y - wide - back) < 0)) continue;
         matrix.makeRotationY(random() * TAU).scale(new THREE.Vector3(wide, tall, wide));
         matrix.setPosition(x, heightAt(x, y) - tall * 0.14, y);

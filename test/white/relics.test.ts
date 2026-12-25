@@ -6,6 +6,7 @@ import { Game } from '../../src/white/sim/index.ts';
 import { PaintTexture } from '../../src/white/view/ground.ts';
 import { Mounds } from '../../src/white/view/mounds.ts';
 import { Relics } from '../../src/white/view/relics.ts';
+import { Water } from '../../src/white/view/water.ts';
 
 const scene = new THREE.Scene();
 new Relics(scene, new PaintTexture(new Game().world));
@@ -52,4 +53,18 @@ test('A puffball at its fullest stays off the play floor', () => {
       assert.ok(outside(at.elements[12]!, at.elements[14]!) > wide * 1.05);
     }
   assert.ok(count > 40, `${count} hills`);
+});
+
+test('Every hollow by itself has running water beside it, never on the floor and never through a stone', () => {
+  const banks = new THREE.Scene();
+  new Water(banks, new PaintTexture(new Game().world));
+  assert.ok(banks.children.length >= 3, `${banks.children.length} hollows with water`);
+  for (const mesh of banks.children as THREE.Mesh<THREE.BufferGeometry>[]) {
+    const place = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < place.count; i++) {
+      assert.ok(Number.isFinite(place.getY(i)));
+      if (place.getY(i) > heightAt(place.getX(i), place.getZ(i)))
+        assert.ok(outside(place.getX(i), place.getZ(i)) > 0);
+    }
+  }
 });

@@ -8,6 +8,7 @@ import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { TIME, TINT_COLORS, awake, broken, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
+import { isInBrook } from './water.ts';
 
 interface Circle {
   x: number;
@@ -95,7 +96,7 @@ function buildStones(
     const next = at + long + (12 + random() * 60) / circle.r;
     const isLeft = random() < circle.left;
     if (isLeft) {
-      const points = [0, 0.25, 0.5, 0.75, 1].map((share) => {
+      const points = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map((share) => {
         const angle = at + long * share;
         return { x: circle.x + Math.cos(angle) * circle.r, y: circle.y + Math.sin(angle) * circle.r };
       });
@@ -106,12 +107,13 @@ function buildStones(
           (other.x === circle.x && other.y === circle.y) ||
           points.every(({ x, y }) => Math.hypot(x - other.x, y - other.y) > other.r + 90),
       );
-      if (isClear && isAlone && !points.some(({ x, y }) => isInFront(x, y))) {
+      const isOpen = !points.some(({ x, y }) => isInFront(x, y) || isInBrook(x, y, circle.thick / 2 + 10));
+      if (isClear && isAlone && isOpen) {
         const tall = circle.tall * (0.7 + random() * 0.6);
         addStone({ ...circle, tall }, at, long, random, { sides, inlay, index, faces });
         for (const [end, way] of [
           [points[0]!, -1],
-          [points[4]!, 1],
+          [points[8]!, 1],
         ] as const)
           breaks.push({ ...end, tall, angle: at + (way > 0 ? long : 0) + (way * Math.PI) / 2 });
       }
@@ -324,7 +326,7 @@ function plantCrystals(
       const angle = random() * TAU;
       const away = i ? tall * (0.16 + 0.3 * random()) : 0;
       const [px, py] = [x + Math.cos(angle) * away, y + Math.sin(angle) * away];
-      if (outside(px, py) < CLEAR) continue;
+      if (outside(px, py) < CLEAR || isInBrook(px, py, 6)) continue;
       const height = tall * (i ? 0.32 + random() * 0.42 : 1);
       lean.set(Math.cos(angle) * (i ? 0.5 : 0.12), 1, Math.sin(angle) * (i ? 0.5 : 0.12)).normalize();
       turn.setFromUnitVectors(up, lean).multiply(spin.setFromAxisAngle(up, random() * TAU));
