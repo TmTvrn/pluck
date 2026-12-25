@@ -3,14 +3,23 @@
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import type { GameEvent } from '../model/index.ts';
+import type { BossAct, GameEvent, World } from '../model/index.ts';
 import { TINTS, tintAt } from '../model/index.ts';
 import { BOSS } from '../sim/index.ts';
 import { MINT, TIME, TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
-const PIECES = 700;
+/** Hard cap: at most 60 shards on the floor/air at once, oldest melting away first. */
+const PIECES = 60;
 const RINGS = 16;
+const HERO_CLEAR = 108;
+const LANE_HALVES: Record<BossAct, number> = {
+  shot: 21,
+  fan: 21,
+  motes: 17,
+  comet: 46,
+  blast: BOSS.blastHalf,
+};
 
 /** Pick a pure, clean glaze pigment at (x, y) — never a muddy RGB blend across the gold/green border. */
 function pureGlazeAt(x: number, y: number): THREE.Color {
@@ -207,6 +216,7 @@ interface Piece {
   left: number;
   maxLeft: number;
   heavy: boolean;
+  born: number;
 }
 interface Wave {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
@@ -227,9 +237,7 @@ export class Effects implements Part {
   private readonly quat = new THREE.Quaternion();
   private readonly euler = new THREE.Euler();
   private readonly scaleVec = new THREE.Vector3();
-  private next = 0;
-  private chain = 0;
-  private chainTimer = 0;
+  private seq = 0;
 
   constructor(scene: THREE.Scene) {
     this.rubble = new THREE.InstancedMesh(shardGeometry(), shardMaterial(), PIECES);
@@ -245,6 +253,7 @@ export class Effects implements Part {
         left: 0,
         maxLeft: 1,
         heavy: false,
+        born: 0,
       });
     }
 
@@ -297,14 +306,26 @@ export class Effects implements Part {
   }
 
   update(frame: Frame): void {
-    this.chainTimer = Math.max(0, this.chainTimer - frame.dt);
-    if (this.chainTimer <= 0) this.chain = 0;
-
-    const { top } = frame.world;
-    for (const event of frame.events) this.react(event, frame.world.boss.way, top, frame.calm);
-    this.moveRubble(frame.dt, top.x, top.y);
+    const { world } = frame;
+    for (const event of frame.events) this.react(event, world.boss.way, world.top, frame.calm);
+    this.moveRubble(frame.dt, world);
     this.moveWaves(frame.dt);
     this.showBeam(frame);
+  }
+
+  /** Pick an empty slot first; when full (60 pieces), evict the oldest piece so oldest always melts away first. */
+  private allocPiece(): number {
+    let best = 0;
+    let oldest = Infinity;
+    for (let i = 0; i < PIECES; i++) {
+      const p = this.pieces[i]!;
+      if (p.left <= 0) return i;
+      if (p.born < oldest) {
+        oldest = p.born;
+        best = i;
+      }
+    }
+    return best;
   }
 
   private react(
@@ -315,35 +336,31 @@ export class Effects implements Part {
   ): void {
     const scale = calm ? 0.5 : 1;
     const tint = own === undefined ? pureGlazeAt(x, y) : new THREE.Color(TINT_COLORS[TINTS[own]!]);
-
-    if (type === 'arc-burst' || type === 'foe-burst' || type === 'boss-hit' || type === 'boss-wound') {
-      this.chain = Math.min(8, this.chain + 1);
-      this.chainTimer = 2.4;
-    }
-    const chainBoost = 1 + this.chain * 0.14;
     const awayHero = Math.atan2(y - top.y, x - top.x);
 
+    // Hard-capped, clean counts: 10 big own-colour shards for a broken arc (white only on snapped faces).
     if (type === 'arc-burst')
-      this.burst(x, y, Math.round(28 * scale * chainBoost), 13, tint, angle, ringWay * 180);
-    else if (type === 'arc-shed') this.burst(x, y, Math.round(12 * scale), 16, tint, angle, ringWay * 220);
-    else if (type === 'comet-burst') this.burst(x, y, Math.round(48 * scale), 11, tint);
+      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 13.5, tint, angle, ringWay * 150, false, true);
+    else if (type === 'arc-shed')
+      this.burst(x, y, Math.max(2, Math.round(3 * scale)), 14, tint, angle, ringWay * 180, false, true);
+    else if (type === 'comet-burst') this.burst(x, y, Math.round(12 * scale), 10.5, tint);
     else if (type === 'comet-hit')
-      this.burst(x, y, Math.round(6 * scale), 6.5, new THREE.Color(TINT_COLORS.violet));
+      this.burst(x, y, Math.round(3 * scale), 6, new THREE.Color(TINT_COLORS.violet));
     else if (type === 'boss-counter')
-      this.burst(x, y, Math.round(64 * scale), 12, new THREE.Color('#ffd23e'));
+      this.burst(x, y, Math.round(14 * scale), 11.5, new THREE.Color('#ffd23e'));
     else if (type === 'arc-crack' || type === 'arc-hit')
-      this.burst(x, y, Math.round(7 * scale), 6, tint, angle, ringWay * 90);
+      this.burst(x, y, Math.round(3 * scale), 5.5, tint, angle, ringWay * 80);
     else if (type === 'foe-burst')
-      this.burst(x, y, Math.round(36 * scale * chainBoost), 9.5, tint, awayHero, 0, true);
+      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 10, tint, awayHero, 0, true, true);
     else if (type === 'foe-hit' || type === 'mote-burst')
-      this.burst(x, y, Math.round(8 * scale), 5.2, tint, awayHero, 0, true);
-    else if (type === 'boss-hit') this.burst(x, y, Math.round(8 * scale * chainBoost), 7, tint);
+      this.burst(x, y, Math.round(3 * scale), 5, tint, awayHero, 0, true);
+    else if (type === 'boss-hit') this.burst(x, y, Math.round(4 * scale), 6.5, tint);
     else if (type === 'boss-wound' || type === 'boss-freed')
-      this.burst(x, y, Math.round(95 * scale), 15, tint);
-    else if (type === 'clash') this.burst(x, y, Math.round(12 * scale), 5, new THREE.Color('#ffd76a'));
-    else if (type === 'shoot') this.burst(x, y, Math.round(3 * scale), 3.8, new THREE.Color(MINT), angle);
+      this.burst(x, y, Math.round(18 * scale), 14, tint, undefined, 0, false, true);
+    else if (type === 'clash') this.burst(x, y, Math.round(4 * scale), 4.8, new THREE.Color('#ffd76a'));
+    else if (type === 'shoot') this.burst(x, y, Math.round(2 * scale), 3.6, new THREE.Color(MINT), angle);
     else if (type === 'slingshot' || type === 'groove-in')
-      this.burst(x, y, Math.round(8 * scale), 4.5, new THREE.Color(MINT), angle);
+      this.burst(x, y, Math.round(4 * scale), 4.4, new THREE.Color(MINT), angle);
 
     if (type === 'bloom') this.wave(x, y, size * 1.15, 0.82, tint, true);
     else if (type === 'boss-counter') this.wave(x, y, 420, 0.52, new THREE.Color('#ffd23e'));
@@ -363,69 +380,89 @@ export class Effects implements Part {
     away?: number,
     tangentSpeed = 0,
     lowAway = false,
+    allBig = false,
   ): void {
     const tangX = away === undefined ? 0 : -Math.sin(away) * tangentSpeed;
     const tangZ = away === undefined ? 0 : Math.cos(away) * tangentSpeed;
     for (let i = 0; i < count; i++) {
-      const index = this.next;
-      this.next = (this.next + 1) % PIECES;
+      const index = this.allocPiece();
       const piece = this.pieces[index]!;
-      const spread = lowAway ? 3.5 : 2.2;
+      const spread = lowAway ? 3.4 : 2.1;
       const angle = away === undefined ? Math.random() * 6.28 : away + (Math.random() - 0.5) * spread;
-      const speed = lowAway ? 140 + Math.random() * 290 : 90 + Math.random() * 380;
-      const isBig = i < (lowAway ? Math.max(2, Math.round(count * 0.14)) : Math.max(3, count * 0.22));
-      const sz =
-        size *
-        (isBig
-          ? lowAway
-            ? 0.9 + Math.random() * 0.42
-            : 1.05 + Math.random() * 0.65
-          : 0.32 + Math.random() * 0.48);
+      const speed = lowAway ? 130 + Math.random() * 240 : 110 + Math.random() * 260;
+      const sz = size * (allBig ? 0.82 + Math.random() * 0.42 : 0.45 + Math.random() * 0.45);
 
-      const spawnOut = lowAway ? 18 + Math.random() * 26 : 0;
+      const spawnOut = lowAway ? 20 + Math.random() * 24 : 8 + Math.random() * 14;
       piece.at.set(
-        x + Math.cos(angle) * spawnOut + (Math.random() - 0.5) * (lowAway ? 18 : 44),
-        lowAway ? 7 + Math.random() * 14 : 14 + Math.random() * 30,
-        y + Math.sin(angle) * spawnOut + (Math.random() - 0.5) * (lowAway ? 18 : 44),
+        x + Math.cos(angle) * spawnOut + (Math.random() - 0.5) * 18,
+        lowAway ? 7 + Math.random() * 12 : 12 + Math.random() * 18,
+        y + Math.sin(angle) * spawnOut + (Math.random() - 0.5) * 18,
       );
       piece.speed.set(
         Math.cos(angle) * speed + tangX,
-        lowAway ? (isBig ? 55 + Math.random() * 65 : 80 + Math.random() * 125) : 170 + Math.random() * 380,
+        lowAway ? 60 + Math.random() * 85 : 115 + Math.random() * 155,
         Math.sin(angle) * speed + tangZ,
       );
-      piece.turn.set(4 + Math.random() * 7, 4 + Math.random() * 7, Math.random() * 6);
-      piece.scale.set(sz * (0.9 + Math.random() * 0.55), sz, sz * (0.85 + Math.random() * 0.5));
-      piece.heavy = lowAway && isBig;
-      piece.maxLeft = piece.heavy
-        ? 0.65 + Math.random() * 0.35
-        : lowAway
-          ? 1.15 + Math.random() * 0.75
-          : 1.6 + Math.random() * 1.5;
+      piece.turn.set(3.5 + Math.random() * 5.5, 3.5 + Math.random() * 5.5, Math.random() * 6);
+      piece.scale.set(sz * (0.9 + Math.random() * 0.45), sz, sz * (0.85 + Math.random() * 0.42));
+      piece.heavy = allBig || lowAway;
+      // All shards settle quickly and melt cleanly away within 2 seconds.
+      piece.maxLeft = allBig ? 1.25 + Math.random() * 0.55 : 0.65 + Math.random() * 0.45;
       piece.left = piece.maxLeft;
-      const whiteShare = lowAway ? 0.2 : 0.35;
-      this.rubble.setColorAt(index, Math.random() < whiteShare ? new THREE.Color('#f5f0e7') : color);
+      piece.born = ++this.seq;
+      // Every shard carries its own glaze colour; raw bisque white appears only on the snapped vertical edges.
+      this.rubble.setColorAt(index, color);
     }
     this.rubble.instanceColor!.needsUpdate = true;
   }
 
-  private moveRubble(dt: number, topX: number, topY: number): void {
+  private moveRubble(dt: number, { top, boss }: World): void {
     const { place, quat, euler, scaleVec } = this;
+    const hasLanes = boss.lanes.length > 0;
+    const laneHalf = hasLanes ? LANE_HALVES[boss.act] + 26 : 0;
+
     for (let i = 0; i < this.pieces.length; i++) {
       const piece = this.pieces[i]!;
+      if (piece.left <= 0) {
+        place.makeScale(0, 0, 0);
+        this.rubble.setMatrixAt(i, place);
+        continue;
+      }
       piece.left -= dt;
-      const shrink = piece.left > 0 ? clamp(piece.left * 3.2, 0, 1) : 0;
+
+      // Melt away immediately if lying inside any active warning lane so lanes stay 100% readable.
+      if (hasLanes) {
+        const bx = piece.at.x - boss.x;
+        const bz = piece.at.z - boss.y;
+        for (const lane of boss.lanes) {
+          const cos = Math.cos(lane);
+          const sin = Math.sin(lane);
+          const along = bx * cos + bz * sin;
+          if (along > 30 && along < 1180) {
+            const across = Math.abs(-bx * sin + bz * cos);
+            if (across < laneHalf) {
+              piece.left = Math.min(piece.left, 0.14);
+              piece.left -= dt * 4;
+              break;
+            }
+          }
+        }
+      }
+
+      const shrink = piece.left > 0 ? clamp(piece.left / 0.45, 0, 1) : 0;
       if (shrink > 0) {
-        const grav = piece.heavy ? 2400 : 1350;
+        const grav = piece.heavy ? 2250 : 1750;
         piece.speed.y -= grav * dt;
         piece.at.addScaledVector(piece.speed, dt);
-        // Keep shards clear and low around the hero so big ceramic pieces never obscure the spinning top.
-        const hx = piece.at.x - topX;
-        const hz = piece.at.z - topY;
+        // Always keep a clean clear halo around the hero so shards never hide the spinning top.
+        const hx = piece.at.x - top.x;
+        const hz = piece.at.z - top.y;
         const hDist = Math.hypot(hx, hz);
-        if (hDist < 84) {
-          piece.at.y = Math.min(piece.at.y, 10);
+        if (hDist < HERO_CLEAR) {
+          piece.at.y = Math.min(piece.at.y, 8);
+          piece.left -= dt * 3.2;
           if (hDist > 0.1) {
-            const push = (84 - hDist) * 0.35;
+            const push = (HERO_CLEAR - hDist) * 0.42;
             piece.at.x += (hx / hDist) * push;
             piece.at.z += (hz / hDist) * push;
           }
@@ -433,8 +470,8 @@ export class Effects implements Part {
         const floorY = piece.scale.y * 0.35;
         if (piece.at.y < floorY) {
           piece.at.y = floorY;
-          const bounce = piece.heavy ? 0.12 : 0.34;
-          const drag = piece.heavy ? 0.48 : 0.62;
+          const bounce = piece.heavy ? 0.14 : 0.24;
+          const drag = piece.heavy ? 0.45 : 0.56;
           piece.speed.set(piece.speed.x * drag, Math.abs(piece.speed.y) * bounce, piece.speed.z * drag);
         }
         euler.set(piece.turn.x * piece.left, piece.turn.y * piece.left, piece.turn.z);

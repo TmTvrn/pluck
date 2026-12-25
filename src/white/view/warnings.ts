@@ -31,7 +31,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x * uSize.x, position.y, position.z * uSize.y, 1.);
 }`;
 
-/** Closing guide dashes while aiming; once locked, larger fewer bold chevrons run alone (never train-track rails). */
+/** Closing guide dashes while aiming; once locked, larger fewer bold chevrons with a dark keyline and light outer rim. */
 const LANE = /* glsl */ `
 varying vec2 vAt;
 uniform vec3 uColor;
@@ -46,34 +46,43 @@ void main() {
   // Delicate closing guide dashes while aiming; completely gone once locked so lanes never look like train tracks.
   float dash = smoothstep(.0, .08, abs(fract(vAt.x / 52. - uTime * 1.1) - .5) - .2);
   float guide = (1. - isLocked) * (1. - smoothstep(2.4 - soft, 2.4 + soft, abs(across - rail))) * dash;
-  float guideRim = (1. - isLocked) * (1. - smoothstep(4.8, 7.2, abs(across - rail))) * dash;
+  float guideDark = (1. - isLocked) * (1. - smoothstep(4.6, 6.4, abs(across - rail))) * dash;
+  float guideLight = (1. - isLocked) * (1. - smoothstep(6.4, 8.6, abs(across - rail))) * dash;
 
   // Soft translucent tint showing the exact harm width once locked.
   float inside = 1. - smoothstep(rail - soft, rail + soft, across);
 
-  // Larger, fewer, sharply angled V-chevrons running alone across the full lane width.
+  // Larger, fewer, sharply angled V-chevrons running alone across the exact harm width.
   float step_ = max(112., rail * 2.55);
   float slope = max(1.15, 54. / max(rail, 16.));
   float phase = (vAt.x + across * slope) / step_;
   float chevron = fract(phase);
-  float span = 1. - smoothstep(rail - soft * 1.4, rail + soft * 0.6, across);
-  float body = smoothstep(.06, .11, chevron) * (1. - smoothstep(.34, .39, chevron)) * span;
-  float chevRim = smoothstep(.01, .06, chevron) * (1. - smoothstep(.39, .45, chevron))
-    * (1. - smoothstep(rail + 1.5, rail + 5.0, across));
+  float span = 1. - smoothstep(rail - soft * 1.4, rail + soft * 0.5, across);
+  float body = smoothstep(.07, .115, chevron) * (1. - smoothstep(.335, .38, chevron)) * span;
+  // Crisp dark keyline hugging the chevron body (reads on white porcelain).
+  float darkMask = smoothstep(.03, .075, chevron) * (1. - smoothstep(.375, .42, chevron))
+    * (1. - smoothstep(rail + 0.8, rail + 3.6, across));
+  // Bright luminous light outer rim outside the dark keyline (reads on deep blue/violet paint).
+  float lightMask = smoothstep(.0, .035, chevron) * (1. - smoothstep(.415, .46, chevron))
+    * (1. - smoothstep(rail + 3.2, rail + 6.4, across));
   float lit = step(floor(phase) * step_, uLock * uReach * 1.08);
 
   float isBlast = step(60., uHalf);
-  float unlitAlpha = mix(.48, .76, isBlast);
+  float unlitAlpha = mix(.5, .78, isBlast);
   float washAlpha = inside * isLocked * mix(.14, mix(.24, .34, isBlast), uLock);
-  float chevAlpha = body * mix(.45, mix(unlitAlpha, 1., lit), isLocked);
-  float rimAlpha = max(guideRim * .45, (chevRim - body) * mix(.32, mix(.58, .88, lit), isLocked));
-  float alpha = max(max(guide, washAlpha), max(chevAlpha, rimAlpha));
+  float chevAlpha = body * mix(.48, mix(unlitAlpha, 1., lit), isLocked);
+  float keyStrength = mix(.38, mix(.72, .96, lit), isLocked);
+  float darkAlpha = max(guideDark * .58, max(0., darkMask - body) * keyStrength);
+  float lightAlpha = max(guideLight * .42, max(0., lightMask - darkMask) * keyStrength * .82);
+  float alpha = max(max(guide, washAlpha), max(chevAlpha, max(darkAlpha, lightAlpha)));
 
   vec3 baseCol = mix(uColor * mix(.85, .74, isBlast), uColor, lit);
-  vec3 color = mix(baseCol, vec3(1., .97, .88), body * isLocked * lit * .36);
-  color = mix(color, uColor * .18, clamp(rimAlpha * 1.1, 0., .88));
+  vec3 color = mix(baseCol, vec3(1., .97, .9), body * isLocked * lit * .36);
+  // Layer dark keyline then bright light outer rim for unmistakable readability on white, blue, and flying pieces.
+  color = mix(color, vec3(.1, .06, .16), clamp(darkAlpha * 1.15, 0., .94));
+  color = mix(color, vec3(1., .99, .95), clamp(lightAlpha * 1.15, 0., .92) * (1. - clamp(darkAlpha * 2., 0., 1.)));
   alpha *= smoothstep(uReach, uReach * .8, vAt.x) * smoothstep(0., 50., vAt.x);
-  gl_FragColor = vec4(color, alpha * mix(.82, 1., isLocked));
+  gl_FragColor = vec4(color, alpha * mix(.84, 1., isLocked));
   #include <colorspace_fragment>
 }`;
 
