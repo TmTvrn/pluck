@@ -123,7 +123,7 @@ function findGroove(top: Top, push: Vec): number {
   });
 }
 
-/** Round and round: it follows the curve for you and works you up to speed. */
+/** Round and round: hands-off holds a steady cruise; leaning forward surges, pushing back whip-reverses. */
 function whirl(top: Top, push: Vec, isPushing: boolean, dt: number): void {
   const groove = GROOVES[top.groove]!;
   const dx = top.x - groove.x;
@@ -132,16 +132,25 @@ function whirl(top: Top, push: Vec, isPushing: boolean, dt: number): void {
   const way = top.vy * dx - top.vx * dy > 0 ? 1 : -1;
   const along = { x: (-dy / away) * way, y: (dx / away) * way };
   const pushAlong = push.x * along.x + push.y * along.y;
+  let speed = Math.hypot(top.vx, top.vy);
   if (isPushing && pushAlong < -0.3) {
-    steer(top, push, dt);
+    // Whip-reverse along the trough so you can dodge a locked lane without drifting off the groove.
+    const nextSpeed = Math.max(0, speed - GROOVE.whipBrake * dt);
+    top.vx = along.x * nextSpeed;
+    top.vy = along.y * nextSpeed;
+    const radial = (top.vx * dx + top.vy * dy) / away;
+    const pull = clamp((groove.r - away) * 55 - radial * 6, -GROOVE.centre, GROOVE.centre) * dt;
+    top.vx += (dx / away) * pull;
+    top.vy += (dy / away) * pull;
     return;
   }
-  let speed = Math.hypot(top.vx, top.vy);
-  if (speed < GROOVE.run) {
-    const gain = GROOVE.gain + (isPushing && pushAlong > 0.2 ? GROOVE.leanGain * pushAlong : 0);
-    speed = Math.min(GROOVE.run, speed + gain * dt);
+  const leaning = isPushing && pushAlong > 0.2;
+  const target = leaning ? GROOVE.run : GROOVE.cruise;
+  if (speed < target) {
+    const gain = GROOVE.gain + (leaning ? GROOVE.leanGain * pushAlong : 0);
+    speed = Math.min(target, speed + gain * dt);
   } else {
-    speed = GROOVE.run + (speed - GROOVE.run) * Math.exp(-MOVE.bleed * 0.7 * dt);
+    speed = target + (speed - target) * Math.exp(-MOVE.bleed * 0.7 * dt);
   }
   const heading = Math.atan2(top.vy, top.vx);
   const turn = shortestTurn(heading, Math.atan2(along.y, along.x));

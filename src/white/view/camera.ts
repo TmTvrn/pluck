@@ -8,7 +8,7 @@ const TILT = 0.76;
 const TITLE = 1150;
 const SQUEEZE = 1290;
 const NEAR = 1520;
-const FAR = 2040;
+const FAR = 2140;
 
 const smooth = (edge0: number, edge1: number, x: number): number => {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
@@ -22,6 +22,9 @@ export class CameraRig {
   private leadX = 0;
   private leadY = 0;
   private shake = 0;
+  private kickX = 0;
+  private kickY = 0;
+  private zoom = 0;
   private isPlaced = false;
 
   update(world: World, events: readonly GameEvent[], dt: number, time: number, calm: boolean): void {
@@ -30,7 +33,7 @@ export class CameraRig {
 
     // Smoothly transition from narrow pass (squeeze) to the open hollow (reveal).
     const isFighting = boss.mood !== 'asleep' && boss.mood !== 'freed';
-    const fight = isFighting ? smooth(1080, 740, away) : 0;
+    const fight = isFighting ? smooth(1120, 740, away) : 0;
     const reveal = boss.mood === 'asleep' ? smooth(860, 700, away) * 0.65 : 0;
     const freed = boss.mood === 'freed' ? smooth(1150, 760, away) * 0.65 : 0;
     const hollow = Math.max(fight, reveal, freed);
@@ -72,11 +75,12 @@ export class CameraRig {
       }
     }
 
-    const bossLean = fight * 0.44 + reveal * 0.22 + squeeze * 0.1;
-    const leadWeight = 1 - fight * 0.75;
+    // Center cleanly between you and the Still during drink and fight so both stay well inside the frame.
+    const bossLean = fight * 0.5 + reveal * 0.22 + squeeze * 0.1;
+    const leadWeight = 1 - fight * 0.8;
     const targetX = top.x + (boss.x - top.x) * bossLean + this.leadX * leadWeight + threatX;
     const targetY =
-      top.y + (boss.y - top.y) * bossLean + this.leadY * leadWeight + threatY - 40 * (1 - fight * 0.6);
+      top.y + (boss.y - top.y) * bossLean + this.leadY * leadWeight + threatY - 40 * (1 - fight * 0.65);
 
     const baseDistance =
       world.phase === 'title'
@@ -86,12 +90,13 @@ export class CameraRig {
     const narrowBoost = this.lens.aspect < 1 ? 1 + (1 - this.lens.aspect) * 0.45 : 1;
     const desiredDistance = baseDistance * narrowBoost;
 
-    const rate = calm ? 2.6 : 3.4;
+    const rate = calm ? 2.6 : 3.6;
     const share = this.isPlaced ? 1 - Math.exp(-rate * dt) : 1;
+    const distShare = this.isPlaced ? share * 0.75 : 1;
     this.isPlaced = true;
     this.focus.x += (targetX - this.focus.x) * share;
     this.focus.y += (targetY - this.focus.y) * share;
-    this.distance += (desiredDistance - this.distance) * share * 0.65;
+    this.distance += (desiredDistance - this.distance) * distShare;
 
     // Keep the player comfortably inside the safe inner frame at every aspect ratio.
     const halfH = this.distance * Math.tan((this.lens.fov * Math.PI) / 360);
@@ -102,20 +107,81 @@ export class CameraRig {
     this.focus.x = clamp(this.focus.x, top.x - maxOffX, top.x + maxOffX);
     this.focus.y = clamp(this.focus.y, top.y - maxOffY, top.y + maxOffY);
 
-    for (const { type, size = 0.5 } of events) {
-      if (type === 'hurt' || type === 'boss-blast' || type === 'boss-wound')
+    const kickAway = (fromX: number, fromY: number, amount: number): void => {
+      const dx = top.x - fromX;
+      const dy = top.y - fromY;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) return;
+      this.kickX += (dx / len) * amount;
+      this.kickY += (dy / len) * amount;
+    };
+
+    for (const { type, x, y, angle = 0, size = 0.5, n = 1 } of events) {
+      if (type === 'shoot') {
+        this.kickX -= Math.cos(angle) * 1.6;
+        this.kickY -= Math.sin(angle) * 1.6;
+      } else if (type === 'throw') {
+        const push = 4.5 + Math.min(8, n) * 1.4;
+        this.kickX -= Math.cos(angle) * push;
+        this.kickY -= Math.sin(angle) * push;
+      } else if (type === 'hurt') {
         this.shake = Math.max(this.shake, 16);
-      if (type === 'arc-burst' || type === 'foe-burst' || type === 'ring-gone')
+        this.kickX += Math.cos(angle) * 18;
+        this.kickY += Math.sin(angle) * 18;
+      } else if (type === 'boss-blast') {
+        this.shake = Math.max(this.shake, 16);
+        this.kickX += Math.cos(angle) * 14;
+        this.kickY += Math.sin(angle) * 14;
+        this.zoom = Math.max(this.zoom, 0.55);
+      } else if (type === 'boss-wound' || type === 'boss-freed') {
+        this.shake = Math.max(this.shake, 16);
+        kickAway(x, y, 18);
+        this.zoom = 1;
+      } else if (type === 'boss-counter') {
+        this.shake = Math.max(this.shake, 10);
+        kickAway(x, y, 14);
+        this.zoom = Math.max(this.zoom, 0.75);
+      } else if (type === 'ring-gone' || type === 'comet-burst') {
+        this.shake = Math.max(this.shake, 7);
+        kickAway(x, y, 10);
+        this.zoom = Math.max(this.zoom, 0.45);
+      } else if (type === 'arc-burst' || type === 'foe-burst') {
         this.shake = Math.max(this.shake, 6);
-      if (type === 'clash') this.shake = Math.max(this.shake, 9 * size);
-      if (type === 'slingshot') this.shake = Math.max(this.shake, 3.5 * size);
-      if (type === 'stalk') this.shake = Math.max(this.shake, 3 * size);
+        kickAway(x, y, 5);
+      } else if (type === 'clash') {
+        this.shake = Math.max(this.shake, 9 * size);
+        kickAway(x, y, 10 * size);
+      } else if (type === 'slingshot') {
+        this.shake = Math.max(this.shake, 3.5 * size);
+        this.kickX += Math.cos(angle) * 6 * size;
+        this.kickY += Math.sin(angle) * 6 * size;
+      } else if (type === 'stalk') {
+        this.shake = Math.max(this.shake, 3 * size);
+        this.kickX += Math.cos(angle) * 5 * size;
+        this.kickY += Math.sin(angle) * 5 * size;
+      }
     }
+
+    const kickLen = Math.hypot(this.kickX, this.kickY);
+    if (kickLen > 28) {
+      this.kickX *= 28 / kickLen;
+      this.kickY *= 28 / kickLen;
+    }
+    const kickDecay = Math.exp(-18 * dt);
+    this.kickX *= kickDecay;
+    this.kickY *= kickDecay;
+    this.zoom = Math.max(0, this.zoom - dt / 0.6);
     this.shake *= Math.exp(-7 * dt);
+
     const shaken = calm ? 0 : this.shake;
-    const sx = this.focus.x + Math.sin(time * 71) * shaken;
-    const sy = this.focus.y + Math.sin(time * 89 + 1) * shaken;
-    this.lens.position.set(sx, Math.cos(TILT) * this.distance, sy + Math.sin(TILT) * this.distance);
+    const kx = calm ? 0 : this.kickX;
+    const ky = calm ? 0 : this.kickY;
+    const zoomScale = calm ? 1 : 1 - 0.045 * Math.sin(Math.PI * (1 - this.zoom)) * this.zoom;
+    const dist = this.distance * zoomScale;
+
+    const sx = this.focus.x + Math.sin(time * 71) * shaken + kx;
+    const sy = this.focus.y + Math.sin(time * 89 + 1) * shaken + ky;
+    this.lens.position.set(sx, Math.cos(TILT) * dist, sy + Math.sin(TILT) * dist);
     this.lens.lookAt(sx, 0, sy);
     this.lens.updateMatrixWorld();
   }
