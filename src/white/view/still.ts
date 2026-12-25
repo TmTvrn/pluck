@@ -1,5 +1,5 @@
 // The Still: a huge sleeping porcelain creature — one great wet eye with real lids, a soft ear, a folded hand,
-// a small mouth, a glowing heart, and stolen colour swirling inside its cracks.
+// a real opening mouth with a heart glowing far inside, and stolen colours swirling through its cracks.
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
@@ -8,20 +8,20 @@ import { BOSS } from '../sim/index.ts';
 import { INK, TIME, TINT_COLORS, awake, glow, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
-/** Builds the Still's porcelain body material with stolen colour swirling up through its cracks and thin glaze. */
+/** Builds the Still's porcelain body material with stolen colours (blue, violet, etc.) swirling through its cracks. */
 function stillSkinMaterial(): {
   material: THREE.MeshPhysicalMaterial;
   uniforms: {
     uStillFull: THREE.IUniform<number>;
-    uStillSwirl: THREE.IUniform<THREE.Color>;
-    uStillBare: THREE.IUniform<number>;
+    uStillTints: THREE.IUniform<THREE.Color[]>;
+    uStillComet: THREE.IUniform<number>;
     uTime: THREE.IUniform<number>;
   };
 } {
   const uniforms = {
     uStillFull: { value: 0 },
-    uStillSwirl: { value: new THREE.Color(TINT_COLORS.violet) },
-    uStillBare: { value: 0 },
+    uStillTints: { value: TINTS.map((t) => new THREE.Color(TINT_COLORS[t])) },
+    uStillComet: { value: 0 },
     uTime: TIME,
   };
   const material = patchShader(porcelain(), {
@@ -38,8 +38,8 @@ function stillSkinMaterial(): {
         common: `
 varying vec3 vStillLocal;
 uniform float uStillFull;
-uniform vec3 uStillSwirl;
-uniform float uStillBare;
+uniform vec3 uStillTints[5];
+uniform float uStillComet;
 uniform float uTime;`,
         emissivemap_fragment: `
 {
@@ -48,15 +48,18 @@ uniform float uTime;`,
   #else
     float stillCrack = 0.0;
   #endif
-  // Stolen colour swirls softly inside the Still's belly and seeps through its crazed porcelain cracks.
-  float swirlWave = 0.5 + 0.5 * sin(vStillLocal.y * 0.055 - uTime * 2.2 + sin(vStillLocal.x * 0.04 + vStillLocal.z * 0.04) * 2.4);
-  float bellyMask = smoothstep(55.0, -45.0, vStillLocal.y);
-  float underGlaze = uStillFull * (0.12 + 0.24 * swirlWave) * (0.35 + 0.65 * bellyMask);
-  float crackLeak = uStillFull * stillCrack * (0.55 + 0.45 * swirlWave);
-  totalEmissiveRadiance += uStillSwirl * (underGlaze + crackLeak * 0.85);
-  // When bare (heart exposed), warm golden-coral light radiates out through the thin porcelain around its chest.
-  float chestMask = smoothstep(75.0, 0.0, length(vStillLocal - vec3(88.0, 2.0, 0.0)));
-  totalEmissiveRadiance += vec3(1.0, 0.45, 0.18) * uStillBare * chestMask * 0.65;
+  // Stolen colours (especially the bowl's blue and violet, plus emerald/gold) swirl up through the crazed cracks,
+  // growing brighter as the Still fills up and dimming with each wound.
+  float band = 0.5 + 0.5 * sin(vStillLocal.y * 0.042 - uTime * 1.4 + atan(vStillLocal.z, vStillLocal.x) * 1.5);
+  float band2 = 0.5 + 0.5 * cos(vStillLocal.x * 0.035 - vStillLocal.z * 0.035 + uTime * 0.9);
+  vec3 coolStolen = mix(uStillTints[3], uStillTints[4], smoothstep(0.2, 0.8, band));
+  vec3 lushStolen = mix(coolStolen, uStillTints[2], smoothstep(0.65, 1.0, band2) * 0.45);
+  vec3 crackColor = mix(lushStolen, uStillTints[4], uStillComet * 0.75);
+
+  float fullness = uStillFull * uStillFull * 0.45 + uStillFull * 0.55;
+  float crackLine = smoothstep(0.18, 0.78, stillCrack);
+  float bellyGlow = smoothstep(45.0, -55.0, vStillLocal.y) * (0.1 + 0.16 * band);
+  totalEmissiveRadiance += crackColor * fullness * (crackLine * 1.65 + bellyGlow);
 }`,
       },
     },
@@ -82,14 +85,14 @@ function buildEar(skin: THREE.Material, innerMat: THREE.Material, r: number): TH
   return ear;
 }
 
-/** Builds the Still's huge folded porcelain hand resting beside it (from still-a). */
+/** Builds the Still's huge folded porcelain hand (rests on the floor when bare, or leans on the inner ring rim). */
 function buildHand(skin: THREE.Material, r: number): THREE.Group {
   const hand = new THREE.Group();
-  const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.26, r * 0.48, 8, 18), skin);
+  const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.25, r * 0.48, 8, 18), skin);
   forearm.rotation.set(0.2, 0, Math.PI / 2 - 0.12);
-  forearm.position.set(-r * 0.24, r * 0.2, -r * 0.08);
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.34, 28, 20), skin);
-  palm.scale.set(1.1, 0.62, 0.92);
+  forearm.position.set(-r * 0.24, r * 0.19, -r * 0.08);
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.33, 28, 20), skin);
+  palm.scale.set(1.1, 0.6, 0.92);
   palm.position.set(r * 0.16, r * 0.14, 0);
   hand.add(forearm, palm);
 
@@ -101,7 +104,7 @@ function buildHand(skin: THREE.Material, r: number): THREE.Group {
     [0.19, 0.86, 0.16],
   ] as const;
   for (const [zOff, len, yaw] of fingerOffsets) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.088, r * 0.28 * len, 6, 14), skin);
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.086, r * 0.28 * len, 6, 14), skin);
     finger.rotation.set(0, yaw, Math.PI / 2 + 0.18);
     finger.position.set(r * (0.42 + (1 - Math.abs(zOff) * 2) * 0.08), r * 0.11, r * zOff * 1.15);
     hand.add(finger);
@@ -121,6 +124,9 @@ export class Still implements Part {
   private readonly irisMesh: THREE.Mesh;
   private readonly pupilMesh: THREE.Mesh;
   private readonly mouth: THREE.Group;
+  private readonly upperLip: THREE.Mesh;
+  private readonly lowerLip: THREE.Mesh;
+  private readonly throat: THREE.Mesh;
   private readonly heart: THREE.Mesh;
   private readonly skinUniforms: ReturnType<typeof stillSkinMaterial>['uniforms'];
   /** What it stole shows in its wet jewel iris. */
@@ -132,61 +138,80 @@ export class Still implements Part {
   private worry = 0;
   private open = 0;
   private squint = 0;
-  private mouthOpen = 0.2;
+  private mouthOpen = 0.06;
+  private handLift = 0;
 
   constructor(scene: THREE.Scene) {
     const r = BOSS.r;
     const { material: skin, uniforms } = stillSkinMaterial();
     this.skinUniforms = uniforms;
 
-    // Seated sculpted porcelain torso/head dome with soft cheek fullness.
+    // Seated sculpted porcelain torso/head dome with smooth silhouette from behind and sides.
     const shell = new THREE.Mesh(new THREE.SphereGeometry(r, 56, 36), skin);
     shell.scale.set(1.04, 0.84, 1.06);
-    const brow = new THREE.Mesh(new THREE.TorusGeometry(r * 0.54, r * 0.095, 14, 36), skin);
+
+    // Subtle low-profile eye-socket rim blended flush into the head so the back/side view stays handsome.
+    const brow = new THREE.Mesh(new THREE.TorusGeometry(r * 0.49, r * 0.052, 12, 36), skin);
     brow.rotation.y = Math.PI / 2;
-    brow.position.set(r * 0.56, r * 0.4, 0);
+    brow.scale.set(1, 1, 0.42);
+    brow.position.set(r * 0.53, r * 0.4, 0);
 
     // One great wet eye with glossy sclera, jewel iris, expressive pupil, and bright catchlight.
     const eyeCenter = new THREE.Vector3(r * 0.52, r * 0.4, 0);
-    const white = new THREE.Mesh(new THREE.SphereGeometry(r * 0.54, 40, 28), porcelain('#fffbf4'));
+    const white = new THREE.Mesh(new THREE.SphereGeometry(r * 0.53, 40, 28), porcelain('#fffbf4'));
     white.position.copy(eyeCenter);
 
     this.irisMesh = new THREE.Mesh(new THREE.SphereGeometry(r * 0.32, 32, 22), this.irisMat);
-    this.irisMesh.position.set(r * 0.81, r * 0.49, 0);
+    this.irisMesh.position.set(r * 0.8, r * 0.49, 0);
 
     this.pupilMesh = new THREE.Mesh(new THREE.SphereGeometry(r * 0.17, 24, 16), awake(INK));
-    this.pupilMesh.position.set(r * 0.99, r * 0.54, 0);
+    this.pupilMesh.position.set(r * 0.98, r * 0.54, 0);
 
     const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.055, 12, 8), glow('#fffdf8', 1.4));
-    glint.position.set(r * 1.05, r * 0.63, -r * 0.11);
+    glint.position.set(r * 1.04, r * 0.63, -r * 0.11);
 
     // Real sculpted upper and lower porcelain eyelids.
     this.upperLid = new THREE.Mesh(
-      new THREE.SphereGeometry(r * 0.61, 36, 18, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      new THREE.SphereGeometry(r * 0.585, 36, 18, 0, Math.PI * 2, 0, Math.PI * 0.54),
       skin,
     );
     this.upperLid.position.copy(eyeCenter);
 
     this.lowerLid = new THREE.Mesh(
-      new THREE.SphereGeometry(r * 0.6, 36, 14, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.44),
+      new THREE.SphereGeometry(r * 0.575, 36, 14, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.44),
       skin,
     );
     this.lowerLid.position.copy(eyeCenter);
 
-    // Expressive small mouth framing the glowing heart cavity.
+    // Real 3D opening mouth: dark recessed depth behind soft porcelain upper/lower lips, heart glowing far inside.
     this.mouth = new THREE.Group();
-    this.mouth.position.set(r * 0.82, r * 0.02, 0);
-    const lipRim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.24, r * 0.06, 12, 28), skin);
-    lipRim.rotation.y = Math.PI / 2;
-    lipRim.scale.set(1.2, 0.72, 1);
-    const cavity = new THREE.Mesh(new THREE.SphereGeometry(r * 0.23, 20, 14), porcelain('#5c3448'));
-    cavity.scale.set(0.55, 0.68, 1.12);
-    cavity.position.x = -r * 0.04;
-    this.mouth.add(lipRim, cavity);
+    this.mouth.position.set(r * 0.99, -r * 0.02, 0);
 
-    // Warm blazing heart glowing inside the mouth/chest.
-    this.heart = new THREE.Mesh(new THREE.SphereGeometry(r * 0.28, 24, 16), glow('#ff6824', 2.2));
-    this.heart.position.set(r * 0.9, r * 0.02, 0);
+    const throatMat = new THREE.MeshStandardMaterial({
+      color: '#210e24',
+      roughness: 0.95,
+      metalness: 0,
+    });
+    this.throat = new THREE.Mesh(new THREE.SphereGeometry(r * 0.26, 22, 16), throatMat);
+    this.throat.scale.set(0.32, 0.78, 1.15);
+    this.throat.position.set(r * 0.02, 0, 0);
+
+    const lipGeo = new THREE.TorusGeometry(r * 0.26, r * 0.052, 12, 24, Math.PI);
+    this.upperLip = new THREE.Mesh(lipGeo, skin);
+    this.upperLip.rotation.set(0, Math.PI / 2, 0);
+    this.upperLip.scale.set(1.12, 0.72, 0.85);
+    this.upperLip.position.set(r * 0.05, r * 0.01, 0);
+
+    this.lowerLip = new THREE.Mesh(lipGeo, skin);
+    this.lowerLip.rotation.set(0, Math.PI / 2, Math.PI);
+    this.lowerLip.scale.set(1.12, 0.72, 0.85);
+    this.lowerLip.position.set(r * 0.05, -r * 0.01, 0);
+
+    // Blazing heart sits deep inside the dark throat cavity, revealed when the mouth opens wide.
+    this.heart = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 24, 16), glow('#ff6d24', 2.4));
+    this.heart.position.set(r * 0.03, -r * 0.01, 0);
+
+    this.mouth.add(this.throat, this.heart, this.upperLip, this.lowerLip);
 
     const earInner = porcelain('#f2d4c8');
     this.ear = buildEar(skin, earInner, r);
@@ -202,7 +227,6 @@ export class Still implements Part {
       this.upperLid,
       this.lowerLid,
       this.mouth,
-      this.heart,
       this.ear,
     );
     this.head.position.y = r * 0.54;
@@ -246,7 +270,7 @@ export class Still implements Part {
     const isTurningSoon = boss.turnIn > 0 && boss.turnIn < 1.2 && !isAsleep && !isFreed;
     const isGrowingSoon = boss.growIn > 0 && boss.growIn < 1.0 && !isAsleep && !isFreed;
 
-    // Smooth eye openness, focused squint, and mouth gulp for unmistakable silhouettes per mood.
+    // Smooth eye openness, focused squint, and mouth opening (wide for drinking/blast/bare, nearly shut otherwise).
     const wantOpen = isAsleep
       ? 0
       : isReeling
@@ -260,22 +284,13 @@ export class Still implements Part {
               : 0.9;
     const wantSquint =
       isReeling || this.flinch > 0.35 ? 0.85 : isAimShot ? 0.55 + 0.3 * wind : isComet ? 0.35 : 0;
-    const wantMouth = isDrinking
-      ? 1.45
-      : isBlast || boss.isBare
-        ? 1.35 + 0.2 * Math.sin(time * 18)
-        : isFreed
-          ? 0.52
-          : isAsleep
-            ? 0.25
-            : isAimShot
-              ? 0.18
-              : 0.35;
+    const wantMouth = isDrinking ? 1.0 : isBlast || boss.isBare ? 1.05 : isFreed ? 0.28 : 0.06;
 
     const ease = 1 - Math.exp(-9 * dt);
     this.open += (wantOpen - this.open) * ease;
     this.squint += (wantSquint - this.squint) * ease;
     this.mouthOpen += (wantMouth - this.mouthOpen) * ease;
+    this.handLift += ((boss.rings.length > 0 && !isFreed ? 1 : 0) - this.handLift) * (1 - Math.exp(-6 * dt));
 
     // Shiver before the rings reverse direction, or tremble on hit/reel.
     const shiver = (isTurningSoon ? 0.045 * (1 - boss.turnIn / 1.2) : 0) + (isReeling ? 0.035 : 0);
@@ -294,17 +309,16 @@ export class Still implements Part {
     const pupilScale = isFreed || isDrinking ? 1.18 : isAimShot && boss.isLocked ? 0.72 : 0.95;
     this.pupilMesh.scale.setScalar(pupilScale);
 
-    // Stolen colour swirls in the iris and through the body's porcelain cracks (less with each wound).
+    // Stolen colours swirl in the iris and through the body's porcelain cracks, brightening as it fills up.
     const at = (time * (isDrinking ? 4.8 : isComet ? 1.8 : 0.42)) % TINTS.length;
     const low = Math.floor(at);
     this.irisMat.color
       .set(TINT_COLORS[TINTS[low]!])
       .lerp(this.nextTint.set(TINT_COLORS[TINTS[(low + 1) % TINTS.length]!]), at - low);
     if (isComet) this.irisMat.color.lerp(this.cometTint, 0.75);
-    this.skinUniforms.uStillSwirl.value.copy(this.irisMat.color);
     this.irisMat.color.lerp(this.idleIris, clamp(1 - boss.full, 0, 1) * (isFreed ? 0.25 : 0.85));
-    this.skinUniforms.uStillFull.value = isFreed ? 0.22 : boss.full;
-    this.skinUniforms.uStillBare.value = boss.isBare || isBlast ? 1 : isDrinking ? 0.55 : isFreed ? 0.3 : 0;
+    this.skinUniforms.uStillFull.value = isFreed ? 0.18 : boss.full;
+    this.skinUniforms.uStillComet.value = isComet ? 1 : 0;
 
     // Expressive body squash/stretch: heavy sleep breath, wide inhale gulp, lean-in aim, puff for motes, hit wince.
     const breath = 1 + (isAsleep ? 0.036 : 0.022) * Math.sin(time * (isAsleep ? 1.05 : 2.3));
@@ -325,26 +339,40 @@ export class Still implements Part {
       (isDrinking ? 0.14 * gulp : 0) +
       this.flinch * 0.22;
 
-    // Mouth and blazing heart: unmistakable when isBare or gulping for the big blast.
-    this.mouth.scale.set(1, clamp(this.mouthOpen, 0.22, 1.7), clamp(0.85 + this.mouthOpen * 0.28, 0.8, 1.35));
-    const heartPulse =
-      boss.isBare || isBlast
-        ? 1.28 + 0.22 * Math.sin(time * 22)
-        : isDrinking
-          ? 0.92
-          : isFreed
-            ? 0.85 + 0.08 * Math.sin(time * 4)
-            : 0.48;
-    this.heart.scale.setScalar(heartPulse);
+    // Real 3D mouth opening: dark cavity & recessed glowing heart appear only as the lips part.
+    const openFrac = clamp(this.mouthOpen, 0.05, 1.15);
+    const lipSpread = BOSS.r * 0.015 + openFrac * BOSS.r * 0.08;
+    this.upperLip.position.y = lipSpread;
+    this.lowerLip.position.y = -lipSpread;
+    this.upperLip.scale.y = 0.22 + openFrac * 0.68;
+    this.lowerLip.scale.y = 0.22 + openFrac * 0.68;
+    this.throat.scale.set(0.42, 0.14 + openFrac * 0.72, 0.82 + openFrac * 0.35);
+
+    const showHeart = openFrac > 0.2;
+    this.heart.visible = showHeart;
+    if (showHeart) {
+      const pulse =
+        boss.isBare || isBlast ? 1.05 + 0.18 * Math.sin(time * 22) : 0.72 + 0.08 * Math.sin(time * 6);
+      this.heart.scale.setScalar(clamp((openFrac - 0.18) * 1.15, 0.25, 1.15) * pulse);
+      this.heart.position.x = -BOSS.r * 0.04 + (boss.isBare || isBlast ? BOSS.r * 0.05 : 0);
+    }
 
     // Ear perks up in wonder/listening, pins back on wince/worry.
     this.ear.rotation.z = -0.18 + (isFreed || isDrinking ? 0.18 : 0) - this.flinch * 0.35 - this.worry * 0.16;
     this.ear.rotation.y = 0.42 + Math.sin(time * (isAsleep ? 1.05 : 2.5)) * 0.06;
 
-    // Folded hand breathes gently, tenses when locked, recoils on hit.
-    this.hand.position.y =
-      16 + (isAsleep ? 3 * Math.sin(time * 1.05) : 0) + (boss.isLocked ? 6 : 0) + this.flinch * 14;
-    this.hand.rotation.z =
-      this.flinch * 0.24 - (boss.isLocked ? 0.08 : 0) + (isFreed ? 0.06 * Math.sin(time * 2.1) : 0);
+    // Folded hand rests on the floor when bare, and leans warmly on top of the inner ring rim when rings are up.
+    const restY = 16 + this.handLift * 34;
+    const restZ = BOSS.r * (0.92 + this.handLift * 0.12);
+    this.hand.position.set(
+      BOSS.r * (0.36 + this.handLift * 0.06),
+      restY + (isAsleep ? 3 * Math.sin(time * 1.05) : 0) + (boss.isLocked ? 5 : 0) + this.flinch * 12,
+      restZ,
+    );
+    this.hand.rotation.set(
+      this.handLift * 0.12,
+      -0.35,
+      this.flinch * 0.22 - (boss.isLocked ? 0.08 : 0) + (isFreed ? 0.06 * Math.sin(time * 2.1) : 0),
+    );
   }
 }
