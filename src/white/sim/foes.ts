@@ -233,4 +233,16 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
   splash(world, foe.x, foe.y, release * (0.65 + 0.55 * foe.full));
   world.top.spin = Math.min(1, world.top.spin + 0.1);
   tell(world, 'foe-burst', foe.x, foe.y);
+  // Catch the courier as it passes the twin stone ribs. Its hoard makes the top whole again.
+  if (foe.id === COURIER && Math.hypot(foe.x + 1080, foe.y - 1730) < 143 && world.top.down < 0) {
+    const { top } = world;
+    top.spin = 1;
+    if (top.blades.includes(false)) {
+      top.blades.fill(true);
+      world.loose.length = 0;
+      tell(world, 'blade-back', top.x, top.y, { n: top.blades.length });
+    }
+    // A second burst runs up the bank, waking the flowers and the little spectators.
+    splash(world, -1340, 1750, 380);
+  }
 }

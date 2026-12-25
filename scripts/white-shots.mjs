@@ -29,6 +29,7 @@ const SCENES = {
   slope: `put(180, 1850, 420, -260); paint(-200, 2250, 420); paint(0, 2020, 260); w.step(0.35, { x: 0.8, y: -0.6 })`,
   bowl: `paint(300, 1700, 380); paint(560, 1480, 260); put(760, 1560, 560, 0); w.step(0.9, {})`,
   duel: `paint(700, 1350, 330); put(900, 1420, 0, -300); w.step(0.75, { y: -1, shoot: true })`,
+  orchard: `paint(-1140, 1760, 480); put(-990, 1990, -180, -240); w.step(0.2, { y: -1 })`,
   meadow: `paint(-960, 1080, 520); put(-960, 1250, 100, -400); w.step(0.4, { y: -1 })`,
   reveal: `paint(200, 850, 460); put(80, 800, -60, -460); w.step(0.6, { y: -1 })`,
   asleep: `foesOff(); put(80, 790, 0, 0); w.step(0.3, {})`,
