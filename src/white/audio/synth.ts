@@ -32,7 +32,13 @@ export type VoiceKind =
   | 'wound'
   | 'freed'
   | 'courierFlee'
-  | 'courierBurst';
+  | 'courierBurst'
+  | 'launchFlight'
+  | 'cupLand'
+  | 'brookLoop'
+  | 'poppyPull'
+  | 'honeyGuard'
+  | 'fernCall';
 
 export const ALL_VOICES: readonly VoiceKind[] = [
   'ding',
@@ -62,6 +68,12 @@ export const ALL_VOICES: readonly VoiceKind[] = [
   'freed',
   'courierFlee',
   'courierBurst',
+  'launchFlight',
+  'cupLand',
+  'brookLoop',
+  'poppyPull',
+  'honeyGuard',
+  'fernCall',
 ];
 
 export interface VoiceOptions {
@@ -241,6 +253,78 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
         }
       }
       s = bloom;
+    } else if (kind === 'launchFlight') {
+      // 2.6 s flight: sleepy grunt (0-0.11s) -> crisp wrist flick (0.135s) -> long wind rush across the land.
+      let v = 0;
+      if (t < 0.14) {
+        const gEnv = Math.sin(Math.PI * clamp(t / 0.12, 0, 1));
+        const gruntF = 94 - 22 * (t / 0.14);
+        v += (Math.sin(TAU * gruntF * t) * 0.42 + Math.sin(TAU * gruntF * 2.02 * t) * 0.18) * gEnv;
+      }
+      const fdt = t - 0.115;
+      if (fdt >= 0 && fdt < 0.14) {
+        const snapF = 420 + 680 * Math.exp(-fdt * 38);
+        v += (Math.sin(TAU * snapF * fdt) * 0.55 + noise * 0.28) * env(fdt, 0.11, 0.002);
+      }
+      const wdt = t - 0.16;
+      if (wdt > 0) {
+        const wu = clamp(wdt / (dur - 0.18), 0, 1);
+        const arc = Math.sin(Math.PI * wu) ** 0.72;
+        lp += (noise - lp) * (0.06 + 0.22 * arc);
+        phase1 += (TAU * (210 + 190 * arc)) / rate;
+        phase2 += (TAU * (420 + 360 * arc)) / rate;
+        const tail = t > dur - 0.08 ? Math.max(0, (dur - t) / 0.08) : 1;
+        v += (lp * 0.52 + Math.sin(phase1) * 0.14 + Math.sin(phase2) * 0.06) * arc * tail;
+      }
+      s = v;
+    } else if (kind === 'cupLand') {
+      // A porcelain cup set down on a table: solid wooden thump + crisp ceramic ring + soft settle.
+      const thump = Math.sin(TAU * (138 - 58 * Math.min(1, t * 14)) * t) * env(t, 0.11, 0.002) * 0.52;
+      const ring =
+        (Math.sin(TAU * 1180 * t) * 0.36 +
+          Math.sin(TAU * 2460 * t) * 0.22 * Math.exp(-t * 9) +
+          Math.sin(TAU * 3890 * t) * 0.1 * Math.exp(-t * 16)) *
+        env(t, dur, 0.002);
+      const sdt = t - 0.072;
+      const settle =
+        sdt > 0
+          ? (Math.sin(TAU * 1340 * sdt) * 0.22 + Math.sin(TAU * 2690 * sdt) * 0.1) * env(sdt, 0.22, 0.002)
+          : 0;
+      s = thump + ring + settle;
+    } else if (kind === 'brookLoop') {
+      // Soft babbling porcelain brook: layered water shimmer with gentle droplet bubbles, seamless fade edges.
+      lp += (noise - lp) * (0.12 + 0.06 * Math.sin(TAU * 1.5 * t));
+      const hp = noise - lp;
+      const babble = 0.55 + 0.25 * Math.sin(TAU * 2.5 * t) + 0.2 * Math.sin(TAU * 4.0 * t + 1.1);
+      const drop =
+        Math.sin(TAU * (920 + 260 * Math.sin(TAU * 3.0 * t)) * t) *
+        Math.max(0, Math.sin(TAU * 5.5 * t)) ** 6 *
+        0.12;
+      const edge = Math.min(1, t / 0.05) * Math.min(1, (dur - t) / 0.05);
+      s = (lp * 0.42 * babble + hp * 0.09 + drop) * edge;
+    } else if (kind === 'poppyPull') {
+      // Resonant vase-like inhale hum for A4's Poppy Cup puller (-110).
+      const f = 310 + 250 * u * u;
+      phase1 += (TAU * f) / rate;
+      phase2 += (TAU * f * 1.5) / rate;
+      lp += (noise - lp) * (0.08 + 0.18 * u);
+      const shape = Math.sin(Math.PI * u) ** 0.7;
+      s = (Math.sin(phase1) * 0.4 + Math.sin(phase2) * 0.18 + lp * 0.32) * shape;
+    } else if (kind === 'honeyGuard') {
+      // Heavy hexagonal ceramic clank & golden bell for A4's Honeycomb guard (-116).
+      const clank =
+        (Math.sin(TAU * 262 * t) * 0.42 +
+          Math.sin(TAU * 524 * t) * 0.3 +
+          Math.sin(TAU * 786 * t) * 0.2 * Math.exp(-t * 8)) *
+        env(t, dur, 0.003);
+      lp += (noise - lp) * 0.4;
+      s = clank + lp * env(t, 0.06, 0.001) * 0.26;
+    } else if (kind === 'fernCall') {
+      // Mirrored two-tone reed whistle for A4's Fern Lake caller/skater pair (-123/-125).
+      const a = Math.sin(TAU * 740 * t) * env(t, 0.19, 0.006) * 0.42;
+      const dt2 = t - 0.14;
+      const b = dt2 > 0 ? Math.sin(TAU * 987.77 * dt2) * env(dt2, 0.24, 0.006) * 0.42 : 0;
+      s = a + b;
     } else if (kind === 'freed') {
       // The whole land's chord opening up: G major-9th porcelain bloom with detuned warmth and glass droplets.
       const notes = [196, 293.66, 392, 493.88, 587.33, 880, 1568] as const;
@@ -292,12 +376,20 @@ export function durationOf(kind: VoiceKind): number {
       return 0.34;
     case 'courierFlee':
       return 0.38;
+    case 'fernCall':
+      return 0.4;
     case 'glazeBurst':
     case 'hurt':
       return 0.42;
+    case 'honeyGuard':
+      return 0.44;
+    case 'poppyPull':
+      return 0.52;
     case 'warnShot':
     case 'warnMotes':
       return 0.55;
+    case 'cupLand':
+      return 0.62;
     case 'warnFan':
     case 'blast':
     case 'shedCollapse':
@@ -312,8 +404,12 @@ export function durationOf(kind: VoiceKind): number {
       return 1.32;
     case 'drink':
       return 1.65;
+    case 'brookLoop':
+      return 2.0;
     case 'freed':
       return 2.6;
+    case 'launchFlight':
+      return 2.62;
   }
 }
 
@@ -362,6 +458,10 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
       return 'slingshot';
     case 'stalk':
       return 'stalk';
+    case 'wall':
+      return event.size === 1 ? 'cupLand' : undefined;
+    case 'bloom':
+      return (event.size ?? 0) >= 300 ? 'ding' : undefined;
     case 'hurt':
     case 'topple':
       return 'hurt';
