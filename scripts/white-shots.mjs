@@ -24,6 +24,7 @@ if (!process.env.PLUCK_LOCKED && spawnSync('which', ['flock']).status === 0) {
 /** Each sets the stage with plain changes to the world, then plays on for a moment. Runs inside the page. */
 const SCENES = {
   title: `w.world.phase = 'title'; w.step(0.4, {})`,
+  flick: `w.launch(); w.step(0.22, {})`,
   flung: `w.launch(); w.step(1.3, {})`,
   start: `w.start(); w.step(0.1, {})`,
   shore: `w.start(); w.step(0.4, { x: 1, y: -0.6 })`,
