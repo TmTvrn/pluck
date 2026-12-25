@@ -4,15 +4,15 @@ import { clamp, tilingNoise } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { Tint } from '../model/index.ts';
 
-/** The five sleeping colours: rich underglaze pigments, never chalky or neon. */
+/** The five sleeping colours: rich underglaze pigments, distinct across the whole screen. */
 export const TINT_COLORS: Record<Tint, string> = {
   red: '#e81c2c',
   gold: '#f59200',
   green: '#0fa84c',
   blue: '#0d7ae8',
-  violet: '#7234e0',
+  violet: '#9d2be8',
 };
-export const PORCELAIN = '#f7f3ec';
+export const PORCELAIN = '#eee8df';
 export const MINT = '#1ec492';
 export const INK = '#241638';
 
@@ -220,23 +220,24 @@ const PORCELAIN_PATCH_LIGHTS = /* glsl */ `
   float glazeRich = clamp(max(uGlazeDepth, smoothstep(0.08, 0.35, glazeChroma)), 0.0, 1.0);
 
   // Warm light soaking through thin porcelain edges and the shadow terminator.
-  float glazeWrap = smoothstep(-0.35, 0.38, glazeNdotL) * (1.0 - smoothstep(0.05, 0.65, glazeNdotL));
+  float glazeWrap = smoothstep(-0.35, 0.36, glazeNdotL) * (1.0 - smoothstep(0.05, 0.62, glazeNdotL));
   float glazeBack = pow(clamp(dot(geometryViewDir, -glazeSun + geometryNormal * 0.45), 0.0, 1.0), 3.2);
-  vec3 glazeSubsurface = mix(vec3(1.0, 0.74, 0.52), diffuseColor.rgb * 1.25, glazeRich);
-  reflectedLight.directDiffuse += glazeSubsurface * (glazeWrap * 0.09 + glazeBack * 0.2) * uGlazeWarmth;
+  vec3 glazeSubsurface = mix(vec3(1.0, 0.76, 0.54), diffuseColor.rgb * 1.18, glazeRich);
+  reflectedLight.directDiffuse += glazeSubsurface * (glazeWrap * 0.065 + glazeBack * 0.16) * uGlazeWarmth;
 
-  // Cool lilac shade on the unlit side gives white-on-white clear sculptural depth.
-  float glazeShade = 1.0 - smoothstep(-0.15, 0.48, glazeNdotL);
-  reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.76, 0.77, 1.04), glazeShade * (0.62 - 0.22 * glazeRich));
+  // Cool lilac shade on blank porcelain; keep vivid colours true to their own hue without blue wash.
+  float glazeShade = 1.0 - smoothstep(-0.15, 0.45, glazeNdotL);
+  vec3 shadeTint = mix(vec3(0.76, 0.77, 1.04), vec3(0.92, 0.9, 1.0), glazeRich);
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), shadeTint, glazeShade * (0.58 - 0.34 * glazeRich));
 
-  // Rich underglaze deepens saturation; blank porcelain catches a pearly sheen without washing out colour.
+  // Rich underglaze deepens saturation; blank porcelain catches a pearly sheen without burning out.
   if (glazeRich > 0.25) {
     float luma = dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114));
-    reflectedLight.directDiffuse = mix(vec3(luma), reflectedLight.directDiffuse, 1.0 + 0.18 * glazeRich);
-    reflectedLight.indirectSpecular += vec3(0.95, 0.97, 1.0) * glazeFresnel * 0.14;
+    reflectedLight.directDiffuse = mix(vec3(luma), reflectedLight.directDiffuse, 1.0 + 0.16 * glazeRich);
+    reflectedLight.indirectSpecular += vec3(0.95, 0.96, 1.0) * glazeFresnel * 0.11;
   } else {
-    vec3 pearl = mix(vec3(0.92, 0.91, 1.04), vec3(1.02, 0.96, 0.89), smoothstep(-0.2, 0.6, glazeNdotL));
-    reflectedLight.indirectSpecular += pearl * glazeFresnel * 0.12;
+    vec3 pearl = mix(vec3(0.9, 0.89, 1.02), vec3(1.0, 0.95, 0.88), smoothstep(-0.2, 0.6, glazeNdotL));
+    reflectedLight.indirectSpecular += pearl * glazeFresnel * 0.09;
   }
 }
 `;
@@ -286,10 +287,10 @@ export function awake(color: THREE.ColorRepresentation): THREE.MeshPhysicalMater
   const { normal, detail } = glazeTextures();
   const material = new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.24,
+    roughness: 0.22,
     roughnessMap: detail,
     normalMap: normal,
-    normalScale: new THREE.Vector2(0.28, 0.28),
+    normalScale: new THREE.Vector2(0.24, 0.24),
     clearcoat: 1,
     clearcoatRoughness: 0.06,
     ior: 1.56,
@@ -312,10 +313,41 @@ export function broken(color: THREE.ColorRepresentation = '#fffaf0'): THREE.Mesh
   });
 }
 
-/** Lit from inside. `strength` above 1 blooms. */
+/** Lit from inside. `strength` above 1 blooms; keeps a saturated rim and warm-shifted core so orange never washes to pink. */
 export function glow(color: THREE.ColorRepresentation, strength = 1.6): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({
-    color: new THREE.Color(color).multiplyScalar(strength),
+  const material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(color),
     toneMapped: false,
+  });
+  return patchShader(material, {
+    name: 'white-glow',
+    uniforms: {
+      uGlowStrength: { value: strength },
+    },
+    vertex: {
+      after: {
+        common: 'varying vec3 vGlowNormal;\nvarying vec3 vGlowView;',
+        project_vertex: `
+  vec3 glowN = normal;
+  #ifdef USE_INSTANCING
+    glowN = mat3(instanceMatrix) * glowN;
+  #endif
+  vGlowNormal = normalize(normalMatrix * glowN);
+  vGlowView = normalize(-mvPosition.xyz);`,
+      },
+    },
+    fragment: {
+      after: {
+        common: 'varying vec3 vGlowNormal;\nvarying vec3 vGlowView;\nuniform float uGlowStrength;',
+        color_fragment: `
+  float glowCore = pow(clamp(abs(dot(normalize(vGlowNormal), normalize(vGlowView))), 0.0, 1.0), 1.5);
+  vec3 glowBase = diffuseColor.rgb;
+  // Shift warm hues toward golden-yellow at the core rather than pale pink; keep cool hues crisp.
+  float glowWarm = clamp(glowBase.r - glowBase.b, 0.0, 1.0);
+  vec3 glowHot = glowBase + vec3(0.18, 0.26 * glowWarm + 0.16 * (1.0 - glowWarm), 0.06 + 0.18 * (1.0 - glowWarm));
+  vec3 glowRim = glowBase * 0.92;
+  diffuseColor.rgb = mix(glowRim, glowHot, glowCore * 0.65) * mix(0.95, max(1.0, uGlowStrength), 0.35 + 0.65 * glowCore);`,
+      },
+    },
   });
 }
