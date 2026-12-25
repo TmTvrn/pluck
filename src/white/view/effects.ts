@@ -88,17 +88,50 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-/** Splash crown of paint + glossy glaze ripple instead of a flat see-through ring. */
+/** Rolling liquid glaze wave for colour blooms (with gleaming crest, iridescent rim, trailing wake ripples) and crisp splash crowns for impacts. */
 const CROWN_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform vec3 uColor;
 uniform float uAge;
 uniform float uSeed;
+uniform float uIsBloom;
 
 void main() {
   float r = length(vUv);
   if (r > 1.0) discard;
   float ang = atan(vUv.y, vUv.x);
+
+  if (uIsBloom > 0.5) {
+    // Organic rolling glaze wave front sweeping outward over the porcelain, with grass & flowers waking in its wake.
+    float swell =
+      0.045 * sin(ang * 7.0 + uSeed + uAge * 4.0) +
+      0.028 * cos(ang * 13.0 - uSeed * 1.6 - uAge * 6.0) +
+      0.016 * sin(ang * 21.0 + uSeed * 2.3);
+    float front = 0.86 + swell;
+
+    // Thick gleaming liquid wave crest + crisp leading lip that reads vividly on white porcelain.
+    float crest = smoothstep(front - 0.14, front - 0.015, r) * (1.0 - smoothstep(front - 0.005, front + 0.045, r));
+    float lip = smoothstep(front - 0.03, front + 0.005, r) * (1.0 - smoothstep(front + 0.005, front + 0.032, r));
+    // Soft glowing wake behind the crest where grass and poppies pop open.
+    float wake = smoothstep(front - 0.42, front - 0.08, r) * (1.0 - smoothstep(front - 0.04, front + 0.01, r)) * 0.42;
+    float ripple1 = smoothstep(front - 0.24, front - 0.19, r) * (1.0 - smoothstep(front - 0.18, front - 0.13, r)) * 0.46;
+    float ripple2 = smoothstep(front - 0.38, front - 0.34, r) * (1.0 - smoothstep(front - 0.33, front - 0.29, r)) * 0.26;
+    // Sparkling spray beads leaping ahead of the rolling wave.
+    float spray = smoothstep(0.88, 0.98, sin(ang * 29.0 + uSeed * 4.1) * 0.5 + 0.5)
+      * smoothstep(front + 0.01, front + 0.04, r) * (1.0 - smoothstep(front + 0.04, front + 0.09, r)) * 0.85;
+
+    float fade = smoothstep(0.0, 0.08, uAge) * (1.0 - uAge) * (1.0 - uAge * 0.3);
+    float alpha = clamp((crest * 0.92 + wake + ripple1 + ripple2 + spray) * fade, 0.0, 0.94);
+    if (alpha < 0.01) discard;
+
+    // Luminous sunlit foam crest with a warm golden-white highlight and saturated colour body.
+    vec3 col = mix(uColor * 1.08, vec3(1.0, 0.98, 0.9), clamp(lip * 0.78 + crest * 0.32, 0.0, 0.85));
+    col = mix(col, uColor * 0.65, smoothstep(front + 0.015, front + 0.042, r) * 0.45);
+    gl_FragColor = vec4(col, alpha);
+    #include <colorspace_fragment>
+    return;
+  }
+
   float teeth = 0.055 * sin(ang * 11.0 + uSeed) + 0.032 * cos(ang * 19.0 - uSeed * 1.7);
   float front = 0.88 + teeth;
   float crown = smoothstep(front - 0.16, front - 0.02, r) * (1.0 - smoothstep(front - 0.01, front + 0.04, r));
@@ -173,12 +206,14 @@ interface Piece {
   scale: THREE.Vector3;
   left: number;
   maxLeft: number;
+  heavy: boolean;
 }
 interface Wave {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   age: number;
   lasts: number;
   size: number;
+  isBloom: boolean;
 }
 
 export class Effects implements Part {
@@ -209,6 +244,7 @@ export class Effects implements Part {
         scale: new THREE.Vector3(1, 1, 1),
         left: 0,
         maxLeft: 1,
+        heavy: false,
       });
     }
 
@@ -221,6 +257,7 @@ export class Effects implements Part {
           uColor: { value: new THREE.Color('#fff') },
           uAge: { value: 1 },
           uSeed: { value: i * 2.17 },
+          uIsBloom: { value: 0 },
         },
         vertexShader: CROWN_VERTEX,
         fragmentShader: CROWN_FRAGMENT,
@@ -228,7 +265,7 @@ export class Effects implements Part {
       const mesh = new THREE.Mesh(waveGeo, material);
       mesh.visible = false;
       scene.add(mesh);
-      this.waves.push({ mesh, age: 1, lasts: 1, size: 1 });
+      this.waves.push({ mesh, age: 1, lasts: 1, size: 1, isBloom: false });
     }
 
     // Layered 3D roaring blast beam: wide horizontal torrent + volumetric cylindrical core.
@@ -263,8 +300,9 @@ export class Effects implements Part {
     this.chainTimer = Math.max(0, this.chainTimer - frame.dt);
     if (this.chainTimer <= 0) this.chain = 0;
 
-    for (const event of frame.events) this.react(event, frame.world.boss.way, frame.calm);
-    this.moveRubble(frame.dt);
+    const { top } = frame.world;
+    for (const event of frame.events) this.react(event, frame.world.boss.way, top, frame.calm);
+    this.moveRubble(frame.dt, top.x, top.y);
     this.moveWaves(frame.dt);
     this.showBeam(frame);
   }
@@ -272,6 +310,7 @@ export class Effects implements Part {
   private react(
     { type, x, y, size = 0.5, angle, tint: own }: GameEvent,
     ringWay: 1 | -1,
+    top: { x: number; y: number },
     calm: boolean,
   ): void {
     const scale = calm ? 0.5 : 1;
@@ -282,6 +321,7 @@ export class Effects implements Part {
       this.chainTimer = 2.4;
     }
     const chainBoost = 1 + this.chain * 0.14;
+    const awayHero = Math.atan2(y - top.y, x - top.x);
 
     if (type === 'arc-burst')
       this.burst(x, y, Math.round(28 * scale * chainBoost), 13, tint, angle, ringWay * 180);
@@ -293,8 +333,10 @@ export class Effects implements Part {
       this.burst(x, y, Math.round(64 * scale), 12, new THREE.Color('#ffd23e'));
     else if (type === 'arc-crack' || type === 'arc-hit')
       this.burst(x, y, Math.round(7 * scale), 6, tint, angle, ringWay * 90);
-    else if (type === 'foe-burst') this.burst(x, y, Math.round(44 * scale * chainBoost), 10.5, tint);
-    else if (type === 'foe-hit' || type === 'mote-burst') this.burst(x, y, Math.round(9 * scale), 5.5, tint);
+    else if (type === 'foe-burst')
+      this.burst(x, y, Math.round(36 * scale * chainBoost), 9.5, tint, awayHero, 0, true);
+    else if (type === 'foe-hit' || type === 'mote-burst')
+      this.burst(x, y, Math.round(8 * scale), 5.2, tint, awayHero, 0, true);
     else if (type === 'boss-hit') this.burst(x, y, Math.round(8 * scale * chainBoost), 7, tint);
     else if (type === 'boss-wound' || type === 'boss-freed')
       this.burst(x, y, Math.round(95 * scale), 15, tint);
@@ -303,7 +345,7 @@ export class Effects implements Part {
     else if (type === 'slingshot' || type === 'groove-in')
       this.burst(x, y, Math.round(8 * scale), 4.5, new THREE.Color(MINT), angle);
 
-    if (type === 'bloom') this.wave(x, y, size, 0.72, tint);
+    if (type === 'bloom') this.wave(x, y, size * 1.15, 0.82, tint, true);
     else if (type === 'boss-counter') this.wave(x, y, 420, 0.52, new THREE.Color('#ffd23e'));
     else if (type === 'ring-grow') this.wave(x, y, size + 90, 0.48, new THREE.Color('#ffae00'));
     else if (type === 'rings-turn') this.wave(x, y, 460, 0.45, new THREE.Color('#6fd400'));
@@ -320,6 +362,7 @@ export class Effects implements Part {
     color: THREE.Color,
     away?: number,
     tangentSpeed = 0,
+    lowAway = false,
   ): void {
     const tangX = away === undefined ? 0 : -Math.sin(away) * tangentSpeed;
     const tangZ = away === undefined ? 0 : Math.cos(away) * tangentSpeed;
@@ -327,39 +370,72 @@ export class Effects implements Part {
       const index = this.next;
       this.next = (this.next + 1) % PIECES;
       const piece = this.pieces[index]!;
-      const angle = away === undefined ? Math.random() * 6.28 : away + (Math.random() - 0.5) * 2.2;
-      const speed = 90 + Math.random() * 380;
-      const isBig = i < Math.max(3, count * 0.22);
-      const sz = size * (isBig ? 1.05 + Math.random() * 0.65 : 0.32 + Math.random() * 0.5);
+      const spread = lowAway ? 3.5 : 2.2;
+      const angle = away === undefined ? Math.random() * 6.28 : away + (Math.random() - 0.5) * spread;
+      const speed = lowAway ? 140 + Math.random() * 290 : 90 + Math.random() * 380;
+      const isBig = i < (lowAway ? Math.max(2, Math.round(count * 0.14)) : Math.max(3, count * 0.22));
+      const sz =
+        size *
+        (isBig
+          ? lowAway
+            ? 0.9 + Math.random() * 0.42
+            : 1.05 + Math.random() * 0.65
+          : 0.32 + Math.random() * 0.48);
 
-      piece.at.set(x + (Math.random() - 0.5) * 44, 14 + Math.random() * 30, y + (Math.random() - 0.5) * 44);
+      const spawnOut = lowAway ? 18 + Math.random() * 26 : 0;
+      piece.at.set(
+        x + Math.cos(angle) * spawnOut + (Math.random() - 0.5) * (lowAway ? 18 : 44),
+        lowAway ? 7 + Math.random() * 14 : 14 + Math.random() * 30,
+        y + Math.sin(angle) * spawnOut + (Math.random() - 0.5) * (lowAway ? 18 : 44),
+      );
       piece.speed.set(
         Math.cos(angle) * speed + tangX,
-        170 + Math.random() * 380,
+        lowAway ? (isBig ? 55 + Math.random() * 65 : 80 + Math.random() * 125) : 170 + Math.random() * 380,
         Math.sin(angle) * speed + tangZ,
       );
       piece.turn.set(4 + Math.random() * 7, 4 + Math.random() * 7, Math.random() * 6);
       piece.scale.set(sz * (0.9 + Math.random() * 0.55), sz, sz * (0.85 + Math.random() * 0.5));
-      piece.maxLeft = 1.6 + Math.random() * 1.5;
+      piece.heavy = lowAway && isBig;
+      piece.maxLeft = piece.heavy
+        ? 0.65 + Math.random() * 0.35
+        : lowAway
+          ? 1.15 + Math.random() * 0.75
+          : 1.6 + Math.random() * 1.5;
       piece.left = piece.maxLeft;
-      this.rubble.setColorAt(index, Math.random() < 0.35 ? new THREE.Color('#f5f0e7') : color);
+      const whiteShare = lowAway ? 0.2 : 0.35;
+      this.rubble.setColorAt(index, Math.random() < whiteShare ? new THREE.Color('#f5f0e7') : color);
     }
     this.rubble.instanceColor!.needsUpdate = true;
   }
 
-  private moveRubble(dt: number): void {
+  private moveRubble(dt: number, topX: number, topY: number): void {
     const { place, quat, euler, scaleVec } = this;
     for (let i = 0; i < this.pieces.length; i++) {
       const piece = this.pieces[i]!;
       piece.left -= dt;
       const shrink = piece.left > 0 ? clamp(piece.left * 3.2, 0, 1) : 0;
       if (shrink > 0) {
-        piece.speed.y -= 1350 * dt;
+        const grav = piece.heavy ? 2400 : 1350;
+        piece.speed.y -= grav * dt;
         piece.at.addScaledVector(piece.speed, dt);
+        // Keep shards clear and low around the hero so big ceramic pieces never obscure the spinning top.
+        const hx = piece.at.x - topX;
+        const hz = piece.at.z - topY;
+        const hDist = Math.hypot(hx, hz);
+        if (hDist < 84) {
+          piece.at.y = Math.min(piece.at.y, 10);
+          if (hDist > 0.1) {
+            const push = (84 - hDist) * 0.35;
+            piece.at.x += (hx / hDist) * push;
+            piece.at.z += (hz / hDist) * push;
+          }
+        }
         const floorY = piece.scale.y * 0.35;
         if (piece.at.y < floorY) {
           piece.at.y = floorY;
-          piece.speed.set(piece.speed.x * 0.62, Math.abs(piece.speed.y) * 0.34, piece.speed.z * 0.62);
+          const bounce = piece.heavy ? 0.12 : 0.34;
+          const drag = piece.heavy ? 0.48 : 0.62;
+          piece.speed.set(piece.speed.x * drag, Math.abs(piece.speed.y) * bounce, piece.speed.z * drag);
         }
         euler.set(piece.turn.x * piece.left, piece.turn.y * piece.left, piece.turn.z);
         quat.setFromEuler(euler);
@@ -373,13 +449,14 @@ export class Effects implements Part {
     this.rubble.instanceMatrix.needsUpdate = true;
   }
 
-  private wave(x: number, y: number, size: number, lasts: number, color: THREE.Color): void {
+  private wave(x: number, y: number, size: number, lasts: number, color: THREE.Color, isBloom = false): void {
     const wave = this.waves.reduce((oldest, each) =>
       each.age / each.lasts > oldest.age / oldest.lasts ? each : oldest,
     );
-    Object.assign(wave, { age: 0, lasts, size });
-    wave.mesh.position.set(x, 8, y);
+    Object.assign(wave, { age: 0, lasts, size, isBloom });
+    wave.mesh.position.set(x, isBloom ? 9 : 8, y);
     wave.mesh.material.uniforms.uColor!.value.copy(color);
+    wave.mesh.material.uniforms.uIsBloom!.value = isBloom ? 1 : 0;
   }
 
   private moveWaves(dt: number): void {
@@ -388,7 +465,8 @@ export class Effects implements Part {
       const t = wave.age / wave.lasts;
       wave.mesh.visible = t < 1;
       if (!wave.mesh.visible) continue;
-      const spread = wave.size * (1 - (1 - t) ** 3) + 6;
+      const ease = wave.isBloom ? 1 - (1 - t) ** 2.3 : 1 - (1 - t) ** 3;
+      const spread = wave.size * ease + 6;
       wave.mesh.scale.setScalar(spread);
       wave.mesh.material.uniforms.uAge!.value = t;
     }
