@@ -31,7 +31,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x * uSize.x, position.y, position.z * uSize.y, 1.);
 }`;
 
-/** Closing guide dashes while aiming; once locked, larger fewer bold chevrons with a dark keyline and light outer rim. */
+/** A wash that closes in while aiming; once locked, larger fewer bold chevrons with a dark keyline and light outer rim. */
 const LANE = /* glsl */ `
 varying vec2 vAt;
 uniform vec3 uColor;
@@ -43,11 +43,8 @@ void main() {
   float rail = mix(uHalf * ${WIDER.toFixed(1)}, uHalf, ease);
   float soft = fwidth(vAt.y) + .65;
 
-  // Crisp closing guide dashes while aiming (strong dark keyline for blank porcelain); gone once locked so lanes never look like train tracks.
-  float dash = smoothstep(.0, .08, abs(fract(vAt.x / 52. - uTime * 1.1) - .5) - .14);
-  float guide = (1. - isLocked) * (1. - smoothstep(3.5 - soft, 3.5 + soft, abs(across - rail))) * dash;
-  float guideDark = (1. - isLocked) * (1. - smoothstep(5.6, 7.6, abs(across - rail))) * dash;
-  float guideLight = (1. - isLocked) * (1. - smoothstep(7.4, 9.6, abs(across - rail))) * dash;
+  // While it aims, a soft wash that is densest at its edges closes in. Never two dark dashed lines: those make a railway.
+  float guide = (1. - isLocked) * smoothstep(rail - 26., rail, across) * (1. - smoothstep(rail - soft, rail + soft, across)) * .5;
 
   // Soft translucent tint showing the exact harm width once locked.
   float inside = 1. - smoothstep(rail - soft, rail + soft, across);
@@ -69,11 +66,11 @@ void main() {
 
   float isBlast = step(60., uHalf);
   float unlitAlpha = mix(.56, .8, isBlast);
-  float washAlpha = inside * mix(.07, mix(.16, mix(.24, .34, isBlast), uLock), isLocked);
+  float washAlpha = inside * mix(.15, mix(.16, mix(.24, .34, isBlast), uLock), isLocked);
   float chevAlpha = body * mix(.74, mix(unlitAlpha, 1., lit), isLocked);
   float keyStrength = mix(.78, mix(.82, .98, lit), isLocked);
-  float darkAlpha = max(guideDark * .88, max(0., darkMask - body) * keyStrength);
-  float lightAlpha = max(guideLight * .56, max(0., lightMask - darkMask) * keyStrength * .84);
+  float darkAlpha = max(0., darkMask - body) * keyStrength;
+  float lightAlpha = max(0., lightMask - darkMask) * keyStrength * .84;
   float alpha = max(max(guide, washAlpha), max(chevAlpha, max(darkAlpha, lightAlpha)));
 
   vec3 baseCol = mix(uColor * mix(.85, .74, isBlast), uColor, lit);

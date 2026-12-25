@@ -38,7 +38,11 @@ export type VoiceKind =
   | 'brookLoop'
   | 'poppyPull'
   | 'honeyGuard'
-  | 'fernCall';
+  | 'fernCall'
+  | 'ram'
+  | 'hollowWon'
+  | 'springUp'
+  | 'charged';
 
 export const ALL_VOICES: readonly VoiceKind[] = [
   'ding',
@@ -74,6 +78,10 @@ export const ALL_VOICES: readonly VoiceKind[] = [
   'poppyPull',
   'honeyGuard',
   'fernCall',
+  'ram',
+  'hollowWon',
+  'springUp',
+  'charged',
 ];
 
 export interface VoiceOptions {
@@ -325,6 +333,61 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
       const dt2 = t - 0.14;
       const b = dt2 > 0 ? Math.sin(TAU * 987.77 * dt2) * env(dt2, 0.24, 0.006) * 0.42 : 0;
       s = a + b;
+    } else if (kind === 'ram') {
+      // The heaviest hit you can deal: a crack, a kettledrum that falls through the floor, a struck bowl, then shards.
+      lp += (noise - lp) * (0.7 * Math.exp(-t * 22) + 0.08);
+      phase1 += (TAU * (44 + 130 * Math.exp(-t * 17))) / rate;
+      const drum = Math.sin(phase1) * env(t, 0.75, 0.002) * 0.95;
+      const crack = lp * env(t, 0.16, 0.001) * 0.9;
+      const bowl =
+        (Math.sin(TAU * 233 * t) * 0.3 +
+          Math.sin(TAU * 641 * t) * 0.2 * Math.exp(-t * 4) +
+          Math.sin(TAU * 1190 * t) * 0.12 * Math.exp(-t * 9)) *
+        env(t, dur, 0.003);
+      let shards = 0;
+      for (let k = 0; k < 7; k++) {
+        const dt = t - (0.13 + k * 0.062 + 0.011 * ((k * 5) % 3));
+        if (dt > 0) shards += Math.sin(TAU * (1320 + ((k * 7) % 5) * 330) * dt) * env(dt, 0.15, 0.002) * 0.13;
+      }
+      s = drum + crack + bowl + shards;
+    } else if (kind === 'hollowWon') {
+      // A little fanfare on glass: three steps up, the top note struck twice, and the chord left ringing.
+      const notes = [
+        [392, 0],
+        [493.88, 0.1],
+        [587.33, 0.2],
+        [783.99, 0.32],
+        [783.99, 0.46],
+        [987.77, 0.6],
+        [1174.66, 0.6],
+        [392, 0.6],
+      ] as const;
+      let tune = 0;
+      for (const [f, at] of notes) {
+        const dt = t - at;
+        if (dt < 0) continue;
+        const ring = env(dt, at < 0.5 ? 0.42 : dur - at, 0.004);
+        tune +=
+          (Math.sin(TAU * f * dt) + 0.3 * Math.sin(TAU * f * 2.76 * dt) * Math.exp(-dt * 9)) * ring * 0.27;
+      }
+      s = tune;
+    } else if (kind === 'springUp') {
+      // Boing: a coil let go, wobbling as it dies away, and the wind of the flight over it.
+      const wobble = Math.sin(TAU * (11 - 4 * u) * t) * Math.exp(-t * 3.6);
+      phase1 += (TAU * (118 + 150 * Math.min(1, t * 7) + 96 * wobble)) / rate;
+      const coil = (Math.sin(phase1) * 0.6 + Math.sin(phase1 * 2.01) * 0.22) * env(t, 0.95, 0.003);
+      const arc = Math.sin(Math.PI * clamp((t - 0.05) / (dur - 0.05), 0, 1)) ** 0.8;
+      lp += (noise - lp) * (0.05 + 0.2 * arc);
+      phase2 += (TAU * (240 + 260 * arc)) / rate;
+      s = coil + (lp * 0.5 + Math.sin(phase2) * 0.09) * arc;
+    } else if (kind === 'charged') {
+      // Wound up: a quick climb into one clear, ready note.
+      phase1 += (TAU * (520 + 527 * Math.min(1, t / 0.09))) / rate;
+      const ready = Math.max(0, t - 0.08);
+      s =
+        Math.sin(phase1) * env(t, 0.2, 0.006) * 0.4 +
+        (Math.sin(TAU * 1046.5 * ready) * 0.5 + Math.sin(TAU * 1568 * ready) * 0.25) *
+          (ready > 0 ? env(ready, dur - 0.08, 0.004) : 0);
     } else if (kind === 'freed') {
       // The whole land's chord opening up: G major-9th porcelain bloom with detuned warmth and glass droplets.
       const notes = [196, 293.66, 392, 493.88, 587.33, 880, 1568] as const;
@@ -378,6 +441,14 @@ export function durationOf(kind: VoiceKind): number {
       return 0.38;
     case 'fernCall':
       return 0.4;
+    case 'charged':
+      return 0.45;
+    case 'ram':
+      return 1;
+    case 'hollowWon':
+      return 1.6;
+    case 'springUp':
+      return 1.7;
     case 'glazeBurst':
     case 'hurt':
       return 0.42;
@@ -471,13 +542,13 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'boss-lock':
       return 'lock';
     case 'spring':
-      return 'stalk';
+      return 'springUp';
     case 'hollow':
-      return 'freed';
+      return 'hollowWon';
     case 'charged':
-      return 'catch';
+      return 'charged';
     case 'ram':
-      return 'counter';
+      return 'ram';
     case 'boss-drink':
       return 'drink';
     case 'boss-blast':
@@ -525,6 +596,12 @@ export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
     case 'slingshot':
     case 'stalk':
       return 0.68;
+    case 'ram':
+      return 0.95;
+    case 'charged':
+      return 0.4;
+    case 'hollow':
+    case 'spring':
     case 'boss-drink':
     case 'boss-blast':
     case 'boss-wound':

@@ -9,3 +9,5 @@ releases/
 /captures/
 /kits/agent-kit/
 /kits/design-kit/
+# Copies in which other builders work.
+/.claude/worktrees/

@@ -19,15 +19,12 @@ interface Circle {
   /** How much of it is left standing. */
   left: number;
 }
-/** One stood round every hollow of the land, wherever those are, and two round the greatest. */
+/** One stood round every hollow of the land, wherever those are. The greatest still stands: one bold wall round the Still. */
 const HOLLOWS = LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380);
 const GREATEST = Math.max(...HOLLOWS.map(({ r }) => r));
 const CIRCLES: readonly Circle[] = HOLLOWS.flatMap(({ ax: x, ay: y, r }): Circle[] =>
   r === GREATEST
-    ? [
-        { x, y, r: r + 125, tall: 96, thick: 84, left: 0.8 },
-        { x, y, r: r + 300, tall: 150, thick: 96, left: 0.6 },
-      ]
+    ? [{ x, y, r: r + 170, tall: 138, thick: 150, left: 1 }]
     : [{ x, y, r: r + 130, tall: 84, thick: 66, left: 0.72 }],
 );
 /** Nearer than this to the floor and it could be taken for part of the game. */
@@ -48,6 +45,20 @@ const CUT: readonly (readonly [number, number])[] = [
   [0.36, 1],
   [0.46, 0.93],
   [0.5, 0.8],
+  [0.5, -0.7],
+];
+/** The wall round the Still is cut round, as its own rings are. */
+const ROUND: readonly (readonly [number, number])[] = [
+  [-0.5, -0.7],
+  [-0.5, 0.42],
+  [-0.46, 0.62],
+  [-0.36, 0.8],
+  [-0.22, 0.92],
+  [0.02, 0.98],
+  [0.2, 0.95],
+  [0.36, 0.82],
+  [0.46, 0.64],
+  [0.5, 0.42],
   [0.5, -0.7],
 ];
 /** The strip of the cut that holds the bright inlay. */
@@ -80,6 +91,9 @@ export class Relics implements Part {
 export const isInTitle = (x: number, y: number): boolean =>
   y > 250 && y < 2100 && Math.abs(x + y * 0.086) < 210;
 
+/** Round the Still only its own wall stands: many small things behind a fight are noise. */
+const isAtStill = (x: number, y: number): boolean => Math.hypot(x, y) < GREATEST + 520 && y < 420;
+
 /** Toward the player the picture stays open: nothing stands where it would hide the floor behind it. */
 const isInFront = (x: number, y: number): boolean =>
   isInTitle(x, y) ||
@@ -96,9 +110,10 @@ function buildStones(
   const inlay: number[] = [];
   const index: number[] = [];
   const faces: number[] = [];
+  const isWhole = circle.left === 1;
   for (let at = random() * 0.3; at < TAU;) {
-    const long = (170 + random() * 400) / circle.r;
-    const next = at + long + (12 + random() * 60) / circle.r;
+    const long = (isWhole ? 330 : 170 + random() * 400) / circle.r;
+    const next = at + long + (isWhole ? 9 : 12 + random() * 60) / circle.r;
     const isLeft = random() < circle.left;
     if (isLeft) {
       const points = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map((share) => {
@@ -114,7 +129,7 @@ function buildStones(
       );
       const isOpen = !points.some(({ x, y }) => isInFront(x, y) || isInBrook(x, y, circle.thick / 2 + 10));
       if (isClear && isAlone && isOpen) {
-        const tall = circle.tall * (0.7 + random() * 0.6);
+        const tall = circle.tall * (isWhole ? 0.94 + random() * 0.12 : 0.7 + random() * 0.6);
         addStone({ ...circle, tall }, at, long, random, { sides, inlay, index, faces });
         for (const [end, way] of [
           [points[0]!, -1],
@@ -147,7 +162,7 @@ function buildStones(
 
 /** One length of a circle: smooth along itself, crisp across, and snapped unevenly at both ends. */
 function addStone(
-  { x: cx, y: cy, r, tall, thick }: Circle,
+  { x: cx, y: cy, r, tall, thick, left }: Circle,
   from: number,
   long: number,
   random: () => number,
@@ -158,19 +173,23 @@ function addStone(
   const [mx, my] = [cx + Math.cos(middle) * r, cy + Math.sin(middle) * r];
   const ground = heightAt(mx, my);
   // Settled into the ground, each in its own way.
-  const lean = (random() - 0.5) * 0.24;
-  const dip = (random() - 0.5) * 0.3;
+  const settled = left === 1 ? 0.12 : 1;
+  const cut = left === 1 ? ROUND : CUT;
+  const lean = (random() - 0.5) * 0.24 * settled;
+  const dip = (random() - 0.5) * 0.3 * settled;
   // Whole at one end, worn down like a tusk at the other.
   const worn = random() < 0.5 ? 1 : 0;
-  const wear = 0.25 + random() * 0.5;
+  const wear = (0.25 + random() * 0.5) * settled;
   const swell = random() * TAU;
   // A slanting break with a few chips in it, not a torn edge.
   const ragged = [0, 1].map(() => {
-    const [slant, slope] = [(random() - 0.5) * 40, (random() - 0.4) * 34];
-    return CUT.map(([across, up]) => 14 + across * slant + up * slope + (random() - 0.5) * 7);
+    const [slant, slope] = [(random() - 0.5) * 40 * settled, (random() - 0.4) * 34 * settled];
+    return cut.map(
+      ([across, up]) => 14 * settled + across * slant + up * slope + (random() - 0.5) * 7 * settled,
+    );
   });
   const point = (step: number, slot: number): [number, number, number] => {
-    const [across, up] = CUT[slot]!;
+    const [across, up] = cut[slot]!;
     const share = step / steps;
     const nearEnd = Math.min(share, 1 - share) * steps;
     const jag = nearEnd < 1 ? ((1 - nearEnd) * ragged[share < 0.5 ? 0 : 1]![slot]!) / r : 0;
@@ -183,7 +202,7 @@ function addStone(
     const height = ground + up * reach + along * dip * 0.5 - across * thick * lean;
     return [cx + Math.cos(angle) * away, height, cy + Math.sin(angle) * away];
   };
-  for (let slot = 0; slot < CUT.length - 1; slot++) {
+  for (let slot = 0; slot < cut.length - 1; slot++) {
     const start = out.sides.length / 3;
     for (let step = 0; step <= steps; step++) {
       out.sides.push(...point(step, slot), ...point(step, slot + 1));
@@ -198,13 +217,13 @@ function addStone(
     [0, 1],
     [steps, -1],
   ] as const) {
-    const ring = CUT.map((_, slot) => point(step, slot));
+    const ring = cut.map((_, slot) => point(step, slot));
     const sum = ring.reduce<number[]>((total, each) => total.map((n, i) => n + each[i]!), [0, 0, 0]);
     const heart = sum.map((n) => n / ring.length);
     // The heart of the break is hollowed, like snapped china.
-    heart[0]! -= Math.sin(from) * inward * 16 * random();
-    heart[2]! += Math.cos(from) * inward * 16 * random();
-    for (let slot = 0; slot < CUT.length - 1; slot++) {
+    heart[0]! -= Math.sin(from) * inward * 16 * settled * random();
+    heart[2]! += Math.cos(from) * inward * 16 * settled * random();
+    for (let slot = 0; slot < cut.length - 1; slot++) {
       const pair = inward > 0 ? [ring[slot]!, ring[slot + 1]!] : [ring[slot + 1]!, ring[slot]!];
       out.faces.push(...heart, ...pair[0]!, ...pair[1]!);
     }
@@ -350,6 +369,7 @@ function plantCrystals(
   };
   for (const each of breaks) {
     if (each.y < from || each.y >= from + DEEP || random() < 0.25) continue;
+    if (isAtStill(each.x, each.y)) continue;
     const [x, y] = [each.x + Math.cos(each.angle) * 26, each.y + Math.sin(each.angle) * 26];
     if (isInFront(x, y)) continue;
     cluster(x, y, Math.min(150, each.tall * (0.8 + random() * 0.7)), 4 + Math.floor(random() * 4));
@@ -358,7 +378,7 @@ function plantCrystals(
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = from + random() * DEEP;
     const out = outside(x, y);
-    if (out < CLEAR + 20 || out > 250) continue;
+    if (out < CLEAR + 20 || out > 250 || isAtStill(x, y)) continue;
     if (GROOVES.some((groove) => Math.hypot(x - groove.x, y - groove.y) < groove.r + 90)) continue;
     cluster(x, y, isInFront(x, y) ? 14 + random() * 10 : 60 + random() * 90, 3 + Math.floor(random() * 4));
   }

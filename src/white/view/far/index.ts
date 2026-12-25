@@ -1,5 +1,4 @@
-// Broken porcelain ring arches perched right on the northern bank crests so you really see them in the fight,
-// never on the play floor and never hiding a threat. They wake with the land, last of all.
+// Broken porcelain ring arches beside the hidden route and the pass, never on the play floor and never hiding a threat. They wake with the land, last of all.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp } from '../../../math/index.ts';
@@ -25,17 +24,12 @@ export class Far implements Part {
 
   constructor(scene: THREE.Scene) {
     const tints = TINTS.map((t) => new THREE.Color(TINT_COLORS[t]));
-    // Sweeping broken porcelain ring segments resting atop the upper northern banks of the Still's hollow.
     // The last stones taper down to a short snapped tooth. Joints stay open to the sky.
     const joints = [-0.54, -0.18, 0.13, 0.39, 0.74, 1.05, 1.33, 1.6, 1.87, 2.05, 2.16];
     const archGeo = new RoundedBoxGeometry(1, 1, 1, 1, 0.075);
     const archMat = porcelain('#ffffff');
 
     const specs = [
-      // Left upper bank crest of the Still's hollow (clearly visible in fight, well outside the play floor).
-      { x: -860, z: -420, r: 220, rx: 0.24, ry: 0.65, rz: -0.26, tint: 4 },
-      // Right upper bank crest, broken at a complementary tilt.
-      { x: 880, z: -400, r: 210, rx: 0.28, ry: -0.68, rz: 0.32, tint: 3 },
       // Nested hoops on the outside bank mark the hidden route from the shore.
       { x: -1360, z: 1780, r: 196, rx: 0.25, ry: 1.06, rz: -0.44, tint: 0 },
       { x: -1380, z: 1750, r: 139, rx: 0.07, ry: 1.15, rz: 0.48, tint: 1 },

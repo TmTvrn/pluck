@@ -189,7 +189,10 @@ export class Sound {
           : event.type === 'catch' || event.type === 'drop'
             ? (event.n ?? 1)
             : world.chain;
-      this.playVoice(kind, chain, gainForEvent(event), now, event.size, event.type === 'boss-blast');
+      // The heart answers a ram as loudly as you struck it.
+      const level =
+        gainForEvent(event) * (event.type === 'ram' ? 0.55 + 0.45 * Math.min(1, (event.n ?? 12) / 12) : 1);
+      this.playVoice(kind, chain, level, now, event.size, event.type === 'boss-blast');
     }
   }
 
@@ -300,12 +303,20 @@ export class Sound {
       const speed = Math.hypot(top.vx, top.vy);
       const inGroove = top.groove >= 0;
       const grooveShare = inGroove ? clamp(speed / 800, 0, 1) : 0;
-      const targetHz = 120 + top.spin * 110 + (inGroove ? 120 + grooveShare * 210 : speed * 0.08);
+      // Whirling up to a ram whines higher; once loaded it trembles.
+      const wound = clamp(top.charge, 0, 1);
+      const tremble = top.charge > 1 ? 34 * Math.sin(time * 38) : 0;
+      const targetHz =
+        120 +
+        top.spin * 110 +
+        190 * wound * wound +
+        tremble +
+        (inGroove ? 120 + grooveShare * 210 : speed * 0.08);
       const targetLevel =
         preBlastHush || inFlight || phase !== 'play' || top.down >= 0
           ? 0
           : inGroove
-            ? 0.075 + grooveShare * 0.08
+            ? 0.075 + grooveShare * 0.08 + 0.03 * wound
             : clamp(speed / 1200, 0, 0.04);
       this.humOsc.frequency.setTargetAtTime(targetHz, now, 0.05);
       this.humGain.gain.setTargetAtTime(targetLevel, now, 0.05);
