@@ -62,12 +62,15 @@ void main() {
     * (1. - smoothstep(rail + 1.5, rail + 5.0, across));
   float lit = step(floor(phase) * step_, uLock * uReach * 1.08);
 
-  float washAlpha = inside * isLocked * mix(.12, .24, uLock);
-  float chevAlpha = body * mix(.38, mix(.32, 1., lit), isLocked);
-  float rimAlpha = max(guideRim * .45, (chevRim - body) * mix(.3, mix(.38, .82, lit), isLocked));
+  float isBlast = step(60., uHalf);
+  float unlitAlpha = mix(.48, .76, isBlast);
+  float washAlpha = inside * isLocked * mix(.14, mix(.24, .34, isBlast), uLock);
+  float chevAlpha = body * mix(.45, mix(unlitAlpha, 1., lit), isLocked);
+  float rimAlpha = max(guideRim * .45, (chevRim - body) * mix(.32, mix(.58, .88, lit), isLocked));
   float alpha = max(max(guide, washAlpha), max(chevAlpha, rimAlpha));
 
-  vec3 color = mix(uColor, vec3(1., .97, .88), body * isLocked * lit * .36);
+  vec3 baseCol = mix(uColor * mix(.85, .74, isBlast), uColor, lit);
+  vec3 color = mix(baseCol, vec3(1., .97, .88), body * isLocked * lit * .36);
   color = mix(color, uColor * .18, clamp(rimAlpha * 1.1, 0., .88));
   alpha *= smoothstep(uReach, uReach * .8, vAt.x) * smoothstep(0., 50., vAt.x);
   gl_FragColor = vec4(color, alpha * mix(.82, 1., isLocked));
