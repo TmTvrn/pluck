@@ -25,6 +25,7 @@ const SCENES = {
   three: `wound(2); park(-330, 500); until('swelling'); w.step(1.05, hold)`,
   bloom: `wound(2); park(-330, 500); until('open'); w.step(0.8, hold)`,
   torn: `wound(2); park(-330, 500); until('open'); w.step(0.4, hold); go({ x: -0.55, y: 0.83 }); w.step(0.2, { x: 0.55, y: -0.83, dash: true })`,
+  flung: `wound(2); park(-330, 500); until('open'); w.step(0.4, hold); go({ x: -0.55, y: 0.83 }); w.step(0.2, { x: 0.55, y: -0.83, dash: true }); w.step(0.32, hold)`,
   folding: `wound(1); park(-300, 480); until('folding'); w.step(0.72, hold)`,
   freed: `wound(2); park(-240, 400); w.world.boss.life = 1; until('open'); w.step(0.2, hold); w.world.shots.push({ id: 9999, kind: 'thrown', x: 0, y: 140, vx: 0, vy: -900, r: 13, life: 1, age: 0 }); w.step(4.2)`,
 };

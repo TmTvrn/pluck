@@ -6,6 +6,8 @@ import { INK, MINT, awake, porcelain } from '../../white/view/index.ts';
 import type { Flower } from '../sim/index.ts';
 
 const R = 84;
+/** The bed it sits in ends where the innermost petals are hinged. */
+const BED = 128;
 
 export class Heart implements Part {
   private readonly flower: Flower;
@@ -74,7 +76,7 @@ export class Heart implements Part {
     this.sprout.position.y = R * 0.9;
     this.whole.add(body, ...this.eyes, ...cheeks, this.mouth, this.sprout);
     this.whole.traverse((part) => (part.castShadow = part.receiveShadow = true));
-    scene.add(this.whole);
+    scene.add(this.whole, bed(), stamens());
   }
 
   update({ world, events, dt, time, calm }: Frame): void {
@@ -105,4 +107,58 @@ export class Heart implements Part {
     this.whole.position.y = R * 0.78 + this.height;
     this.sprout.rotation.z = 0.16 * Math.sin(time * 2.3) + this.squeeze * 0.9 * Math.sin(time * 34);
   }
+}
+
+/** What a flower holds in its middle: a low cushion, deep wine in the hollow and honey at the rim. */
+function bed(): THREE.Mesh {
+  const shape = new THREE.LatheGeometry(
+    [
+      [BED + 14, -4],
+      [BED + 10, 9],
+      [BED - 4, 19],
+      [BED - 22, 21],
+      [BED - 44, 14],
+      [60, 6],
+      [0.01, 5],
+    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    72,
+  );
+  const [honey, wine] = [new THREE.Color('#ffb21c'), new THREE.Color('#8e1450')];
+  const place = shape.getAttribute('position');
+  const colors: number[] = [];
+  for (let i = 0; i < place.count; i++) {
+    const out = Math.hypot(place.getX(i), place.getZ(i));
+    colors.push(
+      ...wine
+        .clone()
+        .lerp(honey, clamp((out - 78) / 34, 0, 1))
+        .toArray(),
+    );
+  }
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const clay = awake('#ffffff');
+  clay.vertexColors = true;
+  const mesh = new THREE.Mesh(shape, clay);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Two rows of golden beads on short stalks round the cushion. */
+function stamens(): THREE.InstancedMesh {
+  const rows = [
+    { many: 26, r: BED - 12, size: 7.5 },
+    { many: 20, r: BED - 34, size: 6 },
+  ];
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), awake('#ffd23a'), 46);
+  mesh.castShadow = mesh.receiveShadow = true;
+  let at = 0;
+  for (const { many, r, size } of rows)
+    for (let i = 0; i < many; i++) {
+      const angle = (i / many) * Math.PI * 2;
+      const tall = size * (1 + 0.25 * Math.sin(i * 2.4));
+      const place = new THREE.Matrix4().makeScale(size, tall, size);
+      place.setPosition(Math.cos(angle) * r, 20 + tall * 0.6, Math.sin(angle) * r);
+      mesh.setMatrixAt(at++, place);
+    }
+  return mesh;
 }

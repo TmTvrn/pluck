@@ -8,12 +8,24 @@ import type { Flower } from '../sim/index.ts';
 import { BUD, middleOf } from '../sim/index.ts';
 import { PETAL_GLSL, PETAL_NORMAL, petalGeometry } from './shape.ts';
 
+/** A petal torn off: whole, tumbling away. */
+interface Loose {
+  /** Seconds since it came off; below 0 it is on. */
+  since: number;
+  angle: number;
+  wasOn: boolean;
+}
 interface Drawn {
+  loose: Loose[];
   petals: THREE.InstancedMesh;
   state: THREE.InstancedBufferAttribute;
   marks: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 }
 const PLACE = new THREE.Matrix4();
+const STEP = new THREE.Matrix4();
+const TUMBLE = new THREE.Euler();
+/** How long a torn petal flies before it has shrunk away. */
+const FLIGHT = 1.35;
 
 export class Petals implements Part {
   private readonly flower: Flower;
@@ -47,7 +59,8 @@ export class Petals implements Part {
         mesh.frustumCulled = false;
         scene.add(mesh);
       }
-      return { petals, state, marks };
+      const loose = Array.from({ length: count }, () => ({ since: -1, angle: 0, wasOn: false }));
+      return { petals, state, marks, loose };
     });
   }
 
@@ -57,13 +70,42 @@ export class Petals implements Part {
     const isTense = mood === 'swelling' || (mood === 'folding' && since < BUD.tremble);
     const wanted = mood === 'swelling' ? Math.min(1, since / BUD.swell) : 0;
     this.swell += (wanted - this.swell) * (1 - Math.exp(-12 * dt));
-    this.drawn.forEach(({ petals, state, marks }, place) => {
+    this.drawn.forEach(({ petals, state, marks, loose }, place) => {
       const layer = flower.layers.find((each) => each.place === place);
-      petals.visible = layer !== undefined;
+      const color = COLORS[layer?.tint ?? 0]!;
+      let flying = 0;
+      loose.forEach((each, slot) => {
+        const petal = layer?.petals[slot];
+        const isOn = petal !== undefined && petal.life > 0;
+        // Only a petal that was struck off flies: one that goes with its whole layer is dealt with by the shards.
+        if (each.wasOn && petal && !isOn) Object.assign(each, { since: 0, angle: middleOf(layer!, slot) });
+        if (isOn) each.since = -1;
+        each.wasOn = isOn;
+        if (each.since < 0) return;
+        each.since += dt;
+        if (each.since > FLIGHT) each.since = -1;
+        else flying++;
+      });
+      petals.visible = layer !== undefined || flying > 0;
       marks.visible = layer !== undefined && mood === 'swelling' && !layer.isOpening;
+      loose.forEach((each, slot) => {
+        if (each.since < 0) {
+          if (!layer) petals.setMatrixAt(slot, HIDDEN);
+          return;
+        }
+        state.setXYZW(slot, 0.82, 1, 0, 1);
+        flyAway(place, slot, each, calm);
+        petals.setMatrixAt(slot, PLACE);
+        if (layer) petals.setColorAt(slot, color);
+      });
+      state.needsUpdate = petals.instanceMatrix.needsUpdate = true;
       if (!layer) return;
       const breath = 0.02 * Math.sin(time * 1.7 + place);
       layer.petals.forEach((petal, slot) => {
+        if (loose[slot]!.since >= 0) {
+          marks.setMatrixAt(slot, HIDDEN);
+          return;
+        }
         const shake = Math.exp(-petal.since * 9) * Math.sin(petal.since * 70) * 0.09;
         const tremble = isTense && !calm ? 0.022 * Math.sin(time * 58 + slot * 2.4) * (0.4 + since) : 0;
         const open = Math.max(0, layer.open + (layer.open < 0.5 ? breath : 0) + shake + tremble);
@@ -74,7 +116,7 @@ export class Petals implements Part {
         petals.setMatrixAt(slot, PLACE);
         PLACE.setPosition(0, 5, 0);
         marks.setMatrixAt(slot, petal.life > 0 ? PLACE : HIDDEN);
-        petals.setColorAt(slot, COLORS[layer.tint]!);
+        petals.setColorAt(slot, color);
       });
       state.needsUpdate = petals.instanceMatrix.needsUpdate = marks.instanceMatrix.needsUpdate = true;
       petals.instanceColor!.needsUpdate = true;
@@ -83,6 +125,20 @@ export class Petals implements Part {
       marks.material.uniforms.uLock!.value = since > BUD.swell - BUD.still ? 1 : 0;
     });
   }
+}
+/** Up and outward, turning over its own middle, and small at the end. */
+function flyAway(place: number, slot: number, { since: t, angle }: Loose, calm: boolean): void {
+  const { r, long } = BUD.layers[place]!;
+  const middle = r + long * 0.5;
+  const way = slot % 2 ? 1 : -1;
+  const turn = calm ? 0.35 : 1;
+  const size = 1 - Math.max(0, (t - 0.85) / (FLIGHT - 0.85)) ** 2;
+  PLACE.makeRotationY(-angle);
+  PLACE.multiply(STEP.makeTranslation(middle + 330 * t, 24 + 620 * t - 560 * t * t, way * 90 * t));
+  TUMBLE.set(way * 5.2 * t * turn, way * 2.4 * t * turn, 3.4 * t * turn);
+  PLACE.multiply(STEP.makeRotationFromEuler(TUMBLE));
+  PLACE.multiply(STEP.makeScale(size, size, size));
+  PLACE.multiply(STEP.makeTranslation(-middle, -24, 0));
 }
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 const COLORS = TINTS.map((tint) => new THREE.Color(TINT_COLORS[tint]));

@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { barOf, energyOf, paceOf, renderScore, renderTone } from '../../src/white/audio/music.ts';
+import type { Mode } from '../../src/white/audio/music.ts';
+import { Game } from '../../src/white/sim/index.ts';
+
+const MODES: readonly Mode[] = ['wander', 'fight'];
+
+test('every tuned note is one of the five of the hit chimes, or the C under one chord', () => {
+  for (const mode of MODES)
+    for (let bar = 0; bar < 16; bar++)
+      for (const { tone, pitch } of barOf(bar, 1, mode)) {
+        if (tone === 'kick' || tone === 'shaker' || tone === 'clack') continue;
+        const place = ((pitch % 12) + 12) % 12;
+        assert.ok([0, 2, 4, 7, 9].includes(place) || (tone !== 'glass' && place === 5), `${tone} ${pitch}`);
+      }
+});
+
+test('more is played the more there is going on, and the same bar is always the same', () => {
+  for (const mode of MODES) {
+    const counts = [0.1, 0.3, 0.5, 0.7, 0.8, 1].map((energy) => barOf(0, energy, mode).length);
+    for (let i = 1; i < counts.length; i++) assert.ok(counts[i]! > counts[i - 1]!, counts.join(' '));
+    assert.deepEqual(barOf(5, 0.4, mode), barOf(5, 0.4, mode));
+  }
+  assert.ok(paceOf(1, 'fight') > paceOf(0.76, 'fight') && paceOf(0.76, 'fight') > paceOf(0.6, 'wander'));
+});
+
+test('it follows the game: silent on the title, sparse on the shore, driving against the Still, hushed at its first breath', () => {
+  const { world } = new Game();
+  assert.ok(energyOf(world).energy < 0);
+  const game = new Game();
+  game.start();
+  const calm = energyOf(game.world);
+  assert.ok(calm.energy > 0 && calm.energy < 0.5 && calm.mode === 'wander');
+  Object.assign(game.world.top, { x: 0, y: 500 });
+  game.world.boss.mood = 'drinking';
+  assert.ok(energyOf(game.world).energy < 0);
+  game.world.boss.mood = 'awake';
+  const first = energyOf(game.world);
+  game.world.boss.wounds = 2;
+  const last = energyOf(game.world);
+  assert.ok(first.mode === 'fight' && first.energy > 0.7 && last.energy > first.energy);
+});
+
+test('no instrument clips or clicks, and the full band stays below full scale', () => {
+  for (const tone of ['marimba', 'glass', 'bass', 'kick', 'shaker', 'clack'] as const) {
+    const data = renderTone(tone, 16000);
+    assert.ok(data.every((x) => Number.isFinite(x) && Math.abs(x) < 1));
+    assert.ok(Math.abs(data[0]!) < 0.02 && Math.abs(data.at(-1)!) < 0.02, tone);
+  }
+  const all = renderScore([{ bars: 4, energy: 1, mode: 'fight' }], 16000);
+  let peak = 0;
+  for (const x of all) peak = Math.max(peak, Math.abs(x * 0.62));
+  assert.ok(peak > 0.2 && peak < 1, `${peak}`);
+});

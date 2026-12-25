@@ -2,6 +2,7 @@
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { GameEvent, Paint, World } from '../model/index.ts';
 import { BOUNDS, LAND, outside } from '../model/index.ts';
+import { Music } from './music.ts';
 import type { VoiceKind } from './synth.ts';
 import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
 
@@ -67,6 +68,7 @@ export class Sound {
   private snoreOsc?: OscillatorNode;
   private snoreGain?: GainNode;
   private brookGain?: GainNode;
+  private music?: Music;
   private activeUntil: number[] = [];
   private readonly cache = new Map<string, AudioBuffer[]>();
   private readonly pending: VoiceKind[] = [];
@@ -142,6 +144,8 @@ export class Sound {
     brookSrc.loop = true;
     brookSrc.connect(this.brookGain);
     brookSrc.start(context.currentTime);
+
+    this.music = new Music(context, this.duck);
   }
 
   /** Sets 0–1 master volume; safe to call before or after unlock(). */
@@ -165,6 +169,7 @@ export class Sound {
     this.warmCache(2);
     const now = this.context.currentTime;
     this.updateBeds(world, now);
+    this.music?.update(world);
     this.updateFoes(world, now);
 
     // Trigger the 2.6 s grunt -> wrist flick -> wind rush flight sound once when launch() begins.

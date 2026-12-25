@@ -1,6 +1,7 @@
 // What is left of older shields: broken circles of squared stone round every hollow, with crystals growing out of the
 // breaks. Pale and asleep on blank land; when the ground wakes, colour climbs up inside them. All of it off the play floor.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import { BOUNDS, GROOVES, LAND, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
@@ -49,7 +50,7 @@ const CUT: readonly (readonly [number, number])[] = [
 ];
 /** The wall round the Still is cut round, as its own rings are. */
 const ROUND: readonly (readonly [number, number])[] = [
-  [-0.5, -0.7],
+  [-0.5, -1.4],
   [-0.5, 0.42],
   [-0.46, 0.62],
   [-0.36, 0.8],
@@ -59,7 +60,7 @@ const ROUND: readonly (readonly [number, number])[] = [
   [0.36, 0.82],
   [0.46, 0.64],
   [0.5, 0.42],
-  [0.5, -0.7],
+  [0.5, -1.4],
 ];
 /** The strip of the cut that holds the bright inlay. */
 const INLAY = 4;
@@ -143,16 +144,18 @@ function buildStones(
 
   if (!index.length) return [];
 
-  const body = new THREE.BufferGeometry();
+  let body = new THREE.BufferGeometry();
   body.setAttribute('position', new THREE.Float32BufferAttribute(sides, 3));
   body.setAttribute('aInlay', new THREE.Float32BufferAttribute(inlay, 1));
   body.setIndex(index);
+  // A round wall is smooth across as well as along. The others are cut stone, crisp at every edge.
+  if (circle.left === 1) body = mergeVertices(body);
   body.computeVertexNormals();
-  body.setAttribute('uv', new THREE.Float32BufferAttribute(flatUv(sides), 2));
+  body.setAttribute('uv', new THREE.Float32BufferAttribute(flatUv(body.getAttribute('position').array), 2));
   const snapped = new THREE.BufferGeometry();
   snapped.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
   snapped.computeVertexNormals();
-  snapped.setAttribute('uv', new THREE.Float32BufferAttribute(flatUv(faces), 2));
+  snapped.setAttribute('uv', new THREE.Float32BufferAttribute(endUv(faces, circle), 2));
 
   return [new THREE.Mesh(body, glazed), new THREE.Mesh(snapped, snappedClay)].map((mesh) => {
     mesh.castShadow = mesh.receiveShadow = true;
@@ -199,7 +202,8 @@ function addStone(
       r + across * thick * (1 - 0.35 * wear * (1 - Math.abs(share - worn)) ** 2) + up * tall * lean;
     const far = Math.abs(share - worn);
     const reach = tall * (1 - wear * (1 - far) ** 2.2) + Math.sin(share * 9 + swell) * 2.5;
-    const height = ground + up * reach + along * dip * 0.5 - across * thick * lean;
+    const foot = left === 1 ? heightAt(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r) : ground;
+    const height = foot + up * reach + along * dip * 0.5 - across * thick * lean;
     return [cx + Math.cos(angle) * away, height, cy + Math.sin(angle) * away];
   };
   for (let slot = 0; slot < cut.length - 1; slot++) {
@@ -213,6 +217,7 @@ function addStone(
       out.index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
   }
+  // The ends, closed underneath as well: the ground may fall away there.
   for (const [step, inward] of [
     [0, 1],
     [steps, -1],
@@ -223,14 +228,23 @@ function addStone(
     // The heart of the break is hollowed, like snapped china.
     heart[0]! -= Math.sin(from) * inward * 16 * settled * random();
     heart[2]! += Math.cos(from) * inward * 16 * settled * random();
-    for (let slot = 0; slot < cut.length - 1; slot++) {
-      const pair = inward > 0 ? [ring[slot]!, ring[slot + 1]!] : [ring[slot + 1]!, ring[slot]!];
+    for (let slot = 0; slot < cut.length; slot++) {
+      const next = ring[(slot + 1) % cut.length]!;
+      const pair = inward > 0 ? [ring[slot]!, next] : [next, ring[slot]!];
       out.faces.push(...heart, ...pair[0]!, ...pair[1]!);
     }
   }
 }
 
-function flatUv(positions: readonly number[]): number[] {
+/** The ends of a stone are cut toward the middle of its circle. */
+function endUv(positions: readonly number[], { x, y }: Circle): number[] {
+  const uv: number[] = [];
+  for (let i = 0; i < positions.length; i += 3)
+    uv.push(Math.hypot(positions[i]! - x, positions[i + 2]! - y) / 230, positions[i + 1]! / 230);
+  return uv;
+}
+
+function flatUv(positions: ArrayLike<number>): number[] {
   const uv: number[] = [];
   for (let i = 0; i < positions.length; i += 3)
     uv.push(
