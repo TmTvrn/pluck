@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/white/sim/index.ts';
+import { Foes } from '../../src/white/view/foes.ts';
 import { Hero } from '../../src/white/view/hero.ts';
 import type { Frame } from '../../src/white/view/part.ts';
 
@@ -84,4 +85,43 @@ test('blade trails follow travel speed and remaining blades, with no streaks in 
   hero.update(frame);
   assert.equal(trails.visible, false);
   assert.equal(trails.geometry.drawRange.count, 0);
+});
+
+test('the long land draws only nearby thieves and restores every eye and spike on return', () => {
+  const { frame } = setup();
+  const scene = new THREE.Scene();
+  const foes = new Foes(scene);
+  const { lens, world } = frame;
+  lens.position.set(0, 500, 400);
+  lens.lookAt(0, 0, 0);
+  lens.updateMatrixWorld();
+  world.foes = Array.from({ length: 28 }, (_, i) => ({
+    ...world.foes[0]!,
+    id: -100 - i,
+    kind: i % 2 ? 'rival' : 'pod',
+    x: i,
+    y: 8000,
+  }));
+  const counts = () => scene.children.filter((o) => o instanceof THREE.InstancedMesh).map((o) => o.count);
+  foes.update(frame);
+  assert.deepEqual(counts(), [0, 0]);
+  assert.equal(scene.children.length, 2);
+  for (const foe of world.foes) foe.y = 0;
+  foes.update(frame);
+  assert.deepEqual(counts(), [56, 56]);
+  const groups = scene.children.filter((o) => o instanceof THREE.Group);
+  assert.equal(groups.length, 28);
+  lens.position.z += 8000;
+  lens.updateMatrixWorld();
+  foes.update(frame);
+  assert.deepEqual(counts(), [0, 0]);
+  assert.ok(groups.every((group) => !group.visible));
+  lens.position.z -= 8000;
+  lens.updateMatrixWorld();
+  foes.update(frame);
+  assert.ok(groups.every((group) => group.visible));
+  assert.deepEqual(counts(), [56, 56]);
+  world.foes = [];
+  foes.update(frame);
+  assert.equal(scene.children.length, 2);
 });
