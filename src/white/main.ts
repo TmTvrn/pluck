@@ -5,10 +5,9 @@ import { SLOWEST, SLOWS, STOPS, pulseRumble } from './feel.ts';
 import type { Intent, World } from './model/index.ts';
 import { NO_INTENT } from './model/index.ts';
 import { Game, TICK } from './sim/index.ts';
-import { Hands, Words } from './ui/index.ts';
+import { Hands, Words, preferences } from './ui/index.ts';
 import { View } from './view/index.ts';
 
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
 let game = new Game();
 let view = new View(canvas, game.world);
@@ -21,7 +20,7 @@ let stopped = 0;
 /** Seconds left of slow motion, and how long it was. */
 let slowed = 0;
 let slowedFor = 1;
-let isPaused = false;
+const settings = preferences(document.querySelector('#ui')!, sound, () => hands.release());
 
 function advance(dt: number, intent: Intent, isDrawn = true): void {
   stopped -= dt;
@@ -40,7 +39,7 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
     stopped = Math.max(stopped, STOPS[type] ?? 0);
     if ((SLOWS[type] ?? 0) > slowed) slowed = slowedFor = SLOWS[type]!;
   }
-  view.update(game.world, events, dt, calm.matches);
+  view.update(game.world, events, dt, settings.calm.checked);
   if (isDrawn) view.draw();
   sound.update(game.world, events);
   pulseRumble(events);
@@ -49,14 +48,14 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
 
 hands.onPress = () => {
   sound.unlock();
-  isPaused = false;
+  if (settings.panel.open) return;
   const { phase, phaseTime } = game.world;
   if (phase === 'title') game.start();
   else if (phase === 'won' && phaseTime > 3) location.reload();
 };
 hands.onKey = (code) => {
-  if (code === 'KeyM') sound.toggle();
-  if (code === 'KeyP' || code === 'Escape') isPaused = !isPaused;
+  if (code === 'KeyM') settings.mute();
+  if (code === 'KeyP' || code === 'Escape') settings.toggle();
 };
 addEventListener('resize', () => {
   view.resize();
@@ -71,7 +70,7 @@ else {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     const intent = hands.read();
-    if (!isPaused) advance(dt, intent);
+    if (!settings.panel.open) advance(dt, intent);
   };
   requestAnimationFrame(frame);
 }
@@ -84,6 +83,7 @@ declare global {
       readonly view: View;
       start(seed?: number): void;
       step(seconds: number, player?: Player, isDrawn?: boolean): void;
+      read(): Intent;
       draw(): void;
     };
   }
@@ -109,6 +109,7 @@ function installHook(): void {
         advance(1 / 60, { ...NO_INTENT, ...intent }, isDrawn);
       }
     },
+    read: () => hands.read(),
     draw: () => view.draw(),
   };
   advance(0, NO_INTENT);

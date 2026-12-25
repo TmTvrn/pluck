@@ -1,4 +1,5 @@
 // Hands: keyboard (arrows & WASD), gamepad, and touch thumbs. Taps shorter than a frame still count.
+import { mapped } from './options.ts';
 import type { Intent } from '../model/index.ts';
 
 const ARROWS: Record<string, readonly [number, number]> = {
@@ -19,6 +20,7 @@ export class Hands {
   private isDashing = false;
   private tappedShoot = false;
   private tappedHold = false;
+  private wasPadPause = false;
   private wasPadDash = false;
   private stickId = -1;
   private stickOrigin = { x: 0, y: 0 };
@@ -28,24 +30,23 @@ export class Hands {
 
   constructor() {
     addEventListener('keydown', (event) => {
+      if (event.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(event.code)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.code in ARROWS || event.code === 'Space') event.preventDefault();
+      const code = mapped(event.code);
+      if (!code) return;
+      if (code in ARROWS || code === 'Space') event.preventDefault();
       if (event.repeat) return;
-      this.held.add(event.code);
-      if (event.code === 'KeyZ' || event.code === 'Space') this.isDashing = true;
-      if (event.code === 'KeyC') this.tappedShoot = true;
-      if (event.code === 'KeyX') this.tappedHold = true;
-      if (['KeyZ', 'KeyX', 'KeyC', 'Space', 'Enter'].includes(event.code)) this.onPress();
-      else this.onKey(event.code);
+      this.held.add(code);
+      if (code === 'KeyZ' || code === 'Space') this.isDashing = true;
+      if (code === 'KeyC') this.tappedShoot = true;
+      if (code === 'KeyX') this.tappedHold = true;
+      if (['KeyZ', 'KeyX', 'KeyC', 'Space', 'Enter'].includes(code)) this.onPress();
+      else this.onKey(code);
     });
-    addEventListener('keyup', (event) => this.held.delete(event.code));
-    addEventListener('blur', () => {
-      this.held.clear();
-      this.touchMove = { x: 0, y: 0 };
-      this.touchShoot = this.touchHold = false;
-      this.stickId = -1;
-    });
+    addEventListener('keyup', (event) => this.held.delete(mapped(event.code)));
+    addEventListener('blur', () => this.release());
     addEventListener('pointerdown', (event) => {
+      if (event.target instanceof Element && event.target.closest('dialog,.pause')) return;
       this.onPress();
       if (event.pointerType === 'touch') this.startTouch(event);
     });
@@ -61,6 +62,14 @@ export class Hands {
     addEventListener('pointerup', endTouch);
     addEventListener('pointercancel', endTouch);
     this.mountTouchButtons();
+  }
+
+  release(): void {
+    this.held.clear();
+    this.spent();
+    this.touchMove = { x: 0, y: 0 };
+    this.touchShoot = this.touchHold = false;
+    this.stickId = -1;
   }
 
   private startTouch(event: PointerEvent): void {
@@ -134,6 +143,8 @@ export class Hands {
     if (pad) {
       const [px = 0, py = 0] = pad.axes;
       const pressed = (button: number): boolean => pad.buttons[button]?.pressed ?? false;
+      if (pressed(9) && !this.wasPadPause) this.onKey('KeyP');
+      this.wasPadPause = pressed(9);
       if (!x && !y) {
         if (Math.hypot(px, py) > 0.22) [x, y] = [px, py];
         else {
