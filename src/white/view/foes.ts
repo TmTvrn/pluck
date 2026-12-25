@@ -11,6 +11,7 @@ interface FoeVisual {
   group: THREE.Group;
   bellyUniforms: {
     uFoeFull: THREE.IUniform<number>;
+    uBounds: THREE.IUniform<THREE.Vector2>;
     uFoeTint: THREE.IUniform<THREE.Color>;
     uFoeDrink: THREE.IUniform<number>;
     uTime: THREE.IUniform<number>;
@@ -22,12 +23,16 @@ interface FoeVisual {
 }
 
 /** Porcelain belly that turns glassy and shows liquid stolen colour sloshing inside as `foe.full` rises. */
-function thiefBellyMaterial(): {
+function thiefBellyMaterial(
+  bottom: number,
+  height: number,
+): {
   material: THREE.MeshPhysicalMaterial;
   uniforms: FoeVisual['bellyUniforms'];
 } {
   const uniforms: FoeVisual['bellyUniforms'] = {
     uFoeFull: { value: 0 },
+    uBounds: { value: new THREE.Vector2(bottom, height) },
     uFoeTint: { value: new THREE.Color('#ff5a3d') },
     uFoeDrink: { value: 0 },
     uTime: TIME,
@@ -37,8 +42,8 @@ function thiefBellyMaterial(): {
     uniforms,
     vertex: {
       after: {
-        common: 'varying vec3 vFoeLocal;',
-        begin_vertex: 'vFoeLocal = position;',
+        common: 'varying vec3 vFoeLocal; uniform vec2 uBounds;',
+        begin_vertex: `vFoeLocal = vec3(position.x, (position.y - uBounds.x) / uBounds.y, position.z);`,
       },
     },
     fragment: {
@@ -51,19 +56,16 @@ uniform float uFoeDrink;
 uniform float uTime;`,
         color_fragment: `
   // Sloshing liquid fill level rises from bottom to top of the porcelain vessel as it drinks.
-  float slosh = sin(vFoeLocal.x * 0.11 + uTime * (4.2 + uFoeDrink * 5.0)) * 3.5 + cos(vFoeLocal.z * 0.1 - uTime * 3.6) * 2.5;
-  float normH = clamp((vFoeLocal.y + slosh) / 42.0, 0.0, 1.0);
-  float fillMask = smoothstep(normH - 0.14, normH + 0.08, uFoeFull * 1.12);
+  float slosh = sin(vFoeLocal.x * 0.11 + uTime * (4.2 + uFoeDrink * 5.0)) * 0.075 + cos(vFoeLocal.z * 0.1 - uTime * 3.6) * 0.055;
+  float normH = vFoeLocal.y + slosh * sin(vFoeLocal.y * 3.14159);
+  float fillMask = smoothstep(-0.065, 0.065, uFoeFull * 1.14 - 0.07 - normH);
   diffuseColor.rgb = mix(diffuseColor.rgb, uFoeTint, fillMask * 0.94);`,
         roughnessmap_fragment: `
   // Glassy wet polish where full of stolen colour so you want to pop it.
   roughnessFactor = mix(roughnessFactor, 0.14, uFoeFull * 0.85);`,
         emissivemap_fragment: `
-  float sloshE = sin(vFoeLocal.x * 0.11 + uTime * 4.2) * 3.5;
-  float normE = clamp((vFoeLocal.y + sloshE) / 42.0, 0.0, 1.0);
-  float fillE = smoothstep(normE - 0.12, normE + 0.08, uFoeFull * 1.12);
-  float meniscus = fillE * (1.0 - fillE) * 4.0;
-  totalEmissiveRadiance += uFoeTint * (fillE * 0.22 * uFoeFull + meniscus * (0.55 + 0.35 * uFoeDrink));`,
+  float meniscus = fillMask * (1.0 - fillMask) * 4.0;
+  totalEmissiveRadiance += uFoeTint * (fillMask * 0.22 * uFoeFull + meniscus * (0.55 + 0.35 * uFoeDrink));`,
       },
     },
   });
@@ -111,7 +113,7 @@ function makeSlurp(tint: THREE.Color): THREE.Mesh {
 
 export const FOE_BUILDERS: Record<Foe['kind'], FoeBuilder> = {
   rival(tint) {
-    const { material, uniforms } = thiefBellyMaterial();
+    const { material, uniforms } = thiefBellyMaterial(2, 42);
     uniforms.uFoeTint.value.copy(tint);
     const spinning = new THREE.Group();
     const belly = new THREE.Mesh(rivalGeo, material);
@@ -131,7 +133,7 @@ export const FOE_BUILDERS: Record<Foe['kind'], FoeBuilder> = {
     return { group, bellyUniforms: uniforms, belly, hot, slurp, spinRoot: spinning };
   },
   pod(tint) {
-    const { material, uniforms } = thiefBellyMaterial();
+    const { material, uniforms } = thiefBellyMaterial(-30, 60);
     uniforms.uFoeTint.value.copy(tint);
     const belly = new THREE.Mesh(podGeo, material);
     belly.position.y = 24;
@@ -150,9 +152,22 @@ export const FOE_BUILDERS: Record<Foe['kind'], FoeBuilder> = {
 };
 
 const MAX_SPIKES = 64;
+const ORCHARD_THIEF = -109;
+const leaf = new THREE.OctahedronGeometry(1);
+function sprout(group: THREE.Group): void {
+  const glaze = awake('#97d627');
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(leaf, glaze);
+    ear.position.set(side * 11, 51, 0);
+    ear.scale.set(8, 20, 4);
+    ear.rotation.z = -side * 0.65;
+    group.add(ear);
+  }
+}
 
 export class Foes implements Part {
   private readonly shown = new Map<number, FoeVisual>();
+  private readonly eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), awake(INK), MAX_SPIKES);
   private readonly spikes: THREE.InstancedMesh;
   private readonly scene: THREE.Scene;
   private readonly matrix = new THREE.Matrix4();
@@ -169,7 +184,9 @@ export class Foes implements Part {
     this.spikes.castShadow = true;
     this.spikes.frustumCulled = false;
     this.spikes.count = 0;
-    scene.add(this.spikes);
+    this.eyes.frustumCulled = false;
+    this.eyes.count = 0;
+    scene.add(this.spikes, this.eyes);
   }
 
   update({ world, time }: Frame): void {
@@ -180,19 +197,42 @@ export class Foes implements Part {
       }
 
     let spikeCount = 0;
+    let eyeCount = 0;
     for (const foe of world.foes) {
       let vis = this.shown.get(foe.id);
       if (!vis) {
         const tint = tintColor(foe.home.x, foe.home.y);
         const build = FOE_BUILDERS[foe.kind] ?? FOE_BUILDERS.rival;
         vis = build(tint);
+        if (foe.id === ORCHARD_THIEF) sprout(vis.group);
         this.shown.set(foe.id, vis);
         this.scene.add(vis.group);
       }
       this.pose(vis, foe, time);
 
+      // The eyes ride above the liquid and pinch shut with each long gulp.
+      vis.group.updateMatrixWorld(true);
+      const rival = foe.kind === 'rival';
+      const blink = Math.max(0, Math.cos(time * 3 + foe.id)) ** 38;
+      const aim = rival ? Math.atan2(world.top.y - foe.y, world.top.x - foe.x) : 0;
+      const puff = vis.belly.scale.x;
+      for (let side = -1; side <= 1 && eyeCount < MAX_SPIKES; side += 2) {
+        const angle = aim + side * (rival ? 0.58 : 0.7);
+        const reach = (rival ? 17 : 21) * puff;
+        this.pos.set(
+          Math.cos(angle) * reach,
+          (rival ? 0 : 24) + (rival ? 33 : 22) * vis.belly.scale.y,
+          Math.sin(angle) * reach,
+        );
+        this.euler.set(0, -aim, side * (foe.mood === 'warning' ? 0.55 : 0), 'YXZ');
+        this.quat.setFromEuler(this.euler);
+        this.scale.set(5, (foe.mood === 'dizzy' ? 2 : 8) * (1 - 0.85 * blink), 5);
+        this.local.compose(this.pos, this.quat, this.scale);
+        this.matrix.multiplyMatrices(vis.group.matrixWorld, this.local);
+        this.eyes.setMatrixAt(eyeCount++, this.matrix);
+      }
       if (foe.kind === 'rival' && vis.spinRoot && spikeCount + 4 <= MAX_SPIKES) {
-        vis.group.updateMatrixWorld(true);
+        this.scale.setScalar(1);
         for (let i = 0; i < 4; i++) {
           const angle = (i * Math.PI) / 2;
           this.pos.set(Math.cos(angle) * 32, 22, Math.sin(angle) * 32);
@@ -204,6 +244,8 @@ export class Foes implements Part {
         }
       }
     }
+    this.eyes.count = eyeCount;
+    this.eyes.instanceMatrix.needsUpdate = true;
     this.spikes.count = spikeCount;
     this.spikes.instanceMatrix.needsUpdate = true;
   }
