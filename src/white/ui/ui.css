@@ -287,3 +287,23 @@ body.touch .hints {
   border-inline: 5px solid currentColor;
   border-radius: 2px;
 }
+@media (max-height: 480px) and (min-width: 530px) {
+  dialog {
+    width: min(90vw, 500px);
+    max-height: calc(100dvh - 32px);
+    padding: 12px;
+  }
+  dialog h2 {
+    margin-bottom: 4px;
+  }
+  dialog label {
+    margin: 3px 0;
+  }
+  dialog section {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  dialog section button {
+    margin-top: 4px;
+    padding: 10px 4px;
+  }
+}
