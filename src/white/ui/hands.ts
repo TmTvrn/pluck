@@ -1,0 +1,164 @@
+// Hands: keyboard (arrows & WASD), gamepad, and touch thumbs. Taps shorter than a frame still count.
+import type { Intent } from '../model/index.ts';
+
+const ARROWS: Record<string, readonly [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  KeyA: [-1, 0],
+  KeyD: [1, 0],
+  KeyW: [0, -1],
+  KeyS: [0, 1],
+};
+
+export class Hands {
+  onPress: () => void = () => {};
+  onKey: (code: string) => void = () => {};
+  private readonly held = new Set<string>();
+  private isDashing = false;
+  private tappedShoot = false;
+  private tappedHold = false;
+  private wasPadDash = false;
+  private stickId = -1;
+  private stickOrigin = { x: 0, y: 0 };
+  private touchMove = { x: 0, y: 0 };
+  private touchShoot = false;
+  private touchHold = false;
+
+  constructor() {
+    addEventListener('keydown', (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code in ARROWS || event.code === 'Space') event.preventDefault();
+      if (event.repeat) return;
+      this.held.add(event.code);
+      if (event.code === 'KeyZ' || event.code === 'Space') this.isDashing = true;
+      if (event.code === 'KeyC') this.tappedShoot = true;
+      if (event.code === 'KeyX') this.tappedHold = true;
+      if (['KeyZ', 'KeyX', 'KeyC', 'Space', 'Enter'].includes(event.code)) this.onPress();
+      else this.onKey(event.code);
+    });
+    addEventListener('keyup', (event) => this.held.delete(event.code));
+    addEventListener('blur', () => {
+      this.held.clear();
+      this.touchMove = { x: 0, y: 0 };
+      this.touchShoot = this.touchHold = false;
+      this.stickId = -1;
+    });
+    addEventListener('pointerdown', (event) => {
+      this.onPress();
+      if (event.pointerType === 'touch') this.startTouch(event);
+    });
+    addEventListener('pointermove', (event) => {
+      if (event.pointerType === 'touch' && event.pointerId === this.stickId) this.moveStick(event);
+    });
+    const endTouch = (event: PointerEvent): void => {
+      if (event.pointerId === this.stickId) {
+        this.stickId = -1;
+        this.touchMove = { x: 0, y: 0 };
+      }
+    };
+    addEventListener('pointerup', endTouch);
+    addEventListener('pointercancel', endTouch);
+    this.mountTouchButtons();
+  }
+
+  private startTouch(event: PointerEvent): void {
+    document.body.classList.add('touch');
+    // Left half of the screen acts as a floating thumbstick.
+    if (event.clientX < innerWidth * 0.5 && this.stickId < 0) {
+      this.stickId = event.pointerId;
+      this.stickOrigin = { x: event.clientX, y: event.clientY };
+    }
+  }
+
+  private moveStick(event: PointerEvent): void {
+    const dx = event.clientX - this.stickOrigin.x;
+    const dy = event.clientY - this.stickOrigin.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 10) {
+      this.touchMove = { x: 0, y: 0 };
+      return;
+    }
+    const max = 48;
+    const mag = Math.min(1, dist / max);
+    this.touchMove = { x: (dx / dist) * mag, y: (dy / dist) * mag };
+  }
+
+  private mountTouchButtons(): void {
+    const ui = document.querySelector<HTMLElement>('#ui');
+    if (!ui) return;
+    const pad = document.createElement('div');
+    pad.className = 'touch-pad';
+    pad.innerHTML = `
+      <button type="button" class="touch-btn" data-act="shoot">Shoot</button>
+      <button type="button" class="touch-btn" data-act="hold">Catch</button>
+      <button type="button" class="touch-btn" data-act="dash">Dash</button>`;
+    ui.append(pad);
+    for (const btn of pad.querySelectorAll<HTMLButtonElement>('.touch-btn')) {
+      const act = btn.dataset.act;
+      btn.addEventListener('pointerdown', (event) => {
+        event.stopPropagation();
+        this.onPress();
+        if (act === 'shoot') {
+          this.touchShoot = true;
+          this.tappedShoot = true;
+        } else if (act === 'hold') {
+          this.touchHold = true;
+          this.tappedHold = true;
+        } else if (act === 'dash') {
+          this.isDashing = true;
+        }
+      });
+      const release = (): void => {
+        if (act === 'shoot') this.touchShoot = false;
+        if (act === 'hold') this.touchHold = false;
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
+    }
+  }
+
+  read(): Intent {
+    let x = this.touchMove.x;
+    let y = this.touchMove.y;
+    for (const code of this.held) {
+      x += ARROWS[code]?.[0] ?? 0;
+      y += ARROWS[code]?.[1] ?? 0;
+    }
+    let shoot = this.held.has('KeyC') || this.touchShoot || this.tappedShoot;
+    let hold = this.held.has('KeyX') || this.touchHold || this.tappedHold;
+    this.tappedShoot = false;
+    this.tappedHold = false;
+
+    const pad = navigator.getGamepads?.().find((each) => each?.connected);
+    if (pad) {
+      const [px = 0, py = 0] = pad.axes;
+      const pressed = (button: number): boolean => pad.buttons[button]?.pressed ?? false;
+      if (!x && !y) {
+        if (Math.hypot(px, py) > 0.22) [x, y] = [px, py];
+        else {
+          if (pressed(14)) x -= 1;
+          if (pressed(15)) x += 1;
+          if (pressed(12)) y -= 1;
+          if (pressed(13)) y += 1;
+        }
+      }
+      if (pressed(0) && !this.wasPadDash) {
+        this.isDashing = true;
+        this.onPress();
+      }
+      this.wasPadDash = pressed(0);
+      hold ||= pressed(2) || pressed(6);
+      shoot ||= pressed(1) || pressed(7);
+    }
+    const length = Math.max(1, Math.hypot(x, y));
+    return { x: x / length, y: y / length, shoot, hold, dash: this.isDashing };
+  }
+
+  /** The simulation has acted on the last dash. */
+  spent(): void {
+    this.isDashing = false;
+  }
+}

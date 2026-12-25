@@ -20,44 +20,147 @@ body {
   pointer-events: none;
   color: #3a2350;
   font:
-    400 clamp(15px, 1.5vw, 22px) / 1.5 Chango,
+    400 clamp(14px, 1.4vw, 20px) / 1.45 Chango,
     system-ui,
     sans-serif;
 }
 #ui > div {
   position: absolute;
   opacity: 0;
-  transition: opacity 0.6s;
+  transition: opacity 0.55s ease;
 }
 #ui > div.on {
   opacity: 1;
 }
 .title,
 .ending {
-  inset: auto 0 9%;
+  inset: auto 0 8%;
+  padding: 0 20px;
   text-align: center;
 }
 .title h1,
 .ending h2 {
   margin: 0;
-  font-size: clamp(64px, 13vw, 190px);
+  font-size: clamp(56px, 12vw, 176px);
   line-height: 1;
   font-weight: 400;
 }
-.title p b {
-  margin-left: 1.1em;
+.title p {
+  margin: 10px auto 0;
+  max-width: 92vw;
+}
+.title p b,
+.hints b {
+  margin-left: 0.9em;
   color: #0d7d5c;
   font-weight: 400;
 }
-.share {
-  top: 22px;
-  left: 50%;
-  width: min(340px, 50vw);
-  height: 12px;
-  translate: -50%;
-  border-radius: 9px;
+.title p b:first-child,
+.hints span:first-child b {
+  margin-left: 0;
+}
+.hints {
+  inset: auto 0 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  padding: 0 18px;
+  font-size: clamp(12px, 1.15vw, 15px);
+  color: #3a2350cc;
+}
+.hints span {
+  transition:
+    opacity 0.5s ease,
+    transform 0.5s ease;
+}
+.hints span.done {
+  opacity: 0;
+  transform: translateY(6px);
+}
+/* Delicate porcelain glaze medallion showing the land's waking colour instead of a boxy top bar. */
+.drop {
+  top: 18px;
+  right: 20px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   background:
-    linear-gradient(90deg, #ff2f3d, #ffab0f, #1fc75a, #1496f5, #8f4bf0) 0 /
-      calc(var(--share, 0) * min(340px, 50vw)) 100% no-repeat,
-    #fff9;
+    radial-gradient(circle at 38% 35%, #fffdf9 0 44%, #f0e8f4 45% 56%, transparent 57%),
+    conic-gradient(
+      from -90deg,
+      #ff3b48 0deg,
+      #ffab0f 72deg,
+      #1fc75a 144deg,
+      #1496f5 216deg,
+      #8f4bf0 288deg,
+      #ff3b48 360deg
+    );
+  mask: conic-gradient(from -90deg, #000 calc(var(--share, 0) * 1deg), #0003 0);
+  -webkit-mask: conic-gradient(from -90deg, #000 calc(var(--share, 0) * 1deg), #0003 0);
+  box-shadow: 0 2px 10px #3a235026;
+}
+/* Directional danger glow along the exact screen edge an attack is coming from. */
+.danger {
+  inset: 0;
+  transition: opacity 0.14s ease !important;
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--danger-color, #ff3545) calc(var(--d-left, 0) * 42%), transparent),
+      transparent 16%
+    ),
+    linear-gradient(
+      to left,
+      color-mix(in srgb, var(--danger-color, #ff3545) calc(var(--d-right, 0) * 42%), transparent),
+      transparent 16%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--danger-color, #ff3545) calc(var(--d-top, 0) * 42%), transparent),
+      transparent 18%
+    ),
+    linear-gradient(
+      to top,
+      color-mix(in srgb, var(--danger-color, #ff3545) calc(var(--d-bottom, 0) * 42%), transparent),
+      transparent 18%
+    );
+}
+.touch-pad {
+  display: none;
+  inset: auto 16px 20px auto;
+  gap: 10px;
+  pointer-events: auto;
+}
+body.touch .touch-pad {
+  display: flex;
+  opacity: 1;
+}
+.touch-btn {
+  appearance: none;
+  border: 2px solid #3a235033;
+  border-radius: 999px;
+  padding: 12px 16px;
+  background: #fff9f2cc;
+  color: #3a2350;
+  font: inherit;
+  font-size: 13px;
+  touch-action: none;
+}
+.touch-btn:active {
+  background: #0d7d5c;
+  color: #fff;
+}
+@media (max-height: 460px) {
+  .title,
+  .ending {
+    bottom: 5%;
+  }
+  .title h1,
+  .ending h2 {
+    font-size: clamp(44px, 11vw, 96px);
+  }
+  .hints {
+    bottom: 10px;
+  }
 }
