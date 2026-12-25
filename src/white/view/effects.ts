@@ -42,10 +42,10 @@ function shardGeometry(): THREE.BufferGeometry {
   shape.closePath();
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.44,
+    depth: 0.78,
     bevelEnabled: true,
-    bevelSize: 0.08,
-    bevelThickness: 0.08,
+    bevelSize: 0.11,
+    bevelThickness: 0.11,
     bevelSegments: 2,
   });
   geo.center();
@@ -78,12 +78,12 @@ function shardMaterial(): THREE.MeshPhysicalMaterial {
         common: 'varying vec3 vShardNorm;',
         roughnessmap_fragment: `
   // Top/bottom faces carry the wet glazed colour; broken vertical side walls show fresh bright raw bisque.
-  float rawEdge = 1.0 - smoothstep(0.32, 0.68, abs(vShardNorm.y));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.99, 0.97, 0.92), rawEdge * 0.88);
+  float rawEdge = 1.0 - smoothstep(0.28, 0.64, abs(vShardNorm.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.99, 0.97, 0.92), rawEdge * 0.92);
   roughnessFactor = mix(roughnessFactor, 0.86, rawEdge * 0.9);`,
         lights_fragment_end: `
   // Keep shadowed glazed faces luminous and clean so gold and green shards never turn muddy brown or olive.
-  float glazeFace = smoothstep(0.32, 0.68, abs(vShardNorm.y));
+  float glazeFace = smoothstep(0.28, 0.64, abs(vShardNorm.y));
   reflectedLight.indirectDiffuse += diffuseColor.rgb * glazeFace * 0.34;`,
       },
     },
@@ -97,13 +97,14 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-/** Rolling liquid glaze wave for colour blooms (with gleaming crest, iridescent rim, trailing wake ripples) and crisp splash crowns for impacts. */
+/** Rolling liquid glaze wave for colour blooms (with grand hollow-wake tsunami mode) and crisp splash crowns for impacts. */
 const CROWN_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform vec3 uColor;
 uniform float uAge;
 uniform float uSeed;
 uniform float uIsBloom;
+uniform float uGrand;
 
 void main() {
   float r = length(vUv);
@@ -111,31 +112,35 @@ void main() {
   float ang = atan(vUv.y, vUv.x);
 
   if (uIsBloom > 0.5) {
-    // Organic rolling glaze wave front sweeping outward over the porcelain, with grass & flowers waking in its wake.
+    // Organic rolling glaze wave front sweeping outward over the porcelain; grand hollow wakes roll taller, richer, and more luminous.
+    float amp = mix(1.0, 1.35, uGrand);
     float swell =
-      0.045 * sin(ang * 7.0 + uSeed + uAge * 4.0) +
-      0.028 * cos(ang * 13.0 - uSeed * 1.6 - uAge * 6.0) +
-      0.016 * sin(ang * 21.0 + uSeed * 2.3);
-    float front = 0.86 + swell;
+      (0.045 * sin(ang * 7.0 + uSeed + uAge * 4.2) +
+       0.028 * cos(ang * 13.0 - uSeed * 1.6 - uAge * 6.0) +
+       0.018 * sin(ang * 21.0 + uSeed * 2.3)) * amp;
+    float front = 0.85 + swell;
 
     // Thick gleaming liquid wave crest + crisp leading lip that reads vividly on white porcelain.
-    float crest = smoothstep(front - 0.14, front - 0.015, r) * (1.0 - smoothstep(front - 0.005, front + 0.045, r));
-    float lip = smoothstep(front - 0.03, front + 0.005, r) * (1.0 - smoothstep(front + 0.005, front + 0.032, r));
+    float crestW = mix(0.14, 0.21, uGrand);
+    float crest = smoothstep(front - crestW, front - 0.015, r) * (1.0 - smoothstep(front - 0.005, front + 0.052, r));
+    float lip = smoothstep(front - 0.036, front + 0.006, r) * (1.0 - smoothstep(front + 0.006, front + 0.038, r));
     // Soft glowing wake behind the crest where grass and poppies pop open.
-    float wake = smoothstep(front - 0.42, front - 0.08, r) * (1.0 - smoothstep(front - 0.04, front + 0.01, r)) * 0.42;
-    float ripple1 = smoothstep(front - 0.24, front - 0.19, r) * (1.0 - smoothstep(front - 0.18, front - 0.13, r)) * 0.46;
-    float ripple2 = smoothstep(front - 0.38, front - 0.34, r) * (1.0 - smoothstep(front - 0.33, front - 0.29, r)) * 0.26;
+    float wake = smoothstep(front - mix(0.42, 0.58, uGrand), front - 0.08, r) * (1.0 - smoothstep(front - 0.04, front + 0.01, r)) * mix(0.42, 0.58, uGrand);
+    float ripple1 = smoothstep(front - 0.24, front - 0.19, r) * (1.0 - smoothstep(front - 0.18, front - 0.13, r)) * mix(0.46, 0.62, uGrand);
+    float ripple2 = smoothstep(front - 0.38, front - 0.34, r) * (1.0 - smoothstep(front - 0.33, front - 0.29, r)) * mix(0.26, 0.44, uGrand);
+    float ripple3 = uGrand * smoothstep(front - 0.52, front - 0.48, r) * (1.0 - smoothstep(front - 0.47, front - 0.43, r)) * 0.32;
     // Sparkling spray beads leaping ahead of the rolling wave.
-    float spray = smoothstep(0.88, 0.98, sin(ang * 29.0 + uSeed * 4.1) * 0.5 + 0.5)
-      * smoothstep(front + 0.01, front + 0.04, r) * (1.0 - smoothstep(front + 0.04, front + 0.09, r)) * 0.85;
+    float spray = smoothstep(0.85, 0.97, sin(ang * 31.0 + uSeed * 4.1) * 0.5 + 0.5)
+      * smoothstep(front + 0.01, front + 0.045, r) * (1.0 - smoothstep(front + 0.045, front + 0.11, r)) * mix(0.85, 1.0, uGrand);
 
-    float fade = smoothstep(0.0, 0.08, uAge) * (1.0 - uAge) * (1.0 - uAge * 0.3);
-    float alpha = clamp((crest * 0.92 + wake + ripple1 + ripple2 + spray) * fade, 0.0, 0.94);
+    float fade = smoothstep(0.0, 0.07, uAge) * (1.0 - uAge) * (1.0 - uAge * mix(0.3, 0.18, uGrand));
+    float alpha = clamp((crest * 0.96 + wake + ripple1 + ripple2 + ripple3 + spray) * fade, 0.0, 0.96);
     if (alpha < 0.01) discard;
 
-    // Luminous sunlit foam crest with a warm golden-white highlight and saturated colour body.
-    vec3 col = mix(uColor * 1.08, vec3(1.0, 0.98, 0.9), clamp(lip * 0.78 + crest * 0.32, 0.0, 0.85));
-    col = mix(col, uColor * 0.65, smoothstep(front + 0.015, front + 0.042, r) * 0.45);
+    // Luminous sunlit foam crest with warm golden-white & iridescent sheen when a whole hollow wakes.
+    vec3 prism = mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.93, 0.72), uGrand * (0.5 + 0.5 * sin(ang * 5.0 + uAge * 9.0)));
+    vec3 col = mix(uColor * mix(1.08, 1.18, uGrand), prism, clamp(lip * 0.85 + crest * mix(0.32, 0.48, uGrand), 0.0, 0.9));
+    col = mix(col, uColor * 0.6, smoothstep(front + 0.016, front + 0.048, r) * 0.48);
     gl_FragColor = vec4(col, alpha);
     #include <colorspace_fragment>
     return;
@@ -215,6 +220,8 @@ interface Piece {
   turn: THREE.Vector3;
   scale: THREE.Vector3;
   color: THREE.Color;
+  restTiltX: number;
+  restTiltZ: number;
   left: number;
   maxLeft: number;
   hold: number;
@@ -229,6 +236,7 @@ interface Wave {
   lasts: number;
   size: number;
   isBloom: boolean;
+  isGrand: boolean;
 }
 
 export class Effects implements Part {
@@ -257,6 +265,8 @@ export class Effects implements Part {
         turn: new THREE.Vector3(),
         scale: new THREE.Vector3(1, 1, 1),
         color: new THREE.Color('#fff'),
+        restTiltX: 0.3,
+        restTiltZ: 0.25,
         left: 0,
         maxLeft: 1,
         hold: 0,
@@ -277,6 +287,7 @@ export class Effects implements Part {
           uAge: { value: 1 },
           uSeed: { value: i * 2.17 },
           uIsBloom: { value: 0 },
+          uGrand: { value: 0 },
         },
         vertexShader: CROWN_VERTEX,
         fragmentShader: CROWN_FRAGMENT,
@@ -284,7 +295,7 @@ export class Effects implements Part {
       const mesh = new THREE.Mesh(waveGeo, material);
       mesh.visible = false;
       scene.add(mesh);
-      this.waves.push({ mesh, age: 1, lasts: 1, size: 1, isBloom: false });
+      this.waves.push({ mesh, age: 1, lasts: 1, size: 1, isBloom: false, isGrand: false });
     }
 
     // Layered 3D roaring blast beam: wide horizontal torrent + volumetric cylindrical core.
@@ -350,9 +361,9 @@ export class Effects implements Part {
 
     // Ten big, heavy own-colour stoneware chunks for a broken arc (crack, beat, tip outward, bounce once & ring).
     if (type === 'arc-burst')
-      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 18.5, tint, angle, ringWay * 115, false, true);
+      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 17.5, tint, angle, ringWay * 120, false, true);
     else if (type === 'arc-shed')
-      this.burst(x, y, Math.max(2, Math.round(3 * scale)), 18, tint, angle, ringWay * 145, false, true);
+      this.burst(x, y, Math.max(2, Math.round(3 * scale)), 17, tint, angle, ringWay * 150, false, true);
     else if (type === 'comet-burst') this.burst(x, y, Math.round(10 * scale), 12, tint);
     else if (type === 'comet-hit')
       this.burst(x, y, Math.round(3 * scale), 6, new THREE.Color(TINT_COLORS.violet));
@@ -362,19 +373,26 @@ export class Effects implements Part {
       this.burst(x, y, Math.round(3 * scale), 6.2, tint, angle, ringWay * 70);
     else if (type === 'foe-burst')
       // Same weighty stoneware care for a thief that bursts: crack, beat, tip outward & low away from hero, bounce once & ring.
-      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 13.5, tint, awayHero, 0, true, true);
+      this.burst(x, y, Math.max(4, Math.round(10 * scale)), 13, tint, awayHero, 0, true, true);
     else if (type === 'foe-hit' || type === 'mote-burst')
       this.burst(x, y, Math.round(3 * scale), 5.5, tint, awayHero, 0, true);
     else if (type === 'boss-hit') this.burst(x, y, Math.round(4 * scale), 7, tint);
     else if (type === 'boss-wound' || type === 'boss-freed')
-      this.burst(x, y, Math.round(16 * scale), 16.5, tint, undefined, 0, false, true);
+      this.burst(x, y, Math.round(16 * scale), 16, tint, undefined, 0, false, true);
     else if (type === 'clash') this.burst(x, y, Math.round(4 * scale), 4.8, new THREE.Color('#ffd76a'));
     else if (type === 'shoot') this.burst(x, y, Math.round(2 * scale), 3.6, new THREE.Color(MINT), angle);
     else if (type === 'slingshot' || type === 'groove-in')
       this.burst(x, y, Math.round(4 * scale), 4.4, new THREE.Color(MINT), angle);
 
-    if (type === 'bloom') this.wave(x, y, size * 1.15, 0.82, tint, true);
-    else if (type === 'boss-counter') this.wave(x, y, 420, 0.52, new THREE.Color('#ffd23e'));
+    if (type === 'bloom') {
+      if (size >= 340) {
+        // Grand two-beat hollow-waking paint wave: primary rolling tsunami + echoing shimmer swell.
+        this.wave(x, y, size * 1.28, 1.25, tint, true, true, 0);
+        this.wave(x, y, size * 1.02, 1.05, tint, true, true, -0.22);
+      } else {
+        this.wave(x, y, size * 1.15, 0.82, tint, true);
+      }
+    } else if (type === 'boss-counter') this.wave(x, y, 420, 0.52, new THREE.Color('#ffd23e'));
     else if (type === 'ring-grow') this.wave(x, y, size + 90, 0.48, new THREE.Color('#ffae00'));
     else if (type === 'rings-turn') this.wave(x, y, 460, 0.45, new THREE.Color('#6fd400'));
     else if (type === 'hurt') this.wave(x, y, 155, 0.42, new THREE.Color('#ff3d3d'));
@@ -398,45 +416,56 @@ export class Effects implements Part {
     for (let i = 0; i < count; i++) {
       const index = this.allocPiece();
       const piece = this.pieces[index]!;
-      const spread = lowAway ? 3.2 : 1.95;
+      // Evenly distributed angular slots across a wider fan so settled chunks spread cleanly instead of piling into one blot.
+      const frac = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const spread = lowAway ? 3.6 : 2.85;
       const angle =
         away === undefined
-          ? (i / Math.max(1, count)) * 6.28 + (Math.random() - 0.5) * 0.4
-          : away + (Math.random() - 0.5) * spread;
-      const speed = weighty
-        ? lowAway
-          ? 115 + Math.random() * 140
-          : 110 + Math.random() * 135
-        : 100 + Math.random() * 210;
-      const sz = size * (weighty ? 0.86 + Math.random() * 0.38 : 0.45 + Math.random() * 0.42);
+          ? (i / Math.max(1, count)) * 6.28 + (Math.random() - 0.5) * 0.32
+          : away + frac * spread + (Math.random() - 0.5) * 0.28;
 
-      const spawnOut = weighty
-        ? lowAway
-          ? 16 + Math.random() * 18
-          : 10 + Math.random() * 16
-        : 6 + Math.random() * 12;
+      // Distinct size hierarchy (2 hero slabs, 4-5 medium wedges, 3 crisp smaller chips) + staggered radial landing tiers.
+      const tier = i % 3;
+      const sizeMult = weighty
+        ? i < 2
+          ? 1.24 + Math.random() * 0.28
+          : i < 6
+            ? 0.74 + Math.random() * 0.28
+            : 0.42 + Math.random() * 0.24
+        : 0.45 + Math.random() * 0.42;
+      const sz = size * sizeMult;
+
+      const tierSpeed = tier === 0 ? 115 : tier === 1 ? 205 : 295;
+      const speed = weighty ? tierSpeed + Math.random() * 60 : 100 + Math.random() * 210;
+
+      const spawnOut = weighty ? (lowAway ? 22 + tier * 14 : 16 + tier * 14) : 6 + Math.random() * 12;
       piece.at.set(
-        x + Math.cos(angle) * spawnOut + (Math.random() - 0.5) * 14,
+        x + Math.cos(angle) * spawnOut + (Math.random() - 0.5) * 16,
         weighty ? (lowAway ? 12 + Math.random() * 12 : 18 + Math.random() * 16) : 12 + Math.random() * 16,
-        y + Math.sin(angle) * spawnOut + (Math.random() - 0.5) * 14,
+        y + Math.sin(angle) * spawnOut + (Math.random() - 0.5) * 16,
       );
       piece.speed.set(
         Math.cos(angle) * speed + tangX,
-        weighty ? (lowAway ? 55 + Math.random() * 48 : 88 + Math.random() * 68) : 105 + Math.random() * 135,
+        weighty ? (lowAway ? 60 + Math.random() * 52 : 95 + Math.random() * 72) : 105 + Math.random() * 135,
         Math.sin(angle) * speed + tangZ,
       );
       // Initial outward tip orientation + slow weighty stoneware tumble.
-      piece.rot.set((Math.random() - 0.5) * 0.6, angle, (Math.random() - 0.5) * 0.6);
+      piece.rot.set((Math.random() - 0.5) * 0.7, angle, (Math.random() - 0.5) * 0.7);
       const tumble = weighty ? 1.5 + Math.random() * 1.9 : 3.5 + Math.random() * 4.5;
       piece.turn.set(
         Math.sin(angle) * tumble,
         (Math.random() - 0.5) * tumble * 0.7,
         -Math.cos(angle) * tumble,
       );
+      // Rest tilted slightly on the floor so the thick bright raw-bisque fracture edge always remains clearly visible.
+      const tiltSignX = Math.random() < 0.5 ? -1 : 1;
+      const tiltSignZ = Math.random() < 0.5 ? -1 : 1;
+      piece.restTiltX = tiltSignX * (0.28 + Math.random() * 0.2);
+      piece.restTiltZ = tiltSignZ * (0.22 + Math.random() * 0.18);
       piece.scale.set(
-        sz * (0.95 + Math.random() * 0.42),
-        sz * (weighty ? 1.15 : 1),
-        sz * (0.88 + Math.random() * 0.38),
+        sz * (0.9 + Math.random() * 0.45),
+        sz * (weighty ? 1.25 : 1.05),
+        sz * (0.82 + Math.random() * 0.38),
       );
       piece.color.copy(color);
       piece.heavy = weighty || lowAway;
@@ -502,6 +531,28 @@ export class Effects implements Part {
           piece.rot.addScaledVector(piece.turn, dt);
         }
 
+        // Keep settled/low chunks separated so big pieces never overlap into one flat jagged blot.
+        if (piece.bounces > 0) {
+          for (let j = i + 1; j < this.pieces.length; j++) {
+            const other = this.pieces[j]!;
+            if (other.left <= 0 || other.bounces === 0) continue;
+            const dx = piece.at.x - other.at.x;
+            const dz = piece.at.z - other.at.z;
+            const minSep = (piece.scale.x + other.scale.x) * 1.15;
+            const distSq = dx * dx + dz * dz;
+            if (distSq > 0.01 && distSq < minSep * minSep) {
+              const dist = Math.sqrt(distSq);
+              const push = (minSep - dist) * 0.25;
+              const nx = dx / dist;
+              const nz = dz / dist;
+              piece.at.x += nx * push;
+              piece.at.z += nz * push;
+              other.at.x -= nx * push;
+              other.at.z -= nz * push;
+            }
+          }
+        }
+
         // Always keep a clean clear halo around the hero so shards never hide the spinning top.
         const hx = piece.at.x - top.x;
         const hz = piece.at.z - top.y;
@@ -516,16 +567,16 @@ export class Effects implements Part {
           }
         }
 
-        const floorY = piece.scale.y * 0.32;
+        const floorY = piece.scale.y * 0.42;
         if (piece.at.y < floorY) {
           piece.at.y = floorY;
           if (piece.bounces === 0 && Math.abs(piece.speed.y) > 90) {
             // Single weighty stoneware bounce + subtle ceramic impact ring ripple.
             piece.bounces = 1;
             piece.speed.set(
-              piece.speed.x * 0.56,
+              piece.speed.x * 0.62,
               Math.abs(piece.speed.y) * (piece.heavy ? 0.25 : 0.28),
-              piece.speed.z * 0.56,
+              piece.speed.z * 0.62,
             );
             piece.turn.multiplyScalar(0.42);
             if (piece.ringOnLand) {
@@ -533,12 +584,12 @@ export class Effects implements Part {
               this.wave(piece.at.x, piece.at.z, 46, 0.28, piece.color);
             }
           } else {
-            // Dead settle flat on the porcelain floor.
+            // Settle at a slight tilted stoneware angle so the thick bright raw-bisque edge stays visible.
             piece.bounces = 2;
-            piece.speed.set(piece.speed.x * 0.22, 0, piece.speed.z * 0.22);
+            piece.speed.set(piece.speed.x * 0.24, 0, piece.speed.z * 0.24);
             piece.turn.multiplyScalar(0.1);
-            piece.rot.x *= 0.72;
-            piece.rot.z *= 0.72;
+            piece.rot.x += (piece.restTiltX - piece.rot.x) * 0.28;
+            piece.rot.z += (piece.restTiltZ - piece.rot.z) * 0.28;
           }
         }
         euler.set(piece.rot.x, piece.rot.y, piece.rot.z);
@@ -553,23 +604,37 @@ export class Effects implements Part {
     this.rubble.instanceMatrix.needsUpdate = true;
   }
 
-  private wave(x: number, y: number, size: number, lasts: number, color: THREE.Color, isBloom = false): void {
+  private wave(
+    x: number,
+    y: number,
+    size: number,
+    lasts: number,
+    color: THREE.Color,
+    isBloom = false,
+    isGrand = false,
+    startAge = 0,
+  ): void {
     const wave = this.waves.reduce((oldest, each) =>
       each.age / each.lasts > oldest.age / oldest.lasts ? each : oldest,
     );
-    Object.assign(wave, { age: 0, lasts, size, isBloom });
-    wave.mesh.position.set(x, isBloom ? 9 : 8, y);
+    Object.assign(wave, { age: startAge, lasts, size, isBloom, isGrand });
+    wave.mesh.position.set(x, isGrand ? 11 : isBloom ? 9 : 8, y);
     wave.mesh.material.uniforms.uColor!.value.copy(color);
     wave.mesh.material.uniforms.uIsBloom!.value = isBloom ? 1 : 0;
+    wave.mesh.material.uniforms.uGrand!.value = isGrand ? 1 : 0;
   }
 
   private moveWaves(dt: number): void {
     for (const wave of this.waves) {
       wave.age += dt;
+      if (wave.age < 0) {
+        wave.mesh.visible = false;
+        continue;
+      }
       const t = wave.age / wave.lasts;
       wave.mesh.visible = t < 1;
       if (!wave.mesh.visible) continue;
-      const ease = wave.isBloom ? 1 - (1 - t) ** 2.3 : 1 - (1 - t) ** 3;
+      const ease = wave.isGrand ? 1 - (1 - t) ** 2.1 : wave.isBloom ? 1 - (1 - t) ** 2.3 : 1 - (1 - t) ** 3;
       const spread = wave.size * ease + 6;
       wave.mesh.scale.setScalar(spread);
       wave.mesh.material.uniforms.uAge!.value = t;
