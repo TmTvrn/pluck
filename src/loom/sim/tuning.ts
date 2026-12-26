@@ -128,7 +128,7 @@ export const WEAVER = {
   yarn: 330,
   /** Stitches taken off by what you throw at it, by a bolt, a ram and a tickled foot, as a share of a coat. */
   thrown: 0.12,
-  bolt: 0.009,
+  bolt: 0.0075,
   ram: 0.26,
   tickle: 0.2,
   /** Left alone this long it knits again, this much of a coat a second. */
@@ -138,7 +138,10 @@ export const WEAVER = {
   bare: 4.4,
   /** What a hit is worth then, and what one is worth through a hole in the coat. */
   soft: { bolt: 1, thrown: 3, ram: 1.6 },
-  shut: { bolt: 0.34, thrown: 1, ram: 0.6 },
+  shut: { bolt: 0.34, thrown: 1.5, ram: 1 },
+  /** An unloaded arrow, or a dash, through a hole in the coat. A loaded one does as much as it is fast. */
+  poke: 5,
+  pokeAt: 700,
   /** The pins its threads are tied to stand on this circle. */
   pins: 640,
   many: 8,

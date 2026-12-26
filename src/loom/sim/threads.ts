@@ -316,7 +316,9 @@ function letGo(
   held.load = drawn;
   silkOf(world).flung.push({ thread, drawn, x: out[0], y: out[1], at: held.at });
   hum(world, thread, top.x, top.y, 0.5 + 0.5 * drawn);
-  tell(world, 'slingshot', top.x, top.y, { angle: way, size: isRam ? 1 : 0.35 + 0.6 * drawn });
+  // A loaded dash has said so itself.
+  if (!isDash || !isRam)
+    tell(world, 'slingshot', top.x, top.y, { angle: way, size: isRam ? 1 : 0.35 + 0.6 * drawn });
 }
 
 /** Somebody nearly in the line of the arrow: that is who you meant. */
