@@ -6,3 +6,6 @@ docs
 package-lock.json
 # Copied as is from agent-kit, so it can be compared with the original.
 tools/refresh-kits.mjs
+# Built and packed on demand.
+desktop/game
+desktop/release
