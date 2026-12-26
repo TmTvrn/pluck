@@ -104,6 +104,15 @@ export class Journey {
     return { charms, luck: luck + this.lands.indexOf(this.land), way, ...(from && { from }) };
   }
 
+  /** Whether this is the first time you stand before the creature of this land. Asked again, it no longer is. */
+  meets(): boolean {
+    const { book, land } = this;
+    if (book.saved.met.includes(land)) return false;
+    book.saved.met.push(land);
+    book.write();
+    return true;
+  }
+
   /** Keeps how far you are, so that you can stop at any moment. */
   keep(charms: readonly string[], from: Memento): void {
     this.book.find(charms);

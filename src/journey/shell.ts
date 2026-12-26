@@ -14,6 +14,7 @@ import type { Best, Kind } from './save.ts';
 import type { Settings } from './settings.ts';
 import type { Stage } from './stage.ts';
 import { recipe } from './stage.ts';
+import { freeing, isMeeting, meeting } from './story/index.ts';
 
 const landOf = (id: string) => PLACES.find(({ country }) => country.land.id === id)!.country.land;
 /** Charms you bring into a restless land, and to the creatures. */
@@ -25,6 +26,8 @@ export class Shell {
   /** A land is being made. */
   isBusy = false;
   isPaused = false;
+  /** Whether there are scenes at all. Tests and pictures can do without. */
+  tells = true;
   private readonly stage: Stage;
   private readonly journey: Journey;
   private readonly pages: Pages;
@@ -35,6 +38,8 @@ export class Shell {
   private verdict?: Verdict;
   private freshLuck = newLuck();
   private turning = 0;
+  /** A name stands there that has nothing to do with arriving. */
+  private isNaming = false;
 
   constructor(
     root: HTMLElement,
@@ -479,14 +484,43 @@ export class Shell {
     const { phase, phaseTime, thrown } = stage.game.world;
     if (events.some(({ type }) => type === 'charm' || type === 'hollow' || type === 'spring')) this.keep();
     if (phase === 'won' && phaseTime > COUNTED && !pages.open && !this.isBusy) this.ending();
+    if (this.tells) this.tell(events);
     // Whoever starts a land without the pages, tests for one, has them out of the way.
     if (phase === 'play' && pages.open?.name === 'home') pages.close();
     this.arrival.classList.toggle(
       'on',
-      phase === 'play' && thrown >= 0.15 && thrown < 2.45 && !!this.arrival.innerHTML,
+      this.isNaming || (phase === 'play' && thrown >= 0.15 && thrown < 2.45 && !!this.arrival.innerHTML),
     );
-    if (phase === 'play' && thrown < 0 && this.arrival.innerHTML && phaseTime > 1)
+    if (!this.isNaming && phase === 'play' && thrown < 0 && this.arrival.innerHTML && phaseTime > 1)
       this.arrival.innerHTML = '';
+  }
+
+  /** The scenes a land has: you meet its creature, and it is free. */
+  private tell(events: readonly GameEvent[]): void {
+    const { stage, journey, arrival } = this;
+    const { game, theatre } = stage;
+    if (events.some(({ type }) => type === 'boss-freed')) {
+      const scene = freeing(game, stage.wave);
+      const { ends } = scene;
+      theatre.play({
+        ...scene,
+        ends: (isSkipped) => {
+          ends?.(isSkipped);
+          if (isSkipped) stage.hurry();
+        },
+      });
+    } else if (!theatre.scene && isMeeting(game.world) && journey.meets()) {
+      const { creature, name } = landOf(journey.land);
+      arrival.innerHTML = `<i>${name}</i><b>${creature}</b>`;
+      this.isNaming = true;
+      stage.release();
+      theatre.play(meeting(game, () => (this.isNaming = false)));
+    }
+  }
+
+  /** Any button at all. True when it only ended a scene. */
+  pressed(): boolean {
+    return !this.isPaused && !this.isBusy && this.stage.theatre.skip();
   }
 
   keep(): void {

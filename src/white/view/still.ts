@@ -319,12 +319,18 @@ export class Still implements Part {
     scene.add(this.body, this.mouth);
   }
 
-  update({ world: { boss, phase, thrown: seconds, flight }, events, dt, time, calm }: Frame): void {
+  update({ world: { boss, phase, thrown: seconds, flight }, events, dt, time, calm, greets }: Frame): void {
     // The eye cracks open before the wrist snaps forward; the hand falls
     // back to sleep before the flight camera has cleared the hollow.
     const ramp = THREE.MathUtils.smoothstep;
     const thrown = flight.lasts > 2 ? seconds : -1;
-    const peek = ramp(thrown, 0, 0.07) * (1 - ramp(thrown, 0.19, 0.39));
+    // Meeting you it opens it a crack, thinks better of it, and then looks properly.
+    const wakes =
+      greets === undefined
+        ? 0
+        : (0.45 * ramp(greets, 0.16, 0.24) * (1 - ramp(greets, 0.3, 0.36)) + ramp(greets, 0.42, 0.52)) *
+          (1 - ramp(greets, 0.86, 0.97));
+    const peek = Math.max(wakes, ramp(thrown, 0, 0.07) * (1 - ramp(thrown, 0.19, 0.39)));
     const cock = ramp(thrown, 0, 0.055) * (1 - ramp(thrown, 0.055, 0.11));
     const flick = ramp(thrown, 0.055, 0.135) * (1 - ramp(thrown, 0.16, 0.4));
     const lift = ramp(thrown, 0, 0.135) * (1 - ramp(thrown, 0.17, 0.4)) * (calm ? 0.45 : 1);

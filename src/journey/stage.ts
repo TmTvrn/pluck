@@ -10,12 +10,19 @@ import { placeFor } from '../white/ui/index.ts';
 import { View } from '../white/view/index.ts';
 import { PLACES } from './places.ts';
 import type { Settings } from './settings.ts';
+import type { Moment } from './story/theatre.ts';
+import { Theatre } from './story/theatre.ts';
+import { Wave } from './story/wave.ts';
 
 export class Stage {
   game: Game;
   view: View;
   /** What the game here was made from, so that the same is never made twice. */
   madeFrom = '';
+  /** What it shows you now and then. */
+  readonly theatre = new Theatre();
+  /** The colour on its way over the land, when the creature is free. */
+  wave!: Wave;
   onEvents: (events: readonly GameEvent[]) => void = () => {};
   private unspent = 0;
   /** Seconds left of standing still after a heavy blow. */
@@ -51,6 +58,7 @@ export class Stage {
 
   /** Another land, or the same one fresh. It takes a moment. */
   renew(land: string, seed: number, setup: Setup): void {
+    this.theatre.stop();
     this.view.dispose();
     [this.game, this.view] = this.make(land, seed, setup);
     this.words.again();
@@ -62,16 +70,21 @@ export class Stage {
     const place = PLACES.find(({ country }) => country.land.id === land) ?? PLACES[0]!;
     const game = new Game(seed, place.country, setup);
     this.madeFrom = recipe(land, seed, setup);
-    return [game, new View(this.canvas, game.world, place.scenery(game))];
+    const view = new View(this.canvas, game.world, place.scenery(game));
+    this.wave = new Wave(view.scene);
+    view.add(this.wave);
+    return [game, view];
   }
 
   advance(dt: number, intent: Intent, isDrawn = true): void {
-    const { game, view, words, sound, hands, settings } = this;
+    const { game, view, words, sound, hands, settings, theatre } = this;
+    const scene = theatre.advance(dt);
+    const moment: Moment = { t: theatre.t, dt, world: game.world, calm: settings.isCalm };
     this.stopped -= dt;
     this.slowed = Math.max(0, this.slowed - dt);
     const pace = SLOWEST + (1 - SLOWEST) * (1 - this.slowed / this.slowedFor) ** 2;
-    if (this.stopped <= 0) this.unspent += dt * pace;
-    let next = intent;
+    if (this.stopped <= 0 && !scene?.holds) this.unspent += dt * pace;
+    let next = scene?.hands?.(moment) ?? intent;
     while (this.unspent >= TICK) {
       game.tick(next);
       this.unspent -= TICK;
@@ -84,12 +97,26 @@ export class Stage {
       if ((SLOWS[type] ?? 0) > this.slowed) this.slowed = this.slowedFor = SLOWS[type]!;
     }
     view.rig.shaking = settings.shake / 100;
+    const undo = scene?.pose?.(moment, events);
+    view.rig.film = scene?.film?.(moment);
+    view.greets = scene?.greets?.(moment);
     view.update(game.world, events, dt, settings.isCalm);
+    undo?.();
     if (isDrawn) view.draw();
     sound.update(game.world, events);
     pulseRumble(events);
     words.update(game.world, events, placeFor(view.rig.lens));
     this.onEvents(events);
+  }
+
+  /** The creature's joy, all at once: straight to the ending. */
+  hurry(): void {
+    const { world } = this.game;
+    const before = world.events.splice(0);
+    for (let i = 0; i < 1500 && world.phase === 'play' && world.boss.mood === 'freed'; i++)
+      this.game.tick(NO_INTENT);
+    world.events = [...before, ...world.events.filter(({ type }) => type === 'won')];
+    this.stopped = this.slowed = 0;
   }
 
   /** Lets go of every key. */

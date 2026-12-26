@@ -45,6 +45,10 @@ export interface Saved {
   journey?: Best;
   /** Every charm you have ever carried. */
   found: string[];
+  /** The creatures you have met, by their land: each shows itself once. */
+  met: string[];
+  /** You have seen how it all began. */
+  opened: boolean;
 }
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -78,7 +82,15 @@ export function anyStore(): Store {
   };
 }
 
-export const nothing = (): Saved => ({ version: VERSION, reached: [], freed: [], bests: {}, found: [] });
+export const nothing = (): Saved => ({
+  version: VERSION,
+  reached: [],
+  freed: [],
+  bests: {},
+  found: [],
+  met: [],
+  opened: false,
+});
 
 type Loose = Record<string, unknown>;
 const isThing = (it: unknown): it is Loose => typeof it === 'object' && it !== null && !Array.isArray(it);
@@ -143,6 +155,9 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
     freed: names(it.freed, lands),
     bests,
     found: names(it.found, charms),
+    // Whoever is free has been met, also in a save from before there were meetings.
+    met: names([...names(it.met, lands), ...names(it.freed, lands)], lands),
+    opened: it.opened === true,
     ...(ongoing && { trip: ongoing }),
     ...(creatures && { creatures }),
     ...(journey && { journey }),
@@ -172,8 +187,9 @@ export class Book {
 
   /** Its creature is free. Says what was your best before, if there was one. */
   free(land: string, kind: Kind, { points, time }: Best): Best | undefined {
-    const { freed, bests } = this.saved;
+    const { freed, met, bests } = this.saved;
     if (!freed.includes(land)) freed.push(land);
+    if (!met.includes(land)) met.push(land);
     const theirs = (bests[land] ??= {});
     const before = theirs[kind];
     theirs[kind] = better(before, { points, time });
@@ -223,5 +239,6 @@ function fromBefore(store: Store, lands: readonly string[]): Saved {
     if (!saved.reached.includes(land)) saved.reached.push(land);
     if (!saved.freed.includes(land)) saved.freed.push(land);
   });
+  saved.met = [...saved.freed];
   return saved;
 }

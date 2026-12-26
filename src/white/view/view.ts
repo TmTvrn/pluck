@@ -28,6 +28,8 @@ export class View {
   private readonly parts: Part[];
   private readonly lens: FinalLens;
   private time = 0;
+  /** 0 to 1 while you meet the creature for the first time. */
+  greets?: number | undefined;
 
   constructor(canvas: HTMLCanvasElement, world: World, scenery: Scenery = WHITE_SCENERY) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -65,9 +67,15 @@ export class View {
     this.time += dt;
     TIME.value = this.time;
     this.rig.update(world, events, dt, this.time, calm);
-    const { focus, lens } = this.rig;
+    const { sees: focus, lens } = this.rig;
     const frame: Frame = { world, events, dt, time: this.time, focus, lens, calm };
+    if (this.greets !== undefined) frame.greets = this.greets;
     for (const part of this.parts) part.update(frame);
+  }
+
+  /** One more part, drawn after all the others. */
+  add(part: Part): void {
+    this.parts.push(part);
   }
 
   /** Gives back everything it has put on the graphics card. */

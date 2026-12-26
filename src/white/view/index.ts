@@ -1,4 +1,5 @@
 export { View } from './view.ts';
+export type { Film } from './camera.ts';
 export type { Frame, Part } from './part.ts';
 export * from './materials.ts';
 export type { Scenery } from './scenery.ts';
