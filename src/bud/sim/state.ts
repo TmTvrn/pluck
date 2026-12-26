@@ -62,8 +62,9 @@ export interface Toys {
   cups: Cup[];
   winds: Wind[];
   flight?: Flight;
-  /** Which wind you ride, or -1. */
-  riding: number;
+  /** Which wind you are in, or -1; and whether it carries you: it does unless you push against it. */
+  inside: number;
+  isRiding: boolean;
   /** You came down this tick. */
   landed?: Vec & { isDive: boolean; r: number };
   /** Your shots that the wind has lifted. */
@@ -92,7 +93,8 @@ export function toysOf(world: World): Toys {
         flung: 0,
       })),
       winds: COURSES.map(lay),
-      riding: -1,
+      inside: -1,
+      isRiding: false,
       lifted: new WeakSet(),
       minds: new Map(),
       hops: 0,

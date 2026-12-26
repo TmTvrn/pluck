@@ -107,7 +107,7 @@ export const GARDEN_LAND: Land = {
       ...LAWN,
       groove: 5,
       to: { x: -280, y: 1620 },
-      gap: 0.9,
+      gap: 1.1,
       atOnce: 2,
       charge: 650,
     },

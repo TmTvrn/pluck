@@ -69,18 +69,20 @@ export function updateWinds(world: World, toys: Toys, { x, y }: Intent, dt: numb
 }
 
 function carryYou({ top }: World, toys: Toys, px: number, py: number, dt: number): void {
-  toys.riding = -1;
+  toys.inside = -1;
+  toys.isRiding = false;
   if (top.down >= 0 || top.lift || top.groove >= 0) return;
   const push = Math.hypot(px, py);
   const [nx, ny] = push > 0.15 ? [px / push, py / push] : [0, 0];
   for (let i = 0; i < toys.winds.length; i++) {
     const blow = blowAt(toys.winds[i]!, top.x, top.y);
     if (!blow) continue;
+    toys.inside = i;
     const { tx, ty, off, strength } = blow;
     // Nor does it get in the way of a dash across it.
     if (nx * tx + ny * ty < WIND.against || top.ram > 0) continue;
     if (top.dashing > 0 && Math.abs(nx * -ty + ny * tx) > 0.5) continue;
-    toys.riding = i;
+    toys.isRiding = true;
     const along = top.vx * tx + top.vy * ty;
     const lacks = WIND.ride * strength - along;
     if (lacks > 0) {
@@ -108,8 +110,8 @@ function carryShots(world: World, toys: Toys, wind: Wind, index: number, dt: num
     const blow = blowAt(wind, shot.x, shot.y, 10);
     if (!blow) continue;
     const { tx, ty, off, strength } = blow;
-    // Whatever you fire while you ride is up there with you.
-    const isFresh = isYours && shot.age < 0.02 && toys.riding === index;
+    // Whatever you fire in the wind is up there with you.
+    const isFresh = isYours && shot.age < 0.02 && toys.inside === index;
     if (isFresh) toys.lifted.add(shot);
     if (shot.kind !== 'mote' && wind.isBud) continue;
     if (shot.kind === 'mote') {
@@ -126,7 +128,7 @@ function carryShots(world: World, toys: Toys, wind: Wind, index: number, dt: num
     // Fired while you ride it, a bolt goes with the wind from the start.
     if (isYours) {
       // It lifts what goes its way. What crosses it flies straight on underneath.
-      if (Math.abs(turn) > WIND.lifts) continue;
+      if (Math.abs(shortestTurn(heading, Math.atan2(ty, tx))) > WIND.lifts) continue;
       toys.lifted.add(shot);
     }
     const most = (WIND.bend + speed * WIND.bendPer) * strength * dt;
