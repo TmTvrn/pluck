@@ -79,7 +79,7 @@ vec2 swell(vec2 p) {
   float foam = max(edge, second * .8);
   diffuseColor.rgb = mix(sea, vec3(1., .985, .95), foam);
   // Far out it goes over into the air.
-  diffuseColor.a = max(mix(.55, 1., smoothstep(-4., 130., off)), foam) * (1. - smoothstep(1700., 4200., length(vViewPosition)));`,
+  diffuseColor.a = max(mix(.55, 1., smoothstep(-4., 130., off)), foam) * (1. - smoothstep(2700., 4500., length(vViewPosition)));`,
           normal_fragment_maps: `
   { vec2 g = swell(vAt) * .075 / (1. + length(vViewPosition) * .00035);
     normal = normalize(normal + (viewMatrix * vec4(-g.x, 0., -g.y, 0.)).xyz); }`,

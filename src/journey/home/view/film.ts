@@ -4,7 +4,7 @@ import type { World } from '../../../white/model/index.ts';
 import type { Film } from '../../../white/view/index.ts';
 import { ease } from '../../story/theatre.ts';
 
-export const TITLE = { eye: [150, 640, 1650], at: [0, 40, 30] } as const;
+export const TITLE = { eye: [150, 650, 1720], at: [0, 82, 30] } as const;
 
 const seen = new WeakMap<World, { x: number; y: number }>();
 

@@ -84,6 +84,8 @@ export class Toy implements Part {
   /** How full of stolen colour it is, and so how frightened. Only in the story of how it began. */
   full = 0;
 
+  private isNew = true;
+
   constructor(scene: THREE.Scene, its: Soul, resident: () => Resident | undefined) {
     this.soul = its;
     this.resident = resident;
@@ -149,6 +151,10 @@ export class Toy implements Part {
     const own: Frame = { ...frame, world, events: [], focus: { x: 0, y: 0 } };
     if (greets === undefined) delete own.greets;
     else own.greets = greets;
+    // Whoever lives here has long been as it is now: it does not dry before your eyes.
+    if (this.isNew)
+      for (let i = 0; i < 24; i++) for (const part of this.parts) part.update({ ...own, dt: 0.1 });
+    this.isNew = false;
     for (const part of this.parts) part.update(own);
   }
 

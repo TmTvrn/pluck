@@ -342,6 +342,34 @@ await press('Enter');
 await landed('garden');
 check('with your charm', (await page.evaluate(() => window.__white.world.charms.join())) === mine.join());
 
+console.log('Meeting its creature, once, and freeing it');
+const toBowl = () =>
+  page.evaluate(() => {
+    const { world } = window.__white;
+    world.foes.length = 0;
+    Object.assign(world.top, { x: 0, y: 930, vx: 0, vy: 0, lift: 0, down: -1, safe: 9 });
+  });
+await toBowl();
+await skip('meeting');
+check('it has been met', (await saved()).met.includes('garden'));
+await toBowl();
+await page.waitForTimeout(1500);
+check(
+  'and only once',
+  (await page.evaluate(() => window.__white.shell.stage.theatre.scene?.name)) === undefined,
+);
+await page.evaluate(() => {
+  const { game, world } = window.__white;
+  Object.assign(game.creature.flower, { mood: 'freed', since: 0 });
+  Object.assign(world.boss, { mood: 'freed', since: 0, wounds: 3 });
+  world.events.push({ type: 'boss-freed', x: 0, y: 0 });
+});
+await skip('freeing');
+await onPage('won');
+await shot('freed');
+await press('Enter');
+await landed('loom');
+
 console.log('Every land after that, to the end of the journey');
 for (let i = 0; i < 6; i++) {
   await free();
