@@ -71,7 +71,7 @@ export type EventType =
   // The garden
   | 'cup' // you rolled into a flower, and it gives under you. size: how fast
   | 'toss' // it throws you, or a thief. angle: where to, n: how many flowers in a row, size: how far. Below 0.6 a thief
-  | 'land' // you come down in a splash of petals. size: 1 for a dive
+  | 'land' // you come down in a splash of petals. size: 1 for a dive, n: how many thieves were under it
   | 'sneeze' // a puffball blows everything away. size: 1 if you made it burst
   | 'puff'; // it breathes in
 

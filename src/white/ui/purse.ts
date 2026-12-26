@@ -169,7 +169,7 @@ export class Purse {
       else this.pop('−' + amount(n), 'lost', this.at.x, this.at.y, 'down');
     } else {
       const isBrave = type === 'catch' && event.size === 1;
-      const cheer = isBrave ? 'Brave!' : CHEERS[type];
+      const cheer = isBrave ? 'Brave!' : type === 'land' && n ? 'Splash!' : CHEERS[type];
       if (cheer === undefined) return;
       const at = place(x, y);
       this.pop(`${cheer} +${worth(event)[0]}`.trim(), cheer ? 'cheer' : '', at.x, at.y - 30, 'up');

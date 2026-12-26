@@ -211,7 +211,6 @@ function dive(world: World, flight: NonNullable<Toys['flight']>, x: number, y: n
 function land(world: World, toys: Toys): void {
   const { top } = world;
   const isDive = toys.flight!.dives > 0;
-  const { hops } = toys.flight!;
   toys.flight = undefined;
   const speed = Math.hypot(top.vx, top.vy) || 1;
   const keeps = Math.min(speed, isDive ? 120 : CUP.leaves) / speed;
@@ -219,8 +218,8 @@ function land(world: World, toys: Toys): void {
   top.safe = Math.max(top.safe, CUP.safe);
   const r = isDive ? CUP.diveSplash : CUP.splash;
   toys.landed = { x: top.x, y: top.y, isDive, r };
-  tell(world, 'land', top.x, top.y, { size: isDive ? 1 : 0.6, n: hops });
   let felled = 0;
+  const { x, y } = top;
   for (const foe of [...world.foes]) {
     if (foe.life <= 0 || foe.mood === 'rising') continue;
     const away = Math.hypot(foe.x - top.x, foe.y - top.y);
@@ -230,7 +229,8 @@ function land(world: World, toys: Toys): void {
   }
   const inCup = toys.cups.some((cup) => cup.isOpen && Math.hypot(cup.x - top.x, cup.y - top.y) < CUP.takes);
   if (!inCup) toys.hops = 0;
-  if (felled > 1) addToChain(world);
+  if (felled) addToChain(world);
+  tell(world, 'land', x, y, { size: isDive ? 1 : 0.6, n: felled });
 }
 
 /** One of them, right under the splash. */

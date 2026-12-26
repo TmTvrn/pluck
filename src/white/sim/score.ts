@@ -28,8 +28,10 @@ export const timesFor = (drive: number): number => 1 + SCORE.steps.filter((step)
 const KEEPS: readonly EventType[] = ['near', 'drop', 'drops-all', 'ram'];
 
 /** Points an event puts in the pot, and how far it drives the combo. */
-export function worth({ type, size }: GameEvent): readonly [number, number] {
+export function worth({ type, size, n = 0 }: GameEvent): readonly [number, number] {
   if (type === 'catch' && size === 1) return SCORE.brave as [number, number];
+  // Out of the air onto somebody.
+  if (type === 'land') return n ? (SCORE.pounce as [number, number]) : [0, 0];
   return SCORE.worth[type] ?? [0, 0];
 }
 
