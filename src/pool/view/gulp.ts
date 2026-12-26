@@ -163,6 +163,7 @@ export class GulpBody implements Part {
     this.eyes.forEach(({ stalk, dark, lid }, i) => {
       const side = i ? 1 : -1;
       const roll = time * 8 * side + i;
+      dark.visible = this.lids < 0.85;
       dark.position.set(17, isDazed ? 8 * Math.sin(roll) : 2, isDazed ? 8 * Math.cos(roll) : -side * 2.5);
       // Worried brows, not angry ones: it does not know what it is doing either.
       lid.rotation.set(-side * 0.22, 0, 1.5 - this.lids * 1.35 - Math.max(0, this.lids - 0.6) * 2);
@@ -248,6 +249,12 @@ function skinStuff(): THREE.MeshPhysicalMaterial {
     skin = mix(skin, vec3(1., .95, .9), (1. - smoothstep(.0, .1, abs(d - 1.06))) * .8);
   }
   diffuseColor.rgb = skin;`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+  // It is the brightest thing here, moon or no moon.
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * .34;`,
       );
   };
   stuff.customProgramCacheKey = () => 'gulp-skin';

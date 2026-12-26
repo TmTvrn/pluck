@@ -21,7 +21,7 @@ export class Shore implements Part {
     this.paint = paint;
     const random = seededRandom(909);
     this.plant(scene, caps(), 330, [26, 230], 0.55, 1.5, random, 0.0071);
-    this.plant(scene, snail(), 90, [40, 250], 0.6, 1.7, random, 0.0043);
+    this.plant(scene, snail(), 90, [40, 250], 0.6, 1.7, random, 0.0043, true);
     this.stones(scene, random);
     // Bigger than it has any right to be, and always just behind the hills.
     this.moon = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), moonStuff());
@@ -44,6 +44,7 @@ export class Shore implements Part {
     more: number,
     random: () => number,
     grain: number,
+    isFlat = false,
   ): void {
     const stuff = lampStuff(this.paint);
     const deep = (BOUNDS.y1 - BOUNDS.y0) / STRETCHES;
@@ -61,7 +62,7 @@ export class Shore implements Part {
       const size = (least + random() * random() * more) * (hides ? 0.6 : 1);
       const matrix = new THREE.Matrix4()
         .makeTranslation(x, heightAt(x, y) - 3, y)
-        .multiply(new THREE.Matrix4().makeRotationY(random() * TAU))
+        .multiply(new THREE.Matrix4().makeRotationY(isFlat ? (random() - 0.5) * 1.5 : random() * TAU))
         .multiply(new THREE.Matrix4().makeRotationZ((random() - 0.5) * 0.3))
         .scale(new THREE.Vector3(size, size * (0.85 + 0.4 * random()), size));
       lists[Math.min(STRETCHES - 1, Math.floor((y - BOUNDS.y0) / deep))]!.push({
@@ -75,8 +76,8 @@ export class Shore implements Part {
 
   /** Worn smooth, half sunk, in heaps. */
   private stones(scene: THREE.Scene, random: () => number): void {
-    const stuff = porcelain('#2c4358');
-    stuff.roughness = 0.22;
+    const stuff = porcelain('#5c86b0');
+    stuff.roughness = 0.5;
     const ball = new THREE.SphereGeometry(1, 18, 11);
     const list: Placed[] = [];
     for (let tries = 0; tries < 6000 && list.length < 260; tries++) {
@@ -90,7 +91,7 @@ export class Shore implements Part {
         matrix: new THREE.Matrix4()
           .makeTranslation(x, heightAt(x, y) - size * 0.12, y)
           .multiply(new THREE.Matrix4().makeRotationY(random() * TAU))
-          .scale(new THREE.Vector3(size * (1 + 0.5 * random()), size * (0.5 + 0.3 * random()), size)),
+          .scale(new THREE.Vector3(size * (1 + 0.25 * random()), size * (0.62 + 0.3 * random()), size)),
         tint: new THREE.Color('#ffffff').lerp(tintColor(x, y), 0.25 + 0.3 * random()),
       });
     }
@@ -130,24 +131,25 @@ function caps(): THREE.BufferGeometry {
   );
 }
 
-/** A snail shell standing on its mouth: a tube that winds up into a point. */
+/** A ram's horn of a shell, standing on its edge: one flat coil that gets thicker to its wide mouth. */
 function snail(): THREE.BufferGeometry {
-  const [along, around] = [66, 8];
+  const [along, around] = [72, 12];
   const place: number[] = [];
   const index: number[] = [];
   for (let i = 0; i <= along; i++) {
     const t = i / along;
-    const angle = t * 3.4 * TAU;
-    const r = 42 * (1 - t) ** 1.15;
-    const thick = 27 * (1 - t) ** 1.05 + 1;
-    const [x, y, z] = [Math.cos(angle) * r, 24 + 84 * t ** 0.85, Math.sin(angle) * r];
+    // From the mouth at the foot up and round into the middle.
+    const angle = -1.1 - t * 2.4 * TAU;
+    const r = 56 * Math.exp(-2.1 * t);
+    const flare = 1 + 0.35 * Math.exp(-t * 40);
+    const thick = r * 0.41 * flare * (1 + 0.07 * Math.sin(t * 118));
     for (let j = 0; j <= around; j++) {
       const a = (j / around) * TAU;
-      const out = Math.cos(a) * thick * (1 + 0.05 * Math.sin(t * 150));
-      place.push(x + Math.cos(angle) * out, y + Math.sin(a) * thick, z + Math.sin(angle) * out);
+      const out = r + Math.cos(a) * thick;
+      place.push(Math.cos(angle) * out, 72 + Math.sin(angle) * out, Math.sin(a) * thick * 0.95);
       if (i === along || j === around) continue;
       const k = i * (around + 1) + j;
-      index.push(k, k + 1, k + around + 1, k + 1, k + around + 2, k + around + 1);
+      index.push(k, k + around + 1, k + 1, k + 1, k + around + 1, k + around + 2);
     }
   }
   const geometry = new THREE.BufferGeometry()
@@ -169,7 +171,7 @@ function lampStuff(paint: PaintTexture): THREE.MeshPhysicalMaterial {
         common: `uniform float uTime;\n${WAKES_NEEDS}`,
         color_fragment: `
   vec3 lamp = diffuseColor.rgb;
-  float up = smoothstep(34., 44., vRise);
+  float up = smoothstep(34., 44., vRise) * (.72 + .28 * sin(vRound * 3. + vRise * .14));
   vec3 asleep = mix(vec3(.2, .34, .5), vec3(.2, .46, .62), up);
   diffuseColor.rgb = mix(asleep, mix(vec3(.9, .97, 1.), lamp, up), vWake);`,
         lights_fragment_end: `

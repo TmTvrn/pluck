@@ -30,9 +30,16 @@ export class Plants implements Part {
   private readonly scale = new THREE.Vector3();
   private readonly euler = new THREE.Euler();
 
-  /** `hasMeadow` false: only the springy stalks. The land grows its own grass and flowers. */
-  constructor(scene: THREE.Scene, paint: PaintTexture, world: World, hasMeadow = true) {
-    if (hasMeadow) scene.add(buildTufts(paint, this.topPos), buildBlossoms(paint, this.topPos));
+  /** `hasMeadow` false: only the springy stalks. The land grows its own grass and flowers. Or where nothing can grow. */
+  constructor(
+    scene: THREE.Scene,
+    paint: PaintTexture,
+    world: World,
+    hasMeadow: boolean | ((x: number, y: number) => boolean) = true,
+  ) {
+    const canGrow = typeof hasMeadow === 'function' ? hasMeadow : () => true;
+    if (hasMeadow)
+      scene.add(buildTufts(paint, this.topPos, canGrow), buildBlossoms(paint, this.topPos, canGrow));
 
     // Instance all springy stem segments (1 InstancedMesh) and all buds (1 InstancedMesh) -> 2 meshes total instead of 84!
     const count = Math.max(1, world.stalks.length);
@@ -285,7 +292,11 @@ function inBands(
 }
 
 /** Soft curved sunlit grass tufts nestled in low velvety moss cushions that wake in drifts and part around the spinning top. */
-function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THREE.Group {
+function buildTufts(
+  paint: PaintTexture,
+  uTopPos: { value: THREE.Vector2 },
+  canGrow: (x: number, y: number) => boolean,
+): THREE.Group {
   const random = seededRandom(5);
   const clump = tuftGeometry();
   const material = patchShader(
@@ -338,6 +349,7 @@ function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THR
   while (sprouts.length < TUFTS) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
+    if (!canGrow(x, y)) continue;
     const out = outside(x, y);
     if (out > 340 || Math.hypot(x - LAKE.x, y - LAKE.y) < LAKE.r * 1.14) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 4)) continue;
@@ -405,7 +417,11 @@ function poppyGeometry(): THREE.BufferGeometry {
 }
 
 /** Cupped 5-petal poppies blooming in lush organic drifts along the banks and meadow borders (from still-a). */
-function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THREE.Group {
+function buildBlossoms(
+  paint: PaintTexture,
+  uTopPos: { value: THREE.Vector2 },
+  canGrow: (x: number, y: number) => boolean,
+): THREE.Group {
   const random = seededRandom(23);
   const poppy = poppyGeometry();
   const baseMat = awake('#ffffff');
@@ -460,6 +476,7 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
   while (sprouts.length < BLOSSOMS) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
+    if (!canGrow(x, y)) continue;
     const out = outside(x, y);
     // Cluster poppies in rich drifts along the banks and meadow borders, leaving play lanes open.
     // Reserve a third for little islands inside the pools so they open as soon as a thief bursts.

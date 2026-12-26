@@ -1,6 +1,7 @@
 import type { Look, Scenery } from '../../white/view/index.ts';
 import { Critters, Foes, Mounds, Plants } from '../../white/view/index.ts';
 import type { Gulp } from '../sim/index.ts';
+import { SPRINGS } from '../sim/index.ts';
 import { GulpBody } from './gulp.ts';
 import { Moons } from './moons.ts';
 import { Shore } from './shore.ts';
@@ -20,13 +21,14 @@ const LOOK: Look = {
   horizon: '#4fc3c9',
   rose: '#2a6fae',
   high: '#0a1c47',
-  shine: 0.42,
+  shine: 0.8,
+  windows: '#6fb4ff',
 };
 
 export const poolScenery = (gulp: Gulp): Scenery => ({
   look: LOOK,
   parts: (scene, paint, world) => [
-    new Plants(scene, paint, world),
+    new Plants(scene, paint, world, (x, y) => !SPRINGS.some((eye) => Math.hypot(x - eye.x, y - eye.y) < 215)),
     new Mounds(scene, paint, '#4f7fa6'),
     new Shore(scene, paint),
     new Whirlpools(scene, gulp.pool),

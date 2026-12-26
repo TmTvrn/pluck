@@ -37,6 +37,8 @@ export interface Look {
   pattern?: { glsl: string; wash: string; line: string };
   /** How much of the studio's windows shines back from everything: 1 unless it is dim there. */
   shine?: number;
+  /** The colour of those windows, if they are not a warm evening's. */
+  windows?: string;
   /** What floats in its air, if not everything. */
   floats?: 'specks';
 }
