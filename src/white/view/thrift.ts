@@ -241,6 +241,8 @@ export class Thrift {
   private measure({ mesh, own, spots }: Row): void {
     const { center, radius } = mesh.geometry.boundingSphere!;
     const { matrix, spot } = this;
+    // Whoever carries it may have moved since the last picture: you, with your blades, always have.
+    mesh.updateWorldMatrix(true, false);
     const isPlain = isIdentity(mesh.matrixWorld);
     for (let i = 0; i < mesh.count; i++) {
       matrix.fromArray(own.array, i * 16);

@@ -114,7 +114,7 @@ export class Words {
         this.purse.title(HERE.sign?.(world)?.won ?? HOLLOWS[n!]!.name + ' is yours!', HOLLOWS[n!]!.colour);
         this.placeUntil = 0;
       }
-      if (type === 'boss-wound') this.purse.title(WOUNDS[n! - 1]!, '#8f4bf0');
+      if (type === 'boss-wound') this.purse.title((HERE.wounded ?? WOUNDS)[n! - 1]!, '#8f4bf0');
       if (type === 'boss-freed') this.purse.title(PLACE.creature + ' is free!', '#8f4bf0');
     }
     this.purse.update(world, events, place);
@@ -171,7 +171,7 @@ export class Words {
         world.phaseTime < this.placeUntil,
     );
     if (lesson) {
-      const text = lineFor(lesson);
+      const text = (lesson === 'own' ? HERE.hint?.(world) : lineFor(lesson)) ?? '';
       if (this.hints.textContent !== text) this.hints.textContent = text;
     }
     const edge = computeDanger(world);

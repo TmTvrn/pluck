@@ -398,6 +398,7 @@ const tailor: Kind = {
       snap(world, me.thread);
       tell(world, 'clash', foe.x, foe.y, { angle: Math.atan2(foe.vy, foe.vx), size: 0.9 });
       hitFoe(world, foe, TAILOR.yank);
+      silkOf(world).tugs++;
       return;
     }
     if (foe.mood === 'idle') {

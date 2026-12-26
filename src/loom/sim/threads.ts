@@ -65,13 +65,16 @@ export interface Silk {
   flung: { thread: Thread; drawn: number; x: number; y: number; at: number }[];
   /** While you fly like an arrow: how far you had drawn it. A dash of your own is none. */
   arrow: number;
+  /** How many tailors you have had by their own seam. */
+  tugs: number;
 }
 
 const all = new WeakMap<World, Silk>();
 /** The threads of this game. Each game has its own. */
 export function silkOf(world: World): Silk {
   let silk = all.get(world);
-  if (!silk) all.set(world, (silk = { threads: [], posts: [], riders: new Set(), flung: [], arrow: 0 }));
+  if (!silk)
+    all.set(world, (silk = { threads: [], posts: [], riders: new Set(), flung: [], arrow: 0, tugs: 0 }));
   return silk;
 }
 
