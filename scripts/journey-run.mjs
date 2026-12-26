@@ -100,7 +100,7 @@ const skip = async (name) => {
     await press('Enter');
     if (!(await page.evaluate(isOver, name))) await page.waitForTimeout(500);
   }
-  await until('skipped', isOver, name, 5000);
+  await until('skipped', isOver, name);
 };
 const landed = (land) =>
   until(

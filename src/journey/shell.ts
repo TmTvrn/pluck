@@ -241,13 +241,21 @@ export class Shell {
   private games(): void {
     const { journey, pages } = this;
     const { freed, rink, cup } = journey.book.saved;
-    const pill = (what: string, words: string, note: string, isOpen = true): string =>
-      `<button data-do="${what}"${isOpen ? '' : ' disabled'}>${words}<i>${isOpen ? note : 'Free a creature first'}</i></button>`;
+    const pill = (
+      what: string,
+      words: string,
+      note: string,
+      isOpen = true,
+      without = 'Free a creature first',
+    ): string =>
+      `<button data-do="${what}"${isOpen ? '' : ' disabled'}>${words}<i>${isOpen ? note : without}</i></button>`;
+    // One finger steers one top. Two of you need keys, or gamepads.
+    const canShare = !matchMedia('(hover: none)').matches || navigator.getGamepads().some(Boolean);
     pages.show({
       name: 'home games',
       html: `<nav>
         ${pill('cup', 'The Cup', cup ? `Best: ${cup.round} beaten` : 'Six rivals, three falls')}
-        ${pill('two', 'Two Tops', 'You and somebody beside you')}
+        ${pill('two', 'Two Tops', 'You and somebody beside you', canShare, 'Needs keys or gamepads')}
         ${pill('rink', 'Carousel', rink ? `Best: round ${rink.round}` : 'Round and round, for ever', !!freed.length)}
         ${pill('creatures', 'Creatures', 'One after another', !!freed.length)}
         <button data-do="back">Back</button>
