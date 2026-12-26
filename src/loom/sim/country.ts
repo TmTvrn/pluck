@@ -98,7 +98,9 @@ export const LOOM: Country = {
   kinds: LOOM_KINDS,
   update(world, intent, dt) {
     updateThreads(world, intent, dt);
-    learn(world, weavers.get(world)!);
+    // The Carousel has our threads without our Weaver: nothing to learn there.
+    const weaver = weavers.get(world);
+    if (weaver) learn(world, weaver);
   },
   creature(world) {
     string(world);
