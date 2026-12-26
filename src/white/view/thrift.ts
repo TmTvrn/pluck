@@ -14,6 +14,11 @@ const SLACK = 60;
 const TURN = 0.008;
 /** Smaller than this it casts no shadow anybody would miss. */
 const LEAST_SHADOW = 6.5;
+/** From this share of that room on a row may be picked again, from the other on it must. In between they take turns, a few in
+ * each picture, so that no single picture has to do it for all of them. */
+const [MAY, MUST] = [0.25, 0.8];
+/** The share of everything that stands about that one picture looks through when it need not. */
+const PORTION = 1 / 8;
 /** Fewer triangles than this are not worth the thought. */
 const WORTH = 1500;
 
@@ -25,6 +30,9 @@ interface Row {
   version: number;
   /** Where whatever they are fixed to was then. */
   world: THREE.Matrix4;
+  /** Where the camera was and which way it looked when they were picked. */
+  eye: THREE.Vector3;
+  looks: THREE.Vector3;
   counted: number;
   colours: number;
   /** For each kind of number that belongs to one instance: where it comes from and where the chosen ones go. */
@@ -98,11 +106,14 @@ export class Thrift {
     upward: new THREE.Vector3(0, 0, 1),
     half: [1100, 920],
   };
-  private readonly looks = new THREE.Vector3();
   private readonly now = new THREE.Vector3();
   private readonly matrix = new THREE.Matrix4();
   private readonly spot = new THREE.Vector3();
   private shape = 0;
+  /** Whose turn it is, how many stand about in all, and how many more may be looked at in this picture. */
+  private turn = 0;
+  private total = 0;
+  private left = 0;
   private sun?: THREE.DirectionalLight;
 
   constructor(scene: THREE.Scene) {
@@ -135,6 +146,8 @@ export class Thrift {
         spots: new Float32Array(mesh.instanceMatrix.count * 4),
         version: -1,
         world: new THREE.Matrix4(),
+        eye: new THREE.Vector3(1e9, 0, 0),
+        looks: new THREE.Vector3(),
         counted: -1,
         colours: -1,
         own: mesh.instanceMatrix,
@@ -153,14 +166,24 @@ export class Thrift {
       mesh.onBeforeShadow = () => void (mesh.count = row.casting);
       mesh.onAfterShadow = () => void (mesh.count = row.drawn);
       this.rows.push(row);
+      this.total += mesh.instanceMatrix.count;
     }
   }
 
   /** Right before drawing. Always followed by `after`. */
   before(lens: THREE.Camera): void {
     this.scene.updateMatrixWorld();
-    const isMoved = this.look(lens);
-    for (const row of this.rows) this.pack(row, isMoved);
+    this.look(lens);
+    const { rows } = this;
+    this.left = this.total * PORTION;
+    const from = this.turn;
+    for (let i = 0; i < rows.length; i++) {
+      const at = (from + i) % rows.length;
+      const isLeft = this.left > 0;
+      this.pack(rows[at]!);
+      // The next picture goes on where this one had enough.
+      if (isLeft && this.left <= 0) this.turn = (at + 1) % rows.length;
+    }
   }
 
   after(): void {
@@ -176,18 +199,14 @@ export class Thrift {
     }
   }
 
-  /** True when the camera or the sun is somewhere else than when the pick was made. */
-  private look(lens: THREE.Camera): boolean {
-    const { sight, looks, now, sun } = this;
+  /** Where the camera and the sun are now. */
+  private look(lens: THREE.Camera): void {
+    const { sight, now, sun } = this;
     lens.getWorldDirection(now);
     const shape = lens.projectionMatrix.elements[0]! + lens.projectionMatrix.elements[5]! * 7;
-    const isMoved =
-      this.shape !== shape ||
-      sight.eye.distanceTo(lens.position) > SLACK * 0.8 ||
-      now.dot(looks) < Math.cos(TURN * 0.8);
-    if (!isMoved) return false;
+    // Another lens altogether: every pick was made for the old one.
+    if (this.shape !== shape) for (const row of this.rows) row.eye.x = 1e9;
     this.shape = shape;
-    looks.copy(now);
     sight.eye.copy(lens.position);
     sight.frustum.setFromProjectionMatrix(
       this.matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse),
@@ -200,10 +219,19 @@ export class Thrift {
       const { right, top } = sun.shadow.camera;
       sight.half = [right, top];
     }
+  }
+
+  /** Whether the camera is so far from where they were picked that it is time to do it again. */
+  private isDue({ eye, looks, mesh }: Row): boolean {
+    const { sight, now } = this;
+    const turned = Math.acos(Math.min(1, now.dot(looks))) / TURN;
+    const off = Math.max(eye.distanceTo(sight.eye) / SLACK, turned);
+    if (off < MAY || (off < MUST && this.left <= 0)) return false;
+    this.left -= mesh.count;
     return true;
   }
 
-  private pack(row: Row, isMoved: boolean): void {
+  private pack(row: Row): void {
     const { mesh, own, packed, extras } = row;
     row.isPacked = false;
     if (!mesh.visible || !mesh.count || mesh.instanceMatrix !== own) return;
@@ -217,7 +245,9 @@ export class Thrift {
     const isNew =
       own.version !== row.version || mesh.count !== row.counted || !mesh.matrixWorld.equals(row.world);
     if (isNew) this.measure(row);
-    if (isMoved || isNew || colours !== row.colours || extraVersions !== row.extraVersions) {
+    if (isNew || this.isDue(row) || colours !== row.colours || extraVersions !== row.extraVersions) {
+      row.eye.copy(this.sight.eye);
+      row.looks.copy(this.now);
       row.version = own.version;
       row.counted = mesh.count;
       row.colours = colours;

@@ -61,6 +61,41 @@ test('what is in view is drawn with its own colour, the rest is not, and afterwa
   assert.equal(mesh.visible, true);
 });
 
+test('on the move the rows take turns to be picked anew, and nothing in view is ever missing', () => {
+  const { scene, mesh } = row();
+  const rows = [mesh];
+  for (let i = 0; i < 11; i++) {
+    const more = mesh.clone();
+    more.instanceMatrix = mesh.instanceMatrix.clone() as THREE.InstancedBufferAttribute;
+    scene.add(more);
+    rows.push(more);
+  }
+  const thrift = new Thrift(scene);
+  const versions = new Array<number>(rows.length).fill(0);
+  let [x, most] = [-4000, 0];
+  for (let frame = 0; frame < 400; frame++) {
+    // As fast as a dash at 60 pictures a second.
+    x += 15;
+    const camera = lens(x, 0);
+    const view = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    thrift.before(camera);
+    let picked = 0;
+    rows.forEach((each, i) => {
+      if (each.instanceMatrix.version !== versions[i]) picked++;
+      versions[i] = each.instanceMatrix.version;
+      const there = new Set(shown(each));
+      for (let k = 0; k < 80; k++)
+        if (view.intersectsSphere(new THREE.Sphere(new THREE.Vector3((k - 40) * 200, 0, 0), 20)))
+          assert.ok(there.has(k), `row ${i}, number ${k}, picture ${frame}`);
+    });
+    if (frame) most = Math.max(most, picked);
+    thrift.after();
+  }
+  assert.ok(most <= 6, `${most} of 12 in one picture`);
+});
+
 test('moved ones, hidden ones and a moved group are noticed at once', () => {
   const { scene, mesh } = row();
   const thrift = new Thrift(scene);
