@@ -683,7 +683,7 @@ export class Shell {
   watch(events: readonly GameEvent[]): void {
     const { pages, stage } = this;
     const { phase, phaseTime, thrown } = stage.game.world;
-    if (events.some(({ type }) => type === 'charm' || type === 'hollow' || type === 'spring')) this.keep();
+    if (events.some(({ type }) => ['charm', 'hollow', 'spring', 'duel-won'].includes(type))) this.keep();
     if (phase === 'won' && phaseTime > COUNTED && !pages.open && !this.isBusy && !this.isLeaving)
       this.ending();
     document.body.classList.toggle('home', this.isHome);

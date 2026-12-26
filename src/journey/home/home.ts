@@ -1,8 +1,8 @@
 // Pottering about at home. There is nobody to fight and nothing to lose: bells to ring, marbles to push, cushions that
 // throw you, and six creatures who each have their own idea of what to do with a top that rolls into them.
-import { clamp } from '../../math/index.ts';
+import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
-import type { Intent, World } from '../../white/model/index.ts';
+import type { Intent, RivalName, World } from '../../white/model/index.ts';
 import { heightAt, outside } from '../../white/model/index.ts';
 import type { Country } from '../../white/sim/index.ts';
 import { tell } from '../../white/sim/index.ts';
@@ -17,6 +17,8 @@ export interface Guests {
   open: readonly string[];
   /** The land your journey goes on in. */
   next?: string;
+  /** The rivals you have beaten, by their land. */
+  lodgers?: readonly { land: string; who: RivalName }[];
 }
 
 export interface Resident {
@@ -51,6 +53,18 @@ export interface Marble extends Vec {
   turnX: number;
   turnY: number;
 }
+/** A rival who has moved in. It potters about, and is always game for another round. */
+export interface Lodger extends Marble {
+  who: RivalName;
+  /** Where it likes to be. */
+  spot: Vec;
+  /** Which way it looks. */
+  angle: number;
+  /** Seconds since you bumped into it, how hard, and whether it still owes you one. */
+  since: number;
+  force: number;
+  owes: boolean;
+}
 export interface Cushion extends Vec {
   since: number;
   held: number;
@@ -70,6 +84,7 @@ export interface Home {
   gates: Gate[];
   bells: Bell[];
   marbles: Marble[];
+  lodgers: Lodger[];
   cushions: Cushion[];
   hop?: Hop | undefined;
   /** Old Hum has you by the hand: how far round, and which way. */
@@ -117,7 +132,7 @@ export function paintFor(world: World, freed: readonly string[], strength = 1): 
   paint.version++;
 }
 
-function makeHome({ freed, open, next }: Guests): Home {
+function makeHome({ freed, open, next, lodgers = [] }: Guests): Home {
   return {
     residents: SEATS.map((seat) => ({
       seat,
@@ -142,6 +157,13 @@ function makeHome({ freed, open, next }: Guests): Home {
       turnX: i,
       turnY: i * 2,
     })),
+    lodgers: lodgers.flatMap(({ land, who }) => {
+      const seat = SEATS.find((each) => each.land === land);
+      if (!seat) return [];
+      const spot = { x: Math.cos(seat.way) * PLAY.spot, y: Math.sin(seat.way) * PLAY.spot };
+      const still = { vx: 0, vy: 0, turnX: 0, turnY: 0, r: PLAY.lodger };
+      return [{ ...spot, ...still, who, spot, angle: Math.PI / 2, since: 99, force: 0, owes: false }];
+    }),
     cushions: CUSHIONS.map((cushion) => ({ ...cushion, since: 99, held: -1 })),
     tune: 0,
     tuneLeft: 0,
@@ -154,6 +176,7 @@ export function updateHome(world: World, home: Home, intent: Intent, dt: number)
   for (const each of home.residents) each.rest = Math.max(0, each.rest - dt);
   home.tuneLeft -= dt;
   if (home.tuneLeft <= 0) home.tune = 0;
+  for (const each of home.lodgers) potter(world, each, dt);
   rollMarbles(world, home, dt);
   for (const gate of home.gates) {
     const away = Math.hypot(top.x - gate.seat.gate.x, top.y - gate.seat.gate.y);
@@ -401,10 +424,35 @@ function waltz(world: World, home: Home, dt: number): void {
   tell(world, 'slingshot', top.x, top.y, { angle: off, size: 0.6 });
 }
 
+/** What a rival does all day: a few steps here and there, and a dash at you if you have bumped into it. */
+function potter({ top, time }: World, it: Lodger, dt: number): void {
+  it.since += dt;
+  const you = { x: top.x - it.x, y: top.y - it.y };
+  const away = Math.hypot(you.x, you.y) || 1;
+  const speed = Math.hypot(it.vx, it.vy);
+  const look = away < 300 ? Math.atan2(you.y, you.x) : speed > 25 ? Math.atan2(it.vy, it.vx) : Math.PI / 2;
+  it.angle += shortestTurn(it.angle, look) * (1 - Math.exp(-6 * dt));
+  if (it.owes && it.since > PLAY.owes) {
+    it.owes = false;
+    if (away < 420 && top.lift <= 0) {
+      [it.vx, it.vy] = [(you.x / away) * PLAY.pays, (you.y / away) * PLAY.pays];
+      return;
+    }
+  }
+  if (speed > PLAY.potters * 1.3) return;
+  const [a, b] = [time * 0.31 + it.spot.x, time * 0.23 + it.spot.y];
+  const [x, y] = [it.spot.x + 62 * Math.sin(a) - it.x, it.spot.y + 34 * Math.sin(b) - it.y];
+  const far = Math.hypot(x, y) || 1;
+  const fast = Math.min(PLAY.potters, far * 1.6);
+  const share = 1 - Math.exp(-3 * dt);
+  it.vx += ((x / far) * fast - it.vx) * share;
+  it.vy += ((y / far) * fast - it.vy) * share;
+}
+
 /** Glazed marbles: they roll, they click, and they ring the bells by themselves. */
 function rollMarbles(world: World, home: Home, dt: number): void {
   const { top } = world;
-  const { marbles } = home;
+  const marbles: readonly (Marble | Lodger)[] = [...home.marbles, ...home.lodgers];
   const click = (at: Vec, into: number): void => {
     if (into > 90) tell(world, 'arc-hit', at.x, at.y, { size: clamp(into / 700, 0.1, 0.5), n: 1 });
   };
@@ -416,7 +464,7 @@ function rollMarbles(world: World, home: Home, dt: number): void {
     it.vx -= (heightAt(it.x + 6, it.y) - heightAt(it.x - 6, it.y)) * slope;
     it.vy -= (heightAt(it.x, it.y + 6) - heightAt(it.x, it.y - 6)) * slope;
     const speed = Math.hypot(it.vx, it.vy);
-    if (speed < 14) it.vx = it.vy = 0;
+    if (speed < 14 && !('who' in it)) it.vx = it.vy = 0;
     else if (speed > PLAY.marble)
       [it.vx, it.vy] = [(it.vx / speed) * PLAY.marble, (it.vy / speed) * PLAY.marble];
     it.x += it.vx * dt;
@@ -459,6 +507,21 @@ function rollMarbles(world: World, home: Home, dt: number): void {
     [it.x, it.y] = [it.x + nx * deep, it.y + ny * deep];
     const into = (top.vx - it.vx) * nx + (top.vy - it.vy) * ny;
     if (into <= 0) continue;
+    if ('who' in it) {
+      // Two tops: it flies, you bounce, and both of you laugh.
+      [it.vx, it.vy] = [it.vx + nx * into * 1.25, it.vy + ny * into * 1.25];
+      [top.vx, top.vy] = [top.vx - nx * into * 0.75, top.vy - ny * into * 0.75];
+      if (into < 130) continue;
+      const force = clamp(into / 900, 0.2, 1);
+      tell(world, 'clash', (it.x + top.x) / 2, (it.y + top.y) / 2, {
+        angle: Math.atan2(ny, nx),
+        size: force,
+      });
+      // Only what you began does it pay back, or it would never end.
+      it.owes = it.since > PLAY.owes + 1;
+      Object.assign(it, { since: 0, force });
+      continue;
+    }
     [it.vx, it.vy] = [it.vx + nx * into * 1.65, it.vy + ny * into * 1.65];
     [top.vx, top.vy] = [top.vx - nx * into * 0.18, top.vy - ny * into * 0.18];
     click(it, into);

@@ -165,3 +165,31 @@ test('nobody comes home with a hole in what they wear', () => {
   // Whoever wakes them has to come home again.
   open();
 });
+
+test('a rival who has moved in takes a knock, pays it back once, and goes home again', () => {
+  const { game, world, home } = open({
+    ...everybody,
+    lodgers: [
+      { land: 'white', who: 'pip' },
+      { land: 'garden', who: 'posy' },
+    ],
+  });
+  assert.equal(home.lodgers.length, 2);
+  for (const it of home.lodgers) {
+    assert.ok(
+      rollAt(game, it, () => it.since < 0.05, 8),
+      it.who,
+    );
+    assert.ok(it.owes);
+    let clashes = 0;
+    game.takeEvents();
+    for (let i = 0; i < 9 * 120; i++) {
+      game.tick(NO_INTENT);
+      clashes += game.takeEvents().filter(({ type }) => type === 'clash').length;
+      assert.ok(outside(it.x, it.y) <= 0, it.who);
+    }
+    assert.ok(clashes <= 4, `${it.who} clashed ${clashes} times`);
+    assert.ok(Math.hypot(it.x - it.spot.x, it.y - it.spot.y) < 130, it.who);
+    assert.equal(world.top.lift, 0);
+  }
+});

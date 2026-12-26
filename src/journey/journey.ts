@@ -160,6 +160,8 @@ export class Journey {
   /** Keeps how far you are, so that you can stop at any moment. */
   keep(charms: readonly string[], from: Memento): void {
     this.book.find(charms);
+    const { outdone } = this.book.saved;
+    if (from.duel && this.lands.includes(this.land) && !outdone.includes(this.land)) outdone.push(this.land);
     if (this.run.what !== 'journey') return this.book.write();
     // Between two lands the next one has been written down already.
     if (this.run.done.some(({ land }) => land === this.land)) return;

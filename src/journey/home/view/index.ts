@@ -7,6 +7,7 @@ import { homeOf } from '../home.ts';
 import { BELLS, CUSHIONS, SEATS, SHELF } from '../land.ts';
 import type { Toy as ToyType } from './folk.ts';
 import { Toy, soul } from './folk.ts';
+import { Lodgers } from './lodgers.ts';
 import { PALE } from './pale.ts';
 import { Sea } from './sea.ts';
 import type { Honours } from './stands.ts';
@@ -91,6 +92,7 @@ export function homeScenery(game: Game, { honours, found }: Belongings): HomeSce
         new Lake(scene),
         new Toys(scene, () => homeOf(game.world), open, found),
         ...toys,
+        new Lodgers(scene, () => homeOf(game.world)),
         new Foes(scene),
         new Critters(scene, {
           many: 26,

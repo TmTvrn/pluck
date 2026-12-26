@@ -20,6 +20,13 @@ export const PLAY = {
   room: 610,
   /** Seconds of a turn with Old Hum. */
   waltz: 1.25,
+  /** A rival who lives here: how wide it is, how far from the middle it likes to be, and how fast it potters about. */
+  lodger: 34,
+  spot: 432,
+  potters: 70,
+  /** Bump into it, and so much later it comes back at you, this fast. */
+  owes: 0.9,
+  pays: 620,
   /** The fastest a marble goes, and what the ground does to it. */
   marble: 1000,
   slope: 14,

@@ -43,6 +43,7 @@ export class RivalBody {
   private readonly hat = new THREE.Group();
   private readonly blades: THREE.Mesh[] = [];
   private readonly eyes: THREE.Group[] = [];
+  private readonly irises: THREE.Mesh[] = [];
   private readonly lids: THREE.Mesh[] = [];
   private readonly mouth: THREE.Mesh;
   private readonly bits: Bit[] = [];
@@ -53,7 +54,8 @@ export class RivalBody {
   private joy = 0;
   private wobble = 0;
 
-  constructor(scene: THREE.Scene, who: RivalName) {
+  /** A guest only ever sits: far fewer pieces, for where there are many. */
+  constructor(scene: THREE.Scene, who: RivalName, isGuest = false) {
     this.scene = scene;
     this.who = who;
     const [coat, trim, hat] = COATS[who];
@@ -103,8 +105,9 @@ export class RivalBody {
       bevelSegments: 3,
       curveSegments: 12,
     }).rotateX(Math.PI / 2);
+    const [painted, glaze] = [coloured(paddle, [bright, pale]), manyColoured()];
     for (let i = 0; i < DUEL.lives; i++) {
-      const blade = new THREE.Mesh(paddle, [bright, pale]);
+      const blade = new THREE.Mesh(painted, glaze);
       blade.position.y = 31;
       blade.rotation.y = (i / DUEL.lives) * TAU;
       this.blades.push(blade);
@@ -134,6 +137,7 @@ export class RivalBody {
       );
       cheek.position.set(22.5, 58.5, side * 16.5);
       this.eyes.push(eye);
+      this.irises.push(iris);
       this.lids.push(brow);
       this.head.add(eye, brow, cheek);
     }
@@ -146,15 +150,15 @@ export class RivalBody {
     this.body.add(this.whirling, this.head);
     // What never moves by itself is one piece each: there may be seven of these about.
     this.balls = new THREE.Mesh(new THREE.SphereGeometry(5.5, 12, 10), bright);
+    if (isGuest) this.mouth.scale.set(1.25, 1.1, 1);
     for (const [group, keeps] of [
-      [this.whirling, this.blades],
+      [this.whirling, isGuest ? [] : this.blades],
       [this.hat, []],
-      [this.head, [...this.eyes, ...this.lids, this.mouth, this.hat]],
-      ...this.eyes.map((eye) => [eye, [eye.children[1]!]] as const),
+      [this.head, isGuest ? [] : [...this.lids, this.mouth]],
+      ...this.eyes.map((eye, i) => [eye, isGuest ? [] : [this.irises[i]!]] as const),
     ] as const)
-      fuse(group, keeps);
-    for (const part of [this.whirling, this.hat, this.head])
-      for (const each of part.children) each.castShadow = each instanceof THREE.Mesh;
+      fuse(group, keeps).castShadow = !this.eyes.includes(group);
+    for (const blade of this.blades) blade.castShadow = true;
     this.body.visible = false;
     scene.add(this.body);
   }
@@ -192,7 +196,7 @@ export class RivalBody {
     this.blades.forEach((blade) => (blade.visible = true));
     const blink = Math.sin(time * 1.3 + x) > 0.98 ? 0.1 : 1;
     this.eyes.forEach((eye, i) => {
-      eye.children[0]!.position.set(6, 0, 0);
+      this.irises[i]!.position.set(6, 0, 0);
       eye.scale.set(1, cheer > 0.4 ? 0.55 : blink, 1);
       this.lids[i]!.rotation.x = (i ? -1 : 1) * 0.12;
       this.lids[i]!.position.y = 84 + 3 * cheer;
@@ -252,7 +256,7 @@ export class RivalBody {
     this.hat.rotation.z = 0.08 * Math.sin(time * 5) + 0.5 * this.jolt;
     const sleepy = isOver ? clamp((since - 1.2) / 0.8, 0, 1) : 0;
     this.eyes.forEach((eye, i) => {
-      const iris = eye.children[0]!;
+      const iris = this.irises[i]!;
       const roll = time * 11 + i * 2;
       iris.position.set(6, isSpent ? 3.6 * Math.sin(roll) : 0, isSpent ? 3.6 * Math.cos(roll) : 0);
       const blink = Math.sin(time * 1.4) > 0.98 ? 0.1 : 1;
@@ -509,28 +513,43 @@ export class DuelView implements Part {
   }
 }
 
+const manyColoured = (): THREE.MeshPhysicalMaterial =>
+  Object.assign(awake('#ffffff'), { vertexColors: true });
+
+/** A shape that carries the colours of what it would be made of. */
+function coloured(
+  geometry: THREE.BufferGeometry,
+  stuff: THREE.Material | THREE.Material[],
+): THREE.BufferGeometry {
+  const shape = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  const many = shape.getAttribute('position').count;
+  const colors = new Float32Array(many * 3);
+  const parts = Array.isArray(stuff) ? shape.groups : [{ start: 0, count: many, materialIndex: 0 }];
+  for (const { start, count, materialIndex = 0 } of parts) {
+    const { color } = (Array.isArray(stuff) ? stuff[materialIndex] : stuff) as THREE.MeshPhysicalMaterial;
+    for (let i = start; i < Math.min(many, start + count); i++) color.toArray(colors, i * 3);
+  }
+  shape.clearGroups();
+  return shape.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
 /** Makes one mesh of all that lies directly in a group, but for what has to move by itself. */
-function fuse(group: THREE.Group, keeps: readonly THREE.Object3D[]): void {
+function fuse(group: THREE.Group, keeps: readonly THREE.Object3D[]): THREE.Mesh {
   const parts = group.children.filter(
     (each): each is THREE.Mesh => each instanceof THREE.Mesh && !keeps.includes(each),
   );
   const shapes = parts.map((part) => {
     part.updateMatrix();
-    const shape = (part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone()).applyMatrix4(
-      part.matrix,
-    );
-    const { color } = part.material as THREE.MeshPhysicalMaterial;
-    const many = shape.getAttribute('position').count;
-    const colors = new Float32Array(many * 3);
-    for (let i = 0; i < many; i++) color.toArray(colors, i * 3);
-    shape.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return shape;
+    // Blades have their colours already.
+    const shape = part.geometry.hasAttribute('color')
+      ? part.geometry.clone()
+      : coloured(part.geometry, part.material);
+    return shape.applyMatrix4(part.matrix);
   });
-  const whole = mergeGeometries(shapes);
-  const stuff = awake('#ffffff');
-  stuff.vertexColors = true;
+  const whole = new THREE.Mesh(mergeGeometries(shapes), manyColoured());
   group.remove(...parts);
-  group.add(new THREE.Mesh(whole, stuff));
+  group.add(whole);
+  return whole;
 }
 
 type Stuff = Record<'main' | 'pale' | 'bright' | 'gold' | 'ink', THREE.Material>;

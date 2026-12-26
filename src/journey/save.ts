@@ -53,6 +53,8 @@ export interface Saved {
   met: string[];
   /** The lands whose creature you have seen move in at home. */
   housed: string[];
+  /** The lands whose rival you have sent out of its own dish: they come to live with you. */
+  outdone: string[];
   /** You have seen how it all began. */
   opened: boolean;
 }
@@ -96,6 +98,7 @@ export const nothing = (): Saved => ({
   found: [],
   met: [],
   housed: [],
+  outdone: [],
   opened: false,
 });
 
@@ -174,6 +177,7 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
     // Whoever is free has been met, also in a save from before there were meetings.
     met: names([...names(it.met, lands), ...names(it.freed, lands)], lands),
     housed: names(it.housed, lands).filter((land) => names(it.freed, lands).includes(land)),
+    outdone: names(it.outdone, lands),
     opened: it.opened === true,
     ...(ongoing && { trip: ongoing }),
     ...(creatures && { creatures }),
