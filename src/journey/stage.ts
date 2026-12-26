@@ -141,6 +141,7 @@ export class Stage {
             ? filmCup(game.world, dt, this.time, settings.isCalm)
             : undefined);
       view.greets = scene?.greets?.(moment);
+      view.renderer.shadowMap.autoUpdate = !scene?.isWide?.(moment);
       view.update(game.world, events, dt, settings.isCalm);
       undo?.();
       if (isDrawn) view.draw();

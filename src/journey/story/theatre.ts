@@ -24,6 +24,8 @@ export interface Scene {
   deaf: number;
   hands?(moment: Moment): Intent;
   film?(moment: Moment): Film | undefined;
+  /** Whether so much of the land is in sight that the shadows had better stay as they are: they cost as much as the rest. */
+  isWide?(moment: Moment): boolean;
   /** 0 to 1 of the creature's greeting. */
   greets?(moment: Moment): number | undefined;
   /** Changes what the picture is about to show, and says how to put it back. It may add events for picture and sound. */

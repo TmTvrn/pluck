@@ -21,7 +21,7 @@ const PATH: readonly Mark[] = [
   [THROWS, -0.2, 1050, 260, 0, 130, 0],
   [THROWS + 1.1, -0.1, 1150, 250, 0, 200, 0],
   [STANDS + 1, 0, 1060, 250, 0, 122, 40],
-  [DANCES, 0, 940, 215, 0, 116, 40],
+  [DANCES, 0, 985, 225, 6, 116, 40],
 ];
 const CALM: readonly Mark[] = [
   [0, 0, 1500, 560, 0, 40, 0],
@@ -36,7 +36,7 @@ const PICTURE: readonly (readonly [number, number])[] = [
   [-20, -90],
   [140, 10],
   [285, -40],
-  [400, 90],
+  [388, 74],
 ];
 
 export function dance(world: World, home: HomeScenery, ends: (isSkipped: boolean) => void): Scene {
