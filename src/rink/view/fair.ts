@@ -70,6 +70,8 @@ export class Fair implements Part {
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
+        // Haze added to what is only light would show its square.
+        fog: false,
       }),
       this.spots.length,
     );
