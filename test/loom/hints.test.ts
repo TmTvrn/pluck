@@ -14,6 +14,7 @@ test('a newcomer is told what silk is for, briefly, and never sent round a groov
   for (let i = 0; i < 120 * 300 && world.phase !== 'won'; i++) {
     game.tick(bot.play(game));
     const lesson = teacher.update(world, game.takeEvents());
+    assert.ok(lesson !== 'own' || HERE.hint!(world), 'an empty bubble');
     const line = lesson === 'own' ? HERE.hint!(world)! : (lesson ?? '');
     seconds[line] = (seconds[line] ?? 0) + 1 / 120;
     toldInRow = lesson === 'own' ? toldInRow + 1 : 0;

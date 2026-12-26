@@ -72,7 +72,8 @@ export class Teacher {
         break;
       }
     // Long enough to be read, unless you have done it or something cannot wait.
-    const isRead = !this.line || now < this.changedAt || now - this.changedAt > least(this.line);
+    const isGone = this.line === 'own' && !HERE.hint?.(world);
+    const isRead = !this.line || isGone || now < this.changedAt || now - this.changedAt > least(this.line);
     if (
       this.line &&
       !isRead &&
