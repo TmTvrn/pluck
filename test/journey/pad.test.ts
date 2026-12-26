@@ -9,6 +9,7 @@ const pad = (index: number, pressed: number[] = [], axes = [0, 0]): Gamepad =>
   ({
     index,
     connected: true,
+    mapping: 'standard',
     axes,
     buttons: Array.from({ length: 17 }, (_, i) => ({
       pressed: pressed.includes(i),

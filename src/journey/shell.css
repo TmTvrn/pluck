@@ -89,6 +89,14 @@
   }
 }
 
+/* While you play the arrow lies in the way. It comes back when the mouse moves. */
+body.no-mouse:not([data-page]),
+body.no-mouse:not([data-page]) *,
+body.no-mouse.pad,
+body.no-mouse.pad * {
+  cursor: none !important;
+}
+
 /* A land you have reached, with its own title view behind. */
 body[data-page='lands'] .title,
 body[data-page~='choose'] .title,
@@ -241,6 +249,7 @@ body.turning #cover p {
   text-align: left;
 }
 .settings label {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: space-between;

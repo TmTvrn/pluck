@@ -46,10 +46,8 @@ function keep(isLast) {
   }
 }
 setInterval(() => keep(false), EVERY);
-// Later than the page's own last save, which happens on the same occasion.
-addEventListener('pagehide', () => setTimeout(() => keep(true)), false);
-addEventListener('beforeunload', () => keep(true));
-addEventListener('unload', () => keep(true));
+// The page saves one last time when it goes. This has to hear of it later than the page does, so it begins to listen later.
+addEventListener('load', () => addEventListener('pagehide', () => keep(true)));
 
 contextBridge.exposeInMainWorld('pluckDesktop', {
   isDeck: process.argv.includes('--pluck-deck'),

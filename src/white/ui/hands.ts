@@ -2,6 +2,7 @@
 import { mapped } from './options.ts';
 import type { Intent } from '../model/index.ts';
 import { PAD, Pads, familyOf, stick } from './pad.ts';
+import type { PadAct } from './pad.ts';
 
 const ARROWS: Record<string, readonly [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -59,12 +60,13 @@ export class Hands {
   private touchMove = { x: 0, y: 0 };
   private readonly touchShoot = new Set<number>();
   private readonly touchHold = new Set<number>();
+  private hides = 0;
 
   constructor() {
     addEventListener('keydown', (event) => {
       if (event.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(event.code)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      document.body.classList.remove('touch', 'pad');
+      this.byHand();
       const code = mapped(event.code);
       if (!code) return;
       // Left to itself, the browser would shut the panel with the same Escape that opens it.
@@ -89,8 +91,12 @@ export class Hands {
     addEventListener('blur', () => this.release());
     addEventListener('pointerdown', (event) => {
       if (event.target instanceof Element && event.target.closest('.page, .pause')) return;
+      if (event.pointerType === 'mouse') this.byHand();
       this.onPress();
       if (event.pointerType === 'touch') this.startTouch(event);
+    });
+    addEventListener('mousemove', ({ movementX, movementY }) => {
+      if (movementX || movementY) this.showMouse();
     });
     addEventListener('pointermove', (event) => {
       if (event.pointerType === 'touch' && event.pointerId === this.stickId) this.moveStick(event);
@@ -104,6 +110,18 @@ export class Hands {
     addEventListener('pointerup', endTouch);
     addEventListener('pointercancel', endTouch);
     this.mountTouchButtons();
+  }
+
+  /** Keys and mouse: the words speak of those from now on. */
+  private byHand(): void {
+    document.body.classList.remove('touch', 'pad');
+  }
+
+  /** The arrow is there while you move it, and a moment longer. While you play it only lies in the way. */
+  private showMouse(): void {
+    document.body.classList.remove('no-mouse');
+    clearTimeout(this.hides);
+    this.hides = window.setTimeout(() => document.body.classList.add('no-mouse'), 1800);
   }
 
   release(): void {
@@ -205,7 +223,10 @@ export class Hands {
           y = Number(pressed(13)) - Number(pressed(12));
         }
       }
-      if (!this.isShared && fresh.some((button) => PAD.of('dash').includes(button))) this.isDashing = true;
+      const isFresh = (act: PadAct): boolean => fresh.some((button) => PAD.of(act).includes(button));
+      if (!this.isShared && isFresh('dash')) this.isDashing = true;
+      if (isFresh('shoot')) this.tappedShoot = true;
+      if (isFresh('hold')) this.tappedHold = true;
       for (const button of fresh) this.onPad(button);
       hold ||= PAD.of('hold').some(pressed);
       shoot ||= PAD.of('shoot').some(pressed);

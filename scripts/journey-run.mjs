@@ -442,6 +442,8 @@ await press('KeyP');
 await onPage('paused');
 await choose('How it began', 'ArrowDown');
 await skip('opening');
+await onPage('home');
+await choose('Home');
 await pottering();
 await page.waitForTimeout(1500);
 await shot('at-home');

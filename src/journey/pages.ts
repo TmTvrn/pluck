@@ -50,8 +50,9 @@ export class Pages {
       const button = (event.target as Element).closest<HTMLElement>('[data-do]');
       if (button) this.press(button);
     });
-    this.box.addEventListener('pointerover', (event) => {
-      if (event.pointerType !== 'mouse') return;
+    this.box.addEventListener('pointermove', (event) => {
+      // What comes to lie under an arrow that rests was not meant.
+      if (event.pointerType !== 'mouse' || !(event.movementX || event.movementY)) return;
       const button = (event.target as Element).closest<HTMLElement>('button');
       if (button) this.to(button);
     });

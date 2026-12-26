@@ -104,9 +104,11 @@ addEventListener('pagehide', () => {
   stage.remember();
 });
 settings.onPicture = (picture) => stage.ask(picture);
+settings.onRumble = () => stage.shiver();
 addEventListener('gamepaddisconnected', () => {
   if (document.body.classList.contains('pad')) wantsPause = true;
 });
+addEventListener('gamepadconnected', () => (wantsPause = false));
 addEventListener('blur', () => (wantsPause = true));
 addEventListener('focus', () => (wantsPause = false));
 document.addEventListener('visibilitychange', () => {
@@ -126,8 +128,11 @@ if (qa === '1') {
     requestAnimationFrame(frame);
     const dt = frameTime((now - last) / 1000);
     last = now;
-    if (wantsPause && shell.pause()) wantsPause = false;
+    // Where a page is open already there is nothing left to stop, now or later.
+    if (wantsPause && (pages.open || shell.pause())) wantsPause = false;
     const intent = hands.read();
+    // What was pressed for the page is not for the game behind it.
+    if (pages.open) hands.taken();
     if (!shell.isPaused && !shell.isBusy) stage.advance(dt, pages.open ? NO_INTENT : intent);
   };
   void shell.open().then(() => {
