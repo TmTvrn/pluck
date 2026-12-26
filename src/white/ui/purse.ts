@@ -122,7 +122,9 @@ export class Purse {
     this.total.classList.toggle('counting', score.owed > 0);
 
     this.bannerAge += dt;
-    this.banner.classList.toggle('on', isPlaying && this.bannerAge < BANNER_LASTS);
+    // It makes way for the charms as they rise.
+    const isInTheWay = world.gifts.some(({ age, taken }) => age > 0.15 && age < 3 && taken < 0);
+    this.banner.classList.toggle('on', isPlaying && !isInTheWay && this.bannerAge < BANNER_LASTS);
     if (this.won && this.bannerAge < BANNER_LASTS) {
       const counted = Math.min(1, this.bannerAge / 1.1);
       write(this.prize, '+' + amount(Math.ceil((this.won * counted) / 10) * 10));
