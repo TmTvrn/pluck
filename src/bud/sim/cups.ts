@@ -20,7 +20,7 @@ export function updateCups(world: World, toys: Toys, intent: Intent, dt: number)
   for (const cup of toys.cups) {
     cup.rest = Math.max(0, cup.rest - dt);
     cup.flung = Math.max(0, cup.flung - dt / 0.9);
-    if (!cup.isOpen) continue;
+    if (!cup.isOpen && cup.held < 0) continue;
     takeThieves(world, toys, cup);
     if (top.lift || top.down >= 0 || world.thrown >= 0) {
       cup.held = -1;
@@ -45,8 +45,10 @@ function hold(world: World, toys: Toys, cup: Cup, { x, y }: Intent, dt: number):
   const isPushing = push > 0.15;
   const way = isPushing ? Math.atan2(y, x) : cup.came;
   cup.held += dt;
-  // Changed your mind: out you roll, the way you push.
-  if (isPushing && Math.cos(way - cup.came) < CUP.refuse) {
+  const far = cup.isFast ? CUP.farther : CUP.far;
+  // Changed your mind: out you roll, the way you push. Unless a thief is there, or the Bud: then that is whom you mean.
+  const isBack = isPushing && !cup.isRim && Math.cos(way - cup.came) < CUP.refuse;
+  if (isBack && !aimToss(world, toys, cup, way, isPushing, far).prey) {
     [top.vx, top.vy] = [(x / push) * MOVE.cruise, (y / push) * MOVE.cruise];
     Object.assign(cup, { held: -1, rest: CUP.rests });
     return;
@@ -55,8 +57,11 @@ function hold(world: World, toys: Toys, cup: Cup, { x, y }: Intent, dt: number):
   const share = 1 - Math.exp(-18 * dt);
   top.x += (cup.x - top.x) * share - top.vx * dt;
   top.y += (cup.y - top.y) * share - top.vy * dt;
-  if (cup.held >= CUP.holds) toss(world, toys, cup, way, isPushing, cup.isFast ? CUP.farther : CUP.far);
+  if (cup.held >= CUP.holds) toss(world, toys, cup, way, isPushing, far);
 }
+
+/** Where a throw comes down, whether it was aimed there, and at which thief. */
+type Aimed = Vec & { isAimed: boolean; prey?: Foe };
 
 /** Where a throw that way comes down: on a thief, in the next cup, at the place it likes best, or simply that far off. */
 export function aimToss(
@@ -66,20 +71,22 @@ export function aimToss(
   way: number,
   isPushing: boolean,
   far: number,
-): Vec {
+): Aimed {
   const roomy = (at: Vec): boolean => outside(at.x, at.y) < -MOVE.r - 8;
-  let best = { x: cup.x, y: cup.y };
+  let best: Aimed = { x: cup.x, y: cup.y, isAimed: true };
   let cost = Infinity;
-  const consider = ({ x, y }: Vec, off: number, extra: number): void => {
+  const consider = ({ x, y }: Vec, off: number, extra: number, prey?: Foe): void => {
     const [dx, dy] = [x - cup.x, y - cup.y];
     const away = Math.hypot(dx, dy);
     const turn = Math.abs(shortestTurn(way, Math.atan2(dy, dx)));
     if (turn > off || away < CUP.helpNear || away > CUP.helpFar) return;
     const costs = turn * 700 + Math.abs(away - far) * 0.5 + extra;
-    if (costs < cost && roomy({ x, y })) [best, cost] = [{ x, y }, costs];
+    if (costs < cost && roomy({ x, y }))
+      [best, cost] = [{ x, y, isAimed: true, ...(prey && { prey }) }, costs];
   };
-  for (const foe of world.foes) if (foe.life > 0) consider(foe, CUP.help, 0);
-  if (cup.isRim) consider({ x: 0, y: 0 }, 0.75, -300);
+  for (const foe of world.foes) if (foe.life > 0) consider(foe, CUP.help, 0, foe);
+  // The flowers at the rim only ever mean one thing.
+  if (cup.isRim) return { x: 0, y: 0, isAimed: true };
   if (cost < Infinity) return best;
   if (cup.to) consider(cup.to, isPushing ? CUP.likes : 2.2, -400);
   for (const other of toys.cups) if (other !== cup && other.isOpen) consider(other, 0.34, 60);
@@ -90,18 +97,27 @@ export function aimToss(
       for (const reach of [1, 0.75, 0.5]) {
         const angle = way + side * step * 0.22;
         const at = { x: cup.x + Math.cos(angle) * far * reach, y: cup.y + Math.sin(angle) * far * reach };
-        if (outside(at.x, at.y) < -60) return at;
+        if (outside(at.x, at.y) < -60) return { ...at, isAimed: false };
       }
-  return { x: cup.x, y: cup.y };
+  return { x: cup.x, y: cup.y, isAimed: false };
 }
 
 function toss(world: World, toys: Toys, cup: Cup, way: number, isPushing: boolean, far: number): void {
   const { top } = world;
-  const to = aimToss(world, toys, cup, way, isPushing, far);
+  const { isAimed, prey, ...to } = aimToss(world, toys, cup, way, isPushing, far);
   const [dx, dy] = [to.x - cup.x, to.y - cup.y];
   const lasts = CUP.up + Math.hypot(dx, dy) * CUP.perUnit;
   toys.hops++;
-  toys.flight = { from: { x: cup.x, y: cup.y }, to, since: 0, lasts, dives: 0, hops: toys.hops };
+  toys.flight = {
+    from: { x: cup.x, y: cup.y },
+    to,
+    isAimed,
+    ...(prey && { prey }),
+    since: 0,
+    lasts,
+    dives: 0,
+    hops: toys.hops,
+  };
   Object.assign(cup, { held: -1, rest: cup.isRim ? BUD.rimRests : CUP.rests, flung: 1 });
   Object.assign(top, { x: cup.x, y: cup.y, vx: dx / lasts, vy: dy / lasts, groove: -1, dashing: 0, lift: 1 });
   top.safe = Math.max(top.safe, 0.2);
@@ -132,14 +148,23 @@ function fly(world: World, toys: Toys, { x, y, dash }: Intent, dt: number): void
     const { to } = flight;
     const [ux, uy] = [top.vx, top.vy];
     const fast = Math.hypot(ux, uy) || 1;
-    // Pushing on the way you fly adds little, back or aside a lot.
-    const share = (ux * x + uy * y) / fast / push > 0.8 ? 0.35 : 1;
+    const agrees = (ux * x + uy * y) / fast / push;
+    if (flight.isAimed && agrees < 0.5) flight.isAimed = false;
+    // Pushing on the way you fly adds little, and nothing to a throw that was aimed: you would fly past. Back or aside, a lot.
+    const share = flight.isAimed ? 0 : agrees > 0.8 ? 0.35 : 1;
     if (outside(to.x + sx * share, to.y + sy * share) < -MOVE.r - 10)
       Object.assign(to, { x: to.x + sx * share, y: to.y + sy * share });
   }
+  const { prey } = flight;
+  if (flight.isAimed && prey && prey.life > 0 && !flight.dives) {
+    const [dx, dy] = [prey.x - flight.to.x, prey.y - flight.to.y];
+    const share = Math.min(1, (CUP.follows * dt) / (Math.hypot(dx, dy) || 1));
+    if (outside(flight.to.x + dx * share, flight.to.y + dy * share) < -MOVE.r - 8)
+      Object.assign(flight.to, { x: flight.to.x + dx * share, y: flight.to.y + dy * share });
+  }
   for (const wind of toys.winds) {
     const blow = blowAt(wind, top.x, top.y);
-    if (!blow || flight.dives) continue;
+    if (!blow || flight.dives || flight.isAimed) continue;
     const by = WIND.motes * blow.strength * dt;
     if (outside(flight.to.x + blow.tx * by, flight.to.y + blow.ty * by) < -MOVE.r - 10)
       Object.assign(flight.to, { x: flight.to.x + blow.tx * by, y: flight.to.y + blow.ty * by });

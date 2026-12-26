@@ -74,6 +74,8 @@ export class Wanderer {
   /** Bored of one thief for a while. */
   private bored = new Map<number, number>();
   private target?: { id: number; since: number };
+  /** Whether this time, while the Bud is shut, those red flowers look worth a try. */
+  private tries = { cycle: -1, isKeen: false };
 
   private readonly isLazy: boolean;
 
@@ -256,13 +258,12 @@ export class Wanderer {
     const cup = toys.cups
       .filter((it) => it.isRim && it.isOpen && it.rest <= 0)
       .sort((a, b) => Math.hypot(a.x - top.x, a.y - top.y) - Math.hypot(b.x - top.x, b.y - top.y))[0];
-    if (
-      this.isGood &&
-      cup &&
-      boss.mood === 'awake' &&
-      Math.hypot(cup.x - top.x, cup.y - top.y) < 330 &&
-      !isNear
-    )
+    // The newcomer tries one now and then: they stand open whenever there is nothing else to do.
+    const cycle = cup ? this.tries.cycle : -1;
+    if (cup && cycle < 0) this.tries = { cycle: world.time, isKeen: this.isGood || this.random() < 0.4 };
+    if (!cup) this.tries.cycle = -1;
+    const near = cup ? Math.hypot(cup.x - top.x, cup.y - top.y) : Infinity;
+    if (cup && this.tries.isKeen && boss.mood === 'awake' && near < (this.isGood ? 330 : 420) && !isNear)
       return { ...NO_INTENT, ...toward(cup.x - top.x, cup.y - top.y), shoot: true };
     const canRam = this.isGood && top.charge > 1 && !isNear;
     if (canRam && boss.mood !== 'asleep' && boss.mood !== 'freed')

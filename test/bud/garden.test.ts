@@ -295,6 +295,67 @@ test('A flower at the rim throws you over the shut petals onto its head, and it 
   assert.ok(world.top.blades.every(Boolean), 'and it does not hurt');
 });
 
+test('You roll out to a flower at the rim, push back at the Bud, and it throws you there: that is no refusal', () => {
+  const game = budGame();
+  game.start();
+  const { world, flower } = game;
+  place(world, 0, 590);
+  run(game, 0.05);
+  for (const cup of toysOf(world).cups.filter(({ isRim }) => isRim)) {
+    Object.assign(flower, { mood: 'shut', since: 0 });
+    run(game, 0.02);
+    const away = Math.hypot(cup.x, cup.y);
+    const out = { x: cup.x / away, y: cup.y / away };
+    place(world, cup.x - out.x * 80, cup.y - out.y * 80, out.x * 500, out.y * 500);
+    const events = run(game, 1.4, () => (cup.held >= 0 || world.top.lift ? { x: -out.x, y: -out.y } : out));
+    // Pushing on towards it does not carry you past it either.
+    assert.ok(events.some(({ type }) => type === 'ram'));
+  }
+});
+
+test('The flowers at the rim stand open while it is shut, and fold while it lies open', () => {
+  const game = budGame();
+  game.start();
+  const { world, flower } = game;
+  const rim = toysOf(world).cups.filter(({ isRim }) => isRim);
+  for (let i = 0; i < 1200; i++) {
+    place(world, 0, 700);
+    run(game, TICK);
+    const isShut = flower.mood === 'shut' || flower.mood === 'swelling';
+    assert.ok(rim.every(({ isOpen }) => isOpen === isShut));
+  }
+});
+
+test('Going round and round and only shooting gets you hurt again and again', () => {
+  const game = budGame();
+  game.start();
+  const { world } = game;
+  let hurts = 0;
+  for (let t = 0; t < 60; t += TICK) {
+    const { x, y } = world.top;
+    const away = Math.hypot(x, y);
+    const out = Math.max(-1, Math.min(1, (500 - away) / 60));
+    const events = run(game, TICK, () => ({
+      x: (x / away) * out - (y / away) * 0.75,
+      y: (y / away) * out + (x / away) * 0.75,
+      shoot: true,
+    }));
+    hurts += events.filter(({ type }) => type === 'hurt').length;
+  }
+  assert.ok(hurts >= 5, `${hurts}`);
+  assert.ok(world.boss.wounds < 3, 'and it takes its time');
+});
+
+test('A throw at a thief finds him although you go on pushing, and although he walks', () => {
+  const { game, world, toys, foe } = alone('sneezer');
+  const cup = toys.cups[2]!;
+  const at = { x: cup.x - 480, y: cup.y + 60 };
+  Object.assign(foe, { ...at, home: at });
+  place(world, cup.x, cup.y, -500, 0);
+  const events = run(game, 1.3, () => ({ x: -1 }));
+  assert.ok(events.some(({ type }) => type === 'foe-burst'));
+});
+
 test('Its great sigh is warned of, carries you to the rim, and pushing towards it holds', () => {
   for (const isFirm of [false, true]) {
     const game = budGame();

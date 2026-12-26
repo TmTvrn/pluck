@@ -9,6 +9,7 @@ import type { Intent, World } from '../../white/model/index.ts';
 import type { Creature } from '../../white/sim/index.ts';
 import {
   BOSS,
+  FIGHT,
   MOVE,
   ramDamage,
   rebound,
@@ -43,10 +44,19 @@ export interface Flower {
   hasAimed: boolean;
   /** Seconds since it began to breathe in for its big sigh, or -1. */
   sigh: number;
+  /** How fast you go round it, as far as it has noticed: radians a second. */
+  pace: number;
 }
 
 export class Bud implements Creature {
-  readonly flower: Flower = { mood: 'asleep', since: 0, layers: [makeLayer(0)], hasAimed: false, sigh: -1 };
+  readonly flower: Flower = {
+    mood: 'asleep',
+    since: 0,
+    layers: [makeLayer(0)],
+    hasAimed: false,
+    sigh: -1,
+    pace: 0,
+  };
   private readonly world: World;
   private push = { x: 0, y: 0 };
 
@@ -61,6 +71,9 @@ export class Bud implements Creature {
     this.push = intent;
     flower.since += dt;
     world.boss.since += dt;
+    const { top } = world;
+    const pace = (top.x * top.vy - top.y * top.vx) / (top.x ** 2 + top.y ** 2 || 1);
+    flower.pace += (pace - flower.pace) * (1 - Math.exp(-dt / BUD.notices));
     this.keepTime();
     // Nothing turns while the floor is showing what will be hit, nor while it lies open.
     const isStill =
@@ -180,7 +193,9 @@ export class Bud implements Creature {
     const { mood, since } = flower;
     const toys = toysOf(world);
     const isAwake = mood !== 'asleep' && mood !== 'freed';
-    for (const cup of toys.cups) if (cup.isRim) cup.isOpen = isAwake;
+    // Flower and flowers take turns: those at the rim stand open while it is shut, and fold while it lies open.
+    const isShutNow = mood === 'shut' || mood === 'swelling';
+    for (const cup of toys.cups) if (cup.isRim) cup.isOpen = isShutNow;
     for (const wind of toys.winds) {
       if (!wind.isBud) continue;
       // It dies down while the petals fold, and then comes from the other side.
@@ -226,7 +241,10 @@ export class Bud implements Creature {
     if (boss.mood !== 'warning') return;
     const count = BUD.fan[boss.wounds]!;
     if (!boss.isLocked) {
-      boss.gaze = Math.atan2(top.y, top.x);
+      // Where you will be when it gets there. Going round and round without a thought must not save you.
+      const away = Math.hypot(top.x, top.y);
+      const wait = Math.max(0, BOSS.warn.fan - boss.since) + Math.max(0, away - boss.r) / BOSS.fanSpeed;
+      boss.gaze = Math.atan2(top.y, top.x) + flower.pace * wait;
       boss.lanes = Array.from({ length: count }, (_, i) => boss.gaze + (i - (count - 1) / 2) * BOSS.fanApart);
       if (boss.since < BOSS.warn.fan - BOSS.locked.fan) return;
       boss.isLocked = true;
@@ -280,13 +298,17 @@ export class Bud implements Creature {
     // Hits add shots and may clear them all, so go through a copy and take out only what was used up.
     const spent = new Set(
       [...world.shots].filter((shot) => {
+        const isIn = Math.hypot(shot.x, shot.y) < world.boss.r + shot.r + 14;
+        // Splinters do nothing to it.
+        if (shot.kind === 'chip') return isIn;
         if (shot.kind !== 'bolt' && shot.kind !== 'thrown') return false;
         const isInward = shot.x * shot.vx + shot.y * shot.vy < 0;
         const wall = isInward ? wallAt(flower.layers, shot.x, shot.y, shot.r) : undefined;
         if (wall) strikePetal(world, wall.layer, wall.slot, shot.x, shot.y, shot.kind === 'thrown');
-        else if (Math.hypot(shot.x, shot.y) < world.boss.r + shot.r + 14)
-          this.hitHeart(shot.kind === 'thrown' ? 3 : 1, shot.kind === 'thrown');
-        else return false;
+        else if (!isIn) return false;
+        else if (shot.kind === 'thrown') this.hitHeart(BUD.thrown, true);
+        // A bolt from far out arrives tired.
+        else this.hitHeart(shot.age * FIGHT.boltSpeed > BUD.reach ? BUD.tired : BUD.bolt, false);
         return true;
       }),
     );

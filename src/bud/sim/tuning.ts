@@ -1,7 +1,15 @@
 // Every number that decides how the Bud feels. Units: ground units and seconds.
 export const BUD = {
   /** Hits on its heart for each of its three wounds. */
-  heartLife: [28, 42, 56] as readonly number[],
+  heartLife: [40, 56, 72] as readonly number[],
+  /** What a bolt does to it, one that has flown farther than this, and a caught shot. Bolts alone take a long time: come down on it, ram it, or
+   *  throw its own back. */
+  bolt: 0.6,
+  tired: 0.4,
+  reach: 540,
+  thrown: 3,
+  /** Seconds it takes to notice that you go another way. */
+  notices: 0.25,
   /** From the inside out: where the petals are hinged, how far they reach when they lie flat, and how many. */
   layers: [
     { r: 138, long: 120, petals: 5 },
@@ -38,9 +46,9 @@ export const BUD = {
   reel: 1.7,
   counterReel: 0.9,
   grow: 0.9,
-  /** Down on its head out of the air: hits on the heart, more for a dive; how it throws you off again, and how long you are safe. */
-  pounce: 4,
-  dive: 6,
+  /** Down on its head out of the air, the bravest way in: hits on the heart, more for a dive; how it throws you off again, and how long you are safe. */
+  pounce: 6,
+  dive: 9,
   bounce: 980,
   bounceSafe: 1.1,
   /** The flowers at the rim need this long to stand up again. */
@@ -79,6 +87,8 @@ export const CUP = {
   likes: 1,
   /** How fast you can still steer up there. */
   steer: 400,
+  /** How fast the place you were aimed at follows a thief that walks away. */
+  follows: 260,
   /** Before it takes you again. */
   rests: 0.55,
   /** Coming down: how far the petals of the splash reach, how hard, and what is left of your speed. */

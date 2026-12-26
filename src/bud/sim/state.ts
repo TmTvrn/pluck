@@ -1,7 +1,7 @@
 // What this land has besides thieves and its creature: flowers that throw you and winds that carry you. Plain data, made
 // fresh with every new game and kept beside its world.
 import type { Vec } from '../../math/index.ts';
-import type { World } from '../../white/model/index.ts';
+import type { Foe, World } from '../../white/model/index.ts';
 import type { Course } from './land.ts';
 import { COURSES, CUPS } from './land.ts';
 
@@ -41,6 +41,9 @@ export interface Flight {
   /** Seconds, and how long it takes. */
   since: number;
   lasts: number;
+  /** It was aimed at something: a thief it goes on finding while he runs, or a place. Steer aside and it is up to you. */
+  isAimed: boolean;
+  prey?: Foe;
   /** Diving: from how high. */
   dives: number;
   /** Flowers in a row without touching the ground between. */
