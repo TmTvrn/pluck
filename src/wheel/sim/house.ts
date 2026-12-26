@@ -10,7 +10,7 @@ import { worksOf } from './state.ts';
 import { KINDS } from './thieves.ts';
 import { updateWheels } from './wheels.ts';
 
-const RIVAL = FOES.rivalLife + 3;
+const RIVAL = FOES.rivalLife + 8;
 const at = ({ x, y }: { x: number; y: number }, angle: number, r: number): { x: number; y: number } => ({
   x: x + Math.cos(angle) * r,
   y: y + Math.sin(angle) * r,

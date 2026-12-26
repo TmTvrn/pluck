@@ -14,7 +14,7 @@ export const WHEEL = {
   /** What it does to whoever flew: how hard outward, how hard onward, and how much it hurts. */
   out: 520,
   on: 0.55,
-  hurts: 3,
+  hurts: 9,
   /** With somebody holding on to it, it is this hard to turn, and never gets faster than this share of whirling. */
   held: 0.4,
   heldMost: 0.62,
@@ -23,7 +23,7 @@ export const WHEEL = {
 /** A thief sitting on the hub of a wheel: it pours out shots while it is turned round and round. */
 export const SPOUT = {
   r: 30,
-  life: 14,
+  life: 20,
   sees: 620,
   every: 2.4,
   warn: 0.8,
@@ -36,7 +36,7 @@ export const SPOUT = {
 };
 
 /** A thief that holds on to a wheel with everything it has, so that it will not turn. Harmless, and always in the way. */
-export const CLINGER = { r: 25, life: 4, bolt: 0.5 };
+export const CLINGER = { r: 25, life: 5, bolt: 0.5 };
 
 /** The coils of clay round Lump. */
 export const CLAY = {
