@@ -29,6 +29,8 @@ export interface Hollow extends Vec {
   groove: number;
   /** Into the next groove, already whirling. */
   to: Vec;
+  /** Or not in a groove: which way it leaves you rolling, 1 long. */
+  rolls?: Vec;
   /** Seconds between two attacks here, how many may be at it at once, and how fast they charge. */
   gap: number;
   atOnce: number;

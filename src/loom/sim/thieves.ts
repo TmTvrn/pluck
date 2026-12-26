@@ -442,7 +442,8 @@ const tailor: Kind = {
         if (thread?.isWhole) [thread.b.x, thread.b.y] = [to.x, to.y];
         foe.vx *= 0.1;
         foe.vy *= 0.1;
-        foe.home = { x: foe.x, y: foe.y };
+        // Its new home is still in its hall, or nobody would count it there.
+        foe.home = keepIn(foe, foe.x, foe.y);
         become(foe, 'idle');
         Object.assign(me, { isOn: true, since: TAILOR.pants });
         foe.rest = Math.max(foe.rest, TAILOR.pants + 1);

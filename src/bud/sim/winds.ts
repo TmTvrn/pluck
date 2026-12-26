@@ -98,6 +98,9 @@ function carryYou({ top }: World, toys: Toys, px: number, py: number, dt: number
     const change = (-off * WIND.centre - side) * (1 - Math.exp(-WIND.settle * strength * dt));
     top.vx += -ty * change;
     top.vy += tx * change;
+    const draw = -off * WIND.draws * strength * dt;
+    top.x += -ty * draw;
+    top.y += tx * draw;
     return;
   }
 }

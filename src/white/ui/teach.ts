@@ -1,5 +1,5 @@
 // Teaches by doing: one short line at the moment it is useful, gone for good once you have done it. No page needed.
-import { GROOVES, HOLLOWS } from '../model/index.ts';
+import { GROOVES, HOLLOWS, PLACE } from '../model/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
 import { HERE } from '../sim/index.ts';
 
@@ -130,7 +130,10 @@ export class Teacher {
     // Once you are on your way round, nothing else distracts you until you glow.
     if (wants('ram') && top.groove >= 0 && top.charge > 0.12) return yield 'whirl';
     // The ram matters most of all with the Still ahead, so every groove you come by offers it.
+    // Later lands have something else to say in their first minutes.
+    const isTime = PLACE.id === 'white' || boss.mood !== 'asleep';
     if (
+      isTime &&
       !HERE.hint &&
       wants('ram') &&
       !wants('shoot') &&

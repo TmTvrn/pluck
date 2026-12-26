@@ -35,6 +35,9 @@ const standingIn = (world: World, which: number): Foe[] =>
 export function noticeYou(world: World): void {
   const { top } = world;
   HOLLOWS.forEach((middle, i) => {
+    // Whatever became of the last one, a hollow with nobody left in it is yours.
+    if (!HERE.waiting && world.clearedAt[i]! < 0 && world.secondAt[i]! >= 0 && !thievesIn(world, i))
+      win(world, i);
     const away = Math.hypot(top.x - middle.x, top.y - middle.y);
     const isHere = away < HOLLOW.sees && top.down < 0 && world.thrown < 0;
     if (!isHere && away < HOLLOW.forgets && top.down < 0) return;
@@ -104,35 +107,39 @@ export function clearHollow(world: World, burst: Foe): void {
       standingIn(world, i).length <= (HERE.heat?.(world)?.nearly ?? HOLLOW.nearly)
     )
       raiseSecond(world, i);
-    if (thievesIn(world, i)) return;
-    world.clearedAt[i] = world.time;
-    splash(world, hollow.x, hollow.y, HOLLOW.r * 1.15);
-    const { top } = world;
-    if (top.down < 0 && top.blades.includes(false)) {
-      top.blades.fill(true);
-      world.loose.length = 0;
-      tell(world, 'blade-back', top.x, top.y, { n: top.blades.length });
-    }
-    const { r } = GROOVES[hollow.groove]!;
-    for (let k = 0; k < HOLLOW.lap; k++) {
-      const angle = (k / HOLLOW.lap) * Math.PI * 2;
-      const [x, y] = [hollow.x + Math.cos(angle) * r, hollow.y + Math.sin(angle) * r];
-      world.drops.push({ x, y, trail: dropTrails() + i, takenAt: -1 });
-    }
-    tell(world, 'hollow', hollow.x, hollow.y, { n: i, size: HOLLOW.r });
-    raiseGifts(world, i);
+    if (!thievesIn(world, i)) win(world, i);
   });
+}
+
+function win(world: World, i: number): void {
+  const hollow = HOLLOWS[i]!;
+  world.clearedAt[i] = world.time;
+  splash(world, hollow.x, hollow.y, HOLLOW.r * 1.15);
+  const { top } = world;
+  if (top.down < 0 && top.blades.includes(false)) {
+    top.blades.fill(true);
+    world.loose.length = 0;
+    tell(world, 'blade-back', top.x, top.y, { n: top.blades.length });
+  }
+  const { r } = GROOVES[hollow.groove]!;
+  for (let k = 0; k < HOLLOW.lap; k++) {
+    const angle = (k / HOLLOW.lap) * Math.PI * 2;
+    const [x, y] = [hollow.x + Math.cos(angle) * r, hollow.y + Math.sin(angle) * r];
+    world.drops.push({ x, y, trail: dropTrails() + i, takenAt: -1 });
+  }
+  tell(world, 'hollow', hollow.x, hollow.y, { n: i, size: HOLLOW.r });
+  raiseGifts(world, i);
 }
 
 /** The spring in the middle of a hollow that is yours: roll onto it and off you go. */
 export function updateSprings(world: World): void {
   const { top } = world;
   if (top.down >= 0 || top.lift > 0 || world.phase !== 'play') return;
-  HOLLOWS.forEach(({ x, y, to }, i) => {
+  HOLLOWS.forEach(({ x, y, to, rolls }, i) => {
     const at = world.clearedAt[i]!;
     if (at < 0 || world.time - at < HOLLOW.rises || Math.hypot(top.x - x, top.y - y) > HOLLOW.pad) return;
     world.thrown = 0;
-    world.flight = { from: { x, y }, to, lasts: HOLLOW.flight };
+    world.flight = { from: { x, y }, to, lasts: HOLLOW.flight, ...(rolls && { rolls }) };
     Object.assign(top, { x, y, vx: 0, vy: 0, groove: -1, dashing: 0, ram: 0, charge: 0, isOpen: false });
     tell(world, 'spring', x, y, { n: i, size: 1, angle: Math.atan2(to.y - y, to.x - x) });
   });

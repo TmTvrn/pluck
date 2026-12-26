@@ -72,3 +72,14 @@ test('before a hollow is yours, its middle is only floor', () => {
   run(2);
   assert.ok(!events.some(({ type }) => type === 'spring'));
 });
+
+test('a hollow whose last thief has gone some other way is yours all the same', () => {
+  const game = new Game();
+  game.start();
+  const { world } = game;
+  world.secondAt[0] = world.time;
+  world.foes = [];
+  game.tick(NO_INTENT);
+  assert.ok(world.clearedAt[0]! >= 0);
+  assert.ok(world.clearedAt[1]! < 0);
+});

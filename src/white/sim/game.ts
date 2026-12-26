@@ -164,7 +164,8 @@ export class Game {
     if (from !== PLACE.overlook) {
       // Down into the next groove, already whirling. The colour you took with you spills where you land.
       world.thrown = -1;
-      Object.assign(top, { vx: 0, vy: -GROOVE.cruise, safe: FIGHT.safeAfterRise });
+      const { x: vx, y: vy } = flight.rolls ?? { x: 0, y: -1 };
+      Object.assign(top, { vx: vx * GROOVE.cruise, vy: vy * GROOVE.cruise, safe: FIGHT.safeAfterRise });
       splash(world, to.x, to.y, 360);
       tell(world, 'wall', to.x, to.y, { size: 1 });
       return;

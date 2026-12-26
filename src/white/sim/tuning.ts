@@ -302,6 +302,8 @@ export const SCORE = {
   } as Partial<Record<EventType, readonly [number, number]>>,
   /** A catch at the last moment. */
   brave: [100, 3],
+  /** Coming down on thieves from the air. */
+  pounce: [150, 4],
   /** Paid at once, times the combo, with everything in the pot. Wounds one, two, three. */
   hollow: 3000,
   wounds: [1500, 2000, 3000],
