@@ -60,6 +60,8 @@ export interface Land {
   stalks: readonly (readonly [number, number])[];
   /** A place on the way that has kept its colour. */
   old?: Groove;
+  /** Its edge falls away to the sea instead of rising to a bank. */
+  isle?: boolean;
   /** Which colour sleeps under a point: 0 to 4 along TINTS. Fractions lie between. */
   tintAt(x: number, y: number): number;
 }
@@ -123,11 +125,21 @@ export const TINTS: readonly Tint[] = ['red', 'gold', 'green', 'blue', 'violet']
 /** Which colour sleeps under a point: 0 red to 4 violet. Fractions lie between. */
 export const tintAt = (x: number, y: number): number => PLACE.tintAt(x, y);
 
+const clampShare = (t: number): number => {
+  const share = Math.max(0, Math.min(1, t));
+  return share * share * (3 - 2 * share);
+};
+
 /** Height of the floor, for the picture only: play is flat. */
 export function heightAt(x: number, y: number): number {
   const out = outside(x, y);
   let height = 5 * Math.sin(x * 0.004) * Math.cos(y * 0.0035);
-  if (out > -70) height += 190 * (1 - Math.exp(-(((out + 70) / 230) ** 2)));
+  if (PLACE.isle) {
+    // A raised bed all round, and then down.
+    const rise = clampShare((out + 22) / 46);
+    height = height * (1 - clampShare((out + 90) / 90)) + 24 * rise;
+    if (out > 78) height -= 330 * (1 - Math.exp(-(((out - 78) / 105) ** 2)));
+  } else if (out > -70) height += 190 * (1 - Math.exp(-(((out + 70) / 230) ** 2)));
   for (const groove of GROOVES) {
     const off = Math.abs(Math.hypot(x - groove.x, y - groove.y) - groove.r) / GROOVE_HALF;
     if (off < 1.6) height -= 11 * Math.exp(-off * off * 2.2) - 3 * Math.exp(-((off - 1.15) ** 2) * 9);

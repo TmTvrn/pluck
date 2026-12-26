@@ -144,6 +144,13 @@ export class Pace {
     }
   }
 
+  /** The game holds still while something is shown: the blows and slow motion run out, and no press is kept for later. */
+  wait(dt: number): void {
+    this.stopped -= dt;
+    this.slowed = Math.max(0, this.slowed - dt);
+    this.dash = this.shoot = this.hold = 0;
+  }
+
   /** A press is offered to the game tick after tick, until something comes of it or its time is up. */
   private tick(game: Plays, { x, y, shoot, hold }: Intent): void {
     const { top, events } = game.world;

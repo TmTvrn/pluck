@@ -13,12 +13,19 @@ import { save, saved } from '../white/ui/index.ts';
 import { Pace } from './pace.ts';
 import { EVERYWHERE, PLACES } from './places.ts';
 import type { Settings } from './settings.ts';
+import type { Moment } from './story/theatre.ts';
+import { Theatre } from './story/theatre.ts';
+import { Wave } from './story/wave.ts';
 
 export class Stage {
   game: Game;
   view: View;
   /** What the game here was made from, so that the same is never made twice. */
   madeFrom = '';
+  /** What it shows you now and then. */
+  readonly theatre = new Theatre();
+  /** The colour on its way over the land, when the creature is free. */
+  wave!: Wave;
   onEvents: (events: readonly GameEvent[]) => void = () => {};
   /** One for all lands: what it has found out about this machine holds in every one. */
   private readonly quality: AdaptiveQuality;
@@ -57,6 +64,7 @@ export class Stage {
 
   /** Another land, or the same one fresh. It takes a moment. */
   renew(land: string, seed: number, setup: Setup): void {
+    this.theatre.stop();
     this.view.dispose();
     [this.game, this.view] = this.make(land, seed, setup);
     this.words.again();
@@ -69,17 +77,29 @@ export class Stage {
     const place = EVERYWHERE.find(({ country }) => country.land.id === land) ?? PLACES[0]!;
     const game = new Game(seed, place.country, setup);
     this.madeFrom = recipe(land, seed, setup);
-    return [game, new View(this.canvas, game.world, place.scenery(game), this.quality)];
+    const view = new View(this.canvas, game.world, place.scenery(game), this.quality);
+    this.wave = new Wave(view.scene);
+    view.add(this.wave);
+    return [game, view];
   }
 
   advance(dt: number, intent: Intent, isDrawn = true): void {
-    const { game, view, words, sound, hands, settings, pace, rumble } = this;
-    pace.advance(game, dt, intent, hands.taken());
+    const { game, view, words, sound, hands, settings, pace, rumble, theatre } = this;
+    const scene = theatre.advance(dt);
+    const moment: Moment = { t: theatre.t, dt, world: game.world, calm: settings.isCalm };
+    const tapped = hands.taken();
+    const played = scene?.hands?.(moment);
+    if (scene?.holds) pace.wait(dt);
+    else pace.advance(game, dt, played ?? intent, played ? undefined : tapped);
     const events = game.takeEvents();
     pace.feel(events);
     pace.show(() => {
       view.rig.shaking = settings.shake / 100;
+      const undo = scene?.pose?.(moment, events);
+      view.rig.film = scene?.film?.(moment);
+      view.greets = scene?.greets?.(moment);
       view.update(game.world, events, dt, settings.isCalm);
+      undo?.();
       if (isDrawn) view.draw();
       sound.update(game.world, events);
       words.update(game.world, events, placeFor(view.rig.lens));
@@ -87,6 +107,16 @@ export class Stage {
     rumble.strength = settings.rumble / 100;
     rumble.update(game.world, events, dt);
     this.onEvents(events);
+  }
+
+  /** The creature's joy, all at once: straight to the ending. */
+  hurry(): void {
+    const { world } = this.game;
+    const before = world.events.splice(0);
+    for (let i = 0; i < 1500 && world.phase === 'play' && world.boss.mood === 'freed'; i++)
+      this.game.tick(NO_INTENT);
+    world.events = [...before, ...world.events.filter(({ type }) => type === 'won')];
+    this.pace.again();
   }
 
   /** Auto, Low or High. */

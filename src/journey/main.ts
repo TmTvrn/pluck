@@ -60,6 +60,7 @@ const stage = new Stage(
 const shell = new Shell(root, stage, journey, pages, cover, settings, (isQuiet) => {
   if (sound.isMuted !== isQuiet) sound.toggle();
 });
+shell.tells = qa !== '1' || asked.has('story');
 words.judge = (result) => shell.judge(result);
 stage.onEvents = (events) => shell.watch(events);
 
@@ -71,16 +72,20 @@ root.append(pause);
 
 hands.onPress = () => {
   sound.unlock();
+  if (shell.pressed()) return;
   // Anywhere on the picture will do for what you most likely want.
   if (pages.open && !pages.open.name.includes('sheet')) pages.press(pages.find('.main') ?? undefined);
 };
 hands.onPad = (button) => {
   sound.unlock();
+  if (shell.pressed()) return;
   if (pages.open) pages.pad(button);
   else if (button === 9) shell.pause();
 };
 hands.onKey = (code) => {
-  if (code === 'KeyM') settings.mute();
+  if (code === 'KeyM') return settings.mute();
+  // The arrows are held down all the time: they end nothing.
+  if (!code.startsWith('Arrow') && !'WASD'.includes(code.at(-1)!) && shell.pressed()) return;
   if (code === 'KeyP' || code === 'Escape') shell.pause();
 };
 addEventListener('keydown', () => sound.unlock(), true);

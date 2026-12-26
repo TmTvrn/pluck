@@ -97,7 +97,7 @@ export class HumBody implements Part {
     scene.add(this.tilt, this.shadow);
   }
 
-  update({ world, events, dt, time, calm }: Frame): void {
+  update({ world, events, dt, time, calm, greets }: Frame): void {
     const { boss, top } = world;
     const { hum } = this;
     const { box, mood } = hum;
@@ -133,6 +133,7 @@ export class HumBody implements Part {
     this.facing += shortestTurn(this.facing, wanted) * ease(mood === 'reeling' ? 2 : 6);
     this.face.rotation.y = -this.facing - (mood === 'reeling' ? 0.4 * Math.sin(time * 7) : 0);
     this.pose(time, boss.isBare, boss.mood === 'warning');
+    if (greets !== undefined) this.preen(greets, time);
     this.knob.position.y = isFree ? 12 * Math.sin(time * 6.4) : 0;
 
     this.blades.forEach(({ group, stuff }, i) => {
@@ -153,6 +154,21 @@ export class HumBody implements Part {
       holder.position.set(it.x, 44, it.y);
       holder.rotation.y = -it.way * time * 17;
     });
+  }
+
+  /** Company! It sees to its moustache: one half, then the other, both ends up, and a look to ask how that is. */
+  private preen(at: number, time: number): void {
+    const during = (from: number, to: number): number =>
+      Math.sin(Math.PI * clamp((at - from) / (to - from), 0, 1));
+    this.beard.forEach((half, i) => {
+      const side = i ? 1 : -1;
+      const rub = during(0.2 + 0.24 * i, 0.44 + 0.24 * i);
+      const proud = during(0.66, 1);
+      half.rotation.x = -side * (0.42 * rub * (1 + 0.5 * Math.sin(time * 26)) + 0.5 * proud);
+      half.scale.set(1 + 0.12 * rub, 1 + 0.18 * rub, side * (1 + 0.16 * rub + 0.1 * proud));
+    });
+    this.eyes.forEach(({ brow }, i) => (brow.position.y += 12 * during(0.62 + 0.06 * i, 1)));
+    this.face.rotation.z = 0.05 * during(0.2, 0.44) - 0.05 * during(0.44, 0.68) + 0.09 * during(0.66, 1);
   }
 
   private pose(time: number, isBare: boolean, isWarning: boolean): void {
