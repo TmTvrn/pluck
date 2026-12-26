@@ -126,7 +126,7 @@ export class Workshop implements Part {
         [0.42, -930],
       ] as const) {
         const [px, py] = [x + side * 760, y + back];
-        if (outside(px, py) < 70) continue;
+        if (outside(px, py) < 70 || hides(px, py) || hides(px, py - 200)) continue;
         spools.push(at(px, py, -10, 2.1 - 0.4 * Math.abs(side), 0, 0, 0.03 * side));
         spoolTints.push(tintHere(px, py, side > 0 ? 1 : 3));
       }
