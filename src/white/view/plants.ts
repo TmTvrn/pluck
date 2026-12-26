@@ -14,6 +14,12 @@ const BLOSSOMS = 2250;
 const STEM_SEGMENTS = 6;
 const STEM_HEIGHT = 130;
 
+/** So much and no more, wherever it can grow: for a small place. */
+export interface Sown {
+  tufts: number;
+  blossoms: number;
+}
+
 export class Plants implements Part {
   private readonly stemSegments: THREE.InstancedMesh;
   private readonly stemBuds: THREE.InstancedMesh;
@@ -36,10 +42,14 @@ export class Plants implements Part {
     paint: PaintTexture,
     world: World,
     hasMeadow: boolean | ((x: number, y: number) => boolean) = true,
+    sown?: Sown,
   ) {
     const canGrow = typeof hasMeadow === 'function' ? hasMeadow : () => true;
     if (hasMeadow)
-      scene.add(buildTufts(paint, this.topPos, canGrow), buildBlossoms(paint, this.topPos, canGrow));
+      scene.add(
+        buildTufts(paint, this.topPos, canGrow, sown),
+        buildBlossoms(paint, this.topPos, canGrow, sown),
+      );
 
     // Instance all springy stem segments (1 InstancedMesh) and all buds (1 InstancedMesh) -> 2 meshes total instead of 84!
     const count = Math.max(1, world.stalks.length);
@@ -281,6 +291,7 @@ function buildTufts(
   paint: PaintTexture,
   uTopPos: { value: THREE.Vector2 },
   canGrow: (x: number, y: number) => boolean,
+  sown?: Sown,
 ): THREE.InstancedMesh {
   const random = seededRandom(5);
   const clump = tuftGeometry();
@@ -331,14 +342,14 @@ function buildTufts(
     },
   );
   const sprouts: Sprout[] = [];
-  while (sprouts.length < TUFTS) {
+  while (sprouts.length < (sown?.tufts ?? TUFTS)) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
     if (!canGrow(x, y)) continue;
     const out = outside(x, y);
     if (out > 340 || Math.hypot(x - LAKE.x, y - LAKE.y) < LAKE.r * 1.14) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 4)) continue;
-    if (Math.hypot(x, y) < 430) continue;
+    if (!sown && Math.hypot(x, y) < 430) continue;
     // Gather in organic meadow drifts so the play floor stays readable and joyful.
     if (random() > driftAt(x, y, 0.0048, 1.8) * 0.95 + 0.08) continue;
     const bankTall = out > 55 ? 1.2 : 0.72;
@@ -406,6 +417,7 @@ function buildBlossoms(
   paint: PaintTexture,
   uTopPos: { value: THREE.Vector2 },
   canGrow: (x: number, y: number) => boolean,
+  sown?: Sown,
 ): THREE.InstancedMesh {
   const random = seededRandom(23);
   const poppy = poppyGeometry();
@@ -458,22 +470,23 @@ function buildBlossoms(
   });
   const sprouts: Sprout[] = [];
   const poppyPalette = ['#cc0026', '#fc4600', '#ef0031', '#ed0068', '#cc005d'];
-  while (sprouts.length < BLOSSOMS) {
+  const many = sown?.blossoms ?? BLOSSOMS;
+  while (sprouts.length < many) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
     if (!canGrow(x, y)) continue;
     const out = outside(x, y);
     // Cluster poppies in rich drifts along the banks and meadow borders, leaving play lanes open.
     // Reserve a third for little islands inside the pools so they open as soon as a thief bursts.
-    const inPool = sprouts.length < BLOSSOMS * 0.48;
-    if (inPool ? out >= -25 || Math.hypot(x, y) < 820 : out < 15 || out > 315) continue;
+    const inPool = !sown && sprouts.length < many * 0.48;
+    if (sown ? out > 60 : inPool ? out >= -25 || Math.hypot(x, y) < 820 : out < 15 || out > 315) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 20)) continue;
-    if (Math.hypot(x, y) < 460 || Math.hypot(x - LAKE.x, y - LAKE.y) < LAKE.r * 1.2) continue;
+    if ((!sown && Math.hypot(x, y) < 460) || Math.hypot(x - LAKE.x, y - LAKE.y) < LAKE.r * 1.2) continue;
     const drift = driftAt(x, y, 0.0055, 3.4);
     if (!inPool && (drift < 0.56 || random() > (drift - 0.45) * 1.8)) continue;
 
     // Plant a small tight clump of 1-3 poppies together so they read as true floral drifts.
-    const clumpSize = Math.min(BLOSSOMS - sprouts.length, 1 + Math.floor(random() * 3));
+    const clumpSize = Math.min(many - sprouts.length, 1 + Math.floor(random() * 3));
     for (let k = 0; k < clumpSize; k++) {
       const px = x + (random() - 0.5) * 46;
       const py = y + (random() - 0.5) * 46;

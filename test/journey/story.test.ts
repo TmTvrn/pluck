@@ -2,13 +2,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { WHITE, Game, TICK } from '../../src/white/sim/index.ts';
-import type { GameEvent } from '../../src/white/model/index.ts';
+import type { GameEvent, World } from '../../src/white/model/index.ts';
 import { NO_INTENT } from '../../src/white/model/index.ts';
+import { furnish, isNew } from '../../src/journey/furnish.ts';
+import { homeCountry } from '../../src/journey/home/index.ts';
+import type { HomeScenery } from '../../src/journey/home/view/index.ts';
 import { PLACES } from '../../src/journey/places.ts';
 import { Journey } from '../../src/journey/journey.ts';
 import { Book } from '../../src/journey/save.ts';
-import { MEETS, Theatre, isMeeting, meeting } from '../../src/journey/story/index.ts';
+import type { Scene } from '../../src/journey/story/index.ts';
+import {
+  MEETS,
+  Theatre,
+  arriving,
+  dance,
+  fling,
+  isMeeting,
+  meeting,
+  opening,
+} from '../../src/journey/story/index.ts';
 import { along, dress, during } from '../../src/journey/story/theatre.ts';
+import type { Wave } from '../../src/journey/story/wave.ts';
 
 const LANDS = PLACES.map(({ country }) => country.land.id);
 const book = (kept: Record<string, string> = {}): Book =>
@@ -111,4 +125,105 @@ test('the camera goes through every mark and starts and ends at rest', () => {
   dress(it, { a: 5 })();
   assert.deepEqual(it, { a: 1, b: 2 });
   assert.ok(TICK > 0);
+});
+
+const journeyIn = (kept: Record<string, string>): Journey => new Journey(book(kept), LANDS);
+const calls = (scene: Scene, world: World, calm = false): GameEvent['type'][] => {
+  const heard: GameEvent[] = [];
+  const dt = 1 / 60;
+  for (let t = dt; t < scene.lasts; t += dt) {
+    const moment = { t, dt, world, calm };
+    scene.pose?.(moment, heard)?.();
+    const film = scene.film?.(moment);
+    if (film) assert.ok([...film.eye, ...film.at].every(Number.isFinite), `${scene.name} ${t}`);
+    assert.ok(Number.isFinite(world.top.x + world.top.y + world.top.lift));
+  }
+  return heard.map(({ type }) => type);
+};
+const homely = (): { world: World; home: HomeScenery } => {
+  const lands = PLACES.map(({ country }) => country.land.id);
+  const game = new Game(7, homeCountry({ freed: lands, open: lands }));
+  const home = { toys: [] } as unknown as HomeScenery;
+  return { world: game.world, home };
+};
+
+test('how it began: the island goes white but for a round about the top, and the last bottle gets its surprise', () => {
+  const { world, home } = homely();
+  const blown: number[] = [];
+  const wave = { blow: ({ id }: { id: number }) => blown.push(id) } as unknown as Wave;
+  const scene = opening(world, home, wave, () => {});
+  const heard = calls(scene, world);
+  assert.equal(heard.filter((type) => type === 'blanch').length, 6);
+  assert.equal(heard.filter((type) => type === 'chime').length, 10);
+  assert.deepEqual(blown, [99]);
+  const coloured = world.paint.amount.filter((amount) => amount > 0.5).length;
+  assert.ok(coloured > 20 && coloured < world.paint.amount.length * 0.2, `${coloured}`);
+  assert.equal(world.top.blades.filter(Boolean).length, 6);
+});
+
+test('the dance and the ways from land to land end where they should', () => {
+  const { world, home } = homely();
+  const heard = calls(
+    dance(world, home, () => {}),
+    world,
+  );
+  assert.ok(heard.includes('toss') && heard.filter((type) => type === 'chime').length > 20);
+  const before = JSON.stringify(world.top);
+  calls(
+    fling(world, false, () => {}),
+    world,
+  );
+  assert.equal(JSON.stringify(world.top), before);
+});
+
+test('how it began is told once, and only to somebody new', () => {
+  const store: Record<string, string> = {};
+  const fresh = journeyIn(store);
+  assert.ok(isNew(fresh));
+  assert.equal(furnish(fresh).freed.length, 6);
+  fresh.opened();
+  assert.ok(!isNew(fresh));
+  assert.ok(!isNew(journeyIn(store)));
+  assert.equal(furnish(fresh).freed.length, 0);
+  // Nobody is free: there is one gate, and it leads out.
+  assert.deepEqual(furnish(fresh).open, ['white']);
+  fresh.through('white', 3);
+  assert.equal(fresh.run.what, 'journey');
+});
+
+test('a gate leads on with your journey where it goes on, and elsewhere only to visit', () => {
+  const journey = journeyIn({});
+  journey.begin(5);
+  journey.won({ points: 10, time: 60 }, []);
+  assert.equal(journey.guests().next, 'garden');
+  journey.through('white', 9);
+  assert.equal(journey.run.what, 'visit');
+  journey.through('garden', 9);
+  assert.equal(journey.run.what, 'journey');
+  assert.equal(journey.run.luck, 5);
+  assert.equal(journey.land, 'garden');
+});
+
+test('whoever is free moves in at home, and only once', () => {
+  const kept = {};
+  const journey = journeyIn(kept);
+  journey.begin(5);
+  assert.deepEqual(journey.newcomers(), []);
+  journey.won({ points: 10, time: 60 }, []);
+  assert.deepEqual(journeyIn(kept).newcomers(), ['white']);
+  assert.deepEqual(journeyIn(kept).newcomers(), []);
+  const { world, home } = homely();
+  const before = Array.from(world.paint.amount);
+  const scene = arriving(
+    world,
+    home,
+    ['white', 'pool'],
+    () => undefined,
+    () => {},
+  );
+  assert.ok(world.paint.share > 0);
+  assert.notDeepEqual(Array.from(world.paint.amount), before);
+  calls(scene, world);
+  scene.ends!(true);
+  assert.deepEqual(Array.from(world.paint.amount), before);
 });

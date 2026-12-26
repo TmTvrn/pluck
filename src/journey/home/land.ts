@@ -17,8 +17,9 @@ export interface Seat extends Vec {
 
 const DEGREE = Math.PI / 180;
 const at = (angle: number, r: number): Vec => ({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
-const FROM = -200;
-const APART = 44;
+/** The first slice's middle and how wide each is, in degrees. */
+export const FROM = -200;
+export const APART = 44;
 /** From the south-west round by the north to the south-east. */
 export const SEATS: readonly Seat[] = (
   [
@@ -78,14 +79,19 @@ export const HOME_LAND: Land = {
     [-452, 500],
     [452, 500],
   ],
-  // The colours go round like a clock, slice by slice, each pure in its middle.
+  // The colours go round like a clock, slice by slice, each pure in its middle, and back along the beach in the south.
   tintAt(x, y) {
     const turn = (((Math.atan2(y, x) - FROM * DEGREE) % TAU) + TAU) % TAU;
     const place = turn / (APART * DEGREE);
-    if (place > 6.6) return SEATS[0]!.tint;
+    if (place > 5.5) return 4 * Math.min(1, Math.max(0, (7.7 - place) / 2.2));
     const low = Math.min(5, Math.floor(place));
     const share = Math.min(1, Math.max(0, (place - low - 0.36) / 0.28));
     const next = SEATS[Math.min(5, low + 1)]!.tint;
     return SEATS[low]!.tint + (next - SEATS[low]!.tint) * share;
   },
 };
+
+/** Along the beach, a place for every charm there is. */
+export const SHELF: readonly Vec[] = Array.from({ length: 15 }, (_, i) =>
+  at((138 - i * (96 / 14)) * DEGREE, 784),
+);

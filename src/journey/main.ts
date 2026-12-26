@@ -11,6 +11,7 @@ import { charms } from '../white/sim/index.ts';
 import { Hands, Words } from '../white/ui/index.ts';
 import type { View } from '../white/view/index.ts';
 import { Cover } from './cover.ts';
+import { furnish } from './furnish.ts';
 import { Journey } from './journey.ts';
 import { Pages } from './pages.ts';
 import { frameTime } from './pace.ts';
@@ -18,7 +19,7 @@ import { FAIRGROUND, PLACES } from './places.ts';
 import { Book, anyStore } from './save.ts';
 import { Settings } from './settings.ts';
 import { Shell } from './shell.ts';
-import { Stage } from './stage.ts';
+import { HOME, Stage } from './stage.ts';
 
 const asked = new URLSearchParams(location.search);
 const qa = asked.get('qa');
@@ -53,9 +54,11 @@ const stage = new Stage(
   sound,
   hands,
   settings,
-  journey.land,
+  // The title stands before home, unless somebody asks for a land.
+  qa === '1' || land ? journey.land : HOME,
   Shell.seedOf(journey),
   journey.setup(),
+  () => furnish(journey),
 );
 const shell = new Shell(root, stage, journey, pages, cover, settings, (isQuiet) => {
   if (sound.isMuted !== isQuiet) sound.toggle();

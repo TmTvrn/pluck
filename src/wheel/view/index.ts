@@ -40,3 +40,6 @@ export const wheelScenery = (lump: Lump): Scenery => ({
 // For the Carousel, which borrows them.
 export { Discs } from './discs.ts';
 export { WheelThieves } from './thieves.ts';
+
+// At home the creature lives by itself, small.
+export { LumpBody } from './lump.ts';

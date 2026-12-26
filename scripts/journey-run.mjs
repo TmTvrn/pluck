@@ -85,6 +85,14 @@ const choose = async (label, key = 'ArrowRight') => {
   console.error(`! could not reach "${label}" with ${key}`);
   await shot('unreached');
 };
+/** Whatever scene is on: any button ends it. */
+const skip = async (name) => {
+  await until(`the ${name}`, (name) => window.__white.shell.stage.theatre.scene?.name === name, name);
+  await page.waitForTimeout(1300);
+  await shot(name);
+  await press('Enter');
+  await until('skipped', (name) => window.__white.shell.stage.theatre.scene?.name !== name, name);
+};
 const landed = (land) =>
   until(
     `down in ${land}`,
@@ -174,6 +182,10 @@ if (process.argv.includes('--touch')) {
   await hand.tap('[data-do=back]');
   await at('home');
   await hand.touchscreen.tap(200, 420);
+  await wait(() => window.__white.shell.stage.theatre.scene?.name === 'opening');
+  await hand.waitForTimeout(900);
+  await see('opening');
+  await hand.touchscreen.tap(200, 420);
   await wait(() => window.__white.world.phase === 'play' && window.__white.world.thrown < 0);
   console.log('  a tap on the picture begins');
   await hand.evaluate(() => {
@@ -205,6 +217,12 @@ if (process.argv.includes('--touch')) {
   await at('won');
   await hand.waitForTimeout(600);
   await see('ending');
+  await hand.tap('[data-do=visit]');
+  await wait(() => document.body.classList.contains('home') && !document.body.dataset.page);
+  await hand.waitForTimeout(1500);
+  await see('at-home');
+  await hand.tap('.pause');
+  await at('paused');
   await hand.tap('[data-do=title]');
   await at('home');
   await hand.tap('[data-do=lands]');
@@ -227,6 +245,7 @@ await onPage('home');
 await shot('first');
 check('Begin and Settings only', (await page.locator('.page button').count()) === 2);
 await press('Enter');
+await skip('opening');
 await until('the name of the land', () =>
   document.querySelector('.arrival.on')?.textContent.includes('White World'),
 );
@@ -336,6 +355,7 @@ for (let i = 0; i < 6; i++) {
   );
 }
 await press('Enter');
+await skip('dance');
 await onPage('finale');
 await page.waitForTimeout(1500);
 await shot('finale');
@@ -343,6 +363,28 @@ await press('Enter');
 await onPage('home');
 check('nothing to continue', !(await saved()).trip);
 await shot('home');
+
+console.log('How it began, once more, and home');
+await choose('How it began');
+await skip('opening');
+await onPage('home');
+await choose('Home');
+await until('about at home', () => window.__white.world.phase === 'play' && !document.body.dataset.page);
+await page.waitForTimeout(1500);
+await shot('at-home');
+await page.evaluate(() => Object.assign(window.__white.world.top, { x: -270, y: -420, vx: 0, vy: 0 }));
+await page.waitForTimeout(700);
+await shot('at-a-gate');
+await page.evaluate(() => Object.assign(window.__white.world.top, { vx: -400, vy: -628 }));
+await page.keyboard.down('ArrowUp');
+await until('through the gate', () => window.__white.game.country.land.id === 'white');
+await page.keyboard.up('ArrowUp');
+await landed('white');
+check('only a visit', !(await saved()).trip);
+await press('KeyP');
+await onPage('paused');
+await choose('Back', 'ArrowDown');
+await onPage('home');
 
 console.log('The lands you have reached');
 await choose('Lands');

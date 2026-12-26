@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Photographs a scene at several moments and lays them out on one sheet, to judge how it moves.
-//   node scripts/story-shots.mjs --land=pool meeting             2.9 s of it, into captures/story
+//   node scripts/story-shots.mjs --land=pool,box meeting         2.9 s of it, there and there, into captures/story
 //   node scripts/story-shots.mjs --at=0.5,1,2 --size=640x360 freeing
 //   node scripts/story-shots.mjs --do="w.start()" --at=1,2 mine   a scene of your own
 //   --single also keeps every picture by itself, --bare leaves out the words, --calm turns on calm motion
@@ -32,13 +32,31 @@ const SCENES = {
     [0.4, 1, 1.6, 2.1, 2.6, 3.2, 3.9, 4.6, 5.3, 6, 7, 8.2],
   ],
 };
+const everything = `w.shell.stage.home = () => ({ freed: ALL, open: ALL, next: 'garden', honours: { white: { plain: 3, restless: 2 }, garden: { plain: 1 }, loom: { plain: 2 }, wheel: { plain: 0 }, pool: { plain: 3 }, box: { plain: 2, restless: 3 } }, found: FOUND });`;
+Object.assign(SCENES, {
+  // Everybody home, and hardly anybody.
+  home: [`${everything} w.start(7, 'home'); w.world.phase = 'title'; w.step(1)`, [0.5]],
+  few: [
+    `w.shell.stage.home = () => ({ freed: ['white', 'garden'], open: ['white', 'garden', 'loom'], next: 'loom', honours: { white: { plain: 2 }, garden: { plain: 1 } }, found: FOUND.slice(0, 5) }); w.start(7, 'home'); w.world.phase = 'title'; w.step(1)`,
+    [0.5],
+  ],
+  opening: [
+    `w.shell.isLongAgo = true; w.shell.stage.home = () => ({ freed: ALL, open: ALL, honours: {}, found: [] }); w.start(7, 'home'); void w.shell.tellOpening(() => {})`,
+    [
+      0.4, 1.6, 2.6, 3.6, 4.5, 5.6, 7, 8, 9, 10.2, 11.5, 12.8, 14, 15, 16, 17, 17.9, 18.6, 19.6, 21, 22, 22.7,
+      23.6, 24.4, 25.4,
+    ],
+  ],
+  dance: [
+    `${everything} w.start(7, 'home'); w.shell.dance(() => {})`,
+    [0.5, 1.6, 3.5, 5, 7, 9.5, 11.5, 14.5, 15.1, 16.5, 18, 21],
+  ],
+  roll: [`${everything} w.start(7, 'home'); w.step(2)`, [0.5]],
+});
 const words = process.argv.slice(2);
 const option = (name) => words.find((word) => word.startsWith(`--${name}=`))?.slice(name.length + 3);
-const name = words.find((word) => !word.startsWith('--')) ?? 'mine';
-const [does, moments] = SCENES[name] ?? ['', [0.5, 1, 2, 3]];
-const at = option('at')?.split(',').map(Number) ?? moments;
+const names = words.filter((word) => !word.startsWith('--'));
 const [width, height] = (option('size') ?? '640x360').split('x').map(Number);
-const land = option('land') ?? 'white';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(option('out') ?? join(root, 'captures/story'));
 mkdirSync(out, { recursive: true });
@@ -54,23 +72,30 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 let failures = 0;
-const page = await browser.newPage({
-  viewport: { width, height },
-  reducedMotion: words.includes('--calm') ? 'reduce' : 'no-preference',
-});
-page.on('pageerror', (error) => (failures++, console.error(error.stack)));
-page.on('console', (line) => line.type() === 'error' && (failures++, console.error(line.text())));
-const query = option('query') ?? `qa=1&story&land=${land}`;
-await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html?${query}`);
-await page.waitForFunction(() => window.__white);
-await page.addStyleTag({
-  content: `#ui *, #cover { transition: none !important } ${words.includes('--bare') ? '#ui { display: none }' : ''}`,
-});
-const pictures = [];
-let now = 0;
-const file = `${name}-${land}`;
-await page.evaluate(`(() => {
+for (const [name, land] of (names.length ? names : ['mine']).flatMap((name) =>
+  (option('land') ?? 'white').split(',').map((land) => [name, land]),
+)) {
+  const [does, moments] = SCENES[name] ?? ['', [0.5, 1, 2, 3]];
+  const at = option('at')?.split(',').map(Number) ?? moments;
+  const page = await browser.newPage({
+    viewport: { width, height },
+    reducedMotion: words.includes('--calm') ? 'reduce' : 'no-preference',
+  });
+  page.on('pageerror', (error) => (failures++, console.error(error.stack)));
+  page.on('console', (line) => line.type() === 'error' && (failures++, console.error(line.text())));
+  const query = option('query') ?? `qa=1&story&land=${land}`;
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html?${query}`);
+  await page.waitForFunction(() => window.__white);
+  await page.addStyleTag({
+    content: `#ui *, #cover { transition: none !important } ${words.includes('--bare') ? '#ui { display: none }' : ''}`,
+  });
+  const pictures = [];
+  let now = 0;
+  const file = `${name}-${land}`;
+  await page.evaluate(`(() => {
   const w = window.__white;
+  const ALL = ['white', 'garden', 'loom', 'wheel', 'pool', 'box'];
+  const FOUND = w.shell.charms;
   /** The last blow, as the simulation tells it. */
   const free = () => {
     const { creature, world } = w.game;
@@ -84,27 +109,30 @@ await page.evaluate(`(() => {
   window.free = free;
   ${option('do') ?? does};
 })()`);
-for (const moment of at) {
-  const stats = await page.evaluate((seconds) => {
-    const w = window.__white;
-    if (seconds > 0) w.step(seconds, window.player ?? {});
-    w.draw();
-    const { calls, triangles } = w.view.renderer.info.render;
-    return `${calls} calls ${triangles} triangles, ${w.shell.stage.theatre.scene?.name ?? 'no scene'}`;
-  }, moment - now);
-  now = moment;
-  const picture = await page.screenshot(
-    words.includes('--single') ? { path: join(out, `${file}-${moment}.png`) } : {},
+  for (const moment of at) {
+    const stats = await page.evaluate((seconds) => {
+      const w = window.__white;
+      if (seconds > 0) w.step(seconds, window.player ?? {});
+      w.draw();
+      const { calls, triangles } = w.view.renderer.info.render;
+      return `${calls} calls ${triangles} triangles, ${w.shell.stage.theatre.scene?.name ?? 'no scene'}`;
+    }, moment - now);
+    now = moment;
+    const picture = await page.screenshot(
+      words.includes('--single') ? { path: join(out, `${file}-${moment}.png`) } : {},
+    );
+    pictures.push(`data:image/png;base64,${picture.toString('base64')}`);
+    console.log(`${file} ${moment}: ${stats}`);
+  }
+  const columns = Number(option('columns') ?? Math.min(3, pictures.length));
+  const sheet = await browser.newPage({ viewport: { width: width * columns, height } });
+  await sheet.setContent(
+    `<body style="margin:0;display:grid;grid-template-columns:repeat(${columns},${width}px)">${pictures.map((src) => `<img src="${src}" style="display:block">`).join('')}</body>`,
   );
-  pictures.push(`data:image/png;base64,${picture.toString('base64')}`);
-  console.log(`${file} ${moment}: ${stats}`);
+  await sheet.screenshot({ path: join(out, `${file}.png`), fullPage: true });
+  await page.close();
+  await sheet.close();
 }
-const columns = Number(option('columns') ?? Math.min(3, pictures.length));
-const sheet = await browser.newPage({ viewport: { width: width * columns, height } });
-await sheet.setContent(
-  `<body style="margin:0;display:grid;grid-template-columns:repeat(${columns},${width}px)">${pictures.map((src) => `<img src="${src}" style="display:block">`).join('')}</body>`,
-);
-await sheet.screenshot({ path: join(out, `${file}.png`), fullPage: true });
 await browser.close();
 await server.close();
 process.exit(failures ? 1 : 0);

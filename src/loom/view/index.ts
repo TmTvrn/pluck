@@ -33,3 +33,6 @@ export const loomScenery = (weaver: Weaver): Scenery => ({
 export { Marks as SilkMarks } from './marks.ts';
 export { Silk } from './silk.ts';
 export { Thieves as SilkThieves } from './thieves.ts';
+
+// At home the creature lives by itself, small.
+export { Creature as WeaverBody } from './weaver.ts';

@@ -43,3 +43,6 @@ export const poolScenery = (gulp: Gulp): Scenery => ({
 // For the Carousel, which borrows them.
 export { PoolThieves } from './thieves.ts';
 export { Whirlpools } from './water.ts';
+
+// At home the creature lives by itself, small.
+export { GulpBody } from './gulp.ts';

@@ -73,6 +73,13 @@ without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `sr
 - `node scripts/journey-run.mjs` walks every way on the real page with real keys. Run it after any change here.
 - `white.html?qa=live` plays as always with `window.__white` beside it; `?qa=1` stands still and keeps nothing.
 
+## The story, and home
+
+- **A scene** (`src/journey/story/theatre.ts`) looks through the camera, holds the land still or plays your hands, and dresses creatures for the length of one picture. Whatever it touched is put back before the next tick, so the game never notices. Any button ends it; arrows do not, because they are held all the time. Calm motion gives every scene a path of its own that never turns or flies.
+- **How it began** (`opening.ts`): plays after the first Begin, and from the title ever after. **Meeting** (`meeting.ts`): 2.9 seconds, once for each creature (`met` in the save). **Free** (`freeing.ts`, `wave.ts`): a slow last blow, once round it while the colour runs out, thieves blown up like corks. **The dance** (`dance.ts`): the end of the journey, with the credits.
+- **Home** (`src/journey/home`) is a small land of its own: `land.ts` where everything lies, `home.ts` how it plays, `view` what it looks like. The title stands before it. Whoever is free lives there: the very same creature as in its land, small, in a little world of its own (`view/folk.ts`). A new one moves in the first time you come (`housed`). Roll into a gate to travel.
+- `node scripts/story-shots.mjs --land=pool,box meeting freeing` lays a scene out on one sheet; `home`, `few`, `opening` and `dance` are there too.
+
 ## How a land is built
 
 ```
