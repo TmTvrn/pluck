@@ -136,7 +136,7 @@ const bobbin: Kind = {
   struck(world, foe, shot) {
     const me = rider(world, foe);
     if (!me.isOn || foe.mood === 'rising') return undefined;
-    if (me.thread) pluck(me.thread, me.at, shot.vx / 900, shot.vy / 900, 120);
+    if (me.thread) pluck(me.thread, me.at, shot.vx / 900, shot.vy / 900, 34);
     if (shot.kind !== 'thrown') return armour(world, foe, shot);
     fallOff(world, foe, me);
     return undefined;

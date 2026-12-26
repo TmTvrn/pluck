@@ -12,7 +12,7 @@ import type { Ropes } from './wool.ts';
 import { CREAM, Many, SILKS, fluff, together, wool } from './wool.ts';
 
 const R = 84;
-const FUR = '#6a45c8';
+const FUR = '#ff62b4';
 const STOCKINGS: readonly (readonly [THREE.Color, THREE.Color])[] = [
   [SILKS[1]!, new THREE.Color('#7a50dc')],
   [SILKS[0]!, new THREE.Color('#7a50dc')],
@@ -38,16 +38,16 @@ export class Creature implements Part {
   constructor(scene: THREE.Scene, silk: Silk, weaver: Weaver) {
     this.weaver = weaver;
     const { body, face } = this;
-    const fur = new THREE.Mesh(fluff(R * 0.86, 620, 17, '#40258f', '#a585ff', 1.05), wool());
+    const fur = new THREE.Mesh(fluff(R * 0.86, 620, 17, '#e8489f', '#ffc4e8', 1.05), wool());
     fur.scale.set(1.04, 0.96, 1.04);
     body.add(fur);
     // A tuft on top, tied up with a bow, because it wanted to look nice.
-    const tuft = new THREE.Mesh(fluff(13, 60, 16, '#6a45c8', '#d9c4ff'), wool());
+    const tuft = new THREE.Mesh(fluff(13, 60, 16, '#ff62b4', '#ffe3f4'), wool());
     tuft.position.set(-4, R * 1.02, 0);
     const bow = new THREE.Mesh(
       together([
-        [new THREE.SphereGeometry(13, 16, 12).scale(0.55, 0.8, 1.15).translate(0, 0, 13), SILKS[0]],
-        [new THREE.SphereGeometry(13, 16, 12).scale(0.55, 0.8, 1.15).translate(0, 0, -13), SILKS[0]],
+        [new THREE.SphereGeometry(13, 16, 12).scale(0.55, 0.8, 1.15).translate(0, 0, 13), SILKS[3]],
+        [new THREE.SphereGeometry(13, 16, 12).scale(0.55, 0.8, 1.15).translate(0, 0, -13), SILKS[3]],
         [new THREE.SphereGeometry(7, 14, 10), SILKS[1]],
       ]),
       wool(),
@@ -185,11 +185,15 @@ export class Creature implements Part {
     const body = this.body.position.y;
     const count = 46;
     this.slippers.begin();
+    // The two nearest its face go up before its eyes when it has nothing on.
+    const front = [...weaver.feet]
+      .sort(
+        (a, b) => Math.abs(shortestTurn(this.facing, a.home)) - Math.abs(shortestTurn(this.facing, b.home)),
+      )
+      .slice(0, 2);
     weaver.feet.forEach((foot, i) => {
       const [hipX, hipY] = [Math.cos(foot.home) * 66, Math.sin(foot.home) * 66];
-      // The two nearest its face go up before its eyes when it has nothing on.
-      const off = Math.abs(shortestTurn(this.facing, foot.home));
-      const hides = this.hide * (off < 0.62 ? 1 : 0);
+      const hides = front.includes(foot) ? this.hide : 0;
       const side = shortestTurn(this.facing, foot.home) < 0 ? -1 : 1;
       const faceAt = this.facing + side * 0.36;
       const peek = 14 * Math.max(0, Math.sin(this.weaver.bare * 4));

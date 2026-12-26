@@ -222,6 +222,7 @@ export class Weaver implements Creature {
   private tie(): void {
     const { world, outer } = this;
     if (!outer) return;
+    this.untie();
     const at = Math.atan2(world.top.y, world.top.x);
     this.nextPin = this.nextPin > 0 ? -1 : 1;
     const pin = Math.round(((at + this.nextPin * 0.95) / TAU) * WEAVER.many);
@@ -236,6 +237,13 @@ export class Weaver implements Creature {
       { isTail: true },
     );
     tell(world, 'thread-hum', cos * 450, sin * 450, { n: 7 + outer.place * 2, size: 0.8 });
+  }
+
+  private untie(): void {
+    if (!this.tail) return;
+    this.tail.lasts = 1;
+    snap(this.world, this.tail);
+    this.tail = undefined;
   }
 
   /** You at its loose end. */
@@ -286,11 +294,7 @@ export class Weaver implements Creature {
     // Off it comes.
     this.coats.splice(this.coats.indexOf(coat), 1);
     const isOuter = !this.coats[coat.place];
-    if (isOuter && this.tail) {
-      this.tail.lasts = 1;
-      snap(world, this.tail);
-      this.tail = undefined;
-    }
+    if (isOuter) this.untie();
     splash(world, 0, 0, coat.r + 130, coat.tint);
     tell(world, 'ring-gone', 0, 0, { ring: coat.place, tint: coat.tint, size: coat.r });
     if (this.coats.length || this.toKnit) return;
@@ -442,11 +446,7 @@ export class Weaver implements Creature {
     this.hoops.length = 0;
     boss.shotsLeft = 0;
     this.coats.length = 0;
-    if (this.tail) {
-      this.tail.lasts = 1;
-      snap(world, this.tail);
-      this.tail = undefined;
-    }
+    this.untie();
     for (const foot of this.feet)
       if (foot.does === 'aim' || foot.does === 'fall') this.step(foot, footOf(foot.home));
     splash(world, 0, 0, 440 + 160 * boss.wounds);

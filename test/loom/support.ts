@@ -1,5 +1,5 @@
 // A quiet corner of the Loom to try things in.
-import type { Intent, World } from '../../src/white/model/index.ts';
+import type { Foe, Intent, World } from '../../src/white/model/index.ts';
 import { NO_INTENT } from '../../src/white/model/index.ts';
 import { Game } from '../../src/white/sim/index.ts';
 import { LOOM, silkOf, spin } from '../../src/loom/sim/index.ts';
@@ -32,4 +32,9 @@ export function corner(long = 420): { game: Game; world: World; thread: Thread }
 export function run(game: Game, seconds: number, hands: Intent | ((at: number) => Intent)): void {
   for (let i = 0; i < Math.round(seconds * 120); i++)
     game.tick(typeof hands === 'function' ? hands(i / 120) : hands);
+}
+
+/** Puts a thief there, awake, rested and with nothing on its mind. */
+export function place(foe: Foe, x: number, y: number): void {
+  Object.assign(foe, { x, y, vx: 0, vy: 0, home: { x, y }, mood: 'idle', since: 0, rest: 0 });
 }

@@ -58,7 +58,10 @@ export type VoiceKind =
   | 'toss'
   | 'plop'
   | 'puffIn'
-  | 'sneeze';
+  | 'sneeze'
+  | 'silk'
+  | 'silkSnap'
+  | 'unpick';
 
 export const ALL_VOICES: readonly VoiceKind[] = [
   ...LAND_VOICES,
@@ -112,6 +115,9 @@ export const ALL_VOICES: readonly VoiceKind[] = [
   'plop',
   'puffIn',
   'sneeze',
+  'silk',
+  'silkSnap',
+  'unpick',
 ];
 
 export interface VoiceOptions {
@@ -163,6 +169,28 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
       // Top of a run (or brave late catch) adds a warm octave shimmer.
       if (chain >= 8 || (kind === 'catch' && size >= 0.95))
         s += 0.35 * Math.sin(TAU * f * 2 * t) * env(t, dur, 0.015);
+    } else if (kind === 'silk' || kind === 'silkSnap') {
+      // A thick string, plucked a quarter of the way along: it starts a little sharp, and its high voices die first.
+      const f = (kind === 'silk' ? baseHz * 0.5 : baseHz * 0.36) * (1 + 0.03 * Math.exp(-t * 22));
+      phase1 += (TAU * f) / rate;
+      for (let k = 1; k <= 8; k++)
+        s += (Math.sin(k * 0.8) / k) * Math.sin(phase1 * k) * Math.exp(-t * (2.2 + 1.5 * k));
+      s *= 0.95 * Math.min(1, t / 0.002) * Math.min(1, (dur - t) / 0.05);
+      if (kind === 'silkSnap') {
+        // The crack of a whip, and both ends flying home.
+        lp += (noise - lp) * 0.6;
+        s = s * 0.55 + lp * 0.8 * env(t, 0.09, 0.001);
+        phase2 += (TAU * (420 + 1500 * Math.exp(-t * 16))) / rate;
+        s += 0.3 * Math.sin(phase2) * env(t, 0.24, 0.002);
+      }
+    } else if (kind === 'unpick') {
+      // A few stitches slipping off, one after the other.
+      for (let k = 0; k < 4; k++) {
+        const dt = t - k * 0.034;
+        if (dt > 0) s += Math.sin(TAU * baseHz * (1 + 0.06 * k) * dt) * env(dt, 0.07, 0.002) * 0.4;
+      }
+      lp += (noise - lp) * 0.2;
+      s += lp * 0.35 * env(t, dur, 0.01);
     } else if (kind === 'glazeTap' || kind === 'glazeCrack') {
       const f = kind === 'glazeTap' ? baseHz * 1.15 : baseHz * 0.92;
       s = (Math.sin(TAU * f * t) + 0.45 * Math.sin(TAU * f * 3.12 * t)) * env(t, dur, 0.002);
@@ -576,6 +604,12 @@ export function durationOf(kind: Exclude<VoiceKind, LandVoice>): number {
       return 0.85;
     case 'fernCall':
       return 0.4;
+    case 'unpick':
+      return 0.2;
+    case 'silk':
+      return 0.95;
+    case 'silkSnap':
+      return 0.6;
     case 'charged':
       return 0.45;
     case 'gasp':
@@ -722,6 +756,12 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
       return 'puffIn';
     case 'sneeze':
       return 'sneeze';
+    case 'thread-hum':
+      return 'silk';
+    case 'thread-snap':
+      return 'silkSnap';
+    case 'unravel':
+      return 'unpick';
     case 'payout':
       return 'payout';
     case 'jackpot':
@@ -755,6 +795,10 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
 /** Per-event playback gain so rapid fire (7/s) stays softest while bursts, drink and blast command the mix. */
 export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
   switch (event.type) {
+    case 'thread-hum':
+      return 0.62 * (event.size ?? 0.5);
+    case 'unravel':
+      return 0.3;
     case 'shoot':
       return 0.16;
     case 'ricochet':

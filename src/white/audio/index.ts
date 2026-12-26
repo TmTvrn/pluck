@@ -194,9 +194,16 @@ export class Sound {
       const chain =
         event.type === 'arc-shed'
           ? 3 - (event.ring ?? 0)
-          : event.type === 'catch' || event.type === 'drop' || event.type === 'coin'
+          : event.type === 'thread-hum' ||
+              event.type === 'thread-snap' ||
+              event.type === 'catch' ||
+              event.type === 'drop' ||
+              event.type === 'coin'
             ? (event.n ?? 1)
-            : world.chain;
+            : // Up and up, until the last stitch is off.
+              event.type === 'unravel'
+              ? 13 - (event.n ?? 1)
+              : world.chain;
       // The heart answers a ram as loudly as you struck it.
       const level =
         gainForEvent(event) * (event.type === 'ram' ? 0.55 + 0.45 * Math.min(1, (event.n ?? 12) / 12) : 1);
@@ -269,6 +276,9 @@ export class Sound {
     const pitched =
       kind === 'ding' ||
       kind === 'catch' ||
+      kind === 'silk' ||
+      kind === 'silkSnap' ||
+      kind === 'unpick' ||
       kind === 'glazeTap' ||
       kind === 'glazeCrack' ||
       kind === 'glazeBurst' ||

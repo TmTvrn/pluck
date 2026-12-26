@@ -421,7 +421,13 @@ function batShots(world: World, thread: Thread, dt: number): void {
     const off = across - ((bent.x - thread.a.x) * nx + (bent.y - thread.a.y) * ny);
     const speed = shot.vx * nx + shot.vy * ny;
     if (off > 0 === off + speed * dt > 0) continue;
-    pluck(thread, along / long, nx * Math.sign(speed), ny * Math.sign(speed), Math.min(420, Math.abs(speed)));
+    pluck(
+      thread,
+      along / long,
+      nx * Math.sign(speed),
+      ny * Math.sign(speed),
+      Math.min(shot.kind === 'bolt' ? SILK.stirs[0] : SILK.stirs[1], Math.abs(speed)),
+    );
     if (shot.kind === 'bolt' || shot.kind === 'thrown') {
       hum(world, thread, shot.x, shot.y, shot.kind === 'bolt' ? 0.12 : 0.4);
       wear(world, thread, shot.kind === 'bolt' ? SILK.bolt : SILK.thrown);

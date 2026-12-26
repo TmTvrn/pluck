@@ -214,7 +214,10 @@ export class CameraRig {
         this.shake = Math.max(this.shake, 11);
         this.zoom = Math.max(this.zoom, 0.6);
       } else if (type === 'charm-act' && charm === 'domino') this.shake = Math.max(this.shake, 5);
-      else if (type === 'stalk') {
+      else if (type === 'thread-snap') {
+        this.shake = Math.max(this.shake, 5 * size);
+        kickAway(x, y, 6 * size);
+      } else if (type === 'stalk') {
         this.shake = Math.max(this.shake, 3 * size);
         this.kickX += Math.cos(angle) * 5 * size;
         this.kickY += Math.sin(angle) * 5 * size;
