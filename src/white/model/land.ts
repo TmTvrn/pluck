@@ -38,9 +38,14 @@ export interface Hollow extends Vec {
 }
 
 export type RivalName = 'pip' | 'posy' | 'twill' | 'clank' | 'drip' | 'tick';
+/** What a dish may do by itself. */
+export type DishFloor = 'still' | 'turns' | 'ice' | 'melts';
 /** A round floor with a rim in a side room, and whose it is. */
 export interface Dish extends Groove {
   rival: RivalName;
+  /** Everybody else who comes here, and colours of its own for the rim and the plate. */
+  guests?: readonly RivalName[];
+  colours?: readonly [string, string];
 }
 
 export interface Land {

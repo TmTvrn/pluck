@@ -4,8 +4,11 @@ import type { Memento, Setup } from '../white/sim/index.ts';
 import type { Guests } from './home/index.ts';
 import type { Best, Book, Kind, Stage, Trip } from './save.ts';
 
-/** journey: land after land. visit: one land for its own sake. creatures: one freed creature after another. rink: the Carousel. */
-export type What = 'journey' | 'visit' | 'creatures' | 'rink';
+/** journey: land after land. visit: one land for its own sake. creatures: one freed creature after another. rink: the Carousel. cup: the
+ * Cup. two: against whoever sits beside you. */
+export type What = 'journey' | 'visit' | 'creatures' | 'rink' | 'cup' | 'two';
+/** What has no end but your falls. */
+export const isEndless = (what: What): what is 'rink' | 'cup' => what === 'rink' || what === 'cup';
 
 export interface Run {
   what: What;
@@ -99,8 +102,8 @@ export class Journey {
   }
 
   /** Round and round, with nothing but your luck. */
-  ride(land: string, luck: number): void {
-    this.run = this.fresh('rink', 'plain', [land], [], luck);
+  ride(land: string, luck: number, what: 'rink' | 'cup' | 'two' = 'rink'): void {
+    this.run = this.fresh(what, 'plain', [land], [], luck);
   }
 
   /** What the land is made with. */
@@ -167,8 +170,8 @@ export class Journey {
   /** The creature is free. */
   won(result: Best, charms: readonly string[], round = 0): Verdict {
     const { run, book } = this;
-    if (run.what === 'rink') {
-      const before = book.ride(result, round);
+    if (isEndless(run.what)) {
+      const before = book.ride(result, round, run.what);
       book.find(charms);
       book.write();
       return before ? { before } : {};
@@ -184,7 +187,7 @@ export class Journey {
       if (before) verdict.before = before;
     }
     if (next) verdict.next = next;
-    else if (run.what !== 'visit') {
+    else if (run.what === 'journey' || run.what === 'creatures') {
       const whole = sum(run.done);
       const before = book.finish(run.what, whole);
       verdict.whole = { ...whole, ...(before && { before }) };

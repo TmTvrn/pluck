@@ -1,6 +1,7 @@
 // The dish, and whoever it belongs to: a stout little top with a face that never turns with it, a hat of its own, and as
 // many blades as it has falls left. Each fall costs it one. Beaten, it comes apart, and lies there quite content.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TAU, clamp } from '../../math/index.ts';
 import type { RivalName } from '../model/index.ts';
 import { PLACE } from '../model/index.ts';
@@ -18,6 +19,8 @@ const COATS: Record<RivalName, readonly [body: string, trim: string, hat: string
   tick: ['#d9283f', '#ffe2a0', '#1f9f86'],
 };
 const HOT = '#ff4d3f';
+const ICE = new THREE.Color('#bfeaff');
+const WARM = new THREE.Color('#ffb48a');
 const STUDS = 24;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -30,9 +33,11 @@ interface Bit {
   age: number;
 }
 
-export class DuelView implements Part {
+/** One of them, head to toe. It can be posed by anybody. */
+export class RivalBody {
+  readonly who: RivalName;
   private readonly scene: THREE.Scene;
-  private readonly body = new THREE.Group();
+  readonly body = new THREE.Group();
   private readonly whirling = new THREE.Group();
   private readonly head = new THREE.Group();
   private readonly hat = new THREE.Group();
@@ -40,36 +45,22 @@ export class DuelView implements Part {
   private readonly eyes: THREE.Group[] = [];
   private readonly lids: THREE.Mesh[] = [];
   private readonly mouth: THREE.Mesh;
-  private readonly stars: THREE.InstancedMesh;
-  private readonly lane: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly spot: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private readonly studs: THREE.InstancedMesh;
-  private readonly dish = new THREE.Group();
   private readonly bits: Bit[] = [];
-  private readonly matrix = new THREE.Matrix4();
-  private readonly lit: THREE.Color;
-  private readonly dull: THREE.Color;
-  private readonly hot = new THREE.Color(HOT);
+  private readonly balls: THREE.Mesh;
+  isDizzy = false;
   private jolt = 0;
   private landed = 9;
   private joy = 0;
   private wobble = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, who: RivalName) {
     this.scene = scene;
-    const [coat, trim, hat] = COATS[PLACE.dish?.rival ?? 'pip'];
-    this.lit = new THREE.Color(trim).lerp(new THREE.Color('#ffd84a'), 0.6);
-    this.dull = new THREE.Color(coat);
+    this.who = who;
+    const [coat, trim, hat] = COATS[who];
     const [main, pale, bright] = [awake(coat), awake(trim), awake(hat)];
     const [ink, white] = [awake(INK), awake('#fffaf0')];
     const gold = awake('#ffc24a');
     gold.metalness = 0.35;
-
-    this.floor(main, pale);
-    const flat = new THREE.SphereGeometry(8.5, 14, 10).scale(1, 0.8, 1);
-    this.studs = new THREE.InstancedMesh(flat, awake('#ffffff'), STUDS);
-    this.studs.frustumCulled = false;
-    this.dish.add(this.studs);
 
     // Pear below, waist, and a wide head on top.
     const lathe = (points: number[][]): THREE.LatheGeometry =>
@@ -150,109 +141,70 @@ export class DuelView implements Part {
     this.mouth.position.set(25.5, 58, 0);
     this.mouth.rotation.set(0, Math.PI / 2, Math.PI);
     this.hat.position.y = 87;
-    hatFor(PLACE.dish?.rival ?? 'pip', this.hat, { main, pale, bright, gold, ink });
+    hatFor(who, this.hat, { main, pale, bright, gold, ink });
     this.head.add(this.mouth, this.hat);
     this.body.add(this.whirling, this.head);
-    this.body.traverse((part) => (part.castShadow = part instanceof THREE.Mesh));
-
-    this.stars = new THREE.InstancedMesh(new THREE.OctahedronGeometry(6), glow('#ffd23e', 1.5), 5);
-    this.stars.frustumCulled = false;
-    this.lane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), laneStuff());
-    this.lane.renderOrder = 3;
-    this.lane.frustumCulled = false;
-    this.spot = new THREE.Mesh(
-      new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.9, depthWrite: false }),
-    );
-    this.spot.renderOrder = 3;
-    this.body.visible = this.stars.visible = this.lane.visible = this.spot.visible = false;
-    if (PLACE.dish) scene.add(this.dish, this.body, this.stars, this.lane, this.spot);
+    // What never moves by itself is one piece each: there may be seven of these about.
+    this.balls = new THREE.Mesh(new THREE.SphereGeometry(5.5, 12, 10), bright);
+    for (const [group, keeps] of [
+      [this.whirling, this.blades],
+      [this.hat, []],
+      [this.head, [...this.eyes, ...this.lids, this.mouth, this.hat]],
+      ...this.eyes.map((eye) => [eye, [eye.children[1]!]] as const),
+    ] as const)
+      fuse(group, keeps);
+    for (const part of [this.whirling, this.hat, this.head])
+      for (const each of part.children) each.castShadow = each instanceof THREE.Mesh;
+    this.body.visible = false;
+    scene.add(this.body);
   }
 
-  /** Round the middle of a glazed plate go the rings of an old shield, and round it all a fat rim. */
-  private floor(main: THREE.Material, pale: THREE.Material): void {
-    const { dish } = PLACE;
-    if (!dish) return;
-    const { x, y, r } = dish;
-    this.dish.position.set(x, 0, y);
-    const plate = new THREE.Mesh(new THREE.CircleGeometry(r + 4, 72).rotateX(-Math.PI / 2), pale);
-    plate.position.y = 0.4;
-    this.dish.add(plate);
-    for (const [inner, outer] of [
-      [0.93, 0.975],
-      [0.64, 0.7],
-      [0.35, 0.39],
-      [0, 0.1],
-    ] as const) {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(r * inner, r * outer, 72).rotateX(-Math.PI / 2),
-        main,
-      );
-      ring.position.y = 1;
-      this.dish.add(ring);
-    }
-    const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(r + 13, 13, 14, 96).rotateX(Math.PI / 2).scale(1, 0.85, 1),
-      main,
-    );
-    rim.position.y = 3;
-    rim.castShadow = true;
-    this.dish.add(rim);
-    this.dish.traverse((part) => (part.receiveShadow = true));
-  }
-
-  update({ world, events, dt, time, focus, calm }: Frame): void {
-    const duel = duelOf(world);
-    if (!duel) return;
-    const { dish } = duel;
-    this.dish.visible = Math.hypot(dish.x - focus.x, dish.y - focus.y) < 1900;
-    if (!this.dish.visible) {
-      this.body.visible = this.stars.visible = this.lane.visible = this.spot.visible = false;
-      return;
-    }
+  /** What has just happened to it. */
+  feel(duel: Bout, events: Frame['events']): void {
     for (const { type, angle = 0, size = 0.5, n = 0 } of events) {
       if (type === 'duel-hit') this.jolt = size;
       if (type === 'duel-land') this.landed = 0;
       if (type === 'duel-out' || type === 'duel-won') this.jolt = 1;
-      if (type === 'duel-out') this.loseBlade(duel, n, angle);
+      if (type === 'duel-out') this.loseBlade(n, angle);
       if (type === 'duel-lost') this.joy = 1.5;
     }
+    if (duel.mood === 'drops') this.wobble = 0;
+  }
+
+  rest(dt: number): void {
     this.jolt *= Math.exp(-5 * dt);
     this.joy = Math.max(0, this.joy - dt);
     this.landed += dt;
-    this.light(duel, time);
-    this.pose(duel, dt, time, calm);
-    this.warn(duel, world.top);
     this.fly(dt);
   }
 
-  /** The studs on the rim: they run round before it begins, and go red as you get looser. */
-  private light(duel: Bout, time: number): void {
-    const { mood, since, dish, yours } = duel;
-    const color = new THREE.Color();
-    for (let i = 0; i < STUDS; i++) {
-      const at = (i / STUDS) * TAU;
-      let on = 0.15;
-      if (mood === 'bows') on = i / STUDS < since / DUEL.bows ? 1 : 0.1;
-      else if (mood === 'fights') on = 0.55 + 0.45 * Math.sin(time * 5 + i * 1.6);
-      else if (mood === 'over') on = 0.5 + 0.5 * Math.sin(time * 2 - i * 0.8);
-      else if (mood === 'waits' || mood === 'gloats') on = (i + Math.floor(time * 4)) % 3 ? 0.15 : 1;
-      color.copy(this.dull).lerp(this.lit, on);
-      if (mood === 'fights') color.lerp(this.hot, clamp(yours / DUEL.mostLoose, 0, 1) * on);
-      const size = 0.85 + 0.35 * on;
-      this.matrix.makeScale(size, size, size);
-      this.matrix.setPosition(Math.cos(at) * (dish.r + 13), 14, Math.sin(at) * (dish.r + 13));
-      this.studs.setMatrixAt(i, this.matrix);
-      this.studs.setColorAt(i, color);
-    }
-    this.studs.instanceMatrix.needsUpdate = true;
-    this.studs.instanceColor!.needsUpdate = true;
+  /** On a seat, looking on. `cheer`, 0 to 1, has it hopping. */
+  sit(x: number, y: number, high: number, toward: number, time: number, cheer: number): void {
+    const beat = Math.abs(Math.sin(time * (3 + 5 * cheer) + x));
+    this.body.visible = true;
+    this.body.scale.setScalar(1.1);
+    this.body.rotation.set(0, 0, 0.05 * Math.sin(time * 2 + x));
+    this.body.position.set(x, high + (4 + 44 * cheer) * beat, y);
+    this.whirling.rotation.y = time * (0.7 + 9 * cheer) + x;
+    this.head.rotation.y = -toward;
+    this.head.position.y = 0;
+    this.hat.rotation.z = 0.1 * Math.sin(time * 6 + x) * (0.4 + cheer);
+    this.blades.forEach((blade) => (blade.visible = true));
+    const blink = Math.sin(time * 1.3 + x) > 0.98 ? 0.1 : 1;
+    this.eyes.forEach((eye, i) => {
+      eye.children[0]!.position.set(6, 0, 0);
+      eye.scale.set(1, cheer > 0.4 ? 0.55 : blink, 1);
+      this.lids[i]!.rotation.x = (i ? -1 : 1) * 0.12;
+      this.lids[i]!.position.y = 84 + 3 * cheer;
+    });
+    this.mouth.scale.set(1.25, 1.1, 1);
   }
 
-  private pose(duel: Bout, dt: number, time: number, calm: boolean): void {
+  pose(duel: Bout, dt: number, time: number, calm: boolean): void {
     const { body, whirling, head } = this;
     const { mood, does, since, doing, rival } = duel;
     body.visible = mood !== 'empty';
+    this.isDizzy = false;
     this.blades.forEach((blade, i) => (blade.visible = i < duel.lives));
     if (!body.visible) return;
     const isOver = mood === 'over';
@@ -300,7 +252,7 @@ export class DuelView implements Part {
     this.hat.rotation.z = 0.08 * Math.sin(time * 5) + 0.5 * this.jolt;
     const sleepy = isOver ? clamp((since - 1.2) / 0.8, 0, 1) : 0;
     this.eyes.forEach((eye, i) => {
-      const iris = eye.children[1]!;
+      const iris = eye.children[0]!;
       const roll = time * 11 + i * 2;
       iris.position.set(6, isSpent ? 3.6 * Math.sin(roll) : 0, isSpent ? 3.6 * Math.cos(roll) : 0);
       const blink = Math.sin(time * 1.4) > 0.98 ? 0.1 : 1;
@@ -314,20 +266,218 @@ export class DuelView implements Part {
     });
     const isGlad = this.joy > 0 || mood === 'gloats' || isOver || mood === 'waits';
     this.mouth.scale.set(isGlad ? 1.25 : 0.9, isGlad ? 1.2 : isSpent || mood === 'out' ? -1 : 0.45, 1);
+    this.isDizzy = isSpent || (isOver && sleepy < 1) || mood === 'out';
+  }
 
-    this.stars.visible = isSpent || (isOver && sleepy < 1) || mood === 'out';
-    if (!this.stars.visible) return;
+  /** One goes flying each time. At the very end everything that is loose does. */
+  private loseBlade(left: number, angle: number): void {
+    const lost = this.blades[left];
+    if (!lost) return;
+    this.body.updateMatrixWorld(true);
+    const going = [lost, ...(left ? [] : Array.from({ length: 6 }, () => this.balls))];
+    going.forEach((part, i) => {
+      const it = part.clone();
+      if (i) it.position.copy(this.body.position).add(new THREE.Vector3(0, 34, 0));
+      else part.matrixWorld.decompose(it.position, it.quaternion, it.scale);
+      it.visible = it.castShadow = true;
+      this.scene.add(it);
+      const way = angle + (i % 2 ? 1 : -1) * (0.3 + 0.32 * i);
+      const fast = 260 + 70 * (i % 3);
+      this.bits.push({
+        it,
+        vx: Math.cos(way) * fast,
+        vz: Math.sin(way) * fast,
+        vy: 460 + 90 * (i % 4),
+        spin: new THREE.Vector3(5 + i, 9 - i, 4),
+        age: 0,
+      });
+    });
+  }
+
+  private fly(dt: number): void {
+    for (const bit of this.bits) {
+      const { it, spin } = bit;
+      bit.age += dt;
+      bit.vy -= 1400 * dt;
+      it.position.x += bit.vx * dt;
+      it.position.y += bit.vy * dt;
+      it.position.z += bit.vz * dt;
+      if (it.position.y < 9 && bit.vy < 0) {
+        it.position.y = 9;
+        bit.vy *= -0.42;
+        bit.vx *= 0.55;
+        bit.vz *= 0.55;
+        spin.multiplyScalar(0.5);
+      }
+      it.rotateX(spin.x * dt)
+        .rotateY(spin.y * dt)
+        .rotateZ(spin.z * dt);
+      if (bit.age > 3) it.scale.multiplyScalar(Math.exp(-7 * dt));
+    }
+    for (let i = this.bits.length - 1; i >= 0; i--) {
+      if (this.bits[i]!.age < 3.8) continue;
+      this.scene.remove(this.bits[i]!.it);
+      this.bits.splice(i, 1);
+    }
+  }
+}
+
+const all = new WeakMap<THREE.Scene, readonly RivalBody[]>();
+/** Everybody who may come to the dish of this scene. */
+export const rivalsIn = (scene: THREE.Scene): readonly RivalBody[] => all.get(scene) ?? [];
+
+/** The dish, whoever is in it, and what it is up to. */
+export class DuelView implements Part {
+  /** Everybody who may come here. */
+  readonly bodies: readonly RivalBody[];
+  private readonly stars: THREE.InstancedMesh;
+  private readonly lane: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly spot: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly studs: THREE.InstancedMesh;
+  private readonly dish = new THREE.Group();
+  private readonly matrix = new THREE.Matrix4();
+  private readonly plate = new THREE.Group();
+  private readonly glaze: THREE.MeshPhysicalMaterial;
+  private readonly plain: THREE.Color;
+  private readonly lit: THREE.Color;
+  private readonly dull: THREE.Color;
+  private readonly hot = new THREE.Color(HOT);
+  private readonly puddle: THREE.Mesh;
+
+  constructor(scene: THREE.Scene) {
+    const { rival = 'pip', guests = [], colours } = PLACE.dish ?? {};
+    this.bodies = PLACE.dish ? [rival, ...guests].map((each) => new RivalBody(scene, each)) : [];
+    all.set(scene, this.bodies);
+    const [coat, trim] = colours ?? COATS[rival];
+    this.puddle = new THREE.Mesh(
+      new THREE.CircleGeometry((PLACE.dish?.r ?? 1) + 14, 64).rotateX(-Math.PI / 2),
+      awake('#ff7a4a'),
+    );
+    this.lit = new THREE.Color(trim).lerp(new THREE.Color('#ffd84a'), 0.6);
+    this.dull = new THREE.Color(coat);
+    this.plain = new THREE.Color(trim);
+    this.glaze = awake(trim);
+    this.floor(awake(coat), this.glaze);
+    const flat = new THREE.SphereGeometry(8.5, 14, 10).scale(1, 0.8, 1);
+    this.studs = new THREE.InstancedMesh(flat, awake('#ffffff'), STUDS);
+    this.studs.frustumCulled = false;
+    this.dish.add(this.studs);
+    this.stars = new THREE.InstancedMesh(new THREE.OctahedronGeometry(6), glow('#ffd23e', 1.5), 5);
+    this.stars.frustumCulled = false;
+    this.lane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), laneStuff());
+    this.lane.renderOrder = 3;
+    this.lane.frustumCulled = false;
+    this.spot = new THREE.Mesh(
+      new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.9, depthWrite: false }),
+    );
+    this.spot.renderOrder = 3;
+    this.stars.visible = this.lane.visible = this.spot.visible = false;
+    if (PLACE.dish) scene.add(this.puddle, this.dish, this.stars, this.lane, this.spot);
+  }
+
+  /** Round the middle of a glazed plate go the rings of an old shield, and round it all a fat rim. */
+  private floor(main: THREE.Material, pale: THREE.Material): void {
+    const { dish } = PLACE;
+    if (!dish) return;
+    const { x, y, r } = dish;
+    this.dish.position.set(x, 0, y);
+    const plate = new THREE.Mesh(new THREE.CircleGeometry(r + 4, 72).rotateX(-Math.PI / 2), pale);
+    plate.position.y = 0.4;
+    this.puddle.position.set(x, -3, y);
+    this.puddle.receiveShadow = true;
+    // Only a plate that turns shows its spokes.
+    for (let i = 0; i < 12; i++) {
+      const spoke = new THREE.Mesh(
+        new THREE.RingGeometry(r * 0.7, r * 0.93, 8, 1, (i / 12) * TAU, TAU / 24).rotateX(-Math.PI / 2),
+        main,
+      );
+      spoke.position.y = 0.9;
+      this.plate.add(spoke);
+    }
+    this.dish.add(plate, this.plate);
+    for (const [inner, outer] of [
+      [0.93, 0.975],
+      [0.64, 0.7],
+      [0.35, 0.39],
+      [0, 0.1],
+    ] as const) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r * inner, r * outer, 72).rotateX(-Math.PI / 2),
+        main,
+      );
+      ring.position.y = 1;
+      this.dish.add(ring);
+    }
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(r + 13, 13, 14, 96).rotateX(Math.PI / 2).scale(1, 0.85, 1),
+      main,
+    );
+    rim.position.y = 3;
+    rim.castShadow = true;
+    this.dish.add(rim);
+    this.dish.traverse((part) => (part.receiveShadow = true));
+  }
+
+  update({ world, events, dt, time, focus, calm }: Frame): void {
+    const duel = duelOf(world);
+    if (!duel) return;
+    const { dish } = duel;
+    this.dish.visible = Math.hypot(dish.x - focus.x, dish.y - focus.y) < 1900;
+    this.stars.visible = this.lane.visible = this.spot.visible = false;
+    for (const each of this.bodies) each.rest(dt);
+    const body = this.bodies.find(({ who }) => who === duel.who);
+    if (body) body.body.visible = this.dish.visible;
+    if (!this.dish.visible || !body) return;
+    body.feel(duel, events);
+    this.light(duel, time);
+    body.pose(duel, dt, time, calm);
+    if (!duel.second) this.warn(duel, world.top);
+    if (body.isDizzy) this.circle(body.body.position, time);
+    // What the plate is doing.
+    const wide = duel.r / dish.r;
+    this.dish.scale.set(wide, 1, wide);
+    const { floor } = duel;
+    this.plate.rotation.y = -duel.spun;
+    this.plate.visible = floor === 'turns';
+    this.puddle.visible = floor === 'melts';
+    const wants = floor === 'ice' ? ICE : floor === 'melts' ? WARM : this.plain;
+    this.glaze.color.lerp(wants, 1 - Math.exp(-4 * dt));
+    this.glaze.roughness += ((floor === 'ice' ? 0.04 : 0.3) - this.glaze.roughness) * (1 - Math.exp(-4 * dt));
+  }
+
+  private circle({ x, y, z }: THREE.Vector3, time: number): void {
+    this.stars.visible = true;
     for (let i = 0; i < 5; i++) {
       const at = time * 5 + (i / 5) * TAU;
       this.matrix.makeRotationY(time * 6 + i);
-      this.matrix.setPosition(
-        body.position.x + Math.cos(at) * 42,
-        body.position.y + 112 + 6 * Math.sin(at * 2),
-        body.position.z + Math.sin(at) * 42,
-      );
+      this.matrix.setPosition(x + Math.cos(at) * 46, y + 128 + 6 * Math.sin(at * 2), z + Math.sin(at) * 46);
       this.stars.setMatrixAt(i, this.matrix);
     }
     this.stars.instanceMatrix.needsUpdate = true;
+  }
+
+  /** The studs on the rim: they run round before it begins, and go red as you get looser. */
+  private light(duel: Bout, time: number): void {
+    const { mood, since, dish, yours } = duel;
+    const color = new THREE.Color();
+    for (let i = 0; i < STUDS; i++) {
+      const at = (i / STUDS) * TAU;
+      let on = 0.15;
+      if (mood === 'bows') on = i / STUDS < since / DUEL.bows ? 1 : 0.1;
+      else if (mood === 'fights') on = 0.55 + 0.45 * Math.sin(time * 5 + i * 1.6);
+      else if (mood === 'over') on = 0.5 + 0.5 * Math.sin(time * 2 - i * 0.8);
+      else if (mood === 'waits' || mood === 'gloats') on = (i + Math.floor(time * 4)) % 3 ? 0.15 : 1;
+      color.copy(this.dull).lerp(this.lit, on);
+      if (mood === 'fights') color.lerp(this.hot, clamp(yours / DUEL.mostLoose, 0, 1) * on);
+      const size = 0.85 + 0.35 * on;
+      this.matrix.makeScale(size, size, size);
+      this.matrix.setPosition(Math.cos(at) * (dish.r + 13), 14, Math.sin(at) * (dish.r + 13));
+      this.studs.setMatrixAt(i, this.matrix);
+      this.studs.setColorAt(i, color);
+    }
+    this.studs.instanceMatrix.needsUpdate = true;
+    this.studs.instanceColor!.needsUpdate = true;
   }
 
   /** Where it is about to go. */
@@ -357,63 +507,30 @@ export class DuelView implements Part {
     this.spot.scale.setScalar(DUEL.leapHits * (isAiming ? 1.5 - 0.5 * share : 1));
     this.spot.material.opacity = isAiming ? 0.35 + 0.5 * share : 1;
   }
+}
 
-  /** One goes flying each time. At the very end everything that is loose does. */
-  private loseBlade(duel: Bout, left: number, angle: number): void {
-    const lost = this.blades[left];
-    if (!lost) return;
-    const going: THREE.Mesh[] = [lost];
-    if (left === 0)
-      this.whirling.traverse((part) => {
-        if (part instanceof THREE.Mesh && part.geometry instanceof THREE.SphereGeometry) going.push(part);
-      });
-    this.body.updateMatrixWorld(true);
-    going.forEach((part, i) => {
-      const it = part.clone();
-      part.matrixWorld.decompose(it.position, it.quaternion, it.scale);
-      it.visible = true;
-      this.scene.add(it);
-      if (i) part.visible = false;
-      const way = angle + (i % 2 ? 1 : -1) * (0.3 + 0.32 * i);
-      const fast = 260 + 70 * (i % 3);
-      this.bits.push({
-        it,
-        vx: Math.cos(way) * fast,
-        vz: Math.sin(way) * fast,
-        vy: 460 + 90 * (i % 4),
-        spin: new THREE.Vector3(5 + i, 9 - i, 4),
-        age: 0,
-      });
-    });
-    void duel;
-  }
-
-  private fly(dt: number): void {
-    for (const bit of this.bits) {
-      const { it, spin } = bit;
-      bit.age += dt;
-      bit.vy -= 1400 * dt;
-      it.position.x += bit.vx * dt;
-      it.position.y += bit.vy * dt;
-      it.position.z += bit.vz * dt;
-      if (it.position.y < 9 && bit.vy < 0) {
-        it.position.y = 9;
-        bit.vy *= -0.42;
-        bit.vx *= 0.55;
-        bit.vz *= 0.55;
-        spin.multiplyScalar(0.5);
-      }
-      it.rotateX(spin.x * dt)
-        .rotateY(spin.y * dt)
-        .rotateZ(spin.z * dt);
-      if (bit.age > 3) it.scale.multiplyScalar(Math.exp(-7 * dt));
-    }
-    for (let i = this.bits.length - 1; i >= 0; i--) {
-      if (this.bits[i]!.age < 3.8) continue;
-      this.scene.remove(this.bits[i]!.it);
-      this.bits.splice(i, 1);
-    }
-  }
+/** Makes one mesh of all that lies directly in a group, but for what has to move by itself. */
+function fuse(group: THREE.Group, keeps: readonly THREE.Object3D[]): void {
+  const parts = group.children.filter(
+    (each): each is THREE.Mesh => each instanceof THREE.Mesh && !keeps.includes(each),
+  );
+  const shapes = parts.map((part) => {
+    part.updateMatrix();
+    const shape = (part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone()).applyMatrix4(
+      part.matrix,
+    );
+    const { color } = part.material as THREE.MeshPhysicalMaterial;
+    const many = shape.getAttribute('position').count;
+    const colors = new Float32Array(many * 3);
+    for (let i = 0; i < many; i++) color.toArray(colors, i * 3);
+    shape.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return shape;
+  });
+  const whole = mergeGeometries(shapes);
+  const stuff = awake('#ffffff');
+  stuff.vertexColors = true;
+  group.remove(...parts);
+  group.add(new THREE.Mesh(whole, stuff));
 }
 
 type Stuff = Record<'main' | 'pale' | 'bright' | 'gold' | 'ink', THREE.Material>;

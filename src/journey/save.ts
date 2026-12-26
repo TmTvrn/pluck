@@ -45,6 +45,8 @@ export interface Saved {
   journey?: Best;
   /** The Carousel: your most points, and how many rounds. */
   rink?: Best & { round: number };
+  /** The Cup: the same, with how many rivals you beat. */
+  cup?: Best & { round: number };
   /** Every charm you have ever carried. */
   found: string[];
   /** The creatures you have met, by their land: each shows itself once. */
@@ -157,7 +159,11 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
       if (plain || restless) bests[land] = { ...(plain && { plain }), ...(restless && { restless }) };
     }
   const ongoing = trip(it.trip, lands, charms);
-  const rink = isThing(it.rink) && best(it.rink);
+  const endless = (what: 'rink' | 'cup'): Partial<Saved> => {
+    const kept = it[what];
+    const its = isThing(kept) && best(kept);
+    return its ? { [what]: { ...its, round: Math.floor(amount(kept.round)) } } : {};
+  };
   const [creatures, journey] = [best(it.creatures), best(it.journey)];
   return {
     version: VERSION,
@@ -172,7 +178,8 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
     ...(ongoing && { trip: ongoing }),
     ...(creatures && { creatures }),
     ...(journey && { journey }),
-    ...(rink && { rink: { ...rink, round: Math.floor(amount((it.rink as Loose).round)) } }),
+    ...endless('rink'),
+    ...endless('cup'),
   };
 }
 
@@ -215,10 +222,10 @@ export class Book {
     return before;
   }
 
-  /** A ride on the Carousel is over. Most rounds and most points, even from two rides. */
-  ride({ points, time }: Best, round: number): Best | undefined {
-    const before = this.saved.rink;
-    this.saved.rink = {
+  /** A ride on the Carousel, or a go at the Cup, is over. Most rounds and most points, even from two rides. */
+  ride({ points, time }: Best, round: number, what: 'rink' | 'cup' = 'rink'): Best | undefined {
+    const before = this.saved[what];
+    this.saved[what] = {
       points: Math.max(points, before?.points ?? 0),
       time: Math.max(time, before?.time ?? 0),
       round: Math.max(round, before?.round ?? 0),

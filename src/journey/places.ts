@@ -14,6 +14,8 @@ import { poolScenery } from '../pool/view/index.ts';
 import { WHEELHOUSE } from '../wheel/sim/index.ts';
 import type { Lump } from '../wheel/sim/index.ts';
 import { wheelScenery } from '../wheel/view/index.ts';
+import { FOR_TWO, THE_CUP } from './cup/index.ts';
+import { CUP_SCENERY } from './cup/view.ts';
 import { CAROUSEL } from '../rink/sim/index.ts';
 import { rinkScenery } from '../rink/view/index.ts';
 import type { Country, Game } from '../white/sim/index.ts';
@@ -37,5 +39,8 @@ export const PLACES: readonly Place[] = [
 
 /** Not on the way anywhere: round and round it goes, once you have freed somebody. */
 export const FAIRGROUND: Place = { country: CAROUSEL, scenery: () => rinkScenery() };
+/** One great dish in the sea: against all six rivals, or against whoever sits beside you. */
+export const CUP: Place = { country: THE_CUP, scenery: ({ world }) => CUP_SCENERY(world) };
+export const TWO: Place = { country: FOR_TWO, scenery: ({ world }) => CUP_SCENERY(world) };
 /** Every place there is. */
-export const EVERYWHERE: readonly Place[] = [...PLACES, FAIRGROUND];
+export const EVERYWHERE: readonly Place[] = [...PLACES, FAIRGROUND, CUP, TWO];

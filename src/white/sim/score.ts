@@ -169,5 +169,5 @@ export const medalShare = ({ medals, hollows }: Land, way: Way): number =>
 export const rankFor = (total: number, share = 1): number =>
   SCORE.ranks.filter(([, asks]) => total >= asks * share).length - 1;
 /** The same for rounds: one more for every turn of the whole Carousel. */
-export const rankForRound = (round: number): number =>
-  Math.min(SCORE.ranks.length - 1, Math.floor(round / 7));
+export const rankForRound = (round: number, per = 7): number =>
+  Math.min(SCORE.ranks.length - 1, Math.floor(round / per));

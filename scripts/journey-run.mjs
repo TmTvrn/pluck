@@ -233,6 +233,7 @@ if (process.argv.includes('--touch')) {
   await at('home');
   await hand.waitForTimeout(700);
   await see('home-again');
+  await hand.tap('[data-do=games]');
   await hand.tap('[data-do=creatures]');
   await at('choose');
   await see('choose');

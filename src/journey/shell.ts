@@ -7,9 +7,9 @@ import { COUNTED, amount, clock } from '../white/ui/index.ts';
 import { charmPictures } from '../white/view/index.ts';
 import type { Cover } from './cover.ts';
 import type { Journey, Verdict } from './journey.ts';
-import { sum } from './journey.ts';
+import { isEndless, sum } from './journey.ts';
 import type { Pages } from './pages.ts';
-import { EVERYWHERE, FAIRGROUND } from './places.ts';
+import { CUP, EVERYWHERE, FAIRGROUND, TWO } from './places.ts';
 import type { Best, Kind } from './save.ts';
 import type { Settings } from './settings.ts';
 import { CHARMS, furnish, isNew } from './furnish.ts';
@@ -177,7 +177,7 @@ export class Shell {
   title(): void {
     this.isPaused = false;
     const { journey, pages, stage } = this;
-    const { opened, reached, freed, trip, rink } = journey.book.saved;
+    const { opened, reached, freed, trip } = journey.book.saved;
     const pill = (what: string, words: string, note = '', main = false): string =>
       `<button data-do="${what}"${main ? ' class="main"' : ''}>${words}${note && `<i>${note}</i>`}</button>`;
     if (this.isHome) stage.game.world.phase = 'title';
@@ -189,13 +189,12 @@ export class Shell {
         ${pill('begin', trip || freed.length ? 'New journey' : 'Begin', '', !trip)}
         ${freed.length ? pill('visit', 'Home') : ''}
         ${freed.length || reached.length > 1 ? pill('lands', 'Lands') : ''}
-        ${freed.length ? pill('creatures', 'Creatures') : ''}
-        ${freed.length ? pill('rink', 'Carousel', rink ? `Best: round ${rink.round}` : 'Round and round, for ever') : ''}
+        ${trip || opened || freed.length ? pill('games', 'Games') : ''}
         ${pill('settings', 'Settings')}
         ${window.pluckDesktop ? pill('quit', 'Quit') : ''}
       </nav>`,
       on: {
-        rink: () => this.ride(),
+        games: () => this.games(),
         continue: () => {
           journey.resume();
           void this.enter();
@@ -217,11 +216,6 @@ export class Shell {
         },
         visit: () => void this.visitHome(),
         lands: () => this.lands(),
-        creatures: () =>
-          this.choose('Creatures', 'One after another. Bring three charms.', BRING.creatures, (chosen) => {
-            journey.meetCreatures(chosen, newLuck());
-            void this.enter();
-          }),
         settings: () => this.openSettings(() => this.title()),
         quit: () => window.pluckDesktop?.quit(),
       },
@@ -236,9 +230,41 @@ export class Shell {
     );
   }
 
-  private ride(): void {
-    this.journey.ride(FAIRGROUND.country.land.id, newLuck());
+  private ride(what: 'rink' | 'cup' | 'two' = 'rink'): void {
+    const { country } = { rink: FAIRGROUND, cup: CUP, two: TWO }[what];
+    this.journey.ride(country.land.id, newLuck(), what);
     void this.enter();
+  }
+
+  // What you can play besides the journey.
+
+  private games(): void {
+    const { journey, pages } = this;
+    const { freed, rink, cup } = journey.book.saved;
+    const pill = (what: string, words: string, note: string, isOpen = true): string =>
+      `<button data-do="${what}"${isOpen ? '' : ' disabled'}>${words}<i>${isOpen ? note : 'Free a creature first'}</i></button>`;
+    pages.show({
+      name: 'home games',
+      html: `<nav>
+        ${pill('cup', 'The Cup', cup ? `Best: ${cup.round} beaten` : 'Six rivals, three falls')}
+        ${pill('two', 'Two Tops', 'You and somebody beside you')}
+        ${pill('rink', 'Carousel', rink ? `Best: round ${rink.round}` : 'Round and round, for ever', !!freed.length)}
+        ${pill('creatures', 'Creatures', 'One after another', !!freed.length)}
+        <button data-do="back">Back</button>
+      </nav>`,
+      on: {
+        cup: () => this.ride('cup'),
+        two: () => this.ride('two'),
+        rink: () => this.ride(),
+        creatures: () =>
+          this.choose('Creatures', 'One after another. Bring three charms.', BRING.creatures, (chosen) => {
+            journey.meetCreatures(chosen, newLuck());
+            void this.enter();
+          }),
+        back: () => this.title(),
+      },
+      back: () => this.title(),
+    });
   }
 
   // The lands you have reached.
@@ -367,7 +393,7 @@ export class Shell {
           go: () => go(chosen),
           back: () => pages.back(),
         },
-        back: () => (title === 'Restless' ? this.lands() : this.title()),
+        back: () => (title === 'Restless' ? this.lands() : this.games()),
         onto: ({ dataset }) => {
           const charm = charmOf(dataset.id ?? '');
           const about = pages.find('.about');
@@ -413,7 +439,8 @@ export class Shell {
   private where(): string {
     const { what, kind, at, order } = this.journey.run;
     if (what === 'creatures') return `Creature ${at + 1} of ${order.length}`;
-    if (what === 'rink') return 'As long as you can';
+    if (isEndless(what)) return 'As long as you can';
+    if (what === 'two') return 'Side by side';
     if (what === 'journey') return `Land ${at + 1}`;
     return kind === 'restless' ? 'Restless' : '';
   }
@@ -463,7 +490,8 @@ export class Shell {
     const { verdict = {}, pages, journey } = this;
     const { next, whole } = verdict;
     const isVisit = journey.run.what === 'visit';
-    const isRide = journey.run.what === 'rink';
+    const { what } = journey.run;
+    const isRide = isEndless(what);
     const on = next ? `On to ${landOf(next).name}` : whole ? 'On' : 'Again';
     pages.show({
       name: 'won',
@@ -475,7 +503,7 @@ export class Shell {
         on: () => {
           if (next) void this.travel();
           else if (whole) void this.close(whole);
-          else if (isRide) this.ride();
+          else if (isEndless(what)) this.ride(what);
           else void this.again();
         },
         again: () => void this.again(),
@@ -603,7 +631,7 @@ export class Shell {
           <h2>${isHome ? 'Home' : landOf(this.journey.land).name}</h2>
           <nav>
             <button data-do="continue" class="main">Continue</button>
-            ${isHome ? '<button data-do="opening">How it began</button>' : `<button data-do="again">${this.journey.run.what === 'rink' ? 'Start again' : 'Start this land over'}</button>`}
+            ${isHome ? '<button data-do="opening">How it began</button>' : `<button data-do="again">${isEndless(this.journey.run.what) || this.journey.run.what === 'two' ? 'Start again' : 'Start this land over'}</button>`}
             <button data-do="settings">Settings</button>
             <button data-do="title">Back to the title</button>
           </nav>

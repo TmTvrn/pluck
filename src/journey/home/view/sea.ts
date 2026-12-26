@@ -10,17 +10,19 @@ import { PALE } from './pale.ts';
 
 export const SEA_LEVEL = -26;
 /** Where the beach goes under, on the average. */
-const SHORE = ISLE + 78 + 42;
-const RINGS = [700, 800, 900, 1000, 1150, 1400, 1800, 2400, 3300, 4600, 6400];
+const shoreOf = (isle: number): number => isle + 78 + 42;
+const RINGS = [0, 100, 200, 300, 450, 700, 1100, 1700, 2600, 3900, 5700];
 const SIDES = 120;
 
 export class Sea implements Part {
   private readonly uCalm = { value: 0 };
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, isle = ISLE) {
+    const shore = shoreOf(isle);
     const place: number[] = [];
     const index: number[] = [];
-    RINGS.forEach((r, ring) => {
+    RINGS.forEach((out, ring) => {
+      const r = shore - 160 + out;
       for (let i = 0; i <= SIDES; i++) {
         const angle = (i / SIDES) * TAU;
         place.push(Math.cos(angle) * r, 0, Math.sin(angle) * r);
@@ -38,7 +40,7 @@ export class Sea implements Part {
     const wet = awake('#ffffff');
     Object.assign(wet, { transparent: true, roughness: 0.16, normalMap: null, roughnessMap: null });
     patchShader(wet, {
-      name: 'home-sea',
+      name: `sea-${isle}`,
       uniforms: { uTime: TIME, uCalm: this.uCalm, uPale: PALE },
       vertex: {
         after: { common: 'varying vec2 vAt;', begin_vertex: 'vAt = position.xz;' },
@@ -48,7 +50,7 @@ export class Sea implements Part {
           common: `varying vec2 vAt; uniform float uTime, uCalm, uPale[7];
 float shoreOff(vec2 p) {
   float a = atan(p.y, p.x);
-  return length(p) - ${SHORE.toFixed(1)} - 26. * sin(3. * a + .6) - 14. * sin(5. * a + 2.);
+  return length(p) - ${shore.toFixed(1)} - 26. * sin(3. * a + .6) - 14. * sin(5. * a + 2.);
 }
 vec2 swell(vec2 p) {
   float t = uTime * mix(.8, .3, uCalm);

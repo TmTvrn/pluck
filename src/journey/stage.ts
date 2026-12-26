@@ -13,6 +13,8 @@ import { save, saved } from '../white/ui/index.ts';
 import { Pace } from './pace.ts';
 import { EVERYWHERE, PLACES } from './places.ts';
 import type { HomeSetup } from './furnish.ts';
+import { contestOf } from './cup/index.ts';
+import { filmCup } from './cup/view.ts';
 import { homeCountry } from './home/index.ts';
 import type { HomeScenery } from './home/view/index.ts';
 import { filmAt, homeScenery } from './home/view/index.ts';
@@ -74,6 +76,7 @@ export class Stage {
       Math.min(2, devicePixelRatio || 1),
     );
     [this.game, this.view] = this.make(land, seed, setup);
+    this.share();
   }
 
   /** Another land, or the same one fresh. It takes a moment. */
@@ -82,9 +85,17 @@ export class Stage {
     this.view.dispose();
     [this.game, this.view] = this.make(land, seed, setup);
     this.words.again();
+    this.share();
     this.hands.release();
     this.pace.again();
     this.rumble.stop();
+  }
+
+  /** Two of you, or one. */
+  private share(): void {
+    const contest = contestOf(this.game.world);
+    this.hands.isShared = !!contest?.second;
+    if (contest) contest.line = this.hands.whoHoldsWhat();
   }
 
   private make(land: string, seed: number, setup: Setup): [Game, View] {
@@ -106,8 +117,16 @@ export class Stage {
     const moment: Moment = { t: theatre.t, dt, world: game.world, calm: settings.isCalm };
     const tapped = hands.taken();
     const played = scene?.hands?.(moment);
+    const contest = contestOf(game.world);
+    const second = contest?.second;
+    // In a duel between two nobody shoots.
+    const mine = second ? { ...intent, shoot: false, hold: false } : intent;
+    if (second) {
+      const theirs = hands.second();
+      second.intent = { ...theirs, dash: theirs.dash || second.intent.dash };
+    }
     if (scene?.holds) pace.wait(dt);
-    else pace.advance(game, dt, played ?? intent, played ? undefined : tapped);
+    else pace.advance(game, dt, played ?? mine, played || second ? undefined : tapped);
     const events = game.takeEvents();
     pace.feel(events);
     this.time += dt;
@@ -116,7 +135,11 @@ export class Stage {
       const undo = scene?.pose?.(moment, events);
       view.rig.film =
         scene?.film?.(moment) ??
-        (this.homely ? filmAt(game.world, dt, this.time, settings.isCalm) : undefined);
+        (this.homely
+          ? filmAt(game.world, dt, this.time, settings.isCalm)
+          : contest
+            ? filmCup(game.world, dt, this.time, settings.isCalm)
+            : undefined);
       view.greets = scene?.greets?.(moment);
       view.update(game.world, events, dt, settings.isCalm);
       undo?.();

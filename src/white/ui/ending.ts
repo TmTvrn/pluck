@@ -2,7 +2,7 @@
 import type { World } from '../model/index.ts';
 import { HOLLOWS, PLACE } from '../model/index.ts';
 import { HERE, SCORE, allTrails, medalShare, rankFor, rankForRound, tally } from '../sim/index.ts';
-import type { Tally } from '../sim/index.ts';
+import type { Tally, Verdict } from '../sim/index.ts';
 import { amount } from './purse.ts';
 
 /** Seconds before the first result, between two, and how long the points take to count. */
@@ -18,10 +18,11 @@ export const clock = (seconds: number): string =>
 export function nextGoal(
   { total, hollows, trails, blades, round }: Tally,
   way: World['way'] = 'plain',
+  { per = 7, goal = (n: number): string => `in round ${n}` }: Partial<Verdict> = {},
 ): string {
   if (round !== undefined) {
-    const rank = rankForRound(round) + 1;
-    return SCORE.ranks[rank] ? `Next: ${SCORE.ranks[rank][0]} in round ${rank * 7}` : 'Top medal!';
+    const rank = rankForRound(round, per) + 1;
+    return SCORE.ranks[rank] ? `Next: ${SCORE.ranks[rank][0]} ${goal(rank * per)}` : 'Top medal!';
   }
   const share = medalShare(PLACE, way);
   const next = SCORE.ranks[rankFor(total, share) + 1];
@@ -87,8 +88,9 @@ export class Ending {
     const isFastest = !!before?.time && time < before.time;
     const isHighest = !before || total > before.points;
     const plus = (points: number): string => (points ? '+' + amount(points) : '–');
+    const verdict = HERE.verdict?.(world);
     const isEndless = result.round !== undefined;
-    this.box.querySelector('h2')!.textContent = HERE.verdict?.(world).title ?? 'Awake!';
+    this.box.querySelector('h2')!.textContent = verdict?.title ?? 'Awake!';
     const rows = [
       [clock(time), isFastest ? 'Fastest!' : 'Time', isEndless ? '' : plus(bonus[0])],
       ...(isEndless
@@ -109,10 +111,12 @@ export class Ending {
       .map(([value, name, points]) => `<div><b>${value}</b><i>${name}</i><u>${points}</u></div>`)
       .join('');
     this.chips = [...this.box.querySelectorAll<HTMLElement>('.tally div')];
-    const rank = isEndless ? rankForRound(result.round!) : rankFor(total, medalShare(PLACE, world.way));
+    const rank = isEndless
+      ? rankForRound(result.round!, verdict?.per)
+      : rankFor(total, medalShare(PLACE, world.way));
     this.box.querySelector<HTMLElement>('.medal')!.dataset.rank = String(rank);
     this.box.querySelector('.sum span')!.textContent = SCORE.ranks[rank]![0];
-    this.box.querySelector('.goal')!.textContent = nextGoal(result, world.way);
+    this.box.querySelector('.goal')!.textContent = nextGoal(result, world.way, verdict);
     this.box.dataset.way = world.way;
     this.box.querySelector('.again')!.textContent = !before
       ? {

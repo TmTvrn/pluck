@@ -5,6 +5,7 @@
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { World } from '../model/index.ts';
 import { PLACE } from '../model/index.ts';
+import { duelOf } from '../sim/index.ts';
 import type { Mode, Note, Song, Tone } from './songs.ts';
 import { SONGS, WHITE_SONG } from './songs.ts';
 
@@ -57,15 +58,19 @@ export function barOf(bar: number, energy: number, mode: Mode, song: Song = WHIT
 }
 
 /** How much is going on, 0 to 1, and in which mood. Below 0 the players hold their breath. */
-export function energyOf({ phase, top, boss, foes, thrown, chain, paint }: World): {
+export function energyOf(world: World): {
   energy: number;
   mode: Mode;
 } {
+  const { phase, top, boss, foes, thrown, chain, paint } = world;
+  const duel = duelOf(world);
   if (phase === 'title') return { energy: -1, mode: 'wander' };
   if (phase === 'won') return { energy: 0.3, mode: 'wander' };
   if (boss.mood === 'freed') return { energy: boss.since < 3 ? -1 : 0.45, mode: 'wander' };
   if (top.down >= 0) return { energy: -1, mode: 'wander' };
   if (boss.mood === 'drinking') return { energy: -1, mode: 'fight' };
+  if (duel && (duel.mood === 'bows' || duel.mood === 'fights'))
+    return { energy: duel.mood === 'bows' ? 0.5 : 0.95 - 0.06 * duel.lives, mode: 'fight' };
   if (boss.mood !== 'asleep' && Math.hypot(top.x - boss.x, top.y - boss.y) < 1250) {
     if (boss.mood === 'warning' && boss.act === 'blast') return { energy: 0.5, mode: 'fight' };
     return { energy: 0.76 + 0.09 * boss.wounds + 0.05 * Math.min(1, chain / 12), mode: 'fight' };

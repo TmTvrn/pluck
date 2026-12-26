@@ -69,6 +69,8 @@ export type EventType =
   | 'spill' // a blow, and the pot is gone. n: points lost
   | 'milestone' // n: tenths of the land in colour
   | 'won'
+  | 'cup-won' // all six beaten. n: how often by now
+  | 'cup-bout' // somebody has won against somebody. n: 0 for the first of you, 1 for the second
   // The garden
   | 'cup' // you rolled into a flower, and it gives under you. size: how fast
   | 'toss' // it throws you, or a thief. angle: where to, n: how many flowers in a row, size: how far. Below 0.6 a thief

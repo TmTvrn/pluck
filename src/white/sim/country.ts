@@ -1,6 +1,6 @@
 // A land with everybody in it. The white world is one; each of the others brings its own creature and thieves.
 import type { Vec } from '../../math/index.ts';
-import type { Foe, Intent, Land, Shot, World } from '../model/index.ts';
+import type { Foe, GameEvent, Intent, Land, Shot, World } from '../model/index.ts';
 import { visit } from '../model/index.ts';
 
 /** A thief as it is born. */
@@ -38,6 +38,15 @@ export interface Creature {
   update(world: World, intent: Intent, dt: number): void;
 }
 
+/** How far you came where there is no end. */
+export interface Verdict {
+  title: string;
+  round: number;
+  /** Rounds from one medal to the next, and what to call getting there. */
+  per?: number;
+  goal?: (round: number) => string;
+}
+
 export interface Country {
   land: Land;
   /** Who is there from the start, and who waits under the ground of each hollow. */
@@ -64,8 +73,10 @@ export interface Country {
   ): { atOnce: number; gap: number; charge: number; pace: number; nearly: number; blow: number } | undefined;
   /** Which hollow it is all about, what to call it, and what to call out when it is yours. */
   sign?(world: World): { which: number; name: string; won: string } | undefined;
+  /** Its own words for something that has just happened: a big one in the middle, or a small one on the sign. */
+  calls?(world: World, event: GameEvent): { big?: string; sign?: string; colour?: string } | undefined;
   /** What stands over the ending, instead of a creature that is free. */
-  verdict?(world: World): { title: string; round: number };
+  verdict?(world: World): Verdict;
 }
 
 /** The country everybody is in. */

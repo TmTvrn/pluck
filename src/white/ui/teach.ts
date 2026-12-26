@@ -121,7 +121,8 @@ export class Teacher {
     if (this.hasFallen) return wants('respin') ? yield 'respin' : undefined;
     if (wants('move')) return yield 'move';
     // In the dish nothing else counts.
-    if (duelOf(world)?.mood === 'fights') return wants('duel') ? yield 'duel' : undefined;
+    const duel = duelOf(world);
+    if (duel?.mood === 'fights' && !duel.second) return wants('duel') ? yield 'duel' : undefined;
     if (HERE.hint?.(world)) return yield 'own';
     if (wants('dive') && top.lift > 60 && foes.some((foe) => near(foe) < 480)) return yield 'dive';
     if (wants('ram') && top.charge > 1) return yield 'ram';

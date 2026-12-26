@@ -136,6 +136,9 @@ function blessTop(world: World, dt: number): void {
   }
   const awake = paintAt(paint, top.x, top.y);
   if (awake < 0.35) return;
+  // On the plate of a duel nobody has help from below.
+  const { dish } = PLACE;
+  if (dish && Math.hypot(top.x - dish.x, top.y - dish.y) < dish.r) return;
   const tint = tintAt(top.x, top.y);
   const speed = Math.hypot(top.vx, top.vy);
   if (tint < 0.8) {

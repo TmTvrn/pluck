@@ -29,7 +29,8 @@ export function makeDrops(): Drop[] {
     }
   });
   // The first groove has a ring of them, so that whirling round it is the obvious thing to do.
-  const ring = GROOVES[0]!;
+  const ring = GROOVES[0];
+  if (!ring) return drops;
   for (let i = 0; i < DROPS.ring; i++) {
     const angle = (i / DROPS.ring) * Math.PI * 2;
     add(ring.x + Math.cos(angle) * ring.r, ring.y + Math.sin(angle) * ring.r, PLACE.trails.length);

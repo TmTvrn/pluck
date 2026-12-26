@@ -102,7 +102,8 @@ export class Critters implements Part {
       const z = seat?.y ?? BOUNDS.y0 + rand() * (BOUNDS.y1 - BOUNDS.y0);
       const out = outside(x, z);
       if (!seat && (out < from || out > to)) continue;
-      if (this.all.some((other) => Math.hypot(other.homeX - x, other.homeZ - z) < MIN_SPACING)) continue;
+      if (!seat && this.all.some((other) => Math.hypot(other.homeX - x, other.homeZ - z) < MIN_SPACING))
+        continue;
       const kind = (this.all.length % 3) as Kind;
       const tint = tintColor(x, z).lerp(new THREE.Color('#ffffff'), 0.35);
       this.all.push({
@@ -124,6 +125,10 @@ export class Critters implements Part {
         chaseSpeed: (rand() > 0.5 ? 1 : -1) * (0.65 + rand() * 0.7),
       });
     }
+
+    // Whoever found no place is not there at all.
+    this.bodies.count = this.tails.count = this.all.length;
+    this.ears.count = this.eyes.count = this.all.length * 2;
 
     // The nearest come all the way down when the creature is free, each to a place it can reach without a crossing.
     [...this.all]
@@ -157,6 +162,8 @@ export class Critters implements Part {
       }
       if (type === 'arc-burst' || type === 'foe-burst' || type === 'boss-hit' || type === 'boss-wound')
         this.cheer = 1;
+      if (type === 'duel-out' || type === 'duel-won' || type === 'duel-lost') this.cheer = 1.4;
+      if (type === 'duel-hit') this.cheer = Math.max(this.cheer, 0.5);
       if (type === 'hurt' || type === 'blade-off' || type === 'topple') this.wince = 1;
     }
     this.cheer *= Math.exp(-1.5 * dt);

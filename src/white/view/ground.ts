@@ -182,6 +182,8 @@ function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
   const isRuby = tintAt(START.x, START.y) < 0.5;
   const old = PLACE.old && tintAt(PLACE.old.x, PLACE.old.y) < 0.5 ? PLACE.old : undefined;
   const grooveVecs = GROOVES.map((g) => new THREE.Vector3(g.x, g.y, g.r));
+  // A shader knows no empty lists.
+  if (!grooveVecs.length) grooveVecs.push(new THREE.Vector3());
   return patchShader(porcelain(look.clay), {
     name: 'white-ground',
     uniforms: {
@@ -218,7 +220,7 @@ uniform float uTime;
 uniform vec3 uWash, uLine;
 uniform vec3 uTints[5];
 uniform vec3 uVias[4];
-uniform vec3 uGrooves[${GROOVES.length}];
+uniform vec3 uGrooves[${Math.max(1, GROOVES.length)}];
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);

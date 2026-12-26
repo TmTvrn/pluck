@@ -11,6 +11,8 @@ export type { PaintTexture } from './ground.ts';
 export { PAINT_GLSL } from './ground.ts';
 export { WAKES, WAKES_NEEDS } from './wakes.ts';
 // Parts any land may use again.
+export { rivalsIn } from './duel.ts';
+export type { RivalBody } from './duel.ts';
 export { Dolls } from './dolls.ts';
 export { Critters } from './critters.ts';
 export { Lake } from './far/index.ts';

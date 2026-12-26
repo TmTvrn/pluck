@@ -3,11 +3,12 @@
 // farther. Over the rim you are out. Dodge its dash and it teeters on the very edge.
 import { TAU, clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
-import type { Dish, Intent, RivalName, World } from '../model/index.ts';
+import type { Dish, DishFloor, Intent, RivalName, World } from '../model/index.ts';
 import { PLACE } from '../model/index.ts';
 import { raiseGifts } from './gifts.ts';
 import { splash } from './paint.ts';
 import { chance, tell } from './shared.ts';
+import { carveDash, steer } from './top.ts';
 import { CHARM, MOVE } from './tuning.ts';
 
 /** What makes each of them somebody. */
@@ -89,6 +90,8 @@ export const DUEL = {
   /** How much looser a blow makes you, at full dash. */
   loosens: 0.24,
   yours: 0.36,
+  /** The same for two of you. */
+  two: 0.4,
   mostLoose: 1.6,
   /** A dash of yours hits harder than mere rolling, and a ram far harder. Struck while it totters it flies farther. */
   dash: 1.25,
@@ -104,6 +107,10 @@ export const DUEL = {
   bolt: 24,
   /** Falls it has. Every time it is crosser. */
   lives: 3,
+  /** How fast a turning plate turns, and how a melting one shrinks: after how long, for how long, and down to what. */
+  spins: 0.75,
+  melts: { after: 7, over: 22, to: 0.6 },
+  ice: 1.05,
   leap: 0.62,
   leapHits: 118,
   back: 0.8,
@@ -122,9 +129,30 @@ export type Bout =
   | 'over';
 export type Doing = 'circles' | 'aims' | 'dashes' | 'leaps' | 'spent';
 
+/** Somebody else's hands on the other top. */
+export interface Second {
+  intent: Intent;
+  dashing: number;
+  dashRest: number;
+}
+
 export interface Duel {
   dish: Dish;
+  who: RivalName;
   rival: Rival;
+  /** Whether the plate lies still, turns, is of ice, or melts away from outside. */
+  floor: DishFloor;
+  /** How far out the rim is now, how far the plate has turned, and how long this bout has gone on. */
+  r: number;
+  spun: number;
+  fought: number;
+  /** How much quicker than usual it is about everything. 1 is as usual, less is quicker. */
+  haste: number;
+  /** How often it has been beaten before: that many more dashes at a time, and they hurt more. */
+  rage: number;
+  /** Part of something larger, which says what comes after: no charms, and nothing is put right. */
+  isBout: boolean;
+  second?: Second;
   mood: Bout;
   since: number;
   x: number;
@@ -168,7 +196,15 @@ export function duelOf(world: World): Duel | undefined {
     const nowhere = (): Vec => ({ x: 0, y: 0 });
     duel = {
       dish,
+      who: dish.rival,
       rival: RIVALS[dish.rival],
+      floor: 'still',
+      r: dish.r,
+      spun: 0,
+      fought: 0,
+      haste: 1,
+      rage: 0,
+      isBout: false,
       mood: 'empty',
       since: 0,
       x,
@@ -203,6 +239,38 @@ export function settle(world: World): void {
   if (duel) Object.assign(duel, { mood: 'over', since: 99, lives: 0 });
 }
 
+/** Somebody new for the same dish. It drops in at once. */
+export function challenge(
+  world: World,
+  who: RivalName,
+  { floor = 'still', haste = 1, rage = 0 }: { floor?: DishFloor; haste?: number; rage?: number } = {},
+): void {
+  const duel = duelOf(world)!;
+  const { dish } = duel;
+  Object.assign(duel, {
+    who,
+    rival: RIVALS[who],
+    floor,
+    haste,
+    rage,
+    isBout: true,
+    lives: DUEL.lives,
+    x: dish.x,
+    y: dish.y,
+    vx: 0,
+    vy: 0,
+    r: dish.r,
+    fought: 0,
+    loose: 0,
+    yours: 0,
+    isReady: false,
+  });
+  duel.fling.its = { x: 0, y: 0 };
+  start(duel, 'circles');
+  go(duel, 'drops');
+  tell(world, 'duel-drop', dish.x, dish.y, { size: dish.r });
+}
+
 const isThere = ({ mood }: Duel): boolean => mood === 'waits' || mood === 'bows' || mood === 'fights';
 
 /** What your bolts may find by themselves. */
@@ -228,6 +296,13 @@ export function updateDuel(world: World, intent: Intent, dt: number): void {
   duel.since += dt;
   duel.doing += dt;
   duel.rest = Math.max(0, duel.rest - dt);
+  if (duel.second) {
+    const { dashing, dashRest } = duel.second;
+    Object.assign(duel.second, {
+      dashing: Math.max(0, dashing - dt),
+      dashRest: Math.max(0, dashRest - dt),
+    });
+  }
   duel.turn -= (duel.does === 'spent' ? 9 : duel.does === 'aims' ? 34 : 22) * dt;
   const mine = { x: top.x - dish.x, y: top.y - dish.y };
   const far = Math.hypot(mine.x, mine.y);
@@ -238,6 +313,7 @@ export function updateDuel(world: World, intent: Intent, dt: number): void {
     fly(duel, fling.its, duel, dt);
   }
   if (duel.mood === 'over') return;
+  shape(world, duel, dt);
   if (duel.mood === 'empty') {
     const isMine = isUp && far < dish.r + DUEL.room;
     const isFull = world.foes.some(
@@ -249,13 +325,14 @@ export function updateDuel(world: World, intent: Intent, dt: number): void {
     tell(world, 'duel-drop', dish.x, dish.y, { size: dish.r });
     return;
   }
-  if (far > dish.r + 10) duel.isReady = true;
+  // A melted plate is smaller than its dish.
+  if (far > duel.r + 10) duel.isReady = true;
   if (duel.mood === 'drops') return drop(world, duel, mine, far);
   if (!isUp && isThere(duel)) return go(duel, 'waits');
   if (duel.mood === 'waits') {
     duel.angle = Math.atan2(top.y - duel.y, top.x - duel.x);
     walk(duel, dish, 120, dt);
-    if (duel.isReady && far < dish.r - 30) meet(world, duel);
+    if (duel.isReady && far < duel.r - 30) meet(world, duel);
   } else if (duel.mood === 'bows') {
     // Over there, across from you.
     walk(duel, duel.to, 420, dt);
@@ -271,6 +348,31 @@ export function updateDuel(world: World, intent: Intent, dt: number): void {
     walk(duel, dish, 160, dt);
     if (duel.since > 1.5) go(duel, 'waits');
   }
+}
+
+/** What the plate does by itself. */
+function shape(world: World, duel: Duel, dt: number): void {
+  const { dish, floor } = duel;
+  const isOn = duel.mood === 'fights';
+  duel.fought = isOn ? duel.fought + dt : 0;
+  if (floor === 'melts') {
+    const { after, over, to } = DUEL.melts;
+    const wants = dish.r * (1 - (1 - to) * clamp((duel.fought - after) / over, 0, 1));
+    duel.r += clamp(wants - duel.r, -40 * dt, 260 * dt);
+  }
+  if (floor !== 'turns') return;
+  const by = DUEL.spins * dt * (isOn ? 1 : 0.4);
+  duel.spun += by;
+  if (!isOn) return;
+  // Whoever stands on it goes round with it.
+  const carry = (it: Vec): void => {
+    const [x, y] = [it.x - dish.x, it.y - dish.y];
+    if (Math.hypot(x, y) > duel.r) return;
+    it.x = dish.x + x * Math.cos(by) - y * Math.sin(by);
+    it.y = dish.y + x * Math.sin(by) + y * Math.cos(by);
+  };
+  carry(world.top);
+  if (duel.lift <= 0) carry(duel);
 }
 
 function drop(world: World, duel: Duel, mine: Vec, far: number): void {
@@ -305,10 +407,12 @@ function meet(world: World, duel: Duel): void {
 }
 
 /** Moves by what a blow gave, and less and less. */
-function fly(body: Vec, fling: Vec, { rival }: Duel, dt: number): void {
+function fly(body: Vec, fling: Vec, { rival, floor }: Duel, dt: number): void {
   body.x += fling.x * dt;
   body.y += fling.y * dt;
-  const left = Math.exp(-(rival.trick === 'slides' ? DUEL.slides : DUEL.drag) * dt);
+  const left = Math.exp(
+    -(floor === 'ice' ? DUEL.ice : rival.trick === 'slides' ? DUEL.slides : DUEL.drag) * dt,
+  );
   fling.x *= left;
   fling.y *= left;
 }
@@ -327,31 +431,33 @@ function walk(duel: Duel, to: Vec, speed: number, dt: number): void {
 function fight(world: World, duel: Duel, intent: Intent, dt: number): void {
   const { top } = world;
   const { dish, fling } = duel;
-  act(world, duel, dt);
+  if (duel.second) drive(duel, duel.second, dt);
+  else act(world, duel, dt);
   struckByBolts(world, duel);
   if (duel.lift <= 0) clash(world, duel);
   // Loose, you wobble. It shows in your spin.
   top.spin = Math.min(top.spin, 1 - 0.5 * clamp(duel.yours / DUEL.mostLoose, 0, 1));
   top.safe = Math.max(top.safe, 0.05);
   // The rim. It keeps whoever is only rolling.
-  const isOut = overRim(top, fling.mine, dish, top);
+  const isOut = overRim(top, fling.mine, duel, top);
   if (isOut === 'kept') {
     const [x, y] = [top.x - dish.x, top.y - dish.y];
     const leans = (intent.x * x + intent.y * y) / (Math.hypot(x, y) || 1);
     duel.leaning = leans > 0.8 ? duel.leaning + dt : 0;
     if (duel.leaning > DUEL.leans) {
       // You would rather not. No hard feelings.
-      top.x += (x / dish.r) * 60;
-      top.y += (y / dish.r) * 60;
+      top.x += (x / duel.r) * 60;
+      top.y += (y / duel.r) * 60;
       go(duel, 'waits');
     }
   } else if (isOut === 'over') {
     tell(world, 'duel-lost', top.x, top.y, { angle: Math.atan2(top.y - dish.y, top.x - dish.x) });
     duel.vx = duel.vy = 0;
+    duel.isReady = true;
     go(duel, 'gloats');
     return;
   } else duel.leaning = 0;
-  if (duel.lift > 0 || overRim(duel, fling.its, dish, duel) !== 'over') return;
+  if (duel.lift > 0 || overRim(duel, fling.its, duel, duel) !== 'over') return;
   duel.lives--;
   const angle = Math.atan2(duel.y - dish.y, duel.x - dish.x);
   tell(world, 'duel-out', duel.x, duel.y, { n: duel.lives, angle });
@@ -364,15 +470,15 @@ function fight(world: World, duel: Duel, intent: Intent, dt: number): void {
 function overRim(
   body: Vec,
   fling: Vec,
-  dish: Dish,
+  { dish, r }: Duel,
   speed: { vx: number; vy: number },
 ): 'in' | 'kept' | 'over' {
   const [x, y] = [body.x - dish.x, body.y - dish.y];
   const far = Math.hypot(x, y) || 1;
-  if (far < dish.r - DUEL.kerb) return 'in';
+  if (far < r - DUEL.kerb) return 'in';
   const out = (fling.x * x + fling.y * y) / far;
-  if (out > DUEL.flies) return far > dish.r + 16 ? 'over' : 'in';
-  const back = (dish.r - DUEL.kerb) / far;
+  if (out > DUEL.flies) return far > r + 16 ? 'over' : 'in';
+  const back = (r - DUEL.kerb) / far;
   body.x = dish.x + x * back;
   body.y = dish.y + y * back;
   const into = (speed.vx * x + speed.vy * y) / far;
@@ -387,6 +493,34 @@ function overRim(
   return 'kept';
 }
 
+/** It goes the way you do. */
+function drive(duel: Duel, second: Second, dt: number): void {
+  const { intent } = second;
+  const length = Math.hypot(intent.x, intent.y);
+  const isPushing = length > 0.15;
+  const push = isPushing ? { x: intent.x / length, y: intent.y / length } : { x: 0, y: 0 };
+  if (isPushing) duel.angle += shortestTurn(duel.angle, Math.atan2(push.y, push.x)) * Math.min(1, 14 * dt);
+  if (intent.dash && second.dashRest <= 0) {
+    const way = isPushing ? push : { x: Math.cos(duel.angle), y: Math.sin(duel.angle) };
+    duel.vx = way.x * MOVE.dash;
+    duel.vy = way.y * MOVE.dash;
+    [second.dashing, second.dashRest] = [MOVE.dashTime, MOVE.dashRest];
+    start(duel, 'dashes');
+  } else if (second.dashing > 0) {
+    if (isPushing) carveDash(duel, push, dt);
+  } else {
+    if (duel.does !== 'circles') start(duel, 'circles');
+    if (isPushing) steer(duel, push, dt);
+    else {
+      const left = Math.max(0, 1 - (MOVE.stop * dt) / (Math.hypot(duel.vx, duel.vy) || 1));
+      duel.vx *= left;
+      duel.vy *= left;
+    }
+  }
+  duel.x += duel.vx * dt;
+  duel.y += duel.vy * dt;
+}
+
 function act(world: World, duel: Duel, dt: number): void {
   const { top } = world;
   const { dish, rival, fling } = duel;
@@ -394,12 +528,12 @@ function act(world: World, duel: Duel, dt: number): void {
   const at = Math.atan2(dy, dx);
   const away = Math.hypot(dx, dy) || 1;
   // Every time it comes back it is crosser.
-  const cross = 1 - 0.14 * (DUEL.lives - duel.lives);
+  const cross = duel.haste * (1 - 0.14 * (DUEL.lives - duel.lives));
   switch (duel.does) {
     case 'circles': {
       duel.angle = at;
       const round = Math.atan2(duel.y - dish.y, duel.x - dish.x) + 0.6;
-      const wide = dish.r * 0.5;
+      const wide = duel.r * 0.5;
       walk(
         duel,
         { x: dish.x + Math.cos(round) * wide, y: dish.y + Math.sin(round) * wide },
@@ -407,12 +541,12 @@ function act(world: World, duel: Duel, dt: number): void {
         dt,
       );
       if (duel.doing < rival.gap * cross || Math.hypot(fling.its.x, fling.its.y) > 160) return;
-      duel.dashes = rival.dashes;
+      duel.dashes = dashesOf(duel);
       aim(world, duel);
       return;
     }
     case 'aims': {
-      const lasts = rival.warn * cross * (duel.dashes < rival.dashes ? 0.62 : 1);
+      const lasts = rival.warn * cross * (duel.dashes < dashesOf(duel) ? 0.62 : 1);
       // For the last moment it no longer follows you: that is when to step aside.
       if (duel.doing < lasts - 0.16) duel.angle += clamp(shortestTurn(duel.angle, at), -9 * dt, 9 * dt);
       walk(duel, { x: duel.x - Math.cos(duel.angle) * 30, y: duel.y - Math.sin(duel.angle) * 30 }, 90, dt);
@@ -425,7 +559,7 @@ function act(world: World, duel: Duel, dt: number): void {
       if (rival.trick === 'leaps') {
         duel.from = { x: duel.x, y: duel.y };
         const far = Math.hypot(top.x - dish.x, top.y - dish.y) || 1;
-        const in_ = Math.min(1, (dish.r - 40) / far);
+        const in_ = Math.min(1, (duel.r - 40) / far);
         duel.to = { x: dish.x + (top.x - dish.x) * in_, y: dish.y + (top.y - dish.y) * in_ };
         start(duel, 'leaps');
         tell(world, 'doll-leap', duel.x, duel.y);
@@ -442,7 +576,7 @@ function act(world: World, duel: Duel, dt: number): void {
       duel.y += duel.vy * dt;
       const [x, y] = [duel.x - dish.x, duel.y - dish.y];
       const far = Math.hypot(x, y);
-      const isEdge = far > dish.r * 0.86 && duel.vx * x + duel.vy * y > 0;
+      const isEdge = far > duel.r * 0.86 && duel.vx * x + duel.vy * y > 0;
       if (duel.doing < 0.46 && !isEdge) return;
       // It just about stops, on the very edge.
       duel.vx *= 0.12;
@@ -465,7 +599,8 @@ function act(world: World, duel: Duel, dt: number): void {
         fling.mine = { x: nx * force, y: ny * force };
         duel.yours = Math.min(DUEL.mostLoose, duel.yours + 0.26);
       }
-      spend(world, duel);
+      if (duel.dashes > 0) aim(world, duel);
+      else spend(world, duel);
       return;
     }
     default: {
@@ -474,10 +609,12 @@ function act(world: World, duel: Duel, dt: number): void {
       duel.vy *= left;
       duel.x += duel.vx * dt;
       duel.y += duel.vy * dt;
-      if (duel.doing > rival.spent) start(duel, 'circles');
+      if (duel.doing > rival.spent * duel.haste) start(duel, 'circles');
     }
   }
 }
+
+const dashesOf = ({ rival, rage }: Duel): number => rival.dashes + Math.min(3, rage);
 
 function aim(world: World, duel: Duel): void {
   const { top } = world;
@@ -517,7 +654,8 @@ function clash(world: World, duel: Duel): void {
   duel.x += nx * over * 0.5;
   duel.y += ny * over * 0.5;
   const into = top.vx * nx + top.vy * ny;
-  const its = Math.max(0, -(duel.vx * nx + duel.vy * ny));
+  const second = duel.second;
+  const its = Math.max(0, -(duel.vx * nx + duel.vy * ny)) * (second && second.dashing > 0 ? DUEL.dash : 1);
   if (duel.rest > 0) return;
   duel.rest = 0.14;
   const isRam = top.ram > 0;
@@ -525,27 +663,36 @@ function clash(world: World, duel: Duel): void {
   const isOpen = duel.does === 'spent';
   const isFirm = duel.does === 'aims';
   // Head on, the faster one gets the better of it.
-  const [hit, taken] = [Math.max(0, mine - its * 0.35), Math.max(0, its - mine * 0.4)];
+  const [hit, taken] = [Math.max(0, mine - its * 0.35), Math.max(0, its - mine * (second ? 0.35 : 0.4))];
   const send =
     ((DUEL.push + hit * DUEL.share) *
       (1 + DUEL.loose * duel.loose) *
       (isOpen ? DUEL.open : isFirm ? DUEL.firm : 1)) /
-    rival.weight;
-  const gets =
-    (DUEL.push * 0.8 + taken * DUEL.takes + (isFirm ? DUEL.firmBack : 0)) *
-    (1 + DUEL.loose * 0.8 * duel.yours);
+    (second ? 1 : rival.weight);
+  // Between two of you everything is even.
+  const gets = second
+    ? (DUEL.push + taken * DUEL.share) * (1 + DUEL.loose * duel.yours)
+    : (DUEL.push * 0.8 + taken * DUEL.takes * (1 + 0.2 * duel.rage) + (isFirm ? DUEL.firmBack : 0)) *
+      (1 + DUEL.loose * 0.8 * duel.yours);
   fling.its = { x: nx * send, y: ny * send };
   fling.mine = { x: -nx * gets, y: -ny * gets };
-  duel.loose = Math.min(DUEL.mostLoose, duel.loose + (hit / 900) * DUEL.loosens);
-  duel.yours = Math.min(DUEL.mostLoose, duel.yours + (taken / 900) * DUEL.yours + (isFirm ? 0.1 : 0));
+  duel.loose = Math.min(DUEL.mostLoose, duel.loose + (hit / 900) * (second ? DUEL.two : DUEL.loosens));
+  duel.yours = Math.min(
+    DUEL.mostLoose,
+    duel.yours + (taken / 900) * (second ? DUEL.two : DUEL.yours) + (isFirm ? 0.1 : 0),
+  );
   // You both bounce off, and are free to go at once.
-  if (into > 0) {
+  if (second) {
+    top.vx *= -0.22;
+    top.vy *= -0.22;
+  } else if (into > 0) {
     top.vx -= nx * into * 1.25;
     top.vy -= ny * into * 1.25;
   }
   top.dashing = top.ram = 0;
-  duel.vx *= -0.15;
-  duel.vy *= -0.15;
+  duel.vx *= second ? -0.22 : -0.15;
+  duel.vy *= second ? -0.22 : -0.15;
+  if (second) second.dashing = 0;
   if (duel.does === 'dashes') {
     duel.dashes = 0;
     start(duel, 'circles');
@@ -589,6 +736,7 @@ function win(world: World, duel: Duel): void {
     y: dish.y + Math.sin(at % TAU) * (dish.r + 62),
   };
   splash(world, dish.x, dish.y, dish.r + DUEL.room);
+  if (duel.isBout) return tell(world, 'duel-won', dish.x, dish.y, { size: dish.r, angle: at });
   world.score.owed += DUEL.points;
   if (top.blades.includes(false)) {
     top.blades.fill(true);

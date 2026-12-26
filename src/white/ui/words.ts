@@ -117,7 +117,18 @@ export class Words {
 
   update(world: World, events: readonly GameEvent[], place: Place): void {
     const { phase, paint, top } = world;
-    for (const { type, n } of events) {
+    for (const event of events) {
+      const { type, n } = event;
+      if (HERE.calls) {
+        const { big, sign, colour = '#8f4bf0' } = HERE.calls(world, event) ?? {};
+        if (big) this.purse.title(big, colour);
+        if (sign) {
+          this.place.textContent = sign;
+          this.place.style.setProperty('--fill', colour);
+          this.placeUntil = world.phaseTime + 2.6;
+        }
+        continue;
+      }
       if (type === 'hollow') {
         this.purse.title(HERE.sign?.(world)?.won ?? HOLLOWS[n!]!.name + ' is yours!', HOLLOWS[n!]!.colour);
         this.placeUntil = 0;

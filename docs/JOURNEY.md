@@ -59,6 +59,10 @@ In a side room of every land lies a dish (`Land.dish`: where, how wide, whose). 
 
 Keep a dish clear of springs, silk, flowers that toss you and stalks: `r + 50` round it.
 
+## The Cup, and Two Tops
+
+`src/journey/cup`: one great dish on an island, under Games on the title. The Cup sends all six rivals, one after another. You have three falls; beat the six and one is forgiven. Then they come again: quicker, with more dashes at a time, on a plate that turns, melts away or is of ice (`Dish.floor`). Those you have beaten sit in the front row. Two Tops gives the other top to whoever sits beside you: WASD and Space against arrows and Enter, keys against a gamepad, or two gamepads (`Hands.second`). Best of five falls, both of you with the same strength; `test/journey/cup.test.ts` has bots play both sides and checks that neither side has the better of it.
+
 ## Nesting dolls
 
 `src/white/sim/doll.ts` and `src/white/view/dolls.ts`, for any land: put `doll` in its `kinds`, `new Dolls(scene)` in its

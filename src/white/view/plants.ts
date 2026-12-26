@@ -80,6 +80,7 @@ export class Plants implements Part {
     this.stemBuds.receiveShadow = true;
     this.stemBuds.frustumCulled = false;
 
+    if (!world.stalks.length) this.stemSegments.count = this.stemLeaves.count = this.stemBuds.count = 0;
     this.stemTints = world.stalks.map(({ x, y }) => tintColor(x, y));
     scene.add(this.stemSegments, this.stemBuds, this.stemLeaves);
   }

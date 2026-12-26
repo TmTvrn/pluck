@@ -47,6 +47,7 @@ const journey = new Journey(
 const land = asked.get('land');
 if (land && LANDS.includes(land)) journey.visit(land);
 else if (land === FAIRGROUND.country.land.id) journey.ride(land, 1 + (Date.now() % 9973));
+else if (land === 'cup' || land === 'two') journey.ride(land, 1 + (Date.now() % 9973), land);
 else if (journey.canContinue) journey.resume();
 // The land behind the first title is the one you begin in, so that nobody waits for it twice.
 else journey.offer(newLuck());

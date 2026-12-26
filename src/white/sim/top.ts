@@ -103,7 +103,7 @@ function findHeart({ top, boss }: World, push: Vec, isPushing: boolean): Vec | u
   return off < RAM.help ? { x: dx / away, y: dy / away } : undefined;
 }
 
-function carveDash(top: Top, push: Vec, dt: number): void {
+export function carveDash(top: Pick<Top, 'vx' | 'vy'>, push: Vec, dt: number): void {
   const speed = Math.hypot(top.vx, top.vy);
   if (speed < 1) return;
   const heading = Math.atan2(top.vy, top.vx);
@@ -114,7 +114,8 @@ function carveDash(top: Top, push: Vec, dt: number): void {
   top.vy = Math.sin(next) * speed;
 }
 
-function steer(top: Top, push: Vec, dt: number): void {
+/** Push somewhere and go there, keeping what speed you have. */
+export function steer(top: Pick<Top, 'vx' | 'vy'>, push: Vec, dt: number): void {
   const speed = Math.hypot(top.vx, top.vy);
   const agree = speed > 1 ? (top.vx * push.x + top.vy * push.y) / speed : 1;
   if (speed > MOVE.cruise && agree > -0.35) {
