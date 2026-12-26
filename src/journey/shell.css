@@ -422,6 +422,10 @@ body.turning #cover p {
   text-align: center;
   pointer-events: none;
 }
+/* A creature's name leaves its face alone. */
+#ui > .arrival.meets {
+  inset: auto 0 7%;
+}
 .arrival i,
 .arrival b {
   display: block;
@@ -520,8 +524,8 @@ body.touch .settings .keys {
 
 /* At home there is nothing to learn, nothing to count and nothing to warn of. In a scene there is only the picture. */
 body.home #ui > :is(.hints, .place, .drop, .danger, .points, .tag, .banner),
-body[data-scene='meeting'] #ui > :is(.hints, .touch-pad, .place, .danger, .tag),
-body[data-scene='freeing'] #ui > :is(.hints, .touch-pad, .place, .danger, .tag),
+body[data-scene='meeting'] #ui > :not(.arrival, .page),
+body[data-scene='freeing'] #ui > :not(.arrival, .ending, .page),
 body[data-scene='opening'] #ui > *,
 body[data-scene='dance'] #ui > :not(.credits),
 body[data-scene='through'] #ui > * {

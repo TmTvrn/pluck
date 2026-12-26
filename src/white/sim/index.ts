@@ -29,7 +29,7 @@ export {
 } from './foes.ts';
 export { hasTurn, hollowOf, takeTurn } from './hollows.ts';
 export { hurtTop } from './hurt.ts';
-export { paintAt, splash, spread, updatePaint } from './paint.ts';
+export { FLOOD, paintAt, reachOf, splash, spread, updatePaint } from './paint.ts';
 export { addToChain, chance, fire, tell } from './shared.ts';
 export { updateShots } from './shots.ts';
 export { drill, makeTop, ramDamage, rebound, updateTop } from './top.ts';

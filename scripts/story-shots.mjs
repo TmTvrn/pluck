@@ -24,7 +24,7 @@ if (!process.env.PLUCK_LOCKED && spawnSync('which', ['flock']).status === 0) {
 /** How each begins, and when to look. */
 const SCENES = {
   meeting: [
-    `w.start(); w.world.foes.length = 0; Object.assign(w.world.top, { x: 60, y: 1000, vx: 0, vy: -300 }); w.shell.tells = false; w.step(1.2, (it) => { Object.assign(it.top, { x: 60, y: 1010, vx: 0, vy: 0 }); return {}; }); Object.assign(w.world.top, { y: 975 }); w.shell.tells = true`,
+    `w.start(); w.world.foes.length = 0; Object.assign(w.world.top, { x: 60, y: 1000, vx: 0, vy: -300 }); w.shell.tells = false; w.step(1.2, (it) => { Object.assign(it.top, { x: 60, y: 1010, vx: 0, vy: 0 }); return {}; }); Object.assign(w.world.top, { x: 0, y: 930, vx: 0, vy: 0, lift: 0, down: -1 }); w.shell.tells = true`,
     [0.3, 0.6, 0.9, 1.1, 1.4, 1.7, 2, 2.3, 2.6, 3.1],
   ],
   freeing: [
