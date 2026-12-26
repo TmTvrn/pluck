@@ -8,7 +8,14 @@ import * as THREE from 'three';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { World } from '../../white/model/index.ts';
-import { BOUNDS, GROOVES, GROOVE_HALF, heightAt, outside } from '../../white/model/index.ts';
+import {
+  BOUNDS,
+  GROOVES,
+  GROOVE_HALF,
+  PLACE as LAND_HERE,
+  heightAt,
+  outside,
+} from '../../white/model/index.ts';
 import type { Frame, PaintTexture, Part } from '../../white/view/index.ts';
 import { PAINT_GLSL, TIME, awake, tintColor } from '../../white/view/index.ts';
 import { toysOf } from '../sim/index.ts';
@@ -109,7 +116,9 @@ const pads = twice((open) =>
         skin(14, 2, (u, v) => {
           const at = u * TAU;
           const lobe = Math.cos(at * 7);
-          const r = open ? wide * v * (0.96 + 0.06 * lobe) : (2 + 5 * v) * (1 + 0.2 * lobe);
+          const r = open
+            ? wide * v * (0.96 + 0.06 * lobe)
+            : 6.5 * Math.sin(Math.PI * (0.1 + 0.62 * v)) * (1 + 0.05 * lobe);
           const y = open ? high + 3.5 * v * v - 1.2 * v * (1 - lobe) : high + 14 * (v - 0.4);
           return [cx + Math.cos(at) * r, y, cz + Math.sin(at) * r];
         }),
@@ -241,6 +250,8 @@ export class Growths implements Part {
         if (out < from || out > to || !isFree(x, y, isTall ? 40 : 0)) continue;
         if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 8)) continue;
         if (Math.hypot(x, y) < 700) continue;
+        // Nothing in front of the title.
+        if (!isTall && Math.hypot(x - LAND_HERE.overlook.x, y - LAND_HERE.overlook.y) < 330) continue;
         // In drifts, not evenly.
         const drift =
           0.5 + 0.3 * Math.sin(x * 0.0061 + Math.cos(y * 0.005) * 2) + 0.24 * Math.cos(y * 0.0072);
@@ -307,7 +318,7 @@ export class Growths implements Part {
     };
     grow(umbrella, plant(31, 170, 52, 420, [0.7, 1.75], 200, 170), true);
     grow(bells, plant(47, 190, 46, 330, [0.62, 1.35], 190, 120), true);
-    grow(pads, plant(59, 1000, -46, 300, [0.7, 1.5], 0, 0), false);
+    grow(pads, plant(59, 820, -46, 300, [0.7, 1.5], 0, 0), false);
     grow(lilies, plant(83, 2300, -330, 210, [0.62, 1.1], 0, 0), false);
   }
 

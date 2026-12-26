@@ -322,7 +322,7 @@ function landingMark(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
           float soft = fwidth(r) * 1.4;
           float turn = atan(vAt.y, vAt.x) + uTime * 1.6;
           /* A ring of petals at the edge of the splash. */
-          float edge = .93 - .05 * abs(sin(turn * 5.));
+          float edge = .87 + .08 * abs(sin(turn * 4.));
           float rim = 1. - smoothstep(.028, .028 + soft, abs(r - edge));
           float close_ = mix(.92, .14, uT);
           float ring = 1. - smoothstep(.03, .03 + soft, abs(r - close_));
