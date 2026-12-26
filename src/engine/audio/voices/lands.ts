@@ -1,7 +1,7 @@
 // What only one land sounds like: wheels that let go, clay under your blades, water that
 // swallows you, moons that leave their round.
-import { TAU } from '../../math/index.ts';
-import type { EventType } from '../model/index.ts';
+import { TAU } from '../../../math/index.ts';
+import type { EventType } from '../../model/index.ts';
 
 export type LandVoice =
   | 'whirl'

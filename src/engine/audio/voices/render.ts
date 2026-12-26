@@ -1,8 +1,8 @@
 // Pure offline porcelain & Star Castle synthesis. Deterministic, zero clicks, zero clipping, testable in Node.
-import type { LandVoice } from './land-voices.ts';
-import { LAND_EVENTS, LAND_LASTS, LAND_VOICES, landSound } from './land-voices.ts';
-import { TAU, clamp, seededRandom } from '../../math/index.ts';
-import type { BossAct, GameEvent } from '../model/index.ts';
+import type { LandVoice } from './lands.ts';
+import { LAND_EVENTS, LAND_LASTS, LAND_VOICES, landSound } from './lands.ts';
+import { TAU, clamp, seededRandom } from '../../../math/index.ts';
+import type { BossAct, GameEvent } from '../../model/index.ts';
 
 /** A warm pentatonic ladder: 12 steps so a run of hits climbs in tune toward a jackpot. */
 export const LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28] as const;

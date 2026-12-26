@@ -3,9 +3,9 @@ import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { GameEvent, Paint, World } from '../model/index.ts';
 import { BOUNDS, LAND, PLACE, outside, perLand } from '../model/index.ts';
 import { Music } from './music.ts';
-import type { VoiceKind } from './synth.ts';
-import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
-import { LAND_TUNED } from './land-voices.ts';
+import type { VoiceKind } from './voices/render.ts';
+import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './voices/render.ts';
+import { LAND_TUNED } from './voices/lands.ts';
 
 const MASTER_GAIN = 0.34;
 const MAX_VOICES = 24;

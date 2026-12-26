@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameEvent } from '../../src/engine/model/index.ts';
 import { Sound } from '../../src/engine/audio/index.ts';
-import { ALL_VOICES, gainForEvent, mixEventsOffline, renderVoice } from '../../src/engine/audio/synth.ts';
+import {
+  ALL_VOICES,
+  gainForEvent,
+  mixEventsOffline,
+  renderVoice,
+} from '../../src/engine/audio/voices/render.ts';
 import { Game } from '../../src/engine/sim/index.ts';
 
 test('every white-world voice renders offline without clipping, silence, or end clicks', () => {
