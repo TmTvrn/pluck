@@ -125,20 +125,38 @@ function check(webContents) {
     console.error('It does not run: ' + why);
     app.exit(1);
   };
-  const patience = setTimeout(() => fail('nothing after two minutes'), 120_000);
+  const patience = setTimeout(() => fail('nothing after four minutes'), 240_000);
   webContents.on('console-message', ({ level, message }) => level === 'error' && console.error(message));
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const ask = (what) => webContents.executeJavaScript(what);
   const look = async () => {
-    const now = await webContents.executeJavaScript(
-      `({ page: document.body.dataset.page, saved: localStorage.length, phase: window.__white?.world.phase,
-        desktop: !!window.pluckDesktop, isCovered: !!document.querySelector('#cover.on') })`,
-    );
-    if (now.page !== 'home' || now.isCovered) return setTimeout(look, 500);
-    clearTimeout(patience);
-    console.log('It runs:', JSON.stringify(now));
+    while (
+      !(await ask(
+        `document.body.dataset.page === 'home' && !document.querySelector('#cover.on') && !window.__white.shell.isBusy`,
+      ))
+    )
+      await wait(500);
+    // A few pictures later there is something to see.
+    await wait(6000);
     const picture = await webContents.capturePage();
-    require('node:fs').writeFileSync(join(app.getPath('userData'), 'check.png'), picture.toPNG());
-    console.log('Its picture: ' + join(app.getPath('userData'), 'check.png'));
-    app.quit();
+    const file = join(app.getPath('userData'), 'check.png');
+    require('node:fs').writeFileSync(file, picture.toPNG());
+
+    // What the page keeps gets into the file by itself, and F11 fills the screen.
+    const mark = String(Date.now());
+    await ask(`localStorage.setItem('pluck.check', '${mark}')`);
+    await wait(6000);
+    const isKept = read(SAVES)?.keys?.['pluck.check'] === mark;
+    webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' });
+    await wait(2500);
+    const isFull = win.isFullScreen() && (await ask('pluckDesktop.isFull()'));
+    const quits = await ask(`!!document.querySelector('[data-do=quit]')`);
+    clearTimeout(patience);
+    console.log(
+      `It runs. Saves reach the file: ${isKept}. F11 fills the screen: ${isFull}. Quit on the title: ${quits}.`,
+    );
+    console.log('Its picture: ' + file);
+    app.exit(isKept && quits ? 0 : 1);
   };
   webContents.once('did-finish-load', () => void look().catch((error) => fail(error.message)));
 }

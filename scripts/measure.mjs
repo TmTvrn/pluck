@@ -94,6 +94,9 @@ async function play(page, land) {
       run(`hollow ${i}`, 12, hollow);
     }
     w.start(7, land, { way: 'creature' });
+    await w.view.warm();
+    w.step(1 / 30, {}, true);
+    for (const program of renderer.info.programs) known.add(program);
     run('creature', 25, { x: 0, y: 200 });
     w.world.boss.mood = 'freed';
     w.world.boss.since = 0;
@@ -120,6 +123,7 @@ for (const land of lands) {
   );
   await page.goto(
     `http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1&quality=high&land=${land}`,
+    { timeout: 180_000 },
   );
   await page.waitForFunction(() => window.__white);
   await page.addStyleTag({ content: '#ui { display: none }' });

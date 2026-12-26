@@ -9,6 +9,7 @@
   "scripts": {
     "game": "node scripts/game.mjs",
     "start": "npm run game && electron .",
+    "icon": "node scripts/icon.mjs",
     "check": "npm run game && electron . --check",
     "win": "npm run game && electron-builder --win --publish never",
     "linux": "npm run game && electron-builder --linux --publish never",

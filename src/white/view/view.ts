@@ -26,6 +26,13 @@ import { Warnings } from './warnings.ts';
 /** Making shaders may take this long at most, in milliseconds. Then the rest is made as it is needed. */
 const PATIENCE = 6000;
 const kept = new WeakSet<object>();
+/** One material for each shader we have written ourselves. As long as it lives, the next land finds the shader ready. */
+const written = new Map<string, THREE.Material>();
+function isKeeper(material: THREE.ShaderMaterial): boolean {
+  const code = material.vertexShader + material.fragmentShader;
+  if (!written.has(code)) written.set(code, material);
+  return written.get(code) === material;
+}
 
 /** One for each canvas, for as long as the page lives: it remembers its shaders from land to land. */
 const renderers = new WeakMap<HTMLCanvasElement, THREE.WebGLRenderer>();
@@ -115,7 +122,7 @@ export class View {
           ...Object.values(uniforms).map(({ value }) => value),
         ])
           if (value instanceof THREE.Texture) value.dispose();
-        material.dispose();
+        if (!(material instanceof THREE.ShaderMaterial && isKeeper(material))) material.dispose();
       }
       if (it instanceof THREE.InstancedMesh) it.dispose();
     };
@@ -134,14 +141,34 @@ export class View {
     lens.aim();
     const made = renderer.compileAsync(scene, rig.lens).catch(() => {});
     renderer.setRenderTarget(null);
-    scene.remove(stage);
     await Promise.race([made, new Promise((done) => setTimeout(done, PATIENCE))]);
+    this.showAll();
+    scene.remove(stage);
     // Keep them for the next land: most are the same everywhere.
     for (const program of renderer.info.programs ?? []) {
       if (kept.has(program)) continue;
       kept.add(program);
       program.usedTimes++;
     }
+  }
+
+  /** Draws once with everything on the stage, also what is hidden, put away or out of view: shapes, pictures and shadows are
+   * on the card from then on. Nobody sees it. */
+  private showAll(): void {
+    const before: (() => void)[] = [];
+    this.scene.traverse((it) => {
+      const { visible, frustumCulled } = it;
+      it.visible = true;
+      it.frustumCulled = false;
+      const count = it instanceof THREE.InstancedMesh ? it.count : 0;
+      if (it instanceof THREE.InstancedMesh) it.count = Math.max(1, count);
+      before.push(() => {
+        Object.assign(it, { visible, frustumCulled });
+        if (it instanceof THREE.InstancedMesh) it.count = count;
+      });
+    });
+    this.lens.draw(this.scene, this.rig.lens);
+    for (const undo of before) undo();
   }
 
   draw(): void {

@@ -72,4 +72,16 @@ src/journey    the order of the lands, travelling, what is saved
 
 ## Budget
 
-For each land: 60 frames a second, 220 draw calls, 1.2 million triangles. Loading a land may take a second, not five.
+For each land: 60 frames a second, 220 draw calls, 1.2 million triangles, shadows included. Loading a land may take a second, not five.
+
+- `node scripts/measure.mjs` counts all of it in every land and place, with pictures, and fails when a land is over. `--top=12` says which line of code drew the most. `--play` plays every hollow and the creature, and fails when a shader had to be made on the way: that is a moment in which the picture stands still.
+- **Rows** (`InstancedMesh`) may be as long as the land. `src/white/view/thrift.ts` draws only those in view and those whose shadow falls into it. A shader that carries its things far from where their matrix says must tell it: `userData.reach`, or `userData.isEverywhere`.
+- **What turns up later** (a thief, a shield, a mark on the floor) is made once behind the cover: give the part a `rehearse()` that yields one of each. Thieves share their shapes and fuse what never moves through `Stock`. Textures that only a shader knows of are given back in `dispose()`.
+- **The picture finds its own level** (`view/lens/quality.ts`): eight steps from soft and plain to twice as sharp. It goes down soon, comes up late, and does not try again soon what has failed. Settings can hold it on Low or High, `?quality=high` in the address too.
+
+## Time and hands
+
+- The game runs 120 ticks a second whatever the screen does. `src/journey/pace.ts` shows the moment between the last two ticks: a new number that moves evenly belongs in its list `MOVES`. While a picture is drawn the world holds those numbers, afterwards its own again. Nothing in a view may write into the world.
+- A press waits a few ticks for its moment (`WAITS` in `src/white/feel.ts`). Standing still after a blow uses none of that.
+- The gamepad is in `src/white/ui/pad.ts`, what it makes you feel in `RUMBLE` in `src/white/feel.ts`.
+- `desktop/` is the game in a window of its own, for Steam. Its README says how to build it.

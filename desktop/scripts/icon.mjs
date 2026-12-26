@@ -44,6 +44,8 @@ const url = await page.evaluate(async () => {
   if (!body) throw new Error('Where is the top?');
   for (const it of scene.children) if (it !== body && !it.isLight) it.visible = false;
   scene.fog = null;
+  // Nobody chooses what is in view here.
+  scene.traverse((it) => (it.onBeforeShadow = it.onAfterShadow = () => {}));
   body.rotation.set(0.1, 0, -0.16);
   const lens = rig.lens;
   lens.fov = 17;
@@ -107,9 +109,9 @@ const url = await page.evaluate(async () => {
   oval(512, 868, 500, 190, '#b90d49');
   oval(512, 876, 484, 178, '#f22f62');
   pen.filter = 'blur(16px)';
-  oval(540, 842, 230, 50, '#6d0636aa');
+  oval(520, 826, 270, 52, '#6d0636aa');
   pen.filter = 'none';
-  pen.drawImage(cut, 0, 0);
+  pen.drawImage(cut, -51, 62, 1126, 1126);
   const shine = pen.createLinearGradient(0, 40, 0, 330);
   shine.addColorStop(0, '#ffffff66');
   shine.addColorStop(1, '#ffffff00');
