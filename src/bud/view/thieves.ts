@@ -185,6 +185,7 @@ function reachMark(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
 }
 
 const MOST = 40;
+const SPARK = new THREE.SphereGeometry(1, 12, 9);
 
 export class GardenThieves implements Part {
   private readonly scene: THREE.Scene;
@@ -226,6 +227,10 @@ export class GardenThieves implements Part {
     }
   }
 
+  *rehearse(): Iterable<THREE.Object3D> {
+    for (const kind of ['sneezer', 'gardener', 'kite'] as const) yield this.build(kind).group;
+  }
+
   update({ world, events, focus, time, dt }: Frame): void {
     const toys = toysOf(world);
     const live = new Set<number>();
@@ -264,11 +269,17 @@ export class GardenThieves implements Part {
   }
 
   private make(foe: Foe): Look3 {
-    const kind = foe.kind as 'sneezer' | 'gardener' | 'kite';
+    const look = this.build(foe.kind as 'sneezer' | 'gardener' | 'kite');
+    this.scene.add(look.group);
+    this.shown.set(foe.id, look);
+    return look;
+  }
+
+  private build(kind: 'sneezer' | 'gardener' | 'kite'): Look3 {
     const main = new THREE.Mesh(this.shapes[kind], this.glaze);
     const body = new THREE.Group();
     const { mark, stars } = thiefExtras();
-    const hot = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), glow('#ff6a28', 2));
+    const hot = new THREE.Mesh(SPARK, glow('#ff6a28', 2));
     const group = new THREE.Group();
     main.castShadow = main.receiveShadow = true;
     body.add(main, hot);
@@ -284,8 +295,6 @@ export class GardenThieves implements Part {
       look.reach.position.y = 6;
       group.add(look.reach);
     }
-    this.scene.add(group);
-    this.shown.set(foe.id, look);
     return look;
   }
 

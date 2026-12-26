@@ -445,8 +445,41 @@ body.turning #cover p {
 body[data-page~='sheet'] #ui > :is(.hints, .touch-pad, .banner, .tag, .place, .pops) {
   opacity: 0;
 }
-body.touch .settings .keys {
+body.touch .settings .keys,
+body.pad .settings .keys,
+.settings .keys.pads {
   display: none;
+}
+body.pad .settings .keys.pads {
+  display: grid;
+}
+/* What the buttons of the gamepad do here. */
+.page .legend {
+  position: absolute;
+  inset: auto max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) auto;
+  display: none;
+  align-items: center;
+  margin: 0;
+  font-size: 0.72em;
+  color: #fffaf2;
+  text-shadow:
+    0 1px 3px #3a2350cc,
+    0 0 8px #3a235066;
+}
+body.pad .page .legend {
+  display: flex;
+}
+.page .legend b {
+  min-width: 1.5em;
+  margin: 0 0.45em 0 1.1em;
+  padding: 0.1em 0.4em 0.2em;
+  border-radius: 999px;
+  font-weight: 400;
+  text-align: center;
+  color: #fffcf5;
+  background: #3a2350;
+  box-shadow: 0 2px #08785f;
+  text-shadow: none;
 }
 
 /* Bigger words. */

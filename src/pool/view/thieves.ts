@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
 import type { Foe } from '../../white/model/index.ts';
 import type { Frame, Part } from '../../white/view/index.ts';
-import { INK, TIME, awake, porcelain, tintColor } from '../../white/view/index.ts';
+import { INK, Stock, TIME, awake, porcelain, tintColor } from '../../white/view/index.ts';
 import { CLAM, JELLY } from '../sim/index.ts';
 
 interface Shown {
@@ -23,6 +23,7 @@ interface Shown {
 export class PoolThieves implements Part {
   private readonly scene: THREE.Scene;
   private readonly shown = new Map<number, Shown>();
+  private readonly stock = new Stock();
   private readonly white = awake('#fffaf0');
   private readonly ink = awake(INK);
   private readonly shell = shellShape();
@@ -30,6 +31,13 @@ export class PoolThieves implements Part {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+  }
+
+  *rehearse(): Iterable<THREE.Object3D> {
+    yield this.clam(new THREE.Color()).group;
+    const { group, ring } = this.jelly(new THREE.Color());
+    yield group;
+    if (ring) yield ring;
   }
 
   update({ world, time, dt, focus }: Frame): void {
@@ -121,9 +129,17 @@ export class PoolThieves implements Part {
   }
 
   private eye(x: number, y: number, z: number, r: number): THREE.Mesh {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), this.white);
+    const ball = new THREE.Mesh(
+      this.stock.shape(`eye${r}`, () => new THREE.SphereGeometry(r, 18, 14)),
+      this.white,
+    );
     ball.position.set(x, y, z);
-    ball.add(new THREE.Mesh(new THREE.SphereGeometry(r * 0.58, 14, 12), this.ink));
+    ball.add(
+      new THREE.Mesh(
+        this.stock.shape(`dark${r}`, () => new THREE.SphereGeometry(r * 0.58, 14, 12)),
+        this.ink,
+      ),
+    );
     return ball;
   }
 
@@ -133,22 +149,32 @@ export class PoolThieves implements Part {
     const lower = new THREE.Mesh(this.shell, this.outside_);
     lower.scale.y = -0.55;
     lower.position.y = 11;
-    const flesh = new THREE.Mesh(new THREE.SphereGeometry(27, 24, 14), glaze);
+    const flesh = new THREE.Mesh(
+      this.stock.shape('3', () => new THREE.SphereGeometry(27, 24, 14)),
+      glaze,
+    );
     flesh.scale.y = 0.42;
     flesh.position.y = 13;
     const upper = new THREE.Group();
     const cap = new THREE.Mesh(this.shell, this.outside_);
     cap.position.x = 30;
-    const band = new THREE.Mesh(new THREE.SphereGeometry(8, 16, 12), glaze);
+    const band = new THREE.Mesh(
+      this.stock.shape('4', () => new THREE.SphereGeometry(8, 16, 12)),
+      glaze,
+    );
     band.position.set(28, 27, 0);
     band.scale.y = 0.5;
     upper.add(cap, band);
     upper.position.set(-30, 13, 0);
-    const pearl = new THREE.Mesh(new THREE.SphereGeometry(12, 22, 16), awake('#fff6ff'));
+    const pearl = new THREE.Mesh(
+      this.stock.shape('5', () => new THREE.SphereGeometry(12, 22, 16)),
+      awake('#fff6ff'),
+    );
     pearl.position.set(12, 23, 0);
     const eyes = [-1, 1].map((side) => this.eye(17, 20, side * 12, 8.5));
     group.add(lower, flesh, upper, pearl, ...eyes);
     group.traverse((part) => (part.castShadow = true));
+    this.stock.fuse('clam', group, [upper, pearl, ...eyes]);
     group.scale.setScalar(CLAM.r / 32);
     return { group, upper, pearl, arms: [], eyes, gape: 0, life: 99, jolt: 0 };
   }
@@ -159,35 +185,14 @@ export class PoolThieves implements Part {
     stuff.transparent = true;
     stuff.opacity = 0.86;
     stuff.emissive = tint.clone();
-    const bell = new THREE.Mesh(
-      new THREE.LatheGeometry(
-        new THREE.SplineCurve(
-          [
-            [24, -6],
-            [31, -3],
-            [32, 6],
-            [27, 21],
-            [14, 32],
-            [0.1, 35],
-          ].map(([x, y]) => new THREE.Vector2(x, y)),
-        ).getPoints(24),
-        36,
-      ),
-      stuff,
-    );
-    const at = bell.geometry.getAttribute('position');
-    for (let i = 0; i < at.count; i++) {
-      // A scalloped hem.
-      const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
-      const low = clamp((8 - y) / 14, 0, 1);
-      at.setY(i, y - 4 * low * Math.cos(Math.atan2(z, x) * 8));
-    }
-    bell.geometry.computeVertexNormals();
+    const bell = new THREE.Mesh(this.stock.shape('bell', bellShape), stuff);
     const cream = awake('#f2fdff');
     const arms = Array.from({ length: 6 }, (_, i) => {
       const long = 25 + 8 * (i % 2);
       const arm = new THREE.Mesh(
-        new THREE.CapsuleGeometry(3.4, long, 4, 10).translate(0, -long / 2 - 3, 0),
+        this.stock.shape(`arm${long}`, () =>
+          new THREE.CapsuleGeometry(3.4, long, 4, 10).translate(0, -long / 2 - 3, 0),
+        ),
         cream,
       );
       const angle = (i / 6) * TAU;
@@ -197,14 +202,40 @@ export class PoolThieves implements Part {
     const eyes = [-1, 1].map((side) => this.eye(25, 11, side * 11, 8));
     group.add(bell, ...arms, ...eyes);
     group.traverse((part) => (part.castShadow = true));
+    this.stock.fuse('jelly', group, [bell, ...arms, ...eyes]);
     const ring = new THREE.Mesh(
-      new THREE.CircleGeometry(JELLY.shock, 64).rotateX(-Math.PI / 2),
+      this.stock.shape('8', () => new THREE.CircleGeometry(JELLY.shock, 64).rotateX(-Math.PI / 2)),
       tingleStuff(),
     );
     ring.renderOrder = 2;
     ring.visible = false;
     return { group, bell, arms, eyes, ring, gape: 0, life: 99, jolt: 0 };
   }
+}
+
+function bellShape(): THREE.BufferGeometry {
+  const shape = new THREE.LatheGeometry(
+    new THREE.SplineCurve(
+      [
+        [24, -6],
+        [31, -3],
+        [32, 6],
+        [27, 21],
+        [14, 32],
+        [0.1, 35],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+    ).getPoints(24),
+    36,
+  );
+  const at = shape.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    // A scalloped hem.
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+    const low = clamp((8 - y) / 14, 0, 1);
+    at.setY(i, y - 4 * low * Math.cos(Math.atan2(z, x) * 8));
+  }
+  shape.computeVertexNormals();
+  return shape;
 }
 
 /** Half a scallop, with ribs that run out to a wavy edge. */

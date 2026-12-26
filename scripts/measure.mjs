@@ -40,6 +40,77 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 let failures = 0;
+/** Goes through every hollow and meets the creature, hitting and dodging, and lists what had to be made on the way: every
+ * shader among it is a moment in which the picture stands still. */
+async function play(page, land) {
+  await page.setViewportSize({ width: 320, height: 180 });
+  const { warmed, late, geometries, textures } = await page.evaluate(async (land) => {
+    const w = window.__white;
+    w.start(7, land);
+    const { renderer } = w.view;
+    const began = performance.now();
+    await w.view.warm();
+    w.step(1 / 30, {}, true);
+    const warmed = performance.now() - began;
+    const known = new Set(renderer.info.programs);
+    const before = renderer.info.memory.geometries;
+    const textures = renderer.info.memory.textures;
+    const late = [];
+    let n = 0;
+    const run = (what, seconds, near) => {
+      for (let t = 0; t < seconds; t += 0.1) {
+        w.step(0.1, (world) => {
+          n++;
+          const { top } = world;
+          top.safe = 1;
+          top.mass = Math.max(top.mass ?? 0, 3);
+          let [to, far] = [near, 1e9];
+          for (const foe of world.foes) {
+            const d = Math.hypot(foe.x - near.x, foe.y - near.y);
+            if (d < 700 && d < far) [to, far] = [foe, d];
+          }
+          const [dx, dy] = [to.x - top.x, to.y - top.y];
+          const d = Math.hypot(dx, dy) || 1;
+          const side = Math.sin(n / 90);
+          const beat = n % 260;
+          return {
+            x: (dx / d) * (d > 200 ? 1 : -0.4) - (dy / d) * side,
+            y: (dy / d) * (d > 200 ? 1 : -0.4) + (dx / d) * side,
+            shoot: beat < 110,
+            hold: beat > 120 && beat < 210,
+            dash: n % 75 === 0,
+          };
+        });
+        w.draw();
+        for (const program of renderer.info.programs) {
+          if (known.has(program)) continue;
+          known.add(program);
+          late.push(`${what}: ${program.name} ${program.cacheKey.slice(0, 90).replace(/\s+/g, ' ')}`);
+        }
+      }
+    };
+    for (const [i, hollow] of w.game.country.land.hollows.entries()) {
+      Object.assign(w.world.top, { x: hollow.x, y: hollow.y + 150, vx: 0, vy: 0 });
+      run(`hollow ${i}`, 12, hollow);
+    }
+    w.start(7, land, { way: 'creature' });
+    run('creature', 25, { x: 0, y: 200 });
+    w.world.boss.mood = 'freed';
+    w.world.boss.since = 0;
+    run('freed', 4, { x: 0, y: 200 });
+    return {
+      warmed,
+      late,
+      geometries: renderer.info.memory.geometries - before,
+      textures: renderer.info.memory.textures - textures,
+    };
+  }, land);
+  console.log(
+    `  ${land.padEnd(7)}played    shaders made before ${Math.round(warmed)} ms, during play: ${late.length}  shapes ${geometries}  textures ${textures}`,
+  );
+  for (const line of late) console.log(`      ${line}`);
+  if (late.length) failures++;
+}
 for (const land of lands) {
   const page = await browser.newPage({ viewport: { width, height } });
   page.on('pageerror', (error) => (failures++, console.error(`${land}: ${error.message}`)));
@@ -55,7 +126,7 @@ for (const land of lands) {
   const names = await page.evaluate((land) => {
     const w = window.__white;
     const places = [];
-    const { hollows, start, rests } = w.game.country.land;
+    const { hollows, start } = w.game.country.land;
     // Everything of a frame, shadows included, goes through here.
     let tally;
     const owners = new Map();
@@ -117,9 +188,6 @@ for (const land of lands) {
       },
       shore: () => go(start.x, start.y - 60, false),
       ...Object.fromEntries(hollows.map(({ x, y }, i) => [`hollow${i}`, () => go(x + 60, y + 190)])),
-      ...Object.fromEntries(
-        rests.slice(1, 1 + (window.__rests ?? 0)).map(({ x, y }, i) => [`rest${i + 1}`, () => go(x, y)]),
-      ),
       bowl: () => go(0, 700),
       fight() {
         w.start(7, land, { way: 'creature' });
@@ -170,6 +238,7 @@ for (const land of lands) {
         `      ${String(Math.round(row.triangles / 1000)).padStart(5)} k (shadow ${Math.round(row.shadow / 1000)}) ${row.calls} calls  ${about}`,
       );
   }
+  if (words.includes('--play')) await play(page, land);
   await page.close();
 }
 await browser.close();

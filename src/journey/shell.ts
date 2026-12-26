@@ -59,6 +59,15 @@ export class Shell {
     root.append(this.arrival);
   }
 
+  /** The land of the title is made ready behind the cover. Nothing can be pressed until it is there. */
+  async open(): Promise<void> {
+    this.title();
+    this.isBusy = this.pages.isShut = true;
+    await this.stage.settle();
+    this.isBusy = this.pages.isShut = false;
+    void this.cover.lift();
+  }
+
   /** The seed of the land you are in. */
   static seedOf({ run }: Journey): number {
     return 7 + (((run.luck - 1) * 13 + run.at * 5) % 9973);
@@ -94,6 +103,7 @@ export class Shell {
         ${freed.length || reached.length > 1 ? pill('lands', 'Lands') : ''}
         ${freed.length ? pill('creatures', 'Creatures') : ''}
         ${pill('settings', 'Settings')}
+        ${window.pluckDesktop ? pill('quit', 'Quit') : ''}
       </nav>`,
       on: {
         continue: () => {
@@ -118,6 +128,7 @@ export class Shell {
             void this.enter();
           }),
         settings: () => this.openSettings(() => this.title()),
+        quit: () => window.pluckDesktop?.quit(),
       },
     });
   }
@@ -181,17 +192,19 @@ export class Shell {
             } else void this.home();
           },
           ...(reached.length > 1 && { turn }),
-          key: ({ code }) => {
-            // Up and down go along the row of buttons, because left and right turn the page.
-            if (code !== 'ArrowUp' && code !== 'ArrowDown') return false;
-            const all = [...document.querySelectorAll<HTMLElement>('.page nav button')];
-            const now = all.findIndex((each) => each.classList.contains('at'));
-            all[(now + (code === 'ArrowUp' ? -1 : 1) + all.length) % all.length]!.focus();
-            return true;
-          },
+          key: ({ code }) => along(code === 'ArrowUp' ? -1 : code === 'ArrowDown' ? 1 : 0),
+          pad: (button) => along(button === 12 ? -1 : button === 13 ? 1 : 0),
         },
         focus,
       );
+    };
+    // Up and down go along the row of buttons, because left and right turn the page.
+    const along = (step: number): boolean => {
+      if (!step) return false;
+      const all = [...document.querySelectorAll<HTMLElement>('.page nav button')];
+      const now = all.findIndex((each) => each.classList.contains('at'));
+      all[(now + step + all.length) % all.length]!.focus();
+      return true;
     };
     const turn = (step: number): void => {
       at = (at + step + reached.length) % reached.length;

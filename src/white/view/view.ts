@@ -54,6 +54,8 @@ export class View {
   private readonly parts: Part[];
   private readonly lens: FinalLens;
   private readonly thrift: Thrift;
+  /** Everything that ever stood in the scene, also what has left it since. */
+  private readonly ever = new Set<THREE.Object3D>();
   private time = 0;
 
   constructor(
@@ -65,6 +67,7 @@ export class View {
     this.renderer = rendererFor(canvas);
     this.lens = new FinalLens(this.renderer, quality);
     const { scene } = this;
+    scene.addEventListener('childadded', ({ child }) => this.ever.add(child));
     const paint = new PaintTexture(world);
     this.parts = [
       new Light(scene, this.renderer, scenery.look),
@@ -101,16 +104,23 @@ export class View {
   /** Gives back everything it has put on the graphics card. */
   dispose(): void {
     this.thrift.dispose();
-    this.scene.traverse((it) => {
+    for (const part of this.parts) part.dispose?.();
+    const release = (it: THREE.Object3D): void => {
       if (!(it instanceof THREE.Mesh || it instanceof THREE.Points || it instanceof THREE.Line)) return;
       it.geometry.dispose();
       for (const material of [it.material].flat()) {
-        for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+        const { uniforms = {} } = material as THREE.ShaderMaterial;
+        for (const value of [
+          ...Object.values(material),
+          ...Object.values(uniforms).map(({ value }) => value),
+        ])
+          if (value instanceof THREE.Texture) value.dispose();
         material.dispose();
       }
       if (it instanceof THREE.InstancedMesh) it.dispose();
-    });
-    this.scene.environment?.dispose();
+    };
+    for (const it of this.ever) it.traverse(release);
+    this.ever.clear();
     this.lens.dispose();
   }
 

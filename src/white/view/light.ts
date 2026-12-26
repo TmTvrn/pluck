@@ -22,6 +22,7 @@ export class Light implements Part {
   private readonly rim = new THREE.DirectionalLight('#fff2e0', 0.24);
   private readonly sky: THREE.HemisphereLight;
   private readonly scene: THREE.Scene;
+  private readonly shine: THREE.WebGLRenderTarget;
   private readonly dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly checked = new WeakSet<THREE.Object3D>();
 
@@ -55,7 +56,8 @@ export class Light implements Part {
     scene.fog = new THREE.Fog(this.air[0]!, 2200, 4900);
     this.dome = skyDome(look, this.towardSun);
     scene.add(this.dome);
-    scene.environment = studio(renderer, look.windows);
+    this.shine = studio(renderer, look.windows);
+    scene.environment = this.shine.texture;
     scene.environmentIntensity = 0.49 * (look.shine ?? 1);
   }
 
@@ -65,6 +67,11 @@ export class Light implements Part {
     this.sun.shadow.mapSize.set(size, size);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+  }
+
+  dispose(): void {
+    this.shine.dispose();
+    this.sun.dispose();
   }
 
   update({ world, focus, lens }: Frame): void {
@@ -188,7 +195,7 @@ void main() {
 
 /** What shines in the glaze: a bright warm sun window, a pearly overhead ribbon, and cool lilac walls. All of it takes on
  * `tone` if there is one: by night no window is warm. */
-export function studio(renderer: THREE.WebGLRenderer, tone?: string): THREE.Texture {
+export function studio(renderer: THREE.WebGLRenderer, tone?: string): THREE.WebGLRenderTarget {
   const room = new THREE.Scene();
   const through = (color: string): THREE.Color => {
     const light = new THREE.Color(color);
@@ -212,7 +219,12 @@ export function studio(renderer: THREE.WebGLRenderer, tone?: string): THREE.Text
   panel(5, 8, [8, 3, 4], '#b8c4ff', 2.0);
   panel(6, 3, [-8, 1.8, 5], '#ffe4cc', 1.4);
   const filter = new THREE.PMREMGenerator(renderer);
-  const { texture } = filter.fromScene(room, 0.04);
+  const shine = filter.fromScene(room, 0.04);
   filter.dispose();
-  return texture;
+  room.traverse((it) => {
+    if (!(it instanceof THREE.Mesh)) return;
+    it.geometry.dispose();
+    it.material.dispose();
+  });
+  return shine;
 }
