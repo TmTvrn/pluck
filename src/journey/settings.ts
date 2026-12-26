@@ -35,7 +35,7 @@ export class Settings {
   page(back: () => void, redraw: (page: Page, start?: string) => void): Page {
     const keys = Object.keys(KEY_LABELS);
     const slider = (name: 'volume' | 'music' | 'shake', label: string): string =>
-      `<label>${label}<input type="range" name="${name}" min="0" max="100" step="5" value="${this[name]}"></label>`;
+      `<label>${label}<input type="range" name="${name}" min="0" max="100" step="5" value="${this[name]}" style="--at:${this[name] / 100}"></label>`;
     const tick = (name: 'isCalm' | 'isBig', label: string): string =>
       `<label>${label}<input type="checkbox" name="${name}" ${this[name] ? 'checked' : ''}></label>`;
     const page: Page = {
@@ -88,8 +88,10 @@ export class Settings {
   }
 
   /** Something on the page was moved. */
-  hear({ name, value, checked }: HTMLInputElement): void {
+  hear(input: HTMLInputElement): void {
+    const { name, value, checked } = input;
     if (name === 'volume' || name === 'music' || name === 'shake') {
+      input.style.setProperty('--at', String(Number(value) / 100));
       this[name] = Number(value);
       save(name, value);
     } else if (name === 'isCalm' || name === 'isBig') {

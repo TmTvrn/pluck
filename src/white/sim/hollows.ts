@@ -83,6 +83,17 @@ function raiseSecond(world: World, which: number): void {
   });
 }
 
+/** The ring of drops for the lap of honour. */
+export function layLap(world: World, which: number): void {
+  const hollow = HOLLOWS[which]!;
+  const { r } = GROOVES[hollow.groove]!;
+  for (let k = 0; k < HOLLOW.lap; k++) {
+    const angle = (k / HOLLOW.lap) * Math.PI * 2;
+    const [x, y] = [hollow.x + Math.cos(angle) * r, hollow.y + Math.sin(angle) * r];
+    world.drops.push({ x, y, trail: dropTrails() + which, takenAt: -1 });
+  }
+}
+
 /** Called when a thief has burst. */
 export function clearHollow(world: World, burst: Foe): void {
   HOLLOWS.forEach((hollow, i) => {
@@ -97,12 +108,7 @@ export function clearHollow(world: World, burst: Foe): void {
       world.loose.length = 0;
       tell(world, 'blade-back', top.x, top.y, { n: top.blades.length });
     }
-    const { r } = GROOVES[hollow.groove]!;
-    for (let k = 0; k < HOLLOW.lap; k++) {
-      const angle = (k / HOLLOW.lap) * Math.PI * 2;
-      const [x, y] = [hollow.x + Math.cos(angle) * r, hollow.y + Math.sin(angle) * r];
-      world.drops.push({ x, y, trail: dropTrails() + i, takenAt: -1 });
-    }
+    layLap(world, i);
     tell(world, 'hollow', hollow.x, hollow.y, { n: i, size: HOLLOW.r });
     raiseGifts(world, i);
   });

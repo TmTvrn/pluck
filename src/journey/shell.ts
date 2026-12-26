@@ -25,6 +25,8 @@ export class Shell {
   /** A land is being made. */
   isBusy = false;
   isPaused = false;
+  /** You looked at another window in the middle of a flight: it pauses as soon as it can. */
+  isAway = false;
   private readonly stage: Stage;
   private readonly journey: Journey;
   private readonly pages: Pages;
@@ -53,6 +55,7 @@ export class Shell {
       settings,
     ];
     this.hush = hush;
+    if (journey.run.what === 'journey' && !journey.canContinue) this.freshLuck = journey.run.luck;
     this.arrival = document.createElement('div');
     this.arrival.className = 'arrival';
     this.arrival.setAttribute('role', 'status');
@@ -419,6 +422,12 @@ export class Shell {
     this.pausePage();
   }
 
+  /** Another window has your attention. */
+  goAway(): void {
+    this.isAway = true;
+    this.pause();
+  }
+
   private pausePage(start = '.main'): void {
     const { stage, pages } = this;
     const mine = stage.game.world.charms;
@@ -477,6 +486,7 @@ export class Shell {
   watch(events: readonly GameEvent[]): void {
     const { pages, stage } = this;
     const { phase, phaseTime, thrown } = stage.game.world;
+    if (this.isAway && thrown < 0) this.pause();
     if (events.some(({ type }) => type === 'charm' || type === 'hollow' || type === 'spring')) this.keep();
     if (phase === 'won' && phaseTime > COUNTED && !pages.open && !this.isBusy) this.ending();
     // Whoever starts a land without the pages, tests for one, has them out of the way.
@@ -499,4 +509,4 @@ export class Shell {
 const picture = (src: string | undefined, name: string): string =>
   src ? `<img src="${src}" alt="${name}" title="${name}">` : `<em>${name}</em>`;
 /** Luck is the one thing that is new every time. */
-const newLuck = (): number => 1 + (Date.now() % 99991);
+export const newLuck = (): number => 1 + (Date.now() % 99991);

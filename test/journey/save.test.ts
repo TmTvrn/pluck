@@ -24,7 +24,7 @@ test('a journey is still there after a reload', () => {
     charms: ['yoyo', 'drum'],
     brought: ['yoyo'],
     done: [{ land: 'white', points: 50_000, time: 120 }],
-    from: { hollows: [true, false], rest: 3, points: 700, time: 20, falls: 1, waiting: [0] },
+    from: { hollows: [true, false], rest: 3, points: 700, time: 20, falls: 1, trails: [1, 3], waiting: [0] },
   };
   book.write();
   assert.deepEqual(open(store).saved, book.saved);

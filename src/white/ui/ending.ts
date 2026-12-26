@@ -15,14 +15,16 @@ export const clock = (seconds: number): string =>
   Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 
 /** What to try for next, in one line. */
-export function nextGoal({ total, hollows, trails, blades }: Tally): string {
+export function nextGoal({ total, hollows, trails, blades }: Tally, way: World['way'] = 'plain'): string {
   const next = SCORE.ranks[rankFor(total) + 1];
+  // With only the creature there, nothing else can be asked for.
+  const isAlone = way === 'creature';
   const tip =
-    hollows < HOLLOWS.length
+    !isAlone && hollows < HOLLOWS.length
       ? `Wake all ${HOLLOWS.length} hollows`
       : blades < 6
         ? 'Keep all 6 blades'
-        : trails < allTrails()
+        : !isAlone && trails < allTrails()
           ? 'Follow more trails'
           : 'Never drop your combo';
   return next ? `Next: ${next[0]} at ${amount(next[1])} · ${tip}` : `Top medal! · ${tip}`;
@@ -96,7 +98,7 @@ export class Ending {
     const rank = rankFor(total);
     this.box.querySelector<HTMLElement>('.medal')!.dataset.rank = String(rank);
     this.box.querySelector('.sum span')!.textContent = SCORE.ranks[rank]![0];
-    this.box.querySelector('.goal')!.textContent = nextGoal(result);
+    this.box.querySelector('.goal')!.textContent = nextGoal(result, world.way);
     this.box.dataset.way = world.way;
     this.box.querySelector('.again')!.textContent = !before
       ? { plain: 'You may play it Restless now', restless: 'Your first restless medal!', creature: '' }[

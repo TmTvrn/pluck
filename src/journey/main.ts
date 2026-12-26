@@ -16,7 +16,7 @@ import { Pages } from './pages.ts';
 import { PLACES } from './places.ts';
 import { Book, anyStore } from './save.ts';
 import { Settings } from './settings.ts';
-import { Shell } from './shell.ts';
+import { Shell, newLuck } from './shell.ts';
 import { Stage } from './stage.ts';
 
 const asked = new URLSearchParams(location.search);
@@ -44,6 +44,8 @@ const journey = new Journey(
 const land = asked.get('land');
 if (land && LANDS.includes(land)) journey.visit(land);
 else if (journey.canContinue) journey.resume();
+// The land behind the first title is the one you begin in, so that nobody waits for it twice.
+else journey.offer(newLuck());
 
 const stage = new Stage(
   document.querySelector<HTMLCanvasElement>('#stage')!,
@@ -85,8 +87,10 @@ addEventListener('keydown', () => sound.unlock(), true);
 addEventListener('pointerdown', () => sound.unlock(), true);
 addEventListener('resize', () => stage.resize());
 addEventListener('pagehide', () => shell.keep());
+if (qa !== '1') addEventListener('blur', () => shell.goAway());
+addEventListener('focus', () => (shell.isAway = false));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) shell.pause();
+  if (document.hidden) shell.goAway();
 });
 
 if (qa !== null) installHook();

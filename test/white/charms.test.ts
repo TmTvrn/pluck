@@ -10,6 +10,7 @@ import {
   HOLLOW,
   RESTLESS,
   TICK,
+  allTrails,
   charms,
   draw,
   fire,
@@ -459,12 +460,20 @@ test('you can leave a land and come back to what was yours', () => {
   game.start();
   const { world } = game;
   world.clearedAt[0] = 4;
+  for (const drop of world.drops) if (drop.trail === 1) drop.takenAt = 3;
+  world.drops.find(({ trail }) => trail === 2)!.takenAt = 3;
   Object.assign(world.top, { rest: 4 });
   Object.assign(world.score, { points: 900, owed: 100, time: 33, falls: 2 });
   const back = new Game(3, undefined, { from: game.memento() });
   back.start();
   assert.ok(back.world.clearedAt[0]! >= 0 && back.world.clearedAt[1]! < 0);
   assert.equal(back.world.score.points, 1000);
+  assert.deepEqual(
+    back.memento().trails,
+    [1],
+    'a trail once followed pays once, and half of one is there again',
+  );
+  assert.equal(allTrails() - HOLLOWS.length + 1, new Set(back.world.drops.map(({ trail }) => trail)).size);
   assert.ok(
     !back.world.foes.some(
       (foe) => Math.hypot(foe.home.x - HOLLOWS[0]!.x, foe.home.y - HOLLOWS[0]!.y) < HOLLOW.r,

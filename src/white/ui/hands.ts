@@ -38,7 +38,9 @@ export class Hands {
       if (!code) return;
       // Left to itself, the browser would shut the panel with the same Escape that opens it.
       if (code in ARROWS || code === 'Space' || code === 'Escape') event.preventDefault();
-      if (event.repeat) return;
+      // Held down since before the last page closed: it counts again, but not as a new press.
+      if (event.repeat)
+        return void (code in ARROWS || code === 'KeyC' || code === 'KeyX' ? this.held.add(code) : 0);
       this.held.add(code);
       if (code === 'KeyZ' || code === 'Space') this.isDashing = true;
       if (code === 'KeyC') this.tappedShoot = true;
