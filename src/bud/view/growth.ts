@@ -181,6 +181,13 @@ const PLACE = `
   float wake_ = wakeOf();
   float spring_ = wake_ + .16 * sin(wake_ * 3.14159);
   transformed = mix(position, aOpen, spring_);
+  vec3 foot_ = instanceMatrix[3].xyz;
+  float tall_ = length(instanceMatrix[1].xyz);
+  /* Whatever stands between you and the camera bows down until you have gone by. */
+  vec2 past_ = foot_.xz - uTop.xz;
+  float bows_ = (1. - smoothstep(110. * tall_, 110. * tall_ + 90., abs(past_.x)))
+    * smoothstep(-30., 30., past_.y) * (1. - smoothstep(330. * tall_, 330. * tall_ + 140., past_.y));
+  transformed.y -= max(transformed.y - 40., 0.) * .74 * bows_;
   vSoul = aSoul;
   vHigh = transformed.y;
   vec3 root = instanceMatrix[3].xyz;
@@ -285,7 +292,7 @@ export class Growths implements Part {
       geometry.setAttribute('aOpenNormal', open.getAttribute('normal'));
       const bands = new Map<number, Sprout[]>();
       for (const sprout of sprouts) {
-        const band = Math.floor(sprout.y / 900);
+        const band = Math.floor(sprout.y / 600);
         bands.set(band, [...(bands.get(band) ?? []), sprout]);
       }
       const place = new THREE.Matrix4();
@@ -318,8 +325,8 @@ export class Growths implements Part {
     };
     grow(umbrella, plant(31, 170, 52, 420, [0.7, 1.75], 200, 170), true);
     grow(bells, plant(47, 190, 46, 330, [0.62, 1.35], 190, 120), true);
-    grow(pads, plant(59, 820, -46, 300, [0.7, 1.5], 0, 0), false);
-    grow(lilies, plant(83, 2300, -330, 210, [0.62, 1.1], 0, 0), false);
+    grow(pads, plant(59, 760, -46, 300, [0.7, 1.5], 0, 0), false);
+    grow(lilies, plant(83, 2000, -330, 210, [0.62, 1.1], 0, 0), false);
   }
 
   update({ world: { top } }: Frame): void {
