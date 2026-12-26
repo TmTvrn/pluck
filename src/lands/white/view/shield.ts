@@ -1,13 +1,13 @@
 // The turning rings round the Still: clean concentric Star Castle circles with handmade glazed ceramic surface.
 // Instanced per ring radius (3 InstancedMeshes total) to stay well within the draw-call budget.
 import * as THREE from 'three';
-import { TAU, clamp, smoothBetween } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import type { Boss, Ring } from '../model/index.ts';
-import { TINTS } from '../model/index.ts';
-import { BOSS } from '../sim/index.ts';
-import { TIME, TINT_COLORS, awake, glow } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { TAU, clamp, smoothBetween } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import type { Boss, Ring } from '../../../engine/model/index.ts';
+import { TINTS } from '../../../engine/model/index.ts';
+import { BOSS } from '../../../engine/sim/index.ts';
+import type { Frame, Part } from '../../../engine/view/index.ts';
+import { TIME, TINT_COLORS, awake, glow } from '../../../engine/view/index.ts';
 
 const HEIGHT = 61;
 const ARC = TAU / BOSS.arcs;

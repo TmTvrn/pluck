@@ -8,7 +8,7 @@ import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { TIME, TINT_COLORS, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
-import { isInTitle } from './relics.ts';
+import { isInTitle } from './open.ts';
 import { isInBrook } from './water.ts';
 
 /** One family: a middle, how far it spreads, its tallest, how many. */

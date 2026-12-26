@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
 import { Critters } from '../../src/engine/view/critters.ts';
-import { Far } from '../../src/engine/view/far/index.ts';
+import { Far } from '../../src/lands/white/view/far.ts';
 
 test('Critters and Far stay well within L5 draw-call budget using InstancedMesh', () => {
   const scene = new THREE.Scene();

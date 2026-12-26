@@ -15,13 +15,13 @@ import { WHEELHOUSE } from '../lands/wheel/sim/index.ts';
 import type { Lump } from '../lands/wheel/sim/index.ts';
 import { wheelScenery } from '../lands/wheel/view/index.ts';
 import { FOR_TWO, THE_CUP } from './cup/index.ts';
+import { whiteScenery } from '../lands/white/view/index.ts';
 import { CUP_SCENERY } from './cup/view.ts';
 import { CAROUSEL } from '../games/carousel/sim/index.ts';
 import { rinkScenery } from '../games/carousel/view/index.ts';
 import type { Country, Game } from '../engine/sim/index.ts';
 import { WHITE } from '../engine/sim/index.ts';
 import type { Scenery } from '../engine/view/index.ts';
-import { WHITE_SCENERY } from '../engine/view/index.ts';
 
 export interface Place {
   country: Country;
@@ -29,7 +29,7 @@ export interface Place {
 }
 
 export const PLACES: readonly Place[] = [
-  { country: WHITE, scenery: () => WHITE_SCENERY },
+  { country: WHITE, scenery: () => whiteScenery() },
   { country: GARDEN, scenery: ({ creature }) => gardenScenery(creature as Bud) },
   { country: LOOM, scenery: ({ creature }) => loomScenery(creature as Weaver) },
   { country: WHEELHOUSE, scenery: ({ creature }) => wheelScenery(creature as Lump) },

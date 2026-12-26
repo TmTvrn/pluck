@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
-import { Still } from '../../src/engine/view/still.ts';
+import { Still } from '../../src/lands/white/view/still/still.ts';
 
 test('Still keeps its eye in view while the mouth follows the locked lane all the way round', () => {
   const scene = new THREE.Scene();

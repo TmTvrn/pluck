@@ -17,6 +17,7 @@ const ORDER = [
   'engine/view',
   'engine',
   // No land knows another, and no game a land.
+  'lands/white',
   'lands/garden',
   'lands/wheel',
   'lands/pool',
@@ -102,6 +103,7 @@ const ROOMY = [
   'engine/audio',
   'engine/ui',
   'engine/view',
+  'lands/white',
   'lands/garden',
   'lands/wheel',
   'lands/pool',

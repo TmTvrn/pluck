@@ -42,19 +42,6 @@ export interface Look {
   /** What floats in its air, if not everything. */
   floats?: 'specks';
 }
-export const WHITE_LOOK: Look = {
-  clay: PORCELAIN,
-  sunFrom: [-640, 405, -640],
-  sun: '#ffe9c8',
-  sunStrength: 2.06,
-  sky: '#cdd1ff',
-  skyStrength: 0.46,
-  bounce: ['#9c96c2', '#c8bdd4'],
-  air: ['#e6e4f5', '#f3e7e0'],
-  horizon: '#ffc9a3',
-  rose: '#f6b9cf',
-  high: '#a9b4f2',
-};
 export const MINT = '#1ec492';
 export const INK = '#241638';
 

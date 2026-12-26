@@ -1,5 +1,5 @@
 // What is painted under the bare glaze round the Still, as on old china.
-import type { Look } from './materials.ts';
+import type { Look } from '../../../engine/view/index.ts';
 
 export const CHINA: NonNullable<Look['pattern']> = {
   wash: '#aabff6',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
-import { WHITE_LOOK } from '../../src/engine/view/materials.ts';
+import { WHITE_LOOK } from '../../src/lands/white/view/look.ts';
 import { Ground, PaintTexture } from '../../src/engine/view/ground.ts';
 import { Plants } from '../../src/engine/view/plants/plants.ts';
 

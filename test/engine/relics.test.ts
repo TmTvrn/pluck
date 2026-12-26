@@ -5,7 +5,7 @@ import { heightAt, outside } from '../../src/engine/model/index.ts';
 import { Game } from '../../src/engine/sim/index.ts';
 import { PaintTexture } from '../../src/engine/view/ground.ts';
 import { Mounds } from '../../src/engine/view/mounds.ts';
-import { Relics } from '../../src/engine/view/relics.ts';
+import { Relics } from '../../src/lands/white/view/relics.ts';
 import { Water } from '../../src/engine/view/water.ts';
 import { Drift } from '../../src/engine/view/drift.ts';
 

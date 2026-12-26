@@ -1,12 +1,12 @@
 // The Still: a huge sleeping porcelain creature — one great wet eye with real lids, a soft ear, a folded hand,
 // a real opening mouth with a heart glowing far inside, and stolen colours swirling through its cracks.
 import * as THREE from 'three';
-import { clamp } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import { TINTS } from '../model/index.ts';
-import { BOSS } from '../sim/index.ts';
-import { INK, TIME, TINT_COLORS, awake, glow, porcelain } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { clamp } from '../../../../math/index.ts';
+import { patchShader } from '../../../../shaders/index.ts';
+import { TINTS } from '../../../../engine/model/index.ts';
+import { BOSS } from '../../../../engine/sim/index.ts';
+import type { Frame, Part } from '../../../../engine/view/index.ts';
+import { INK, TIME, TINT_COLORS, awake, glow, porcelain } from '../../../../engine/view/index.ts';
 
 /** Builds the Still's porcelain body material with stolen colours (blue, violet, etc.) swirling through its cracks. */
 function stillSkinMaterial(): {

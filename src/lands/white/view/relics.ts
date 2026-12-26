@@ -1,15 +1,30 @@
 // What is left of older shields: broken circles of squared stone round every hollow, with crystals growing out of the
 // breaks. Pale and asleep on blank land; when the ground wakes, colour climbs up inside them. All of it off the play floor.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TAU, clamp, seededRandom } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import { BOUNDS, GROOVES, LAND, TINTS, heightAt, outside, perLand, tintAt } from '../model/index.ts';
-import type { PaintTexture } from './ground.ts';
-import { PAINT_GLSL } from './ground.ts';
-import { TIME, TINT_COLORS, awake, broken, porcelain } from './materials.ts';
-import type { Frame, Part } from './part.ts';
-import { isInBrook } from './water.ts';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TAU, clamp, seededRandom } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import {
+  BOUNDS,
+  GROOVES,
+  LAND,
+  TINTS,
+  heightAt,
+  outside,
+  perLand,
+  tintAt,
+} from '../../../engine/model/index.ts';
+import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
+import {
+  PAINT_GLSL,
+  isInTitle,
+  TIME,
+  TINT_COLORS,
+  awake,
+  broken,
+  isInBrook,
+  porcelain,
+} from '../../../engine/view/index.ts';
 
 interface Circle {
   x: number;
@@ -90,10 +105,6 @@ export class Relics implements Part {
 
   update(_frame: Frame): void {}
 }
-
-/** Between the title's view from the south and the sleeping Still. */
-export const isInTitle = (x: number, y: number): boolean =>
-  y > 250 && y < 2100 && Math.abs(x + y * 0.086) < 210;
 
 /** Round the Still only its own wall stands: many small things behind a fight are noise. */
 const isAtStill = (x: number, y: number): boolean =>

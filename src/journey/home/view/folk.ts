@@ -17,7 +17,7 @@ import { heightAt } from '../../../engine/model/index.ts';
 import type { Country, Creature } from '../../../engine/sim/index.ts';
 import { Game } from '../../../engine/sim/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { Still } from '../../../engine/view/index.ts';
+import { Still } from '../../../lands/white/view/index.ts';
 import type { Resident } from '../home.ts';
 import type { Seat } from '../land.ts';
 import { SEATS } from '../land.ts';

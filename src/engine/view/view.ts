@@ -16,7 +16,6 @@ import { FinalLens } from './lens/index.ts';
 import { Light } from './light.ts';
 import { TIME } from './materials.ts';
 import type { Scenery } from './scenery.ts';
-import { WHITE_SCENERY } from './scenery.ts';
 import type { Frame, Part } from './part.ts';
 import { Springs } from './springs.ts';
 import { Shots } from './shots.ts';
@@ -68,12 +67,7 @@ export class View {
   /** 0 to 1 while you meet the creature for the first time. */
   greets?: number | undefined;
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    world: World,
-    scenery: Scenery = WHITE_SCENERY,
-    quality?: AdaptiveQuality,
-  ) {
+  constructor(canvas: HTMLCanvasElement, world: World, scenery: Scenery, quality?: AdaptiveQuality) {
     this.renderer = rendererFor(canvas);
     this.lens = new FinalLens(this.renderer, quality);
     const { scene } = this;
