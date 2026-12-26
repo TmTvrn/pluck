@@ -67,7 +67,13 @@ export type EventType =
   | 'coin' // one coin of it counted in. n: how many so far
   | 'spill' // a blow, and the pot is gone. n: points lost
   | 'milestone' // n: tenths of the land in colour
-  | 'won';
+  | 'won'
+  // Charms
+  | 'charm-rise' // two of them come up beside the spring. n: which hollow
+  | 'charm' // you took one. charm: which
+  | 'charm-act' // one that you carry does its thing here. charm: which, size: how far it reaches
+  | 'seventh' // the seventh blade grew. n: 1, or 0 when it took a blow for you
+  | 'freeze'; // a thief or the creature is frozen stiff. size: how big it is
 
 export interface GameEvent {
   type: EventType;
@@ -81,6 +87,7 @@ export interface GameEvent {
   act?: BossAct;
   /** Which stolen colour comes out: an index into TINTS. Without it, the colour of the ground there. */
   tint?: number;
+  charm?: string;
 }
 
 /**

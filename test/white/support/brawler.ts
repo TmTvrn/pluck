@@ -2,6 +2,7 @@
 // charges, catches, throws back and dashes at openings; the clumsy one reacts late and mostly runs at things and shoots.
 import type { Foe, Intent, World } from '../../../src/white/model/index.ts';
 import { HOLLOWS, NO_INTENT } from '../../../src/white/model/index.ts';
+import type { Setup } from '../../../src/white/sim/index.ts';
 import { Game, HOLLOW, TICK } from '../../../src/white/sim/index.ts';
 
 export type Hands = 'good' | 'clumsy';
@@ -89,10 +90,12 @@ export interface Brawl {
   /** The longest time in which nothing happened. */
   lull: number;
   isWon: boolean;
+  /** How often each charm did its thing. */
+  acts: Record<string, number>;
 }
 
-export function brawl(which: number, hands: Hands, seed: number, most = 90): Brawl {
-  const game = new Game(seed);
+export function brawl(which: number, hands: Hands, seed: number, most = 90, setup?: Setup): Brawl {
+  const game = new Game(seed, undefined, setup);
   game.start();
   const { world } = game;
   const door = DOORS[which]!;
@@ -104,13 +107,14 @@ export function brawl(which: number, hands: Hands, seed: number, most = 90): Bra
     rest: 4 + which,
   });
   const bot = new Brawler(hands, which, seed);
-  const result: Brawl = { seconds: 0, hurts: 0, topples: 0, lull: 0, isWon: false };
+  const result: Brawl = { seconds: 0, hurts: 0, topples: 0, lull: 0, isWon: false, acts: {} };
   let quiet = 0;
   while (result.seconds < most && !result.isWon) {
     game.tick(bot.play(world));
     result.seconds += TICK;
     quiet += TICK;
-    for (const { type } of game.takeEvents()) {
+    for (const { type, charm } of game.takeEvents()) {
+      if (charm) result.acts[charm] = (result.acts[charm] ?? 0) + 1;
       if (type === 'hurt') result.hurts++;
       if (type === 'topple') result.topples++;
       if (type === 'hollow') result.isWon = true;

@@ -1,6 +1,10 @@
 export { dropTrails } from './drops.ts';
 export { thievesIn } from './hollows.ts';
 export { Game, TICK } from './game.ts';
+export type { Memento, Setup } from './game.ts';
+export { charmOf, charms, paceOf } from './hooks.ts';
+export type { Charm } from './hooks.ts';
+export { draw } from './gifts.ts';
 export { allTrails, rankFor, tally, timesFor, updateScore, worth } from './score.ts';
 export type { Tally } from './score.ts';
 export { hasClearLine, ringsWanted } from './rings.ts';

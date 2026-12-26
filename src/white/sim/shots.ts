@@ -3,6 +3,7 @@ import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Shot, World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
 import { hitBoss } from './boss.ts';
+import { paceOf, struck } from './hooks.ts';
 import { strikeFoe } from './foes.ts';
 import { splash } from './paint.ts';
 import { arcAt, hitArc } from './rings.ts';
@@ -21,17 +22,19 @@ const LASTS: Record<Shot['kind'], number> = {
 
 export function updateShots(world: World, dt: number): void {
   const { top } = world;
+  const theirs = dt * paceOf(world);
   // Hits can clear the list, so go through a copy.
   const gone = new Set<Shot>();
   for (const shot of [...world.shots]) {
     if (gone.has(shot)) continue;
     // A winning hit clears the live list. Never resolve the remainder of its snapshot.
     if (world.shots.length === 0) break;
-    shot.age += dt;
-    if (shot.kind === 'mote') hunt(world, shot, dt);
-    else if (shot.kind === 'comet') loom(world, shot, dt);
-    shot.x += shot.vx * dt;
-    shot.y += shot.vy * dt;
+    const step = isTheirs(shot) ? theirs : dt;
+    shot.age += step;
+    if (shot.kind === 'mote') hunt(world, shot, step);
+    else if (shot.kind === 'comet') loom(world, shot, step);
+    shot.x += shot.vx * step;
+    shot.y += shot.vy * step;
     if (shot.kind === 'comet' && shot.age > LASTS.comet) burstComet(world, shot, gone);
     else if (outside(shot.x, shot.y) > 60 || shot.age > LASTS[shot.kind]) gone.add(shot);
     else if (!isTheirs(shot)) {
@@ -92,12 +95,14 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
     if ((other.kind !== 'mote' && other.kind !== 'comet') || gone.has(other)) continue;
     if (Math.hypot(other.x - shot.x, other.y - shot.y) > other.r + shot.r + 6) continue;
     strikeTheirs(world, shot, other, damage, gone);
+    struck(world, shot);
     return true;
   }
   for (const foe of world.foes)
     if (foe.life > 0 && Math.hypot(foe.x - shot.x, foe.y - shot.y) < foe.r + shot.r) {
       if (!strikeFoe(world, foe, shot, damage)) continue;
       glance(world, shot, foe.x, foe.y);
+      struck(world, shot, foe);
       return true;
     }
   if (boss.mood === 'freed' || boss.wounds >= BOSS.wounds) return false;
@@ -106,6 +111,7 @@ function strike(world: World, shot: Shot, gone: Set<Shot>): boolean {
     // Off the outside of a ring it glances away; off the inside, back toward the middle.
     const isOutside = Math.hypot(shot.x - boss.x, shot.y - boss.y) >= arc.ring.r;
     hitArc(world, arc.place, arc.slot, damage);
+    struck(world, shot);
     glance(world, shot, boss.x, boss.y, isOutside ? 1 : -1);
     // A piercing throw punches straight through the gap it just broke.
     if (shot.kind === 'thrown' && shot.life > 1 && arc.ring.arcs[arc.slot]!.life <= 0) {
@@ -140,7 +146,7 @@ function strikeTheirs(world: World, shot: Shot, other: Shot, damage: number, gon
 
 /** A bolt breaks in two on whatever it hits, and the halves fly on for a moment and count as hits. They break no further. */
 function glance(world: World, shot: Shot, x: number, y: number, side = 1): void {
-  if (shot.kind !== 'bolt') return;
+  if (shot.kind !== 'bolt' || shot.isChild) return;
   const out = Math.atan2((shot.y - y) * side, (shot.x - x) * side);
   const mirrored = 2 * out - Math.atan2(shot.vy, shot.vx) + Math.PI;
   for (let i = 0; i < FIGHT.chips; i++) {

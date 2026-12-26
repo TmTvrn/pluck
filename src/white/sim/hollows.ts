@@ -5,10 +5,11 @@ import type { Foe, World } from '../model/index.ts';
 import { GROOVES, HOLLOWS, START } from '../model/index.ts';
 import { dropTrails } from './drops.ts';
 import { HERE } from './country.ts';
+import { raiseGifts } from './gifts.ts';
 import { makeFoe } from './thieves.ts';
 import { splash } from './paint.ts';
 import { tell } from './shared.ts';
-import { FOES, HOLLOW } from './tuning.ts';
+import { FOES, HOLLOW, RESTLESS } from './tuning.ts';
 
 const isNear = ({ home }: Foe, middle: Vec): boolean =>
   Math.hypot(home.x - middle.x, home.y - middle.y) < HOLLOW.r;
@@ -30,6 +31,8 @@ export function noticeYou(world: World): void {
     const away = Math.hypot(top.x - middle.x, top.y - middle.y);
     const isHere = away < HOLLOW.sees && top.down < 0 && world.thrown < 0;
     if (!isHere && away < HOLLOW.forgets && top.down < 0) return;
+    if (isHere && world.way === 'restless' && RESTLESS.bothWaves && world.secondAt[i]! < 0)
+      raiseSecond(world, i);
     // Those that spit come first: a pellet is the gentlest way to begin.
     const theirs = standingIn(world, i).sort((a, b) => Number(b.kind === 'pod') - Number(a.kind === 'pod'));
     let turn = 0;
@@ -53,7 +56,7 @@ export function hasTurn(world: World, foe: Foe): boolean {
   if (which < 0) return true;
   if (foe.alert < 0 || top.safe > 0.6) return false;
   const busy = standingIn(world, which).filter(({ mood }) => mood === 'warning' || mood === 'charging');
-  return busy.length < HOLLOWS[which]!.atOnce;
+  return busy.length < HOLLOWS[which]!.atOnce + (world.way === 'restless' ? RESTLESS.atOnce : 0);
 }
 
 /** It has begun: the others hold back for a moment. */
@@ -101,6 +104,7 @@ export function clearHollow(world: World, burst: Foe): void {
       world.drops.push({ x, y, trail: dropTrails() + i, takenAt: -1 });
     }
     tell(world, 'hollow', hollow.x, hollow.y, { n: i, size: HOLLOW.r });
+    raiseGifts(world, i);
   });
 }
 

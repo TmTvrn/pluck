@@ -2,6 +2,7 @@
 import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Intent, World } from '../model/index.ts';
+import { scoops } from './hooks.ts';
 import { addToChain, fire, isTheirs, tell } from './shared.ts';
 import { BOSS, FIGHT, MOVE } from './tuning.ts';
 
@@ -16,7 +17,7 @@ export function updateFight(world: World, intent: Intent, dt: number): void {
 
   const wasOpen = top.isOpen;
   top.isOpen = intent.hold;
-  if (top.isOpen) catchShots(world, dt);
+  if (top.isOpen || scoops(world)) catchShots(world, dt);
   else if (wasOpen && top.held) throwAll(world);
 
   // Carrying caught shots adds subtle orbital weight you can feel.
@@ -103,7 +104,12 @@ function catchShots(world: World, dt: number): void {
     top.held = Math.min(FIGHT.mostHeld, top.held + gain);
     top.spin = Math.min(1, top.spin + (isLate ? 0.08 : 0.03));
     addToChain(world);
-    tell(world, 'catch', shot.x, shot.y, { n: top.held, size: isLate ? 1 : 0.5 });
+    tell(world, 'catch', shot.x, shot.y, {
+      n: top.held,
+      size: isLate ? 1 : 0.5,
+      // Where it came from.
+      angle: Math.atan2(-shot.vy, -shot.vx),
+    });
     return false;
   });
 }
@@ -144,7 +150,7 @@ function updateLoose(world: World, dt: number): void {
     blade.vy *= slow;
     const [dx, dy] = [top.x - blade.x, top.y - blade.y];
     const away = Math.hypot(dx, dy) || 1;
-    if (blade.age > 0.6 && away < 190 && top.down < 0) {
+    if (!blade.cuts && blade.age > 0.6 && away < 190 && top.down < 0) {
       blade.vx += (dx / away) * 2600 * dt;
       blade.vy += (dy / away) * 2600 * dt;
     }
