@@ -41,3 +41,6 @@ export const boxScenery = (hum: Hum): Scenery => ({
     new Critters(scene),
   ],
 });
+
+// At home the creature lives by itself, small.
+export { HumBody } from './hum.ts';

@@ -108,8 +108,8 @@ export function paintFor(world: World, freed: readonly string[], strength = 1): 
     const x = x0 + ((i % paint.columns) + 0.5) * paint.cell;
     const y = y0 + (Math.floor(i / paint.columns) + 0.5) * paint.cell;
     const slice = sliceOf(x, y);
-    const isAwake = slice >= 0 && freed.includes(SEATS[slice]!.land) && Math.hypot(x, y) > 232;
-    paint.amount[i] = isAwake ? strength : 0;
+    const isAwake = slice >= 0 ? freed.includes(SEATS[slice]!.land) : freed.length > 2;
+    paint.amount[i] = isAwake && Math.hypot(x, y) > 232 ? strength : 0;
     sum += paint.amount[i]!;
   }
   paint.share = clamp(sum / 1400, 0, 1);

@@ -1,6 +1,7 @@
 // The rules of the journey: which land comes next, what you bring along, what is kept, and what counts as a best.
 // No page and no picture in here, so that all of it can be tested.
 import type { Memento, Setup } from '../white/sim/index.ts';
+import type { Guests } from './home/index.ts';
 import type { Best, Book, Kind, Stage, Trip } from './save.ts';
 
 /** journey: land after land. visit: one land for its own sake. creatures: one freed creature after another. */
@@ -102,6 +103,41 @@ export class Journey {
     const { what, kind, charms, luck, from } = this.run;
     const way = what === 'creatures' ? 'creature' : kind;
     return { charms, luck: luck + this.lands.indexOf(this.land), way, ...(from && { from }) };
+  }
+
+  /** Who is at home by now, which gates are open, and which one your journey goes on through. */
+  guests(): Guests {
+    const { freed, reached, trip } = this.book.saved;
+    const open = this.lands.filter((land, i) => !i || freed.includes(land) || reached.includes(land));
+    const next = trip?.land ?? open.find((land) => !freed.includes(land));
+    return { freed: [...freed], open, ...(next && { next }) };
+  }
+
+  /** Through a gate at home: on with your journey if it is there, or that land by itself. */
+  through(land: string, luck: number): void {
+    const { trip, freed, reached } = this.book.saved;
+    if (trip?.land === land) return this.resume();
+    // Who has not been anywhere yet sets out.
+    if (!trip && !freed.length && reached.length < 2 && land === this.lands[0]) return this.begin(luck);
+    this.visit(land, 'plain', [], luck);
+  }
+
+  /** The creatures that have become free since you were last at home. Asked again, there are none. */
+  newcomers(): string[] {
+    const { book, lands } = this;
+    const { freed, housed } = book.saved;
+    const fresh = lands.filter((land) => freed.includes(land) && !housed.includes(land));
+    if (!fresh.length) return [];
+    housed.push(...fresh);
+    book.write();
+    return fresh;
+  }
+
+  /** You have seen how it began. */
+  opened(): void {
+    if (this.book.saved.opened) return;
+    this.book.saved.opened = true;
+    this.book.write();
   }
 
   /** Whether this is the first time you stand before the creature of this land. Asked again, it no longer is. */

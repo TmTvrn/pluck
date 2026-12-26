@@ -39,3 +39,6 @@ export const poolScenery = (gulp: Gulp): Scenery => ({
     new Critters(scene),
   ],
 });
+
+// At home the creature lives by itself, small.
+export { GulpBody } from './gulp.ts';

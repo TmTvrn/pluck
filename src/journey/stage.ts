@@ -8,11 +8,18 @@ import { Game, TICK } from '../white/sim/index.ts';
 import type { Hands, Words } from '../white/ui/index.ts';
 import { placeFor } from '../white/ui/index.ts';
 import { View } from '../white/view/index.ts';
+import type { HomeSetup } from './furnish.ts';
+import { homeCountry } from './home/index.ts';
+import type { HomeScenery } from './home/view/index.ts';
+import { filmAt, homeScenery } from './home/view/index.ts';
 import { PLACES } from './places.ts';
 import type { Settings } from './settings.ts';
 import type { Moment } from './story/theatre.ts';
 import { Theatre } from './story/theatre.ts';
 import { Wave } from './story/wave.ts';
+
+/** The place between the lands. */
+export const HOME = 'home';
 
 export class Stage {
   game: Game;
@@ -23,6 +30,11 @@ export class Stage {
   readonly theatre = new Theatre();
   /** The colour on its way over the land, when the creature is free. */
   wave!: Wave;
+  /** Who and what is at home by now. */
+  home: () => HomeSetup;
+  /** What it shows there, when you are there. */
+  homely?: HomeScenery | undefined;
+  private time = 0;
   onEvents: (events: readonly GameEvent[]) => void = () => {};
   private unspent = 0;
   /** Seconds left of standing still after a heavy blow. */
@@ -45,7 +57,9 @@ export class Stage {
     land: string,
     seed: number,
     setup: Setup,
+    home: () => HomeSetup,
   ) {
+    this.home = home;
     [this.canvas, this.words, this.sound, this.hands, this.settings] = [
       canvas,
       words,
@@ -67,10 +81,13 @@ export class Stage {
   }
 
   private make(land: string, seed: number, setup: Setup): [Game, View] {
+    const isHome = land === HOME;
+    const at = this.home();
     const place = PLACES.find(({ country }) => country.land.id === land) ?? PLACES[0]!;
-    const game = new Game(seed, place.country, setup);
-    this.madeFrom = recipe(land, seed, setup);
-    const view = new View(this.canvas, game.world, place.scenery(game));
+    const game = isHome ? new Game(seed, homeCountry(at)) : new Game(seed, place.country, setup);
+    this.madeFrom = isHome ? recipe(land, seed, {}) + JSON.stringify(at) : recipe(land, seed, setup);
+    this.homely = isHome ? homeScenery(game, at) : undefined;
+    const view = new View(this.canvas, game.world, this.homely ?? place.scenery(game));
     this.wave = new Wave(view.scene);
     view.add(this.wave);
     return [game, view];
@@ -98,14 +115,17 @@ export class Stage {
     }
     view.rig.shaking = settings.shake / 100;
     const undo = scene?.pose?.(moment, events);
-    view.rig.film = scene?.film?.(moment);
+    this.time += dt;
+    view.rig.film =
+      scene?.film?.(moment) ?? (this.homely ? filmAt(game.world, dt, this.time, settings.isCalm) : undefined);
     view.greets = scene?.greets?.(moment);
     view.update(game.world, events, dt, settings.isCalm);
     undo?.();
     if (isDrawn) view.draw();
     sound.update(game.world, events);
     pulseRumble(events);
-    words.update(game.world, events, placeFor(view.rig.lens));
+    // At home there is nothing to learn and nothing to count.
+    words.update(game.world, this.homely ? [] : events, placeFor(view.rig.lens));
     this.onEvents(events);
   }
 

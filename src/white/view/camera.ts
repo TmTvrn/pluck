@@ -306,7 +306,7 @@ export class CameraRig {
     );
     lens.lookAt(x + shakeX * 0.6, y + shakeY * 0.6, z);
     lens.position.lerpVectors(before.eye, lens.position, share);
-    lens.quaternion.slerpQuaternions(before.turn, lens.quaternion, share);
+    lens.quaternion.slerp(before.turn, 1 - share);
     sees.x += (x - sees.x) * share;
     sees.y += (z - sees.y) * share;
   }

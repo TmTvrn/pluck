@@ -125,6 +125,10 @@ export const TINTS: readonly Tint[] = ['red', 'gold', 'green', 'blue', 'violet']
 /** Which colour sleeps under a point: 0 red to 4 violet. Fractions lie between. */
 export const tintAt = (x: number, y: number): number => PLACE.tintAt(x, y);
 
+/** An island's shore is no circle: how much further out it lies in this direction. */
+export const shoreAt = (angle: number): number =>
+  26 * Math.sin(3 * angle + 0.6) + 14 * Math.sin(5 * angle + 2);
+
 const clampShare = (t: number): number => {
   const share = Math.max(0, Math.min(1, t));
   return share * share * (3 - 2 * share);
@@ -138,7 +142,8 @@ export function heightAt(x: number, y: number): number {
     // A raised bed all round, and then down.
     const rise = clampShare((out + 22) / 46);
     height = height * (1 - clampShare((out + 90) / 90)) + 24 * rise;
-    if (out > 78) height -= 330 * (1 - Math.exp(-(((out - 78) / 105) ** 2)));
+    const beach = out - 78 - shoreAt(Math.atan2(y, x));
+    if (beach > 0) height -= 330 * (1 - Math.exp(-((beach / 105) ** 2)));
   } else if (out > -70) height += 190 * (1 - Math.exp(-(((out + 70) / 230) ** 2)));
   for (const groove of GROOVES) {
     const off = Math.abs(Math.hypot(x - groove.x, y - groove.y) - groove.r) / GROOVE_HALF;

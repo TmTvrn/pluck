@@ -28,3 +28,7 @@ export const gardenScenery = ({ flower }: Bud): Scenery => ({
     new Critters(scene),
   ],
 });
+
+// At home the creature lives by itself, small.
+export { Heart } from './heart.ts';
+export { Petals } from './petals.ts';

@@ -36,3 +36,6 @@ export const wheelScenery = (lump: Lump): Scenery => ({
     new Critters(scene),
   ],
 });
+
+// At home the creature lives by itself, small.
+export { LumpBody } from './lump.ts';

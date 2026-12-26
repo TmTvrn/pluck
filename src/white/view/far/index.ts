@@ -7,6 +7,7 @@ import { awake, PORCELAIN, TINT_COLORS, porcelain } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
 import { Lake } from './lake.ts';
 
+export { Lake };
 export class Far implements Part {
   private readonly arches: THREE.InstancedMesh;
   private readonly archTints: THREE.Color[];

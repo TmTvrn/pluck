@@ -12,9 +12,22 @@ import type { Pages } from './pages.ts';
 import { PLACES } from './places.ts';
 import type { Best, Kind } from './save.ts';
 import type { Settings } from './settings.ts';
+import { CHARMS, furnish, isNew } from './furnish.ts';
+import { SEATS, homeOf } from './home/index.ts';
+import { facing } from './home/view/index.ts';
 import type { Stage } from './stage.ts';
-import { recipe } from './stage.ts';
-import { freeing, isMeeting, meeting } from './story/index.ts';
+import { HOME, recipe } from './stage.ts';
+import {
+  CREDITS,
+  arriving,
+  dance,
+  fling,
+  freeing,
+  isMeeting,
+  meeting,
+  opening,
+  through,
+} from './story/index.ts';
 
 const landOf = (id: string) => PLACES.find(({ country }) => country.land.id === id)!.country.land;
 /** Charms you bring into a restless land, and to the creatures. */
@@ -40,6 +53,15 @@ export class Shell {
   private turning = 0;
   /** A name stands there that has nothing to do with arriving. */
   private isNaming = false;
+  /** On its way up and out of the land. */
+  private isLeaving = false;
+  /** Home as it was before anything was stolen, for the story of how it began. */
+  private isLongAgo = false;
+  /** Whose gate you are near at home, and the words of the end. */
+  private readonly sign: HTMLElement;
+  private readonly credits: HTMLElement;
+  private signed = '';
+  private saying = '';
 
   constructor(
     root: HTMLElement,
@@ -61,7 +83,21 @@ export class Shell {
     this.arrival = document.createElement('div');
     this.arrival.className = 'arrival';
     this.arrival.setAttribute('role', 'status');
-    root.append(this.arrival);
+    this.sign = document.createElement('div');
+    this.sign.className = 'sign';
+    this.sign.setAttribute('role', 'status');
+    this.credits = document.createElement('div');
+    this.credits.className = 'credits';
+    root.append(this.arrival, this.sign, this.credits);
+    this.isLongAgo = isNew(this.journey);
+    stage.home = () => furnish(journey, this.isLongAgo);
+  }
+
+  /** Every charm there is. */
+  readonly charms = CHARMS;
+
+  get isHome(): boolean {
+    return !!this.stage.homely;
   }
 
   /** The seed of the land you are in. */
@@ -80,24 +116,71 @@ export class Shell {
 
   async home(): Promise<void> {
     this.prepare();
-    await this.make({ small: '', big: 'Pluck' });
+    this.isLongAgo = isNew(this.journey);
+    await this.make({ small: '', big: 'Pluck' }, false, HOME);
     this.title();
+  }
+
+  /** Out of the title and about, or home from a land. */
+  async visitHome(): Promise<void> {
+    const { stage } = this;
+    this.isLongAgo = false;
+    if (!this.isHome || stage.game.world.phase !== 'title') await this.make({ big: 'Home' }, false, HOME);
+    this.pages.close();
+    this.isPaused = false;
+    this.hush(false);
+    stage.release();
+    stage.game.start();
+    const fresh = this.journey.newcomers();
+    if (fresh.length && this.tells)
+      stage.theatre.play(
+        arriving(
+          stage.game.world,
+          stage.homely!,
+          fresh,
+          () => stage.view.rig.film,
+          () => {},
+        ),
+      );
+  }
+
+  /** How it all began, and then on to wherever that leads. */
+  private async tellOpening(then: () => void): Promise<void> {
+    const { stage, pages, journey } = this;
+    if (!this.isHome || !this.isLongAgo) {
+      this.isLongAgo = true;
+      await this.make({ big: '' }, false, HOME);
+    }
+    pages.close();
+    this.isPaused = false;
+    this.hush(false);
+    stage.release();
+    stage.theatre.play(
+      opening(stage.game.world, stage.homely!, stage.wave, () => {
+        journey.opened();
+        this.isLongAgo = false;
+        then();
+      }),
+    );
   }
 
   title(): void {
     this.isPaused = false;
-    const { journey, pages } = this;
-    const { reached, freed, trip } = journey.book.saved;
+    const { journey, pages, stage } = this;
+    const { opened, reached, freed, trip } = journey.book.saved;
     const pill = (what: string, words: string, note = '', main = false): string =>
       `<button data-do="${what}"${main ? ' class="main"' : ''}>${words}${note && `<i>${note}</i>`}</button>`;
+    if (this.isHome) stage.game.world.phase = 'title';
     const many = trip ? trip.charms.length : 0;
     pages.show({
       name: 'home',
       html: `<nav>
         ${trip ? pill('continue', 'Continue', landOf(trip.land).name + (many ? ` · ${many} charm${many > 1 ? 's' : ''}` : ''), true) : ''}
         ${pill('begin', trip || freed.length ? 'New journey' : 'Begin', '', !trip)}
+        ${freed.length ? pill('visit', 'Home') : ''}
         ${freed.length || reached.length > 1 ? pill('lands', 'Lands') : ''}
         ${freed.length ? pill('creatures', 'Creatures') : ''}
+        ${opened ? pill('opening', 'How it began') : ''}
         ${pill('settings', 'Settings')}
       </nav>`,
       on: {
@@ -112,10 +195,16 @@ export class Shell {
             button.innerHTML = 'Leave the old one?<i>Press again to begin</i>';
             return;
           }
-          journey.begin(this.freshLuck);
-          this.freshLuck = newLuck();
-          void this.enter();
+          const go = (): void => {
+            journey.begin(this.freshLuck);
+            this.freshLuck = newLuck();
+            void this.enter();
+          };
+          if (this.tells && !opened) void this.tellOpening(go);
+          else go();
         },
+        visit: () => void this.visitHome(),
+        opening: () => void this.tellOpening(() => void this.home()),
         lands: () => this.lands(),
         creatures: () =>
           this.choose('Creatures', 'One after another. Bring three charms.', BRING.creatures, (chosen) => {
@@ -137,7 +226,7 @@ export class Shell {
 
   // The lands you have reached.
 
-  private lands(start = this.stage.game.country.land.id): void {
+  private lands(start = this.journey.land): void {
     const { journey, pages, stage } = this;
     const { reached, freed, bests } = journey.book.saved;
     let at = Math.max(0, reached.indexOf(start));
@@ -180,10 +269,7 @@ export class Shell {
           },
           back: () => {
             clearTimeout(this.turning);
-            if (stage.game.country.land.id === journey.home) {
-              this.prepare();
-              this.title();
-            } else void this.home();
+            void this.home();
           },
           ...(reached.length > 1 && { turn }),
           key: ({ code }) => {
@@ -201,6 +287,9 @@ export class Shell {
     const turn = (step: number): void => {
       at = (at + step + reached.length) % reached.length;
       show();
+      raise();
+    };
+    const raise = (): void => {
       clearTimeout(this.turning);
       this.turning = window.setTimeout(() => {
         const id = reached[at]!;
@@ -210,6 +299,7 @@ export class Shell {
       }, SETTLES);
     };
     show();
+    raise();
   }
 
   // Which charms to bring.
@@ -308,7 +398,11 @@ export class Shell {
     return kind === 'restless' ? 'Restless' : '';
   }
 
-  private async make(words: { small?: string; big: string }, isQuiet = false): Promise<void> {
+  private async make(
+    words: { small?: string; big: string },
+    isQuiet = false,
+    land = this.journey.land,
+  ): Promise<void> {
     const { stage, cover, journey, pages } = this;
     if (this.isBusy) return;
     this.isBusy = true;
@@ -316,7 +410,9 @@ export class Shell {
     document.body.classList.toggle('turning', isQuiet);
     if (!isQuiet) this.arrival.innerHTML = '';
     await cover.raise(stage.photograph(), words);
-    stage.renew(journey.land, Shell.seedOf(journey), journey.setup());
+    if (land === HOME) stage.renew(HOME, 7, {});
+    else stage.renew(land, Shell.seedOf(journey), journey.setup());
+    document.body.classList.toggle('home', land === HOME);
     stage.settle();
     this.isBusy = false;
     pages.isShut = false;
@@ -343,18 +439,17 @@ export class Shell {
       name: 'won',
       html: `<nav><button data-do="on" class="main">${on}</button>
         ${isVisit ? '' : '<button data-do="again">Again</button>'}
-        <button data-do="title">${isVisit ? 'Lands' : 'Title'}</button></nav>`,
+        <button data-do="visit">Home</button>
+        ${isVisit ? '<button data-do="lands">Lands</button>' : ''}</nav>`,
       on: {
         on: () => {
           if (next) void this.travel();
-          else if (whole) this.finale(whole);
+          else if (whole) void this.close(whole);
           else void this.again();
         },
         again: () => void this.again(),
-        title: () => {
-          if (isVisit) void this.toLands();
-          else void this.home();
-        },
+        visit: () => void this.visitHome(),
+        lands: () => void this.toLands(),
       },
       key: ({ code, repeat }) => {
         if (code === 'KeyR' && !repeat) void this.again();
@@ -370,9 +465,41 @@ export class Shell {
     this.lands();
   }
 
+  /** It throws you on to the next land. */
   async travel(): Promise<void> {
-    this.journey.goOn();
+    const { stage, journey, pages } = this;
+    if (this.tells) {
+      pages.close();
+      this.isLeaving = true;
+      await new Promise<void>((done) => stage.theatre.play(fling(stage.game.world, false, done)));
+      this.isLeaving = false;
+    }
+    journey.goOn();
     await this.enter();
+  }
+
+  /** The end of everything: for a whole journey they all dance first. */
+  private async close(whole: Best & { before?: Best }): Promise<void> {
+    if (!this.tells || this.journey.run.what !== 'journey') return this.finale(whole);
+    this.isLongAgo = false;
+    await this.make({ big: 'Home' }, false, HOME);
+    // They have all come at once.
+    this.journey.newcomers();
+    this.dance(() => this.finale(whole));
+  }
+
+  private dance(then: () => void): void {
+    const { stage, pages, credits } = this;
+    pages.close();
+    this.hush(false);
+    stage.game.world.phase = 'play';
+    stage.theatre.play(
+      dance(stage.game.world, stage.homely!, () => {
+        this.saying = '';
+        credits.className = 'credits';
+        then();
+      }),
+    );
   }
 
   /** The same land over, just as you came into it. */
@@ -407,9 +534,17 @@ export class Shell {
         ${isJourney ? '<p class="thanks">Every colour is back where it belongs, and you put it there. Thank you for playing.</p>' : ''}
         <nav><button data-do="title" class="main">${isJourney ? 'The end' : 'Title'}</button></nav>
       </section>`,
-      on: { title: () => void this.home() },
-      back: () => void this.home(),
+      on: { title: () => this.toTitle() },
+      back: () => this.toTitle(),
     });
+  }
+
+  /** Back to the title. When home is behind it already, nothing has to be made. */
+  private toTitle(): void {
+    if (!this.isHome) return void this.home();
+    this.prepare();
+    this.stage.release();
+    this.title();
   }
 
   // Pause.
@@ -425,17 +560,17 @@ export class Shell {
   }
 
   private pausePage(start = '.main'): void {
-    const { stage, pages } = this;
+    const { stage, pages, isHome } = this;
     const mine = stage.game.world.charms;
     const pictures = mine.length ? charmPictures() : {};
     pages.show(
       {
         name: 'paused sheet',
         html: `<section>
-          <h2>${landOf(this.journey.land).name}</h2>
+          <h2>${isHome ? 'Home' : landOf(this.journey.land).name}</h2>
           <nav>
             <button data-do="continue" class="main">Continue</button>
-            <button data-do="again">Start this land over</button>
+            ${isHome ? '' : '<button data-do="again">Start this land over</button>'}
             <button data-do="settings">Settings</button>
             <button data-do="title">Back to the title</button>
           </nav>
@@ -456,12 +591,12 @@ export class Shell {
           settings: () => this.openSettings(() => this.pausePage('[data-do=settings]')),
           title: () => {
             this.hush(false);
-            void this.home();
+            this.toTitle();
           },
         },
         back: () => this.unpause(),
         key: ({ code, repeat }) => {
-          if (code === 'KeyR' && !repeat) void this.again();
+          if (code === 'KeyR' && !repeat && !isHome) void this.again();
           return code === 'KeyR';
         },
       },
@@ -483,7 +618,12 @@ export class Shell {
     const { pages, stage } = this;
     const { phase, phaseTime, thrown } = stage.game.world;
     if (events.some(({ type }) => type === 'charm' || type === 'hollow' || type === 'spring')) this.keep();
-    if (phase === 'won' && phaseTime > COUNTED && !pages.open && !this.isBusy) this.ending();
+    if (phase === 'won' && phaseTime > COUNTED && !pages.open && !this.isBusy && !this.isLeaving)
+      this.ending();
+    document.body.classList.toggle('home', this.isHome);
+    const scene = stage.theatre.scene?.name ?? '';
+    if (document.body.dataset.scene !== scene) document.body.dataset.scene = scene;
+    if (this.isHome) this.watchHome();
     if (this.tells) this.tell(events);
     // Whoever starts a land without the pages, tests for one, has them out of the way.
     if (phase === 'play' && pages.open?.name === 'home') pages.close();
@@ -495,10 +635,65 @@ export class Shell {
       this.arrival.innerHTML = '';
   }
 
+  /** At home: whose gate this is, and whether you have gone through; and the words of the very end. */
+  private watchHome(): void {
+    const { stage, sign, credits, journey, pages } = this;
+    const { world } = stage.game;
+    const { scene, t } = stage.theatre;
+    const { gates, entered } = homeOf(world);
+    const isAbout = world.phase === 'play' && !scene && !pages.open;
+    const near = isAbout ? gates.find((gate) => gate.near > 0.12) : undefined;
+    const land = near?.seat.land ?? '';
+    if (land !== this.signed) {
+      this.signed = land;
+      if (near) sign.innerHTML = this.signFor(land, near.isOpen, near.isNext);
+      sign.classList.toggle('on', !!near);
+    }
+    const now = scene?.name === 'dance' ? CREDITS.find(([from, to]) => t > from && t < to) : undefined;
+    const says = now?.[3] ?? '';
+    if (says !== this.saying) {
+      this.saying = says;
+      if (now) credits.innerHTML = `<i>${now[2]}</i><b>${now[3]}</b>`;
+      credits.classList.toggle('on', !!now);
+    }
+    if (!entered || !isAbout || this.isBusy) return;
+    const seat = SEATS.find((each) => each.land === entered)!;
+    stage.release();
+    stage.theatre.play(
+      through(
+        seat.gate,
+        facing(seat),
+        () => stage.view.rig.film,
+        () => {
+          homeOf(world).entered = undefined;
+          journey.through(entered, this.freshLuck);
+          this.freshLuck = newLuck();
+          void this.enter();
+        },
+      ),
+    );
+  }
+
+  private signFor(id: string, isOpen: boolean, isNext: boolean): string {
+    const { name, creature } = landOf(id);
+    if (!isOpen) return '<b>Still shut</b>';
+    const { bests, trip, freed } = this.journey.book.saved;
+    const best = bests[id]?.plain;
+    const line = best
+      ? `<i class="medal" data-rank="${rankFor(best.points)}"></i>${amount(best.points)}`
+      : isNext && trip
+        ? 'Your journey goes on'
+        : freed.includes(id)
+          ? ''
+          : `${creature} is still asleep`;
+    return `<b>${name}</b><span>${line}</span>`;
+  }
+
   /** The scenes a land has: you meet its creature, and it is free. */
   private tell(events: readonly GameEvent[]): void {
     const { stage, journey, arrival } = this;
     const { game, theatre } = stage;
+    if (this.isHome) return;
     if (events.some(({ type }) => type === 'boss-freed')) {
       const scene = freeing(game, stage.wave);
       const { ends } = scene;
@@ -525,6 +720,7 @@ export class Shell {
 
   keep(): void {
     const { game } = this.stage;
+    if (this.isHome) return;
     if (game.world.phase === 'play' && game.world.boss.mood !== 'freed')
       this.journey.keep(game.world.charms, game.memento());
   }

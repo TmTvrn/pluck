@@ -8,6 +8,16 @@ import type { Frame, Part } from './part.ts';
 import { tintColor } from './plants.ts';
 
 const COUNT = 72;
+/** So many dance round the creature once it is free. */
+const RING = 18;
+
+/** Fewer of them, or elsewhere: how far outside the floor they live, and special seats, raised off the ground. */
+export interface Flock {
+  many: number;
+  from: number;
+  to: number;
+  seats?: readonly { x: number; y: number; high: number }[];
+}
 
 type Kind = 0 | 1 | 2; // 0: long-eared hopper (still-a bunny), 1: plump pebble-roller, 2: perky twin-horn
 
@@ -25,6 +35,9 @@ interface Critter {
   frozenHop: number;
   chaseRadius: number;
   chaseSpeed: number;
+  high: number;
+  /** Which place in the ring round the freed creature is its own, or -1. */
+  place: number;
   jumpAt: number;
 }
 
@@ -47,10 +60,16 @@ export class Critters implements Part {
   private wince = 0;
   private duck = 0;
   private pour = 0;
+  private readonly nearest: number;
 
-  constructor(scene: THREE.Scene) {
+  constructor(
+    scene: THREE.Scene,
+    { many, from, to, seats = [] }: Flock = { many: COUNT, from: 95, to: 265 },
+  ) {
     const rand = seededRandom(9);
+    this.nearest = Math.min(88, from);
 
+    const count = many + seats.length;
     // 4 InstancedMeshes total for all 72 creatures (down from 350+ individual meshes!).
     const bodyGeo = new THREE.SphereGeometry(16.5, 20, 14).scale(1.18, 0.92, 0.98).translate(0, 14, 0);
     const earGeo = new THREE.CapsuleGeometry(3.4, 19, 5, 10).translate(0, 11, 0);
@@ -60,28 +79,29 @@ export class Critters implements Part {
     const skinMat = porcelain('#ffffff');
     const inkMat = porcelain(INK);
 
-    this.bodies = new THREE.InstancedMesh(bodyGeo, skinMat, COUNT);
+    this.bodies = new THREE.InstancedMesh(bodyGeo, skinMat, count);
     this.bodies.castShadow = true;
     this.bodies.receiveShadow = true;
     this.bodies.frustumCulled = false;
 
-    this.ears = new THREE.InstancedMesh(earGeo, skinMat, COUNT * 2);
+    this.ears = new THREE.InstancedMesh(earGeo, skinMat, count * 2);
     this.ears.frustumCulled = false;
 
-    this.eyes = new THREE.InstancedMesh(eyeGeo, inkMat, COUNT * 2);
+    this.eyes = new THREE.InstancedMesh(eyeGeo, inkMat, count * 2);
     this.eyes.frustumCulled = false;
 
-    this.tails = new THREE.InstancedMesh(tailGeo, skinMat, COUNT);
+    this.tails = new THREE.InstancedMesh(tailGeo, skinMat, count);
     this.tails.frustumCulled = false;
 
     const MIN_SPACING = 72;
     let attempts = 0;
-    while (this.all.length < COUNT && attempts < 6000) {
+    while (this.all.length < count && attempts < 6000) {
       attempts++;
-      const x = BOUNDS.x0 + rand() * (BOUNDS.x1 - BOUNDS.x0);
-      const z = BOUNDS.y0 + rand() * (BOUNDS.y1 - BOUNDS.y0);
+      const seat = seats[this.all.length];
+      const x = seat?.x ?? BOUNDS.x0 + rand() * (BOUNDS.x1 - BOUNDS.x0);
+      const z = seat?.y ?? BOUNDS.y0 + rand() * (BOUNDS.y1 - BOUNDS.y0);
       const out = outside(x, z);
-      if (out < 95 || out > 265) continue;
+      if (!seat && (out < from || out > to)) continue;
       if (this.all.some((other) => Math.hypot(other.homeX - x, other.homeZ - z) < MIN_SPACING)) continue;
       const kind = (this.all.length % 3) as Kind;
       const tint = tintColor(x, z).lerp(new THREE.Color('#ffffff'), 0.35);
@@ -90,7 +110,9 @@ export class Critters implements Part {
         homeZ: z,
         x,
         z,
-        yaw: rand() * Math.PI * 2,
+        high: seat?.high ?? 0,
+        place: -1,
+        yaw: seat ? -Math.PI / 2 : rand() * Math.PI * 2,
         kind,
         tint,
         beat: rand() * Math.PI * 2,
@@ -102,6 +124,14 @@ export class Critters implements Part {
         chaseSpeed: (rand() > 0.5 ? 1 : -1) * (0.65 + rand() * 0.7),
       });
     }
+
+    // The nearest come all the way down when the creature is free, each to a place it can reach without a crossing.
+    [...this.all]
+      .filter(({ homeX, homeZ }) => Math.hypot(homeX, homeZ) < 1700)
+      .sort((a, b) => Math.hypot(a.homeX, a.homeZ) - Math.hypot(b.homeX, b.homeZ))
+      .slice(0, RING)
+      .sort((a, b) => fromSouth(a) - fromSouth(b))
+      .forEach((each, i) => (each.place = i));
 
     scene.add(this.bodies, this.ears, this.eyes, this.tails);
   }
@@ -145,7 +175,15 @@ export class Critters implements Part {
       const isAwake = awake > 0.25;
 
       // Pour merrily down the hills toward the bowl when the Still is freed; otherwise chase & hop on the banks.
-      if (this.pour > 0.01) {
+      const comes = c.place < 0 ? 0 : THREE.MathUtils.smoothstep(boss.since, 2 + (c.place % 5) * 0.3, 6);
+      if (isFreed && comes > 0) {
+        // Open to the south, where you stand.
+        const angle = Math.PI / 2 + 0.6 + (c.place / (RING - 1)) * (Math.PI * 2 - 1.2);
+        const r = 330 + (c.place % 3) * 46;
+        const [toX, toZ] = [boss.x + Math.cos(angle) * r, boss.y + Math.sin(angle) * r];
+        c.x = c.homeX + (toX - c.homeX) * comes;
+        c.z = c.homeZ + (toZ - c.homeZ) * comes;
+      } else if (this.pour > 0.01) {
         const pull = this.pour * 0.28;
         c.x = c.homeX * (1 - pull) + Math.cos(time * c.chaseSpeed + c.beat) * 32 * this.pour;
         c.z = c.homeZ * (1 - pull) + Math.sin(time * c.chaseSpeed + c.beat) * 32 * this.pour;
@@ -154,7 +192,7 @@ export class Critters implements Part {
         const orbit = time * c.chaseSpeed + c.beat;
         const tx = c.homeX + Math.cos(orbit) * c.chaseRadius * 0.55;
         const tz = c.homeZ + Math.sin(orbit) * c.chaseRadius * 0.55;
-        if (outside(tx, tz) >= 88) {
+        if (outside(tx, tz) >= this.nearest) {
           c.x = tx;
           c.z = tz;
         }
@@ -163,7 +201,7 @@ export class Critters implements Part {
         c.z = c.homeZ;
       }
 
-      const groundY = heightAt(c.x, c.z) - 2;
+      const groundY = heightAt(c.x, c.z) - 2 + c.high;
       const hopPhase = time * (isFreed ? 7.5 : 5.2) + c.beat;
       const bounce = Math.abs(Math.sin(hopPhase));
       const leap = Math.sin(Math.PI * clamp((time - c.jumpAt) / 0.38, 0, 1));
@@ -173,7 +211,8 @@ export class Critters implements Part {
 
       // Turn to watch the player when awake, or stay posed when frozen blank.
       if (isAwake) {
-        const watchYaw = -Math.atan2(top.y - c.z, top.x - c.x);
+        const seen = isFreed && comes > 0.9 ? boss : top;
+        const watchYaw = -Math.atan2(seen.y - c.z, seen.x - c.x);
         c.yaw = watchYaw + (c.kind === 2 ? Math.sin(time * 2.1 + c.beat) * 0.25 : 0);
       }
 
@@ -241,6 +280,10 @@ export class Critters implements Part {
     if (this.tails.instanceColor) this.tails.instanceColor.needsUpdate = true;
   }
 }
+
+/** How far round from the south it lives, the way a clock goes. */
+const fromSouth = ({ homeX, homeZ }: Critter): number =>
+  (Math.atan2(homeZ, homeX) - Math.PI / 2 + Math.PI * 4) % (Math.PI * 2);
 
 /** Colour reaches the floor before the banks, so look a few squares round. */
 function nearestColour(amount: Float32Array, columns: number, column: number, row: number): number {

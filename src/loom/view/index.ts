@@ -28,3 +28,7 @@ export const loomScenery = (weaver: Weaver): Scenery => ({
     ];
   },
 });
+
+// At home the creature lives by itself, small.
+export { Creature as WeaverBody } from './weaver.ts';
+export { Silk } from './silk.ts';
