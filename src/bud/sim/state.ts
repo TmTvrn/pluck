@@ -52,6 +52,7 @@ export interface Flight {
 
 /** What a thief of this land remembers. */
 export interface Mind {
+  /** The puffball: how near it is to sneezing. The kite: 1 as a bolt goes by under it, then less. */
   tickled: number;
   /** Seconds since it was thrown into the air, for the picture. */
   tossed: number;

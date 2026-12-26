@@ -148,11 +148,12 @@ export class Teacher {
       foes.some(({ kind, mood, x, y }) => kind === 'rival' && mood === 'warning' && near({ x, y }) < 420)
     )
       yield 'dash';
+    // Later lands have something else to say in their first minutes: there it only speaks up when you are half way.
+    const isFirst = PLACE.id === 'white';
     // Once you are on your way round, nothing else distracts you until you glow.
-    if (wants('ram') && top.groove >= 0 && top.charge > 0.12) return yield 'whirl';
+    if (wants('ram') && top.groove >= 0 && top.charge > (isFirst ? 0.12 : 0.5)) return yield 'whirl';
     // The ram matters most of all with the Still ahead, so every groove you come by offers it.
-    // Later lands have something else to say in their first minutes.
-    const isTime = PLACE.id === 'white' || boss.mood !== 'asleep';
+    const isTime = isFirst || boss.mood !== 'asleep';
     if (
       isTime &&
       !HERE.hint &&

@@ -8,6 +8,8 @@ export const BUD = {
   tired: 0.4,
   reach: 540,
   thrown: 3,
+  /** How far a blade skids in its bowl. */
+  skid: 300,
   /** Seconds it takes to notice that you go another way. */
   notices: 0.25,
   /** From the inside out: where the petals are hinged, how far they reach when they lie flat, and how many. */
@@ -177,6 +179,8 @@ export const GARDENER = {
 export const KITE = {
   r: 26,
   life: 6,
+  /** What a bolt does that reaches it. Flying into it bursts it at once. */
+  bolt: 1,
   sees: 640,
   every: 3.4,
   warn: 0.75,
