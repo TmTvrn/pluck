@@ -87,7 +87,7 @@ export class Teacher {
     const near = (it: { x: number; y: number }): number => Math.hypot(it.x - top.x, it.y - top.y);
     const wants = (lesson: Lesson): boolean => !this.learnt.has(lesson);
     if (wants('move')) return yield 'move';
-    if (wants('dive') && top.lift > 60) return yield 'dive';
+    if (wants('dive') && top.lift > 60 && foes.some((foe) => near(foe) < 480)) return yield 'dive';
     if (wants('ram') && top.charge > 1) return yield 'ram';
     if (wants('throw') && top.held > 0) return yield 'throw';
     if (wants('strike') && boss.open > 0) return yield 'strike';
