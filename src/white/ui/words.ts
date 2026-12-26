@@ -1,6 +1,7 @@
 // Words and minimal world-toned cues: title, one hint at a time, porcelain colour ring, place names, and edge rim.
 // The points and the ending have files of their own.
 import { keyName } from './options.ts';
+import { PAD } from './pad.ts';
 import { HOLLOWS, PLACE, tintAt, type Hollow, type World, type GameEvent } from '../model/index.ts';
 import { HERE, thievesIn } from '../sim/index.ts';
 import { computeDanger } from './danger.ts';
@@ -31,12 +32,12 @@ const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, strin
   }),
   pad: () => ({
     move: 'Left stick to move',
-    shoot: 'B  Hold to shoot',
-    catch: 'X  Hold to catch',
+    shoot: PAD.nameOf('shoot') + '  Hold to shoot',
+    catch: PAD.nameOf('hold') + '  Hold to catch',
     throw: 'Let go to throw it back',
-    dash: 'A  Dash into a thief',
-    ram: 'Glowing!  A  Ram',
-    dive: 'A  Dive onto a thief',
+    dash: PAD.nameOf('dash') + '  Dash into a thief',
+    ram: 'Glowing!  ' + PAD.nameOf('dash') + '  Ram',
+    dive: PAD.nameOf('dash') + '  Dive onto a thief',
     respin: 'Run round it and round it. Give it your spin',
   }),
   keys: () => ({

@@ -17,4 +17,6 @@ export interface Frame {
 
 export interface Part {
   update(frame: Frame): void;
+  /** One of everything that only turns up later. Made ready while the land is still hidden, and not shown. */
+  rehearse?(): Iterable<THREE.Object3D>;
 }

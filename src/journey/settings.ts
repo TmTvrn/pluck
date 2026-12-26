@@ -1,5 +1,7 @@
 // How loud, how calm, how big, and which keys. Kept apart from the journey, so that a new journey changes none of it.
-import { KEY_LABELS, bindKey, keyName, save, saved } from '../white/ui/index.ts';
+import { KEY_LABELS, PAD, bindKey, keyName, save, saved } from '../white/ui/index.ts';
+import type { PadAct } from '../white/ui/index.ts';
+import type { Picture } from '../white/view/index.ts';
 import type { Page } from './pages.ts';
 
 interface Hears {
@@ -11,10 +13,15 @@ export class Settings {
   volume = percent('volume', 100);
   music = percent('music', 100);
   shake = percent('shake', 100);
+  rumble = percent('rumble', 100);
+  /** Auto finds the best picture the machine keeps up with. */
+  picture = pictureOf(saved('picture'));
+  onPicture: (picture: Picture) => void = () => {};
   isCalm = (saved('calm') ?? String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true';
   isBig = saved('big') === 'true';
   private before = 100;
   private choosing?: string;
+  private choosingPad?: PadAct;
   private readonly root: HTMLElement;
   private readonly sound: Hears;
 
@@ -34,7 +41,7 @@ export class Settings {
   /** The page itself. It writes down every change at once. */
   page(back: () => void, redraw: (page: Page, start?: string) => void): Page {
     const keys = Object.keys(KEY_LABELS);
-    const slider = (name: 'volume' | 'music' | 'shake', label: string): string =>
+    const slider = (name: 'volume' | 'music' | 'shake' | 'rumble', label: string): string =>
       `<label>${label}<input type="range" name="${name}" min="0" max="100" step="5" value="${this[name]}"></label>`;
     const tick = (name: 'isCalm' | 'isBig', label: string): string =>
       `<label>${label}<input type="checkbox" name="${name}" ${this[name] ? 'checked' : ''}></label>`;
@@ -43,7 +50,8 @@ export class Settings {
       html: `<section>
         <h2>Settings</h2>
         <div class="sliders">
-          ${slider('volume', 'Sound')}${slider('music', 'Music')}${slider('shake', 'Screen shake')}
+          ${slider('volume', 'Sound')}${slider('music', 'Music')}${slider('shake', 'Screen shake')}${slider('rumble', 'Rumble')}
+          <label>Picture<button data-do="picture">${PICTURES[this.picture]}</button></label>
           ${tick('isCalm', 'Calm motion')}${tick('isBig', 'Bigger words')}
           ${document.fullscreenEnabled ? `<label>Full screen<button data-do="full">${document.fullscreenElement ? 'On' : 'Off'}</button></label>` : ''}
         </div>
@@ -53,6 +61,21 @@ export class Settings {
               `<button data-do="key" data-code="${code}"><i>${KEY_LABELS[code as keyof typeof KEY_LABELS]}</i>${this.choosing === code ? '…' : keyName(code)}</button>`,
           )
           .join('')}</div>
+        <div class="keys pads">
+          <button data-do="layout"><i>Layout</i>${LAYOUT_NAMES[PAD.layout]}</button>${(
+            Object.keys(PAD_LABELS) as PadAct[]
+          )
+            .map(
+              (act) =>
+                `<button data-do="act" data-act="${act}"><i>${PAD_LABELS[act]}</i>${
+                  this.choosingPad === act
+                    ? '…'
+                    : PAD.of(act)
+                        .map((button) => PAD.name(button))
+                        .join(' ')
+                }</button>`,
+            )
+            .join('')}</div>
         <button class="main" data-do="back">Done</button>
       </section>`,
       on: {
@@ -65,6 +88,21 @@ export class Settings {
             .then(() => (button.textContent = document.fullscreenElement ? 'On' : 'Off'))
             .catch(() => {});
         },
+        picture: (button) => {
+          const all = Object.keys(PICTURES) as Picture[];
+          this.picture = all[(all.indexOf(this.picture) + 1) % all.length]!;
+          button.textContent = PICTURES[this.picture];
+          save('picture', this.picture);
+          this.onPicture(this.picture);
+        },
+        layout: () => {
+          PAD.turn();
+          redraw(this.page(back, redraw), '[data-do=layout]');
+        },
+        act: ({ dataset }) => {
+          this.choosingPad = dataset.act as PadAct;
+          redraw(this.page(back, redraw), `[data-act=${dataset.act}]`);
+        },
         key: ({ dataset }) => {
           this.choosing = dataset.code!;
           redraw(this.page(back, redraw), `[data-code=${dataset.code}]`);
@@ -72,7 +110,16 @@ export class Settings {
       },
       back: () => {
         delete this.choosing;
+        delete this.choosingPad;
         back();
+      },
+      pad: (button) => {
+        const { choosingPad } = this;
+        if (!choosingPad) return false;
+        delete this.choosingPad;
+        PAD.bind(choosingPad, button);
+        redraw(this.page(back, redraw), `[data-act=${choosingPad}]`);
+        return true;
       },
       key: (event) => {
         const { choosing } = this;
@@ -89,7 +136,7 @@ export class Settings {
 
   /** Something on the page was moved. */
   hear({ name, value, checked }: HTMLInputElement): void {
-    if (name === 'volume' || name === 'music' || name === 'shake') {
+    if (name === 'volume' || name === 'music' || name === 'shake' || name === 'rumble') {
       this[name] = Number(value);
       save(name, value);
     } else if (name === 'isCalm' || name === 'isBig') {
@@ -106,6 +153,11 @@ export class Settings {
     this.sound.setMusic(this.music / 100);
   }
 }
+
+const PICTURES: Record<Picture, string> = { auto: 'Auto', low: 'Low', high: 'High' };
+const LAYOUT_NAMES: Record<string, string> = { thumbs: 'Thumbs', fingers: 'Fingers', own: 'Your own' };
+const PAD_LABELS: Record<PadAct, string> = { shoot: 'Shoot', hold: 'Catch', dash: 'Dash' };
+const pictureOf = (kept: string | null): Picture => (kept === 'low' || kept === 'high' ? kept : 'auto');
 
 function percent(key: string, otherwise: number): number {
   const kept = saved(key);

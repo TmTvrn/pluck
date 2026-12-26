@@ -12,6 +12,8 @@ export interface Page {
   turn?: (step: number) => void;
   /** Any other key. True when it was used. */
   key?: (event: KeyboardEvent) => boolean;
+  /** The same for a gamepad button. */
+  pad?: (button: number) => boolean;
   /** The button you are on now. */
   onto?: (button: HTMLElement) => void;
 }
@@ -90,6 +92,7 @@ export class Pages {
 
   /** A gamepad button, the stick counting as 12 to 15. */
   pad(button: number): void {
+    if (!this.isShut && this.open?.pad?.(button)) return;
     const way = PAD[button];
     if (way) this.go(way);
     else if (button === 0) this.press();

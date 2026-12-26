@@ -320,7 +320,8 @@ export class Shell {
     if (!isQuiet) this.arrival.innerHTML = '';
     await cover.raise(stage.photograph(), words);
     stage.renew(journey.land, Shell.seedOf(journey), journey.setup());
-    stage.settle();
+    await stage.settle();
+    stage.remember();
     this.isBusy = false;
     pages.isShut = false;
     void cover.lift();
@@ -420,14 +421,16 @@ export class Shell {
 
   // Pause.
 
-  pause(): void {
+  /** False while it cannot be. */
+  pause(): boolean {
     const { world } = this.stage.game;
-    if (this.isBusy || this.pages.open || world.phase !== 'play' || world.thrown >= 0) return;
+    if (this.isBusy || this.pages.open || world.phase !== 'play' || world.thrown >= 0) return false;
     this.keep();
     this.isPaused = true;
     this.hush(true);
     this.stage.release();
     this.pausePage();
+    return true;
   }
 
   private pausePage(start = '.main'): void {

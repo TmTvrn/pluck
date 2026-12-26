@@ -43,30 +43,67 @@ test('porcelain, awake, broken and glow materials expose coherent PBR maps and r
   }
 });
 
+/** So many seconds of frames, each `took` long. How often the picture changed. */
+function run(q: AdaptiveQuality, seconds: number, took: number | ((q: AdaptiveQuality) => number), card = 0) {
+  let changes = 0;
+  for (let t = 0; t < seconds;) {
+    const frame = typeof took === 'number' ? took : took(q);
+    if (q.watch(frame, card)) changes++;
+    t += frame;
+  }
+  return changes;
+}
+
 test('adaptive quality ignores single hitches and steps down cleanly on slow machines', () => {
-  const q = new AdaptiveQuality();
-  assert.equal(q.tier, 'high');
-
-  // Smooth 60 fps never steps down.
-  for (let i = 0; i < 300; i++) assert.equal(q.watch(1 / 60), false);
-  assert.equal(q.tier, 'high');
-
-  // Isolated hitches do not lower quality.
+  const q = new AdaptiveQuality('auto', 5, 2);
   assert.equal(q.watch(0.25), false);
   assert.equal(q.watch(1 / 60), false);
   assert.equal(q.watch(0.25), false);
-  assert.equal(q.tier, 'high');
+  assert.equal(q.step, 5);
 
-  // Sustained slow frames (~30 fps) step down from high -> medium -> low.
-  let steps = 0;
-  for (let i = 0; i < 400; i++) if (q.watch(0.036)) steps++;
-  assert.ok(steps >= 2, `expected at least 2 quality steps, got ${steps}`);
-  assert.equal(q.tier, 'low');
-  assert.equal(q.settings.useLens, false);
+  assert.ok(run(q, 15, 0.036) >= 2, 'down under a load that never gets lighter');
+  run(q, 60, 0.036);
+  assert.equal(q.step, 0);
+  assert.equal(q.settings.useBloom, false);
   assert.equal(q.settings.shadowSize, 1024);
+});
 
-  const locked = new AdaptiveQuality('medium');
-  assert.equal(locked.tier, 'medium');
-  for (let i = 0; i < 300; i++) assert.equal(locked.watch(0.06), false);
-  assert.equal(locked.tier, 'medium');
+test('a machine that is fast enough for one step and not for the next settles, and does not swing', () => {
+  // Sixty a second up to step 3. Above it, every other picture comes too late.
+  const q = new AdaptiveQuality('auto', 5, 2);
+  const took = ({ step }: AdaptiveQuality): number => (step > 3 ? 1 / 40 : 1 / 60);
+  run(q, 20, took);
+  assert.equal(q.step, 3);
+  const changes = run(q, 600, took);
+  assert.ok(changes <= 6, `at most three tries in ten minutes, each soon undone: ${changes} changes`);
+  assert.equal(q.step, 3);
+});
+
+test('a good card climbs to the best picture and stays there', () => {
+  const q = new AdaptiveQuality('auto', 3, 2);
+  run(q, 60, 1 / 120, 0.002);
+  assert.equal(q.settings.ratio, 2);
+  assert.equal(run(q, 120, 1 / 120, 0.002), 0);
+  // No more than the screen has.
+  const plain = new AdaptiveQuality('auto', 3, 1);
+  run(plain, 60, 1 / 120, 0.002);
+  assert.equal(plain.step, 4);
+});
+
+test('where the card says how long it works, a step that cannot fit is not even tried', () => {
+  const q = new AdaptiveQuality('auto', 3, 2);
+  assert.equal(run(q, 120, 1 / 60, 0.012), 0);
+  assert.equal(q.step, 3);
+});
+
+test('low and high are what they say, whatever the machine does', () => {
+  const q = new AdaptiveQuality('low', 5, 2);
+  const { step } = q;
+  assert.ok(step <= 1);
+  run(q, 60, 1 / 120);
+  assert.equal(q.step, step);
+  assert.equal(q.ask('high'), true);
+  assert.equal(q.settings.ratio, 2);
+  run(q, 60, 0.05);
+  assert.equal(q.settings.ratio, 2);
 });

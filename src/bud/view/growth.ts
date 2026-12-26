@@ -308,8 +308,8 @@ export class Growths implements Part {
           mesh.setMatrixAt(i, place);
           mesh.setColorAt(i, color);
         });
-        mesh.computeBoundingSphere();
-        mesh.boundingSphere!.radius += 200;
+        // Folded it is much smaller than open.
+        mesh.userData.reach = 200;
         mesh.castShadow = casts;
         mesh.receiveShadow = true;
         mesh.customDepthMaterial = depth;
