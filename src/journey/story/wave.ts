@@ -86,7 +86,7 @@ export class Wave implements Part {
     wet.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
-        'totalEmissiveRadiance = vColor * vColor * .5;',
+        'totalEmissiveRadiance = vColor.rgb * vColor.rgb * .5;',
       );
     };
     wet.customProgramCacheKey = () => 'story-wave';
