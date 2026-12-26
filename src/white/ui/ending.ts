@@ -92,7 +92,9 @@ export class Ending {
     const rows = [
       [clock(time), isFastest ? 'Fastest!' : 'Time', isEndless ? '' : plus(bonus[0])],
       ...(isEndless
-        ? [[String(world.charms.length), 'Charms', '']]
+        ? world.charms.length
+          ? [[String(world.charms.length), 'Charms', '']]
+          : []
         : [[`${blades}/6`, 'Blades', plus(bonus[1])]]),
       // A land without trails has no hollows either.
       ...(world.drops.length && !isEndless

@@ -15,6 +15,7 @@ import {
   roomNear,
   sliceOf,
 } from '../../src/journey/home/index.ts';
+import { soul } from '../../src/journey/home/view/folk.ts';
 import { PLACES } from '../../src/journey/places.ts';
 
 const LANDS = PLACES.map(({ country }) => country.land.id);
@@ -154,4 +155,13 @@ test('five minutes of rolling about at random: always on the island, whole, and 
   assert.ok(plays > 40, `${plays}`);
   assert.equal(world.top.blades.filter(Boolean).length, 6);
   assert.equal(world.phase, 'play');
+});
+
+test('nobody comes home with a hole in what they wear', () => {
+  for (const { country } of PLACES) {
+    const { creature } = soul(country);
+    for (const coat of (creature as { coats?: unknown[] }).coats ?? []) assert.ok(coat, country.land.id);
+  }
+  // Whoever wakes them has to come home again.
+  open();
 });

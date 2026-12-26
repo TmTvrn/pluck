@@ -191,7 +191,6 @@ export class Shell {
         ${freed.length || reached.length > 1 ? pill('lands', 'Lands') : ''}
         ${freed.length ? pill('creatures', 'Creatures') : ''}
         ${freed.length ? pill('rink', 'Carousel', rink ? `Best: round ${rink.round}` : 'Round and round, for ever') : ''}
-        ${opened ? pill('opening', 'How it began') : ''}
         ${pill('settings', 'Settings')}
         ${window.pluckDesktop ? pill('quit', 'Quit') : ''}
       </nav>`,
@@ -217,7 +216,6 @@ export class Shell {
           else go();
         },
         visit: () => void this.visitHome(),
-        opening: () => void this.tellOpening(() => void this.home()),
         lands: () => this.lands(),
         creatures: () =>
           this.choose('Creatures', 'One after another. Bring three charms.', BRING.creatures, (chosen) => {
@@ -605,7 +603,7 @@ export class Shell {
           <h2>${isHome ? 'Home' : landOf(this.journey.land).name}</h2>
           <nav>
             <button data-do="continue" class="main">Continue</button>
-            ${isHome ? '' : `<button data-do="again">${this.journey.run.what === 'rink' ? 'Start again' : 'Start this land over'}</button>`}
+            ${isHome ? '<button data-do="opening">How it began</button>' : `<button data-do="again">${this.journey.run.what === 'rink' ? 'Start again' : 'Start this land over'}</button>`}
             <button data-do="settings">Settings</button>
             <button data-do="title">Back to the title</button>
           </nav>
@@ -623,6 +621,10 @@ export class Shell {
         on: {
           continue: () => this.unpause(),
           again: () => void this.again(),
+          opening: () => {
+            this.isPaused = false;
+            void this.tellOpening(() => void this.home());
+          },
           settings: () => this.openSettings(() => this.pausePage('[data-do=settings]')),
           title: () => {
             this.hush(false);

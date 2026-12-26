@@ -53,7 +53,8 @@ export function setFree({ world, creature }: Soul): void {
   const mind: { mood?: string; since?: number } = whole.flower ?? whole;
   if ('mood' in mind) Object.assign(mind, { mood: 'freed', since: 20 });
   if (whole.flower) for (const layer of whole.flower.layers) Object.assign(layer, { open: 1, openSpeed: 0 });
-  if (whole.coats) whole.coats.length = 1;
+  // One round to keep it warm, if it had any left.
+  if (whole.coats) whole.coats.length = Math.min(1, whole.coats.length);
   // Old Hum has put his blades away.
   for (const blade of whole.box?.blades ?? []) Object.assign(blade, { holds: 0, isOut: true });
 }
