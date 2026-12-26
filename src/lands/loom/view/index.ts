@@ -8,7 +8,7 @@ import { Marks } from './marks.ts';
 import { Silk } from './silk.ts';
 import { Thieves } from './thieves.ts';
 import { Creature } from './weaver.ts';
-import { Workshop } from './workshop.ts';
+import { Workshop } from './workshop/workshop.ts';
 
 /** What the Loom looks like, with the Weaver in the middle of its room. */
 export const loomScenery = (weaver: Weaver): Scenery => ({

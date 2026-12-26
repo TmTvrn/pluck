@@ -2,13 +2,13 @@
 // many blades as it has falls left. Each fall costs it one. Beaten, it comes apart, and lies there quite content.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TAU, clamp } from '../../math/index.ts';
-import type { RivalName } from '../model/index.ts';
-import { PLACE } from '../model/index.ts';
-import type { Duel as Bout } from '../sim/index.ts';
-import { DUEL, duelOf } from '../sim/index.ts';
-import { INK, awake, glow } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { TAU, clamp } from '../../../math/index.ts';
+import type { RivalName } from '../../model/index.ts';
+import { PLACE } from '../../model/index.ts';
+import type { Duel as Bout } from '../../sim/index.ts';
+import { DUEL, duelOf } from '../../sim/index.ts';
+import { INK, awake, glow } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
 
 const COATS: Record<RivalName, readonly [body: string, trim: string, hat: string]> = {
   pip: ['#ff8a1f', '#fff0d6', '#e8344a'],

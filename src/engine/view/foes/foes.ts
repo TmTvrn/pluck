@@ -1,12 +1,12 @@
 // The small things in your way: blank porcelain rivals and rooted pods that steal colour into glassy sloshing bellies.
 import * as THREE from 'three';
-import { clamp } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import type { Foe } from '../model/index.ts';
-import { FOES, HERE } from '../sim/index.ts';
-import { INK, TIME, awake, broken, glow, porcelain } from './materials.ts';
-import type { Frame, Part } from './part.ts';
-import { tintColor } from './plants.ts';
+import { clamp } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import type { Foe } from '../../model/index.ts';
+import { FOES, HERE } from '../../sim/index.ts';
+import { INK, TIME, awake, broken, glow, porcelain } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
+import { tintColor } from '../plants/plants.ts';
 
 interface FoeVisual {
   group: THREE.Group;

@@ -1,11 +1,11 @@
 // What you win and what you lose, as things: a jackpot throws up a fountain of gold that then rushes into you, a payout is a
 // few coins off your own rim, and a spilled pot is the same coins gone grey, rolling away.
 import * as THREE from 'three';
-import { clamp, TAU } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import { heightAt } from '../model/index.ts';
-import { awake } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { clamp, TAU } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import { heightAt } from '../../model/index.ts';
+import { awake } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
 
 const COINS = 54;
 const FALL = 1500;

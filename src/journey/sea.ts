@@ -1,12 +1,12 @@
 // The sea round home: wet glaze, turquoise over the shallows and deep blue further out, with a lip of foam that comes and
 // goes along the shore.
 import * as THREE from 'three';
-import { TAU } from '../../../math/index.ts';
-import { patchShader } from '../../../shaders/index.ts';
-import type { Frame, Part } from '../../../engine/view/index.ts';
-import { TIME, awake } from '../../../engine/view/index.ts';
-import { ISLE } from '../land.ts';
-import { PALE } from './pale.ts';
+import { TAU } from '../math/index.ts';
+import { patchShader } from '../shaders/index.ts';
+import type { Frame, Part } from '../engine/view/index.ts';
+import { TIME, awake } from '../engine/view/index.ts';
+import { ISLE } from './home/land.ts';
+import { PALE } from './home/view/pale.ts';
 
 export const SEA_LEVEL = -26;
 /** Where the beach goes under, on the average. */

@@ -1,12 +1,12 @@
 // Fern Lake: clear moving water let into the floor. You see the pebbles and the far wall through it; you cut a wake as you
 // cross, and the lily pads bob out of your way. While the land there is blank it is a dry basin.
 import * as THREE from 'three';
-import { TAU, clamp, seededRandom } from '../../../math/index.ts';
-import { patchShader } from '../../../shaders/index.ts';
-import { BOUNDS, LAKE, heightAt } from '../../model/index.ts';
-import { TIME, awake, porcelain } from '../materials.ts';
-import { tintColor } from '../plants.ts';
-import type { Frame, Part } from '../part.ts';
+import { TAU, clamp, seededRandom } from '../../math/index.ts';
+import { patchShader } from '../../shaders/index.ts';
+import { BOUNDS, LAKE, heightAt } from '../model/index.ts';
+import { TIME, awake, porcelain } from './materials.ts';
+import { tintColor } from './plants/plants.ts';
+import type { Frame, Part } from './part.ts';
 
 const RIPPLES = 20;
 /** A new ring of the wake every so far. */

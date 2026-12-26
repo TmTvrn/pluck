@@ -1,8 +1,8 @@
 // What grows: instanced lush springy stems, dense grass tufts, and poppies/blossoms that wake and bend away as you pass.
 import * as THREE from 'three';
-import { clamp, seededRandom } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import type { World } from '../model/index.ts';
+import { clamp, seededRandom } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import type { World } from '../../model/index.ts';
 import {
   BOUNDS,
   GROOVES,
@@ -13,11 +13,11 @@ import {
   isDish,
   outside,
   tintAt,
-} from '../model/index.ts';
-import type { PaintTexture } from './ground.ts';
-import { PAINT_GLSL } from './ground.ts';
-import { PORCELAIN, TIME, TINT_COLORS, TINT_VIAS, awake, porcelain } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+} from '../../model/index.ts';
+import type { PaintTexture } from '../ground.ts';
+import { PAINT_GLSL } from '../ground.ts';
+import { PORCELAIN, TIME, TINT_COLORS, TINT_VIAS, awake, porcelain } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
 
 const TUFTS = 6500;
 const BLOSSOMS = 2250;

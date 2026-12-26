@@ -6,7 +6,7 @@ import type { World } from '../../engine/model/index.ts';
 import { duelOf } from '../../engine/sim/index.ts';
 import type { Film, Frame, Part, RivalBody, Scenery } from '../../engine/view/index.ts';
 import { Critters, Plants, awake, rivalsIn } from '../../engine/view/index.ts';
-import { Sea } from '../home/view/sea.ts';
+import { Sea } from '../sea.ts';
 import { contestOf } from './contest.ts';
 import { BENCHES, CUP_ISLE, SEATS } from './land.ts';
 

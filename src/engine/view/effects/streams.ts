@@ -1,12 +1,12 @@
 // Colour on the move: glossy liquid drops lifting off the land and bursting back out — always parting clear of the player.
 import * as THREE from 'three';
-import { TAU } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import type { GameEvent, World } from '../model/index.ts';
-import { LAKE, TINTS, tintAt } from '../model/index.ts';
-import { BOSS, FOES, MOVE, paintAt } from '../sim/index.ts';
-import { MINT, TINT_COLORS, awake } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { TAU } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import type { GameEvent, World } from '../../model/index.ts';
+import { LAKE, TINTS, tintAt } from '../../model/index.ts';
+import { BOSS, FOES, MOVE, paintAt } from '../../sim/index.ts';
+import { MINT, TINT_COLORS, awake } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
 
 const DROPS = 520;
 /** Radius around the spinning top that flying colour streams part around so the player is never hidden. */

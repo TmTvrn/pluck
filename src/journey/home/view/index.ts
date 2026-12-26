@@ -9,7 +9,7 @@ import type { Toy as ToyType } from './folk.ts';
 import { Toy, soul } from './folk.ts';
 import { Lodgers } from './lodgers.ts';
 import { PALE } from './pale.ts';
-import { Sea } from './sea.ts';
+import { Sea } from '../../sea.ts';
 import type { Honours } from './stands.ts';
 import { STAND_HIGH, stands } from './stands.ts';
 import { Toys } from './toys.ts';

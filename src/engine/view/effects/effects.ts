@@ -1,13 +1,13 @@
 // What bursts, splashes, and roars: thick glazed porcelain shards with bright raw bisque edges,
 // paint-crown ripples, chain escalation, and a magnificent roaring blast beam pouring light and stolen colour.
 import * as THREE from 'three';
-import { clamp } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import type { BossAct, GameEvent, World } from '../model/index.ts';
-import { TINTS, tintAt } from '../model/index.ts';
-import { BOSS, charmOf } from '../sim/index.ts';
-import { MINT, TIME, TINT_COLORS, awake } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { clamp } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import type { BossAct, GameEvent, World } from '../../model/index.ts';
+import { TINTS, tintAt } from '../../model/index.ts';
+import { BOSS, charmOf } from '../../sim/index.ts';
+import { MINT, TIME, TINT_COLORS, awake } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
 
 /** Hard cap: at most 60 shards on the floor/air at once, oldest melting away first. */
 const PIECES = 60;

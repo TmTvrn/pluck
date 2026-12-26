@@ -1,12 +1,12 @@
 // What stands about in the Loom: spools as tall as houses, balls of wool, buttons, needles stuck in the banks, thimbles, and
 // lamps with a pool of warm light under each. And small pompoms that come up wherever the colour has come back.
 import * as THREE from 'three';
-import { TAU, seededRandom } from '../../../math/index.ts';
-import { patchShader } from '../../../shaders/index.ts';
-import { BOUNDS, HOLLOWS, heightAt, outside, tintAt } from '../../../engine/model/index.ts';
-import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
-import { PAINT_GLSL, glow } from '../../../engine/view/index.ts';
-import { SILKS, fluff, lathe, together, wool } from './wool.ts';
+import { TAU, seededRandom } from '../../../../math/index.ts';
+import { patchShader } from '../../../../shaders/index.ts';
+import { BOUNDS, HOLLOWS, heightAt, outside, tintAt } from '../../../../engine/model/index.ts';
+import type { Frame, PaintTexture, Part } from '../../../../engine/view/index.ts';
+import { PAINT_GLSL, glow } from '../../../../engine/view/index.ts';
+import { SILKS, fluff, lathe, together, wool } from '../wool.ts';
 
 /** A place on a bank, how far out, and whether the way runs behind it, so that nothing tall may stand there. */
 interface Spot {

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
-import { Effects } from '../../src/engine/view/effects.ts';
+import { Effects } from '../../src/engine/view/effects/effects.ts';
 import { Shots } from '../../src/engine/view/shots.ts';
-import { Streams } from '../../src/engine/view/streams.ts';
+import { Streams } from '../../src/engine/view/effects/streams.ts';
 
 test('Effects, Streams, and Shots handle 600+ pieces and blast/bloom events quickly', () => {
   const scene = new THREE.Scene();

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
 import { WHITE_LOOK } from '../../src/engine/view/materials.ts';
 import { Ground, PaintTexture } from '../../src/engine/view/ground.ts';
-import { Plants } from '../../src/engine/view/plants.ts';
+import { Plants } from '../../src/engine/view/plants/plants.ts';
 
 test('Ground and Plants stay well within L4 draw-call budget using instanced stems and flora', () => {
   const game = new Game(4);

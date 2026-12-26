@@ -6,7 +6,7 @@ import type { Foe } from '../model/index.ts';
 import { DOLL, dollOf } from '../sim/index.ts';
 import { INK, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
-import { tintColor } from './plants.ts';
+import { tintColor } from './plants/plants.ts';
 
 interface Shown {
   group: THREE.Group;
