@@ -75,6 +75,8 @@ export interface LooseBlade extends Vec {
   vy: number;
   turn: number;
   age: number;
+  /** Seconds until it breaks, if that is not the usual. */
+  lasts?: number;
   /** Flying home by itself, and whom it has cut on the way. */
   cuts?: number[];
 }

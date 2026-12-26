@@ -416,7 +416,7 @@ export class Hero implements Part {
     const looseCount = Math.min(12, world.loose.length);
     for (let i = 0; i < looseCount; i++) {
       const blade = world.loose[i]!;
-      const isGoing = blade.age > 7 && Math.sin(time * 26) > 0;
+      const isGoing = blade.age > (blade.lasts ?? 10) - 2.2 && Math.sin(time * 26) > 0;
       const glint = 1 + 0.08 * Math.sin(time * 11 + i);
       this.pos.set(blade.x, 14 + 6 * Math.sin(time * 5 + i), blade.y);
       this.quat.setFromAxisAngle(this.yAxis, -blade.turn);

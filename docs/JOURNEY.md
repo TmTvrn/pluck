@@ -78,7 +78,9 @@ the last hollow of every land after the first.
 Seven striped floors, six in a ring and the crown in the middle, each with the toy of one land: rings, flowers, the
 wheel, threads, whirlpools, chimes. Roll onto a floor and its thieves come up in waves; the spring throws you to the next
 one, where there are more of them. Two charms after each round, but only one blade grows back. The third fall ends the
-ride; every whole turn gives one fall back. What counts is the round you reached.
+ride; the first whole turn gives one fall back. A blade that is knocked off lies there for ever shorter before it breaks
+(`lasts`): without that a ride never ended. In the bots' hands new players get to round 15 to 28, good ones past 34. What
+counts is the round you reached.
 
 It may borrow from every land and no land may borrow from it. Its numbers are in `src/rink/sim/tuning.ts`. A country
 without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `src/white/sim/country.ts`.

@@ -67,10 +67,18 @@ export interface Country {
   /** Who waits under the ground of a hollow right now, instead of `second`. */
   waiting?(world: World, which: number): readonly Born[];
   /** How hard they are at you, instead of what the hollow says; how fast they live, and how few must be left standing
-   * before the next wave comes, and what a blow of theirs costs in blades. */
-  heat?(
-    world: World,
-  ): { atOnce: number; gap: number; charge: number; pace: number; nearly: number; blow: number } | undefined;
+   * before the next wave comes, what a blow of theirs costs in blades, and how many seconds those last. */
+  heat?(world: World):
+    | {
+        atOnce: number;
+        gap: number;
+        charge: number;
+        pace: number;
+        nearly: number;
+        blow: number;
+        lasts: number;
+      }
+    | undefined;
   /** Which hollow it is all about, what to call it, and what to call out when it is yours. */
   sign?(world: World): { which: number; name: string; won: string } | undefined;
   /** Its own words for something that has just happened: a big one in the middle, or a small one on the sign. */

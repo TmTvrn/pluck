@@ -687,6 +687,7 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'comet-hit':
       return 'glazeTap';
     case 'arc-crack':
+    case 'blade-gone':
       return 'glazeCrack';
     case 'arc-burst':
     case 'foe-burst':

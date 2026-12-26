@@ -33,6 +33,14 @@ test('the third fall ends the ride, and what counts is how far you came', () => 
   assert.deepEqual([...bonus], [0, 0, 0, 0]);
 });
 
+test('it throws everybody off in the end, new hands well before good ones', () => {
+  const [fresh, good] = [ride(false, 3, 1500), ride(true, 1, 1800)];
+  for (const { game } of [fresh, good]) assert.equal(game.world.phase, 'won');
+  const told = `${fresh.round} in ${fresh.time} s, ${good.round} in ${good.time} s`;
+  assert.ok(fresh.round >= 8 && fresh.time > 180, told);
+  assert.ok(good.round > fresh.round, told);
+});
+
 test('the same luck gives the same ride', () => {
   const [a, b] = [ride(false, 3, 60), ride(false, 3, 60)];
   assert.deepEqual([a.round, a.points, a.won], [b.round, b.points, b.won]);

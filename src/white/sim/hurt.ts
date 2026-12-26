@@ -32,7 +32,8 @@ export function hurtTop(world: World, fromX: number, fromY: number, blades = 1):
   const { top } = world;
   if (top.safe > 0 || top.down >= 0 || world.phase !== 'play') return false;
   if (takesBlow(world)) return true;
-  blades = Math.max(blades, HERE.heat?.(world)?.blow ?? 1);
+  const heat = HERE.heat?.(world);
+  blades = Math.max(blades, heat?.blow ?? 1);
   const angle = Math.atan2(top.y - fromY, top.x - fromX);
   world.chain = 0;
   top.held = 0;
@@ -48,7 +49,16 @@ export function hurtTop(world: World, fromX: number, fromY: number, blades = 1):
     top.blades[last] = false;
     const way = safeBladeAngle(top.x, top.y, angle + (i - (blades - 1) / 2) * 0.9);
     const [vx, vy] = [Math.cos(way) * BLADE_SPEED, Math.sin(way) * BLADE_SPEED];
-    world.loose.push({ id: world.nextId++, x: top.x, y: top.y, vx, vy, turn: 0, age: 0 });
+    world.loose.push({
+      id: world.nextId++,
+      x: top.x,
+      y: top.y,
+      vx,
+      vy,
+      turn: 0,
+      age: 0,
+      ...(heat && { lasts: heat.lasts }),
+    });
     tell(world, 'blade-off', top.x, top.y, { angle: way });
   }
   top.spin *= 0.75;

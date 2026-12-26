@@ -393,6 +393,7 @@ export class Effects implements Part {
     else if (type === 'boss-hit') this.burst(x, y, Math.round(4 * scale), 7, tint);
     else if (type === 'boss-wound' || type === 'boss-freed')
       this.burst(x, y, Math.round(16 * scale), 16, tint, undefined, 0, false, true);
+    else if (type === 'blade-gone') this.burst(x, y, Math.round(8 * scale), 6, new THREE.Color(MINT));
     else if (type === 'clash') this.burst(x, y, Math.round(4 * scale), 4.8, new THREE.Color('#ffd76a'));
     else if (type === 'shoot') this.burst(x, y, Math.round(2 * scale), 3.6, new THREE.Color(MINT), angle);
     else if (type === 'slingshot' || type === 'groove-in')

@@ -168,7 +168,9 @@ function updateLoose(world: World, dt: number): void {
       tell(world, 'blade-back', blade.x, blade.y, { n: top.blades.filter(Boolean).length });
       return false;
     }
-    return blade.age < FIGHT.bladeLasts;
+    if (blade.age < (blade.lasts ?? FIGHT.bladeLasts)) return true;
+    tell(world, 'blade-gone', blade.x, blade.y);
+    return false;
   });
 }
 

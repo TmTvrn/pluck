@@ -11,6 +11,7 @@ export type EventType =
   | 'throw' // n: how many flew
   | 'hurt' // n: blades left
   | 'blade-off'
+  | 'blade-gone' // nobody fetched it
   | 'blade-back' // n: blades left
   | 'topple'
   | 'rise'

@@ -136,7 +136,7 @@ export class Rounds implements Creature {
       score.pot += RINK.clean;
       tell(world, 'clean', world.top.x, world.top.y, { n: RINK.clean });
     }
-    if (this.which === TOYS.length - 1 && this.left(world) < RINK.falls) {
+    if (this.which === TOYS.length - 1 && this.left(world) < RINK.falls && this.spared < RINK.spares) {
       this.spared++;
       tell(world, 'spared', world.top.x, world.top.y, { n: this.left(world) });
     }
@@ -245,12 +245,22 @@ export class Rounds implements Creature {
   }
 
   /** How they behave by now. */
-  heat(): { atOnce: number; gap: number; charge: number; pace: number; nearly: number; blow: number } {
+  heat(): {
+    atOnce: number;
+    gap: number;
+    charge: number;
+    pace: number;
+    nearly: number;
+    blow: number;
+    lasts: number;
+  } {
+    const [lasts, sooner, least] = RINK.lasts as [number, number, number];
     const { round } = this;
     return {
       atOnce: RINK.atOnce.filter((from) => round >= from).length,
       nearly: Math.min(RINK.crowd, 1 + Math.floor(round / RINK.crowds)),
       blow: 1 + Math.floor(round / RINK.blows),
+      lasts: Math.max(least, lasts - sooner * (round - 1)),
       gap: clamp(1 - 0.03 * round, 0.3, 1),
       charge: Math.min(860, 600 + 11 * round),
       pace: Math.min(RINK.fastest, 1 + RINK.faster * Math.max(0, round - 1)),
