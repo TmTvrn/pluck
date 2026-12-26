@@ -148,12 +148,39 @@ test('a loaded arrow through the hole you made goes to its heart: more than you 
   assert.ok(before - world.boss.life >= 8, `it costs ${(before - world.boss.life).toFixed(1)}`);
 });
 
-test('standing still, or only circling, and shooting is a poor way to win', () => {
-  const { game, world } = fight();
-  world.boss.rest = 0;
-  run(game, 45, () => {
-    const { x, y } = world.top;
-    return push(-x / 200, (520 - y) / 200, { shoot: true });
+test('without its silk you get nowhere fast: not by circling, nor from afar, nor by dashing at it for ever', () => {
+  type Lazy = (x: number, y: number, away: number, canDash: boolean) => ReturnType<typeof push>;
+  const round = (r: number): Lazy => {
+    return (x, y, away) => {
+      const out = (r - away) / 60 / away;
+      return push(-y / away + x * out, x / away + y * out, { shoot: true });
+    };
+  };
+  const ways: Record<string, Lazy> = {
+    circling: round(480),
+    'round the groove': round(725),
+    dashing: (x, y, away, canDash) => push(-x / away, -y / away, { shoot: true, dash: canDash }),
+  };
+  for (const [name, way] of Object.entries(ways)) {
+    const { game, world } = begin();
+    world.foes.length = 0;
+    Object.assign(world.top, { x: 0, y: 640 });
+    run(game, 40, () => {
+      const { x, y, dashRest } = world.top;
+      return way(x, y, Math.hypot(x, y) || 1, dashRest <= 0);
+    });
+    assert.equal(world.boss.wounds, 0, `${name}: wounded in 40 s`);
+  }
+});
+
+test('nobody is left inside a round of its coat while it is knitted', () => {
+  const { game, world, weaver } = fight(1);
+  weaver.coats.length = 0;
+  (weaver as unknown as { toKnit: number }).toKnit = 2;
+  Object.assign(world.top, { x: 0, y: 125, vx: 0, vy: 0 });
+  run(game, 1.6, () => {
+    world.boss.rest = 9;
+    return push(0, -1);
   });
-  assert.ok(world.boss.wounds <= 1, `${world.boss.wounds} wounds in 45 s`);
+  assert.ok(Math.hypot(world.top.x, world.top.y) > WEAVER.coats[1]!, `${world.top.y}`);
 });

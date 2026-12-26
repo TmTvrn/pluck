@@ -61,13 +61,15 @@ export interface Silk {
   riders: Set<number>;
   /** Threads you have let go this tick: how far they were drawn, and which way they spring. */
   flung: { thread: Thread; drawn: number; x: number; y: number; at: number }[];
+  /** While you fly like an arrow: how far you had drawn it. A dash of your own is none. */
+  arrow: number;
 }
 
 const all = new WeakMap<World, Silk>();
 /** The threads of this game. Each game has its own. */
 export function silkOf(world: World): Silk {
   let silk = all.get(world);
-  if (!silk) all.set(world, (silk = { threads: [], posts: [], riders: new Set(), flung: [] }));
+  if (!silk) all.set(world, (silk = { threads: [], posts: [], riders: new Set(), flung: [], arrow: 0 }));
   return silk;
 }
 
@@ -134,6 +136,8 @@ export function updateThreads(world: World, intent: Intent, dt: number): void {
   const silk = silkOf(world);
   const { top } = world;
   silk.flung.length = 0;
+  const isOwnDash = intent.dash && top.dashRest > MOVE.dashRest - 0.02;
+  if (top.dashing <= 0 || isOwnDash) silk.arrow = 0;
   for (const thread of [...silk.threads]) {
     thread.since += dt;
     thread.sinceHit += dt;
@@ -304,7 +308,7 @@ function letGo(
   );
   [top.vx, top.vy] = [Math.cos(way) * Math.min(MOVE.most, fast), Math.sin(way) * Math.min(MOVE.most, fast)];
   top.dashing = SILK.flies[0] + (SILK.flies[1] - SILK.flies[0]) * drawn;
-  top.ram = isRam ? Math.max(top.dashing, 0.4) : 0;
+  top.ram = isRam ? Math.max(top.dashing, RAM.lasts) : 0;
   if (isRam) top.dashing = top.ram;
   top.charge = 0;
   top.groove = -1;
@@ -314,7 +318,9 @@ function letGo(
   top.aim = way;
   held.isLoose = true;
   held.load = drawn;
-  silkOf(world).flung.push({ thread, drawn, x: out[0], y: out[1], at: held.at });
+  const silk = silkOf(world);
+  silk.flung.push({ thread, drawn, x: out[0], y: out[1], at: held.at });
+  silk.arrow = drawn;
   hum(world, thread, top.x, top.y, 0.5 + 0.5 * drawn);
   // A loaded dash has said so itself.
   if (!isDash || !isRam)
