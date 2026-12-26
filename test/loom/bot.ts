@@ -89,6 +89,7 @@ export class Bot {
   private shake = 0;
   private detour: Vec = { x: 0, y: 0 };
   private detourFor = 0;
+  private into = 0;
 
   constructor(skill = 1, seed = 1) {
     this.skill = skill;
@@ -423,7 +424,9 @@ export class Bot {
     const tailAt = Math.atan2(tail.b.y, tail.b.x);
     const off = shortestTurn(at, tailAt);
     const want = clamp((490 - away) / 110, -1, 1);
-    return this.note('toTail', { ...intent, ...round(Math.sign(off) || 1, want), shoot: true });
+    // Close to it, make up your mind: straight on through, not to and fro.
+    if (Math.abs(off) > 0.16 || !this.into) this.into = Math.sign(off) || 1;
+    return this.note('toTail', { ...intent, ...round(this.into, want), shoot: true });
   }
 }
 
