@@ -61,9 +61,10 @@ const ORDER = [
   'white/ui',
   'white/view',
   'white',
-  // The next two creatures, each tried out on a page of its own.
+  // The lands after the first, and the journey through all of them.
   'bud',
-  'spider',
+  'loom',
+  'journey',
   'app',
   '.',
 ];
@@ -89,7 +90,7 @@ const STRANGERS: readonly (readonly [string, string])[] = [
 ];
 
 /** Folders inside these belong to them: each part of the white world may be split up as its owner likes. */
-const ROOMY = ['white/sim', 'white/audio', 'white/ui', 'white/view', 'bud', 'spider'];
+const ROOMY = ['white/sim', 'white/audio', 'white/ui', 'white/view', 'bud', 'loom', 'journey'];
 const layerOf = (folder: string): string => ROOMY.find((layer) => isWithin(folder, layer)) ?? folder;
 
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts'));

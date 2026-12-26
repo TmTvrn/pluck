@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Foe, GameEvent, Intent, Shot } from '../../src/white/model/index.ts';
-import { HOLLOWS, NO_INTENT, outside } from '../../src/white/model/index.ts';
-import { FOES, Game, HOLLOW, TICK, thievesIn } from '../../src/white/sim/index.ts';
-import { SECOND } from '../../src/white/sim/thieves.ts';
+import { HOLLOWS, NO_INTENT, START, outside } from '../../src/white/model/index.ts';
+import { FOES, Game, HOLLOW, TICK, WHITE, thievesIn } from '../../src/white/sim/index.ts';
 import { brawl } from './support/brawler.ts';
+
+const SECOND = WHITE.second;
 
 function stage(...ids: number[]) {
   const game = new Game(3);
@@ -46,7 +47,7 @@ test('nothing attacks you on the shore, however long you stay', () => {
   run(8);
   run(1, { x: -1 });
   run(1, { x: 1, y: -0.2 });
-  assert.ok(top.y > FOES.shore);
+  assert.ok(top.y > START.y - FOES.shore);
   assert.equal(count('foe-warn') + count('hurt'), 0);
 });
 
@@ -69,7 +70,7 @@ for (const [which, hollow] of HOLLOWS.entries())
       if (events.splice(0).some(({ type }) => type === 'foe-warn')) at.push(world.time);
     });
     // The pair at Fern Lake answer each other, over and above the turns.
-    assert.ok(most <= HOLLOW.atOnce[which]! + (which === 2 ? 1 : 0), `${most} at once`);
+    assert.ok(most <= HOLLOWS[which]!.atOnce + (which === 2 ? 1 : 0), `${most} at once`);
     assert.ok(at.length >= 4, `only ${at.length} attacks in nine seconds`);
   });
 

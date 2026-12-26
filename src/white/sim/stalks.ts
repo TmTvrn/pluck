@@ -1,43 +1,13 @@
 // Tall springy stems. Running into one bends it; it throws you back out the way it wants to stand.
 import { clamp } from '../../math/index.ts';
 import type { Stalk, World } from '../model/index.ts';
+import { PLACE } from '../model/index.ts';
 import { paintAt } from './paint.ts';
 import { tell } from './shared.ts';
 import { MOVE, STALK } from './tuning.ts';
 
-const PLACES: readonly (readonly [number, number])[] = [
-  [-510, 7910],
-  [-930, 7490],
-  [930, 7450],
-  [-420, 6900],
-  [1090, 5510],
-  [660, 5250],
-  [-1020, 5450],
-  [-570, 5960],
-  [-1000, 3510],
-  [-490, 3060],
-  [1040, 3570],
-  [-890, 2790],
-  [-420, 2020],
-  [60, 2010],
-  [250, 1640],
-  [760, 1290],
-  [1010, 1020],
-  [470, 1040],
-  // Approach from above for a running start after the orchard courier.
-  [-1060, 2110],
-  [-1190, 1790],
-  [-960, 900],
-  [-1180, 1220],
-  [-700, 1290],
-  [-560, -480],
-  [560, -480],
-  [-640, 380],
-  [650, 370],
-];
-
 export function makeStalks(): Stalk[] {
-  return PLACES.map(([x, y]) => ({ x, y, bendX: 0, bendY: 0, speedX: 0, speedY: 0, isPressed: false }));
+  return PLACE.stalks.map(([x, y]) => ({ x, y, bendX: 0, bendY: 0, speedX: 0, speedY: 0, isPressed: false }));
 }
 
 export function updateStalks(world: World, dt: number): void {

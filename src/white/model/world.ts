@@ -154,8 +154,12 @@ export interface Boss extends Vec {
 
 export interface Foe extends Vec {
   id: number;
-  /** rival: a blank top that duels you. pod: a rooted thing that spits. bearer: hides behind a shield it turns to you. */
-  kind: 'rival' | 'pod' | 'bearer';
+  /** rival: a blank top that duels you. pod: a rooted thing that spits. bearer: hides behind a shield it turns to you. Others live in one land only. */
+  kind: 'rival' | 'pod' | 'bearer' | (string & {});
+  /** What it does while it is not fighting. Without one it strolls round its home, or stays put if it is rooted. */
+  does?: 'hold' | 'skate' | 'run';
+  /** Where a runner runs. */
+  way?: readonly Vec[];
   home: Vec;
   vx: number;
   vy: number;

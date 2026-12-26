@@ -1,7 +1,7 @@
 // Plays the Bud honestly: it only knows what can be seen, and only pushes the buttons you have.
 import type { Intent } from '../../src/white/model/index.ts';
 import { NO_INTENT } from '../../src/white/model/index.ts';
-import type { BudGame } from '../../src/bud/sim/index.ts';
+import type { BudGame } from './support.ts';
 
 /** Whirls round the inner groove, shoots while the heart shows, and catches what comes near. */
 export function play({ world, flower }: BudGame, canCatch = true): Intent {

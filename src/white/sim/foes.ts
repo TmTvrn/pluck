@@ -7,14 +7,16 @@ import { splash } from './paint.ts';
 import { addToChain, fire, tell } from './shared.ts';
 import { clearHollow, hasTurn, hollowOf, noticeYou, takeTurn } from './hollows.ts';
 import { hurtTop } from './hurt.ts';
-import { COURIER, GUARD, RUNS, habitOf } from './thieves.ts';
-import { FOES, HOLLOW, MOVE, RAM } from './tuning.ts';
+import { HERE } from './country.ts';
+import { COURIER, GUARD } from './white.ts';
+import { FOES, MOVE, RAM } from './tuning.ts';
 
 export { makeFoes } from './thieves.ts';
 
-const SIZES: Record<Foe['kind'], number> = { rival: 24, pod: 28, bearer: 26 };
+const SIZES: Record<string, number> = { rival: 24, pod: 28, bearer: 26 };
 
 export function updateFoes(world: World, dt: number): void {
+  const { kinds } = HERE;
   noticeYou(world);
   // A second wave may join while we go through them.
   for (const foe of [...world.foes]) {
@@ -24,10 +26,12 @@ export function updateFoes(world: World, dt: number): void {
     foe.fright = Math.max(0, foe.fright - dt);
     if (foe.alert >= 0) foe.alert += dt;
     // Drinking thieves grow fatter and richer as they fill up with stolen colour.
-    foe.r = SIZES[foe.kind] + 6 * foe.full;
+    const own = kinds?.[foe.kind];
+    foe.r = (own?.r ?? SIZES[foe.kind]!) + 6 * foe.full;
     if (foe.mood === 'rising') {
       if (foe.since > FOES.rise) become(foe, 'idle');
     } else if (foe.mood === 'stuffed') swell(world, foe);
+    else if (own) own.update(world, foe, dt);
     else if (foe.kind === 'pod') updatePod(world, foe);
     else {
       if (foe.kind === 'bearer') updateBearer(world, foe, dt);
@@ -40,13 +44,15 @@ export function updateFoes(world: World, dt: number): void {
   world.foes = world.foes.filter((foe) => foe.life > 0);
 }
 
-const become = (foe: Foe, mood: Foe['mood']): void => {
+export const isRooted = ({ kind }: Foe): boolean => kind === 'pod' || !!HERE.kinds?.[kind]?.isRooted;
+
+export const become = (foe: Foe, mood: Foe['mood']): void => {
   foe.mood = mood;
   foe.since = 0;
 };
 
 /** Winds up, and the others wait their turn. */
-function warn(world: World, foe: Foe, angle: number): void {
+export function warn(world: World, foe: Foe, angle: number): void {
   foe.angle = angle;
   become(foe, 'warning');
   takeTurn(world, foe);
@@ -60,7 +66,7 @@ function updateRival(world: World, foe: Foe, dt: number): void {
   const away = Math.hypot(dx, dy);
   const weight = 1 - 0.2 * foe.full;
   const which = hollowOf(foe);
-  const habit = habitOf(foe);
+  const habit = foe.does;
   foe.turn -= (foe.mood === 'dizzy' ? 6 : foe.mood === 'warning' ? 36 : foe.isDrinking ? 14 : 20) * dt;
   if (foe.mood === 'idle') {
     if (foe.fright > 0) slow(foe, 4, dt);
@@ -85,7 +91,7 @@ function updateRival(world: World, foe: Foe, dt: number): void {
     // For the last moment it no longer follows you: that is when to step aside.
     if (foe.since < FOES.warn - FOES.locked) foe.angle = Math.atan2(dy, dx);
     pullTo(foe, foe.x - Math.cos(foe.angle) * 34, foe.y - Math.sin(foe.angle) * 34, 130, dt);
-    if (foe.since > FOES.warn) charge(foe, (HOLLOW.charge[which] ?? FOES.rivalCharge) * weight);
+    if (foe.since > FOES.warn) charge(foe, (HOLLOWS[which]?.charge ?? FOES.rivalCharge) * weight);
   } else if (foe.mood === 'charging') {
     slow(foe, 0.8, dt);
     // It met nothing and has lost its balance: hit it now.
@@ -93,18 +99,18 @@ function updateRival(world: World, foe: Foe, dt: number): void {
   } else reel(foe, dt);
 }
 
-function charge(foe: Foe, speed: number): void {
+export function charge(foe: Foe, speed: number): void {
   become(foe, 'charging');
   foe.vx = Math.cos(foe.angle) * speed;
   foe.vy = Math.sin(foe.angle) * speed;
 }
 
-function daze(foe: Foe, seconds = FOES.dizzy): void {
+export function daze(foe: Foe, seconds = FOES.dizzy): void {
   become(foe, 'dizzy');
   foe.since = FOES.dizzy - seconds;
 }
 
-function reel(foe: Foe, dt: number): void {
+export function reel(foe: Foe, dt: number): void {
   slow(foe, 2.4, dt);
   if (foe.since > FOES.dizzy) become(foe, 'idle');
 }
@@ -121,7 +127,7 @@ function lug({ top }: World, foe: Foe, away: number, weight: number, dt: number)
 
 /** A runner bolts along the road ahead of you, weaving, and looks back for you if you are slow. Out of breath at the end. */
 function run(world: World, foe: Foe, away: number, dt: number): void {
-  const way = RUNS.get(foe.id)!;
+  const way = foe.way!;
   if (foe.leg === 0) {
     pullTo(foe, foe.home.x + Math.sin(foe.since * 3) * 40, foe.home.y, 160, dt);
     if (away > FOES.runnerSees || world.top.down >= 0 || world.thrown >= 0) return;
@@ -198,7 +204,7 @@ const isShielded = (foe: Foe, x: number, y: number): boolean =>
   Math.abs(shortestTurn(foe.angle, Math.atan2(y - foe.y, x - foe.x))) < FOES.shieldHalf;
 
 /** Moves it on, and keeps it on the land. */
-function roll(world: World, foe: Foe, dt: number): void {
+export function roll(world: World, foe: Foe, dt: number): void {
   foe.x += foe.vx * dt;
   foe.y += foe.vy * dt;
   const over = outside(foe.x, foe.y) + foe.r;
@@ -236,7 +242,7 @@ function bowl(world: World): void {
       if (a.vx * nx + a.vy * ny <= 0) continue;
       a.x -= nx * over * 0.5;
       a.y -= ny * over * 0.5;
-      if (b.kind !== 'pod') {
+      if (!isRooted(b)) {
         b.x += nx * over * 0.5;
         b.y += ny * over * 0.5;
         b.vx += nx * speed * 0.7;
@@ -255,13 +261,13 @@ function bowl(world: World): void {
   }
 }
 
-function slow(foe: Foe, drag: number, dt: number): void {
+export function slow(foe: Foe, drag: number, dt: number): void {
   const left = Math.exp(-drag * dt);
   foe.vx *= left;
   foe.vy *= left;
 }
 
-function pullTo(foe: Foe, x: number, y: number, most: number, dt: number): void {
+export function pullTo(foe: Foe, x: number, y: number, most: number, dt: number): void {
   const [dx, dy] = [x - foe.x, y - foe.y];
   const away = Math.hypot(dx, dy) || 1;
   const want = Math.min(most, away * 3);
@@ -326,7 +332,7 @@ function touch(world: World, foe: Foe): void {
   const isBlocked = !isDash && isShielded(foe, top.x, top.y);
   top.vx += nx * throwApart;
   top.vy += ny * throwApart;
-  if (foe.kind !== 'pod') knock(world, foe, -nx, -ny, throwApart * (isBlocked ? 0.4 : 1), isDash);
+  if (!isRooted(foe)) knock(world, foe, -nx, -ny, throwApart * (isBlocked ? 0.4 : 1), isDash);
   tell(world, 'clash', foe.x + nx * foe.r, foe.y + ny * foe.r, {
     angle: Math.atan2(ny, nx),
     size: Math.min(1, throwApart / 900),
@@ -335,7 +341,7 @@ function touch(world: World, foe: Foe): void {
     hitFoe(world, foe, isDash ? FOES.dashHit : 1 + Math.round(top.spin));
   // Only a charge can hurt you. Anything else is a bump.
   else if (foe.mood === 'charging' && theirs > 200) hurtTop(world, foe.x, foe.y);
-  if (foe.kind !== 'pod' && !isBlocked) daze(foe);
+  if (!isRooted(foe) && !isBlocked) daze(foe);
 }
 
 /** Sends it flying. A dash finds the next one roughly behind it, the way you meant it. */
@@ -371,6 +377,10 @@ function passOn({ foes }: World, full: Foe, shot: Shot): void {
 /** One of your shots meets a thief. False if it flies on. */
 export function strikeFoe(world: World, foe: Foe, shot: Shot, damage: number): boolean {
   const isThrown = shot.kind === 'thrown';
+  if (foe.mood !== 'stuffed') {
+    const own = HERE.kinds?.[foe.kind]?.struck?.(world, foe, shot, damage);
+    if (own !== undefined) return own;
+  }
   if (foe.mood === 'stuffed') {
     if (isThrown) passOn(world, foe, shot);
     return false;
@@ -395,8 +405,10 @@ export function strikeFoe(world: World, foe: Foe, shot: Shot, damage: number): b
   const isOpen = foe.mood === 'dizzy' && !isThrown;
   if (isThrown) {
     // It bowls them over, shield and all.
-    daze(foe);
-    knock(world, foe, shot.vx, shot.vy, 420, false);
+    if (!isRooted(foe)) {
+      daze(foe);
+      knock(world, foe, shot.vx, shot.vy, 420, false);
+    }
   }
   hitFoe(world, foe, damage * (isOpen ? FOES.dizzyHit : 1));
   return true;
@@ -408,7 +420,7 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
   tell(world, 'foe-hit', foe.x, foe.y, { n: Math.max(0, foe.life) });
   if (foe.life > 0) return;
   // The courier and the runners are caches of colour. Their larger splash wakes both banks of the pass.
-  const isRunner = habitOf(foe) === 'run';
+  const isRunner = foe.does === 'run';
   const release = foe.id === COURIER || isRunner ? FOES.release * 1.45 : FOES.release;
   splash(world, foe.x, foe.y, release * (0.65 + 0.55 * foe.full));
   world.top.spin = Math.min(1, world.top.spin + 0.1);
@@ -454,7 +466,7 @@ function frighten({ foes }: World, burst: Foe): void {
     if (foe.mood === 'warning') become(foe, 'idle');
     foe.fright = FOES.fright;
     foe.rest = Math.max(foe.rest, FOES.fright);
-    if (foe.kind !== 'rival' || foe.id === COURIER) continue;
+    if (isRooted(foe) || foe.kind === 'bearer' || foe.id === COURIER) continue;
     foe.vx += (dx / away) * 300;
     foe.vy += (dy / away) * 300;
   }

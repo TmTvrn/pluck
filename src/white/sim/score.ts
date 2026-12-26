@@ -3,7 +3,7 @@
 // It listens to what happened and changes nothing in play, except that daring things keep the combo going too.
 import type { EventType, GameEvent, Score, World } from '../model/index.ts';
 import { HOLLOWS } from '../model/index.ts';
-import { DROP_TRAILS } from './drops.ts';
+import { dropTrails } from './drops.ts';
 import { addToChain, isTheirs, tell } from './shared.ts';
 import { MOVE, SCORE } from './tuning.ts';
 
@@ -147,7 +147,7 @@ export function tally(world: World): Tally {
   return { time: score.time, blades, trails: seen.size, hollows, best: score.best, bonus, total };
 }
 /** Trails there are, with the lap of honour in each hollow. */
-export const ALL_TRAILS = DROP_TRAILS + HOLLOWS.length;
+export const allTrails = (): number => dropTrails() + HOLLOWS.length;
 
 /** Which medal, counted from 0. */
 export const rankFor = (total: number): number => SCORE.ranks.filter(([, asks]) => total >= asks).length - 1;

@@ -2,28 +2,22 @@
 import * as THREE from 'three';
 import type { GameEvent, World } from '../model/index.ts';
 import { CameraRig } from './camera.ts';
-import { Critters } from './critters.ts';
 import { Drift } from './drift.ts';
 import { Drops } from './drops.ts';
 import { Coins } from './coins.ts';
 import { Effects } from './effects.ts';
-import { Foes } from './foes.ts';
 import { Ground, PaintTexture } from './ground.ts';
 import { Hero } from './hero.ts';
 import { FinalLens } from './lens/index.ts';
 import { Light } from './light.ts';
 import { TIME } from './materials.ts';
-import { Mounds } from './mounds.ts';
+import type { Scenery } from './scenery.ts';
+import { WHITE_SCENERY } from './scenery.ts';
 import type { Frame, Part } from './part.ts';
-import { Plants } from './plants.ts';
-import { Relics } from './relics.ts';
-import { Shield } from './shield.ts';
 import { Springs } from './springs.ts';
 import { Shots } from './shots.ts';
-import { Still } from './still.ts';
 import { Streams } from './streams.ts';
 import { Warnings } from './warnings.ts';
-import { Water } from './water.ts';
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -33,16 +27,7 @@ export class View {
   private readonly lens: FinalLens;
   private time = 0;
 
-  /** `creature` puts something else where the Still and its land's thieves would be. */
-  constructor(
-    canvas: HTMLCanvasElement,
-    world: World,
-    creature: (scene: THREE.Scene) => Part[] = (scene) => [
-      new Still(scene),
-      new Shield(scene),
-      new Foes(scene),
-    ],
-  ) {
+  constructor(canvas: HTMLCanvasElement, world: World, scenery: Scenery = WHITE_SCENERY) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
@@ -51,18 +36,13 @@ export class View {
     const { scene } = this;
     const paint = new PaintTexture(world);
     this.parts = [
-      new Light(scene, this.renderer),
+      new Light(scene, this.renderer, scenery.look),
       paint,
-      new Ground(scene, paint),
-      new Plants(scene, paint, world),
-      new Relics(scene, paint),
-      new Mounds(scene, paint),
-      new Water(scene, paint),
+      new Ground(scene, paint, scenery.look),
       new Drift(scene, paint),
       new Drops(scene),
       new Springs(scene),
-      ...creature(scene),
-      new Critters(scene),
+      ...scenery.parts(scene, paint, world),
       new Hero(scene),
       new Shots(scene),
       new Warnings(scene),

@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { patchShader } from '../../view/materials/index.ts';
 import type { World } from '../model/index.ts';
-import { BOUNDS, GROOVES, GROOVE_HALF, START, TINTS, heightAt, tintAt } from '../model/index.ts';
+import { BOUNDS, GROOVES, GROOVE_HALF, PLACE, START, TINTS, heightAt, tintAt } from '../model/index.ts';
+import type { Look } from './materials.ts';
 import { TIME, TINT_COLORS, TINT_VIAS, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
@@ -85,7 +86,7 @@ export class Ground implements Part {
   private readonly geometry: THREE.PlaneGeometry;
   private readonly ray = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, paint: PaintTexture) {
+  constructor(scene: THREE.Scene, paint: PaintTexture, look: Look) {
     const width = BOUNDS.x1 - BOUNDS.x0 + MARGIN * 2;
     const depth = BOUNDS.y1 - BOUNDS.y0 + MARGIN * 2;
     const geometry = new THREE.PlaneGeometry(
@@ -141,7 +142,7 @@ export class Ground implements Part {
     const uv = geometry.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) uv.setXY(i, place.getX(i) / 420, place.getZ(i) / 420);
 
-    const mesh = new THREE.Mesh(geometry, floorMaterial(paint));
+    const mesh = new THREE.Mesh(geometry, floorMaterial(paint, look));
     mesh.receiveShadow = true;
     scene.add(mesh);
   }
@@ -172,9 +173,12 @@ export class Ground implements Part {
   }
 }
 
-function floorMaterial(paint: PaintTexture): THREE.Material {
+function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
+  // Where a land begins red, its shore is a deep pool of ruby glaze.
+  const isRuby = tintAt(START.x, START.y) < 0.5;
+  const { old } = PLACE;
   const grooveVecs = GROOVES.map((g) => new THREE.Vector3(g.x, g.y, g.r));
-  return patchShader(porcelain(), {
+  return patchShader(porcelain(look.clay), {
     name: 'white-ground',
     uniforms: {
       ...paint.uniforms,
@@ -182,6 +186,8 @@ function floorMaterial(paint: PaintTexture): THREE.Material {
       uVias: { value: TINT_VIAS.map((via) => new THREE.Color(via)) },
       uTints: { value: TINTS.map((tint) => new THREE.Color(TINT_COLORS[tint])) },
       uGrooves: { value: grooveVecs },
+      uWash: { value: new THREE.Color(look.pattern?.wash ?? '#000') },
+      uLine: { value: new THREE.Color(look.pattern?.line ?? '#000') },
     },
     vertex: {
       after: {
@@ -205,6 +211,7 @@ varying float vTint;
 varying vec2 vBaseGrad;
 varying vec3 vPlace;
 uniform float uTime;
+uniform vec3 uWash, uLine;
 uniform vec3 uTints[5];
 uniform vec3 uVias[4];
 uniform vec3 uGrooves[${GROOVES.length}];
@@ -219,35 +226,7 @@ float gGroove;
 vec2 gGrad;
 vec2 gRise;
 vec3 gTint;
-/* Painted under the glaze round the Still, as on old china: a flower, and a wreath between the grooves. Wash and line. */
-vec2 leafAt(float turn, float count, float r, float from, float to, float wide) {
-  float along = (r - from) / (to - from);
-  if (along <= 0. || along >= 1.) return vec2(0.);
-  float across = abs(fract(turn * count) - .5) / count * 6.2831853 * r;
-  float reach = wide * pow(sin(3.14159 * pow(along, .8)), .75);
-  float soft = max(fwidth(r), .8) * 1.2;
-  float off = reach - across;
-  float inside = smoothstep(-soft, soft, off);
-  float line = 1. - smoothstep(2.2, 2.2 + soft, abs(off));
-  float spine = (1. - smoothstep(1.2, 1.2 + soft, across)) * smoothstep(.06, .2, along) * (1. - smoothstep(.55, .8, along));
-  return vec2(inside * (.35 + .65 * along), max(line, spine * .8) * smoothstep(0., .05, along));
-}
-vec2 chinaAt(vec2 p) {
-  float r = length(p);
-  if (r > 860.) return vec2(0.);
-  float turn = atan(p.y, p.x) / 6.2831853 + .5;
-  vec2 front = leafAt(turn, 12., r, 120., 432., 60.);
-  vec2 back = leafAt(turn + 1. / 24., 12., r, 250., 446., 44.);
-  vec2 all = mix(back, vec2(0.), smoothstep(.0, .3, front.x));
-  all = max(all, front);
-  // The wreath: leaves in pairs, leaning the way round.
-  float lean = turn + (r - 585.) * .00022;
-  all = max(all, leafAt(lean, 48., r, 552., 622., 15.) * vec2(1.5, 1.));
-  all = max(all, leafAt(turn + 1. / 72., 36., r, 726., 800., 22.) * vec2(1.2, 1.));
-  float soft = max(fwidth(r), .8) * 1.2;
-  all.y = max(all.y, 1. - smoothstep(1.6, 1.6 + soft, abs(r - 820.)));
-  return min(all, vec2(1.));
-}
+${look.pattern?.glsl ?? 'vec2 patternAt(vec2 p) { return vec2(0.); }'}
 vec2 grooveEval(vec2 p, out float inGroove) {
   vec2 grad = vec2(0.0);
   inGroove = 0.0;
@@ -277,9 +256,9 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   float ragged = noise(vPlace.xz * .024 + warp * 1.4) * .62 + noise(vPlace.xz * .085) * .38;
   // A translucent band of pigment under a smooth, hot meniscus.
   float wet = raw + (ragged - .5) * .07;
-  float shore = smoothstep(${(START.y - 460).toFixed(1)}, ${(START.y - 240).toFixed(1)}, vPlace.z);
+  float shore = ${isRuby ? `smoothstep(${(START.y - 460).toFixed(1)}, ${(START.y - 240).toFixed(1)}, vPlace.z)` : '0.'};
   // So does the old shore, where the title is.
-  shore = max(shore, smoothstep(1870., 2090., vPlace.z) * (1. - smoothstep(2700., 2900., vPlace.z)));
+  ${old ? `shore = max(shore, smoothstep(${(old.y - 410).toFixed(1)}, ${(old.y - 190).toFixed(1)}, vPlace.z) * (1. - smoothstep(${(old.y + 420).toFixed(1)}, ${(old.y + 620).toFixed(1)}, vPlace.z)));` : ''}
   // The shore starts with a generous soft falloff. Concentrate that gradient
   // in a narrow rim here, leaving the steeper edges of earned pools untouched.
   gColour = smoothstep(.22 + .05 * shore, .46 - .06 * shore, wet);
@@ -291,10 +270,10 @@ vec2 grooveEval(vec2 p, out float inGroove) {
 
   gGrad = grooveEval(vPlace.xz, gGroove);
 
-  vec2 china = chinaAt(vPlace.xz) * (1. - gColour);
+  vec2 china = patternAt(vPlace.xz) * (1. - gColour);
   float brush = .75 + .5 * ragged;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .52, .92), china.x * .42 * brush);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .22, .72), china.y * .5 * brush);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uWash, china.x * .42 * brush);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uLine, china.y * .5 * brush);
 
   int low = int(clamp(floor(vTint), 0., 3.));
   float share = smoothstep(.12, .88, vTint - float(low));

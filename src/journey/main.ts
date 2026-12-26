@@ -1,17 +1,24 @@
-// The first land, by itself: open white.html.
-//   ?qa=1  nothing moves by itself; window.__white moves it, for tests and pictures.
-import { Sound } from './audio/index.ts';
-import { SLOWEST, SLOWS, STOPS, pulseRumble } from './feel.ts';
-import type { Intent, World } from './model/index.ts';
-import { NO_INTENT } from './model/index.ts';
-import { Game, TICK } from './sim/index.ts';
-import { COUNTED, Hands, Words, placeFor, preferences } from './ui/index.ts';
-import { View } from './view/index.ts';
+// The whole journey, land after land: open white.html.
+//   ?land=garden  begins in that land
+//   ?qa=1         nothing moves by itself; window.__white moves it, for tests and pictures.
+import { Sound } from '../white/audio/index.ts';
+import { SLOWEST, SLOWS, STOPS, pulseRumble } from '../white/index.ts';
+import type { Intent, World } from '../white/model/index.ts';
+import { NO_INTENT } from '../white/model/index.ts';
+import { Game, TICK } from '../white/sim/index.ts';
+import { COUNTED, Hands, Words, placeFor, preferences, save, saved } from '../white/ui/index.ts';
+import { View } from '../white/view/index.ts';
+import { PLACES } from './places.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
-let game = new Game();
-let view = new View(canvas, game.world);
+const asked = new URLSearchParams(location.search);
+const indexOf = (id: string | null): number => PLACES.findIndex(({ country }) => country.land.id === id);
+/** Which land you are in, and the furthest you have come. */
+let here = Math.max(0, indexOf(asked.get('land') ?? saved('reached')));
+let game = new Game(undefined, PLACES[here]!.country);
+let view = new View(canvas, game.world, PLACES[here]!.scenery(game));
 const words = new Words(document.querySelector('#ui')!);
+words.next = PLACES[here + 1]?.country.land.name;
 const sound = new Sound();
 const hands = new Hands();
 let unspent = 0;
@@ -46,9 +53,20 @@ function advance(dt: number, intent: Intent, isDrawn = true): void {
   words.update(game.world, events, placeFor(view.rig.lens));
 }
 
-/** A fresh land, and straight to the shore: no title, no loading. */
+/** On to the next land: flung there from the middle of this one. */
+function travel(): void {
+  const next = PLACES[here + 1];
+  if (!next) return again();
+  here++;
+  save('reached', next.country.land.id);
+  renew(new Game(undefined, next.country));
+  game.launch();
+  hands.release();
+}
+
+/** The same land fresh, and straight to the shore: no title, no loading. */
 function again(): void {
-  renew(new Game());
+  renew(new Game(undefined, PLACES[here]!.country));
   game.again();
   hands.release();
 }
@@ -56,8 +74,9 @@ function again(): void {
 function renew(next: Game): void {
   view.renderer.dispose();
   game = next;
-  view = new View(canvas, game.world);
+  view = new View(canvas, game.world, PLACES[here]!.scenery(game));
   words.again();
+  words.next = PLACES[here + 1]?.country.land.name;
   unspent = stopped = slowed = 0;
 }
 
@@ -66,7 +85,7 @@ hands.onPress = () => {
   if (settings.panel.open) return;
   const { phase, phaseTime } = game.world;
   if (phase === 'title') game.launch();
-  else if (phase === 'won' && phaseTime > COUNTED) again();
+  else if (phase === 'won' && phaseTime > COUNTED) travel();
 };
 hands.onPad = (button) => {
   if (settings.panel.open) settings.steer(button);
@@ -75,7 +94,7 @@ hands.onPad = (button) => {
 };
 hands.onKey = (code) => {
   if (code === 'KeyM') settings.mute();
-  if (code === 'KeyR' && game.world.phase === 'won') hands.onPress();
+  if (code === 'KeyR' && game.world.phase === 'won') again();
   if (code === 'KeyP' || code === 'Escape') settings.toggle();
 };
 addEventListener('resize', () => {
@@ -83,7 +102,7 @@ addEventListener('resize', () => {
   view.draw();
 });
 
-if (new URLSearchParams(location.search).get('qa') === '1') installHook();
+if (asked.get('qa') === '1') installHook();
 else {
   let last = performance.now();
   const frame = (now: number): void => {
@@ -101,8 +120,10 @@ declare global {
   interface Window {
     __white?: {
       readonly world: World;
+      readonly game: Game;
       readonly view: View;
-      start(seed?: number): void;
+      start(seed?: number, land?: string): void;
+      travel(): void;
       launch(): void;
       again(): void;
       step(seconds: number, player?: Player, isDrawn?: boolean): void;
@@ -117,11 +138,16 @@ function installHook(): void {
     get world() {
       return game.world;
     },
+    get game() {
+      return game;
+    },
     get view() {
       return view;
     },
-    start(seed) {
-      renew(new Game(seed));
+    travel,
+    start(seed, land) {
+      if (land) here = indexOf(land);
+      renew(new Game(seed, PLACES[here]!.country));
       game.start();
     },
     launch: () => game.launch(),

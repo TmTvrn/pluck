@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameEvent, Intent } from '../../src/white/model/index.ts';
 import { GROOVES, HOLLOWS, NO_INTENT, outside } from '../../src/white/model/index.ts';
-import { DROP_TRAILS, Game, HOLLOW, TICK, paintAt } from '../../src/white/sim/index.ts';
+import { dropTrails, Game, HOLLOW, TICK, paintAt } from '../../src/white/sim/index.ts';
 
 function start(): { game: Game; events: GameEvent[]; run: (s: number, i?: Partial<Intent>) => void } {
   const game = new Game();
@@ -43,7 +43,7 @@ for (const [which, hollow] of HOLLOWS.entries())
     assert.ok(!events.some(({ type }) => type === 'hollow'), 'one of them still stands');
     clear(all, which);
     world.top.blades[2] = false;
-    const drops = world.drops.filter(({ trail }) => trail === DROP_TRAILS + which);
+    const drops = world.drops.filter(({ trail }) => trail === dropTrails() + which);
     assert.equal(events.filter(({ type }) => type === 'hollow').length, 1);
     assert.equal(drops.length, HOLLOW.lap);
     for (const { x, y } of drops) assert.ok(outside(x, y) < -30, `a drop out of reach at ${x}, ${y}`);

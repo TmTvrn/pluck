@@ -1,36 +1,42 @@
 // The sun, the sky and the air: low warm sun, cool lilac shade, long sculptural shadows and a pearly studio glaze.
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
+import type { Look } from './materials.ts';
 import { SUN_DIR, TIME } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
-/** Low raking sun (~25 deg elevation) so white-on-white ridges, grooves and rings cast long sculptural shadows. */
-const TOWARD_SUN = new THREE.Vector3(-640, 405, -640).normalize();
 const TOWARD_RIM = new THREE.Vector3(640, 260, 560).normalize();
-
-const AIR_BLANK = new THREE.Color('#e6e4f5');
-const AIR_AWAKE = new THREE.Color('#f3e7e0');
-/** Low over the hills, where the sun has just been. Seen when the camera looks level: the title and the flight. */
-const HORIZON = new THREE.Color('#ffc9a3');
-const BOUNCE_BLANK = new THREE.Color('#9c96c2');
-const BOUNCE_AWAKE = new THREE.Color('#c8bdd4');
 
 /** Sub-parts smaller than this (eyes, gems, thin ears) never cast a readable shadow, so skip them in the shadow pass. */
 const MIN_SHADOW_RADIUS = 9;
 
 export class Light implements Part {
-  private readonly sun = new THREE.DirectionalLight('#ffe9c8', 2.06);
+  /** Low and raking, so that ridges, grooves and rings cast long sculptural shadows. */
+  private readonly towardSun: THREE.Vector3;
+  private readonly air: readonly THREE.Color[];
+  private readonly bounce: readonly THREE.Color[];
+  /** Low over the hills, where the sun has just been. Seen when the camera looks level: the title and the flight. */
+  private readonly horizon: THREE.Color;
+  private readonly look: Look;
+  private readonly sun: THREE.DirectionalLight;
   private readonly rim = new THREE.DirectionalLight('#fff2e0', 0.24);
-  private readonly sky = new THREE.HemisphereLight('#cdd1ff', '#a29ac6', 0.46);
+  private readonly sky: THREE.HemisphereLight;
   private readonly scene: THREE.Scene;
   private readonly dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly checked = new WeakSet<THREE.Object3D>();
 
   private readonly looking = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, look: Look) {
     this.scene = scene;
-    SUN_DIR.value.copy(TOWARD_SUN);
+    this.look = look;
+    this.towardSun = new THREE.Vector3(...look.sunFrom).normalize();
+    this.air = look.air.map((color) => new THREE.Color(color));
+    this.bounce = look.bounce.map((color) => new THREE.Color(color));
+    this.horizon = new THREE.Color(look.horizon);
+    this.sun = new THREE.DirectionalLight(look.sun, look.sunStrength);
+    this.sky = new THREE.HemisphereLight(look.sky, look.bounce[0], look.skyStrength);
+    SUN_DIR.value.copy(this.towardSun);
     const { sun, rim } = this;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -44,10 +50,10 @@ export class Light implements Part {
     rim.position.copy(TOWARD_RIM).multiplyScalar(1800);
     scene.add(sun, sun.target, rim, rim.target, this.sky);
 
-    scene.background = AIR_BLANK.clone();
+    scene.background = this.air[0]!.clone();
     // Keep fog well beyond the play bowl so colours in the upper half of the screen never wash pale.
-    scene.fog = new THREE.Fog(AIR_BLANK, 2200, 4900);
-    this.dome = skyDome();
+    scene.fog = new THREE.Fog(this.air[0]!, 2200, 4900);
+    this.dome = skyDome(look, this.towardSun);
     scene.add(this.dome);
     scene.environment = studio(renderer);
     scene.environmentIntensity = 0.49;
@@ -69,19 +75,19 @@ export class Light implements Part {
     const tx = Math.round(focus.x / texel) * texel;
     const tz = Math.round((focus.y - 120) / texel) * texel;
     this.sun.target.position.set(tx, 0, tz);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(TOWARD_SUN, 2400);
-    this.sun.intensity = 2.06 + share * 0.14;
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.towardSun, 2400);
+    this.sun.intensity = this.look.sunStrength + share * 0.14;
 
     this.rim.target.position.copy(this.sun.target.position);
     this.rim.position.copy(this.sun.target.position).addScaledVector(TOWARD_RIM, 1800);
 
     // The air and bounce warm gently as colour returns, staying airy and never turning flat pink.
     const air = this.scene.background as THREE.Color;
-    air.copy(AIR_BLANK).lerp(AIR_AWAKE, share * 0.6);
+    air.copy(this.air[0]!).lerp(this.air[1]!, share * 0.6);
     const fog = this.scene.fog as THREE.Fog;
     const look = lens.getWorldDirection(this.looking).y;
     const level = clamp((look + 0.62) / 0.5, 0, 1);
-    fog.color.copy(air).lerp(HORIZON, 0.5 * level);
+    fog.color.copy(air).lerp(this.horizon, 0.5 * level);
     this.dome.position.copy(lens.position);
     this.dome.visible = level > 0;
     const { uAir, uLevel } = this.dome.material.uniforms;
@@ -96,7 +102,7 @@ export class Light implements Part {
             2200,
             Math.hypot(lens.position.x - focus.x, lens.position.y, lens.position.z - focus.y) - 150,
           );
-    this.sky.groundColor.copy(BOUNCE_BLANK).lerp(BOUNCE_AWAKE, share * 0.55);
+    this.sky.groundColor.copy(this.bounce[0]!).lerp(this.bounce[1]!, share * 0.55);
     this.scene.environmentIntensity = 0.49 + share * 0.06;
   }
 
@@ -120,7 +126,10 @@ export class Light implements Part {
 }
 
 /** Peach along the hills, rising through rose to a clear lilac blue, with long soft clouds lit from below. */
-function skyDome(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+function skyDome(
+  look: Look,
+  towardSun: THREE.Vector3,
+): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -130,10 +139,10 @@ function skyDome(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
       uTime: TIME,
       uAir: { value: new THREE.Color() },
       uLevel: { value: 0 },
-      uSun: { value: TOWARD_SUN },
-      uHorizon: { value: HORIZON },
-      uHigh: { value: new THREE.Color('#a9b4f2') },
-      uRose: { value: new THREE.Color('#f6b9cf') },
+      uSun: { value: towardSun },
+      uHorizon: { value: new THREE.Color(look.horizon) },
+      uHigh: { value: new THREE.Color(look.high) },
+      uRose: { value: new THREE.Color(look.rose) },
     },
     vertexShader: `
 varying vec3 vWay;

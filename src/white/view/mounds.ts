@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import { LAND, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
+import { LAND, TINTS, heightAt, outside, perLand, tintAt } from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { TIME, TINT_COLORS, porcelain } from './materials.ts';
@@ -20,25 +20,25 @@ interface Family {
   many: number;
 }
 /** Behind every hollow the big ones crowd together, and smaller ones look over its sides. */
-const HOLLOWS: readonly (readonly Family[])[] = LAND.filter(
-  ({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380,
-).map(({ ax, ay, r }) => {
-  const big = clamp(r / 840, 0.55, 1);
-  return [
-    { at: -0.73, far: 450, tall: 330, many: 10 },
-    { at: -1.32, far: 490, tall: 300, many: 8 },
-    { at: -2.41, far: 450, tall: 310, many: 9 },
-    { at: -1.87, far: 520, tall: 330, many: 8 },
-    { at: -0.14, far: 560, tall: 230, many: 7 },
-    { at: 3.1, far: 560, tall: 210, many: 7 },
-  ].map(({ at, far, tall, many }) => ({
-    x: ax + Math.cos(at) * (r + far * big),
-    y: ay + Math.sin(at) * (r + far * big),
-    spread: 290 * big,
-    tall: tall * big,
-    many: Math.round(many * big),
-  }));
-});
+const familiesHere = perLand<readonly (readonly Family[])[]>(() =>
+  LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380).map(({ ax, ay, r }) => {
+    const big = clamp(r / 840, 0.55, 1);
+    return [
+      { at: -0.73, far: 450, tall: 330, many: 10 },
+      { at: -1.32, far: 490, tall: 300, many: 8 },
+      { at: -2.41, far: 450, tall: 310, many: 9 },
+      { at: -1.87, far: 520, tall: 330, many: 8 },
+      { at: -0.14, far: 560, tall: 230, many: 7 },
+      { at: 3.1, far: 560, tall: 210, many: 7 },
+    ].map(({ at, far, tall, many }) => ({
+      x: ax + Math.cos(at) * (r + far * big),
+      y: ay + Math.sin(at) * (r + far * big),
+      spread: 290 * big,
+      tall: tall * big,
+      many: Math.round(many * big),
+    }));
+  }),
+);
 
 export class Mounds implements Part {
   private readonly calm = { value: 0 };
@@ -46,7 +46,7 @@ export class Mounds implements Part {
   constructor(scene: THREE.Scene, paint: PaintTexture) {
     const [shape, moss] = [dome(), mossy(paint, this.calm)];
     const random = seededRandom(77);
-    for (const families of HOLLOWS) scene.add(raise(shape, moss, families, random));
+    for (const families of familiesHere()) scene.add(raise(shape, moss, families, random));
   }
 
   update({ calm }: Frame): void {

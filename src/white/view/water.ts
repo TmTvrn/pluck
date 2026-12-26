@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import { LAND, heightAt, outside } from '../model/index.ts';
+import { LAND, heightAt, outside, perLand } from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { TIME, porcelain } from './materials.ts';
@@ -26,40 +26,43 @@ const STEP_EVERY = 5;
 /** Where brooks are tried round a hollow, as angles, best first. Those behind the play face the picture. */
 const TRY = [-1.12, -2.2, -0.42, -2.75, -1.62, 0.12, 3.05, -0.05, 2.8, -2.45];
 
-const BROOKS: readonly (readonly Brook[])[] = LAND.filter(
-  ({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380,
-).map(({ ax, ay, r }, hollow) => {
-  const random = seededRandom(300 + hollow);
-  const brooks: Brook[] = [];
-  for (const angle of TRY) {
-    if (brooks.length === 3) break;
-    const [sway, turn] = [40 + random() * 34, random() * TAU];
-    const path = Array.from({ length: 27 }, (_, i) => {
-      const share = i / 26;
-      const out = 415 - 274 * share;
-      const aside = Math.sin(share * 5.5 + turn) * sway * Math.min(1, (1 - share) * 2 + 0.25);
-      return {
-        x: ax + Math.cos(angle) * (r + out) - Math.sin(angle) * aside,
-        y: ay + Math.sin(angle) * (r + out) + Math.cos(angle) * aside,
-      };
-    });
-    const isDown = path.every(({ x, y }, i) => outside(x, y) > (i === 26 ? POOL * 2.25 : HALF + 50));
-    if (!isDown) continue;
-    brooks.push({ path, floor: { x: ax + Math.cos(angle) * (r - 70), y: ay + Math.sin(angle) * (r - 70) } });
-  }
-  return brooks;
-});
+const brooksHere = perLand<readonly (readonly Brook[])[]>(() =>
+  LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380).map(({ ax, ay, r }, hollow) => {
+    const random = seededRandom(300 + hollow);
+    const brooks: Brook[] = [];
+    for (const angle of TRY) {
+      if (brooks.length === 3) break;
+      const [sway, turn] = [40 + random() * 34, random() * TAU];
+      const path = Array.from({ length: 27 }, (_, i) => {
+        const share = i / 26;
+        const out = 415 - 274 * share;
+        const aside = Math.sin(share * 5.5 + turn) * sway * Math.min(1, (1 - share) * 2 + 0.25);
+        return {
+          x: ax + Math.cos(angle) * (r + out) - Math.sin(angle) * aside,
+          y: ay + Math.sin(angle) * (r + out) + Math.cos(angle) * aside,
+        };
+      });
+      const isDown = path.every(({ x, y }, i) => outside(x, y) > (i === 26 ? POOL * 2.25 : HALF + 50));
+      if (!isDown) continue;
+      brooks.push({
+        path,
+        floor: { x: ax + Math.cos(angle) * (r - 70), y: ay + Math.sin(angle) * (r - 70) },
+      });
+    }
+    return brooks;
+  }),
+);
 
 /** Whether something standing here would stand in a brook. */
 export const isInBrook = (x: number, y: number, room: number): boolean =>
-  BROOKS.some((brooks) =>
+  brooksHere().some((brooks) =>
     brooks.some(({ path }) => path.some((spot) => Math.hypot(spot.x - x, spot.y - y) < HALF + 14 + room)),
   );
 
 export class Water implements Part {
   constructor(scene: THREE.Scene, paint: PaintTexture) {
     const material = wet(paint);
-    for (const brooks of BROOKS) {
+    for (const brooks of brooksHere()) {
       if (!brooks.length) continue;
       const mesh = new THREE.Mesh(build(brooks), material);
       mesh.receiveShadow = true;

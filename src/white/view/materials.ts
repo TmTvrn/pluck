@@ -15,6 +15,40 @@ export const TINT_COLORS: Record<Tint, string> = {
 /** What lies halfway from each colour to the next. Mixed straight, gold and green make mud; this way they pass through lime. */
 export const TINT_VIAS: readonly string[] = ['#ff6212', '#a3c916', '#00bdb4', '#5a4ff2'];
 export const PORCELAIN = '#f5f0e7';
+
+/** What makes a land look like itself from afar: its bare clay, its sun and its air. */
+export interface Look {
+  /** The bare floor and banks. */
+  clay: string;
+  /** Where the sun stands, seen from the ground. Not longer than it needs to be: only the direction counts. */
+  sunFrom: readonly [number, number, number];
+  sun: string;
+  sunStrength: number;
+  /** Light from above and thrown back from below, blank and awake. */
+  sky: string;
+  skyStrength: number;
+  bounce: readonly [string, string];
+  /** The air far off, blank and awake; then the sky from the hills up. */
+  air: readonly [string, string];
+  horizon: string;
+  rose: string;
+  high: string;
+  /** Painted under the glaze of the bare floor: GLSL for `vec2 patternAt(vec2 p)`, wash and line, and their colours. */
+  pattern?: { glsl: string; wash: string; line: string };
+}
+export const WHITE_LOOK: Look = {
+  clay: PORCELAIN,
+  sunFrom: [-640, 405, -640],
+  sun: '#ffe9c8',
+  sunStrength: 2.06,
+  sky: '#cdd1ff',
+  skyStrength: 0.46,
+  bounce: ['#9c96c2', '#c8bdd4'],
+  air: ['#e6e4f5', '#f3e7e0'],
+  horizon: '#ffc9a3',
+  rose: '#f6b9cf',
+  high: '#a9b4f2',
+};
 export const MINT = '#1ec492';
 export const INK = '#241638';
 

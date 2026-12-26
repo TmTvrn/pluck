@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import type { Intent } from '../../src/white/model/index.ts';
 import { NO_INTENT } from '../../src/white/model/index.ts';
 import { TICK } from '../../src/white/sim/index.ts';
-import { BUD, BudGame, isShut, middleOf, petalOver } from '../../src/bud/sim/index.ts';
+import { BUD, isShut, middleOf, petalOver } from '../../src/bud/sim/index.ts';
+import type { BudGame } from './support.ts';
+import { budGame } from './support.ts';
 import { play } from './bot.ts';
 
 type Hands = (game: BudGame) => Partial<Intent>;
@@ -18,7 +20,7 @@ function run(game: BudGame, seconds: number, hands: Hands = still, until?: () =>
 
 /** Awake, with you parked out of reach. */
 function awake(): BudGame {
-  const game = new BudGame();
+  const game = budGame();
   game.start();
   Object.assign(game.world.top, { x: 0, y: 590 });
   run(game, 0.05);
@@ -147,7 +149,7 @@ test('Inside the bowl you can always get away, whatever you push', () => {
 
 test('An honest bot frees it, with a flower that is one petal ring larger after each wound', () => {
   for (const seed of [1, 2, 3, 4]) {
-    const game = new BudGame(seed);
+    const game = budGame(seed);
     game.start();
     const most = [0, 0, 0];
     run(
@@ -170,7 +172,7 @@ test('An honest bot frees it, with a flower that is one petal ring larger after 
 });
 
 test('The same hands give the same fight', () => {
-  const [a, b] = [new BudGame(9), new BudGame(9)];
+  const [a, b] = [budGame(9), budGame(9)];
   for (const game of [a, b]) {
     game.start();
     run(game, 14, (g) => play(g));

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
-import { BOUNDS, GROOVES, LAND, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
+import { BOUNDS, GROOVES, LAND, TINTS, heightAt, outside, perLand, tintAt } from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { TIME, TINT_COLORS, awake, broken, porcelain } from './materials.ts';
@@ -21,13 +21,16 @@ interface Circle {
   left: number;
 }
 /** One stood round every hollow of the land, wherever those are. The greatest still stands: one bold wall round the Still. */
-const HOLLOWS = LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380);
-const GREATEST = Math.max(...HOLLOWS.map(({ r }) => r));
-const CIRCLES: readonly Circle[] = HOLLOWS.flatMap(({ ax: x, ay: y, r }): Circle[] =>
-  r === GREATEST
-    ? [{ x, y, r: r + 170, tall: 138, thick: 150, left: 1 }]
-    : [{ x, y, r: r + 130, tall: 84, thick: 66, left: 0.72 }],
-);
+const circlesHere = perLand(() => {
+  const middles = LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380);
+  const greatest = Math.max(...middles.map(({ r }) => r));
+  const all = middles.map(({ ax: x, ay: y, r }): Circle =>
+    r === greatest
+      ? { x, y, r: r + 170, tall: 138, thick: 150, left: 1 }
+      : { x, y, r: r + 130, tall: 84, thick: 66, left: 0.72 },
+  );
+  return { greatest, all };
+});
 /** Nearer than this to the floor and it could be taken for part of the game. */
 const CLEAR = 46;
 /** For each stretch of land this deep, so that whatever is out of the picture costs nothing. */
@@ -78,7 +81,7 @@ export class Relics implements Part {
     const random = seededRandom(41);
     const breaks: Break[] = [];
     const [glazed, snapped] = [wakes(porcelain('#f7f1e6'), paint, true), wakes(broken(), paint, false)];
-    for (const circle of CIRCLES)
+    for (const circle of circlesHere().all)
       for (const mesh of buildStones(circle, glazed, snapped, random, breaks)) scene.add(mesh);
     const [shape, gem] = [crystalGeometry(), crystalMaterial(paint)];
     for (let from = BOUNDS.y0 - 200; from < BOUNDS.y1 + 200; from += DEEP)
@@ -93,7 +96,8 @@ export const isInTitle = (x: number, y: number): boolean =>
   y > 250 && y < 2100 && Math.abs(x + y * 0.086) < 210;
 
 /** Round the Still only its own wall stands: many small things behind a fight are noise. */
-const isAtStill = (x: number, y: number): boolean => Math.hypot(x, y) < GREATEST + 520 && y < 420;
+const isAtStill = (x: number, y: number): boolean =>
+  Math.hypot(x, y) < circlesHere().greatest + 520 && y < 420;
 
 /** Toward the player the picture stays open: nothing stands where it would hide the floor behind it. */
 const isInFront = (x: number, y: number): boolean =>
@@ -123,7 +127,7 @@ function buildStones(
       });
       const isClear = points.every(({ x, y }) => outside(x, y) > CLEAR + circle.thick / 2);
       // Where another hollow's circle already stands, this one never was.
-      const isAlone = CIRCLES.every(
+      const isAlone = circlesHere().all.every(
         (other) =>
           (other.x === circle.x && other.y === circle.y) ||
           points.every(({ x, y }) => Math.hypot(x - other.x, y - other.y) > other.r + 90),

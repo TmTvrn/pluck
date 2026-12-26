@@ -2,7 +2,18 @@
 import { clamp } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Paint, World } from '../model/index.ts';
-import { BOUNDS, GROOVES, GROOVE_HALF, LAKE, START, outside, tintAt } from '../model/index.ts';
+import {
+  BOUNDS,
+  GROOVES,
+  GROOVE_HALF,
+  HOLLOWS,
+  LAKE,
+  PLACE,
+  START,
+  outside,
+  perLand,
+  tintAt,
+} from '../model/index.ts';
 import { tell } from './shared.ts';
 import { BOSS, FOES, MOVE } from './tuning.ts';
 
@@ -12,16 +23,17 @@ const BANK = 420;
 /** Seconds for the last wave of colour to cross the land. */
 const FLOOD = 5;
 
-let floor: Float32Array | undefined;
-/** 1 for squares you can stand on, which are the ones that count. */
-function floorSquares(columns: number, rows: number): Float32Array {
-  floor ??= Float32Array.from({ length: columns * rows }, (_, i) => {
+/** 1 for squares you can stand on, which are the ones that count, and how many there are. */
+const floorHere = perLand(() => {
+  const columns = Math.round((BOUNDS.x1 - BOUNDS.x0) / CELL);
+  const rows = Math.round((BOUNDS.y1 - BOUNDS.y0) / CELL);
+  const squares = Float32Array.from({ length: columns * rows }, (_, i) => {
     const x = BOUNDS.x0 + ((i % columns) + 0.5) * CELL;
     const y = BOUNDS.y0 + (Math.floor(i / columns) + 0.5) * CELL;
     return outside(x, y) < -20 ? 1 : 0;
   });
-  return floor;
-}
+  return { squares, count: squares.reduce((sum, square) => sum + square, 0) };
+});
 
 export function makePaint(): Paint {
   const columns = Math.round((BOUNDS.x1 - BOUNDS.x0) / CELL);
@@ -39,7 +51,7 @@ export function paintAt(paint: Paint, x: number, y: number): number {
 /** Adds `strength` of colour in a soft circle, or takes it away if below 0. Leaves alone what is nearer than `inner`. */
 export function spread(world: World, x: number, y: number, r: number, strength: number, inner = 0): void {
   const { paint } = world;
-  const squares = floorSquares(paint.columns, paint.rows);
+  const { squares, count } = floorHere();
   const column0 = Math.max(0, Math.floor((x - r - BOUNDS.x0) / CELL));
   const column1 = Math.min(paint.columns - 1, Math.ceil((x + r - BOUNDS.x0) / CELL));
   const row0 = Math.max(0, Math.floor((y - r - BOUNDS.y0) / CELL));
@@ -59,15 +71,13 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
       gained += (after - before) * squares[i]!;
     }
   if (!gained) return;
-  floorCount ??= squares.reduce((sum, square) => sum + square, 0);
-  paint.share = clamp(paint.share + gained / floorCount, 0, 1);
+  paint.share = clamp(paint.share + gained / count, 0, 1);
   paint.version++;
   const tenths = Math.floor(paint.share * 10 + 1e-6);
   if (tenths <= paint.best) return;
   paint.best = tenths;
   tell(world, 'milestone', x, y, { n: tenths });
 }
-let floorCount: number | undefined;
 
 /** Colour bursting back out: flows a short arc along any groove it touches, like liquid glaze. */
 export function splash(world: World, x: number, y: number, r: number, tint?: number): void {
@@ -114,8 +124,8 @@ export function updatePaint(world: World, dt: number): void {
 function blessTop(world: World, dt: number): void {
   const { top, paint } = world;
   if (world.phase !== 'play' || top.down >= 0) return;
-  // Whirling around Poppy Cup winds the flower. Across Fern Lake a fast top skates farther.
-  if (top.groove >= 0 && GROOVES[top.groove]!.y === 7410) top.spin = Math.min(1, top.spin + 0.48 * dt);
+  // Whirling round the first hollow winds you faster. Across water a fast top skates farther.
+  if (top.groove >= 0 && top.groove === HOLLOWS[0]?.groove) top.spin = Math.min(1, top.spin + 0.48 * dt);
   if (Math.hypot(top.x - LAKE.x, top.y - LAKE.y) < LAKE.r) {
     const speed = Math.hypot(top.vx, top.vy);
     if (speed > MOVE.cruise * 0.8 && speed < MOVE.most) {
@@ -177,9 +187,9 @@ function hasColour(paint: Paint, { x, y }: Vec): boolean {
 /** What is left when you arrive: the shore, a pool round each thief that it is still drinking, and the Still's own bowl. */
 export function leaveSome(world: World): void {
   spread(world, START.x, START.y, 400, 1);
-  // The new hollows are almost drained already. Leave a glint at every thief.
-  for (const { x, y } of world.foes) spread(world, x, y, y > 2400 ? 100 : FOES.drinks - 70, 0.8);
-  spread(world, -200, 2280, 400, 1);
+  // The hollows are almost drained already. Leave a glint at every thief.
+  for (const { x, y } of world.foes) spread(world, x, y, y > PLACE.wilds ? 100 : FOES.drinks - 70, 0.8);
+  if (PLACE.old) spread(world, PLACE.old.x, PLACE.old.y, PLACE.old.r, 1);
   spread(world, world.boss.x, world.boss.y, 860, 1);
   world.paint.best = Math.floor(world.paint.share * 10);
   world.events.length = 0;

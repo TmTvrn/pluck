@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BudGame } from '../../src/bud/sim/index.ts';
+import { budGame } from './support.ts';
 import type { GameEvent } from '../../src/white/model/index.ts';
 import { NO_INTENT } from '../../src/white/model/index.ts';
 import { TICK } from '../../src/white/sim/index.ts';
 
 test('a loaded slingshot tears through a shut petal and strikes the heart behind it', () => {
-  const game = new BudGame();
+  const game = budGame();
   game.start();
   const { world, flower } = game;
   flower.mood = 'shut';

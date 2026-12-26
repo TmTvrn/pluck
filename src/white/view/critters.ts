@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { clamp, seededRandom } from '../../math/index.ts';
 import { BOUNDS, heightAt, outside } from '../model/index.ts';
-import { Far } from './far/index.ts';
 import { INK, PORCELAIN, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 import { tintColor } from './plants.ts';
@@ -35,7 +34,6 @@ export class Critters implements Part {
   private readonly ears: THREE.InstancedMesh;
   private readonly eyes: THREE.InstancedMesh;
   private readonly tails: THREE.InstancedMesh;
-  private readonly far: Far;
   private readonly blank = new THREE.Color(PORCELAIN);
   private readonly tempColor = new THREE.Color();
   private readonly matrix = new THREE.Matrix4();
@@ -51,7 +49,6 @@ export class Critters implements Part {
   private pour = 0;
 
   constructor(scene: THREE.Scene) {
-    this.far = new Far(scene);
     const rand = seededRandom(9);
 
     // 4 InstancedMeshes total for all 72 creatures (down from 350+ individual meshes!).
@@ -110,7 +107,6 @@ export class Critters implements Part {
   }
 
   update(frame: Frame): void {
-    this.far.update(frame);
     const { world, events, dt, time } = frame;
     const { top, paint, boss } = world;
 

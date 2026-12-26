@@ -2,9 +2,10 @@
 // lands in its groove for a lap of honour, and a spring rises in the middle that throws you on to the next.
 import type { Vec } from '../../math/index.ts';
 import type { Foe, World } from '../model/index.ts';
-import { GROOVES, HOLLOWS } from '../model/index.ts';
-import { DROP_TRAILS } from './drops.ts';
-import { SECOND, makeFoe } from './thieves.ts';
+import { GROOVES, HOLLOWS, START } from '../model/index.ts';
+import { dropTrails } from './drops.ts';
+import { HERE } from './country.ts';
+import { makeFoe } from './thieves.ts';
 import { splash } from './paint.ts';
 import { tell } from './shared.ts';
 import { FOES, HOLLOW } from './tuning.ts';
@@ -17,7 +18,7 @@ export const hollowOf = (foe: Foe): number => HOLLOWS.findIndex((middle) => isNe
 
 /** How many thieves a hollow still has, the ones waiting under the ground included. */
 export const thievesIn = (world: World, which: number): number =>
-  standingIn(world, which).length + (world.secondAt[which]! < 0 ? SECOND[which]!.length : 0);
+  standingIn(world, which).length + (world.secondAt[which]! < 0 ? HERE.second[which]!.length : 0);
 
 const standingIn = (world: World, which: number): Foe[] =>
   world.foes.filter((foe) => foe.life > 0 && isNear(foe, HOLLOWS[which]!));
@@ -36,7 +37,7 @@ export function noticeYou(world: World): void {
       if (!isHere) foe.alert = -1;
       else if (foe.alert < 0) {
         foe.alert = 0;
-        foe.rest = Math.max(foe.rest, HOLLOW.first + turn++ * HOLLOW.gap[i]!);
+        foe.rest = Math.max(foe.rest, HOLLOW.first + turn++ * middle.gap);
       }
     }
     if (turn) tell(world, 'foe-notice', middle.x, middle.y, { n: turn });
@@ -46,13 +47,13 @@ export function noticeYou(world: World): void {
 /** Whether a thief may begin an attack now. In a hollow they take turns, and let you get up first. */
 export function hasTurn(world: World, foe: Foe): boolean {
   const { top } = world;
-  if (foe.rest > 0 || foe.fright > 0 || top.down >= 0 || world.thrown >= 0 || top.y > FOES.shore)
+  if (foe.rest > 0 || foe.fright > 0 || top.down >= 0 || world.thrown >= 0 || top.y > START.y - FOES.shore)
     return false;
   const which = hollowOf(foe);
   if (which < 0) return true;
   if (foe.alert < 0 || top.safe > 0.6) return false;
   const busy = standingIn(world, which).filter(({ mood }) => mood === 'warning' || mood === 'charging');
-  return busy.length < HOLLOW.atOnce[which]!;
+  return busy.length < HOLLOWS[which]!.atOnce;
 }
 
 /** It has begun: the others hold back for a moment. */
@@ -60,7 +61,7 @@ export function takeTurn(world: World, foe: Foe): void {
   const which = hollowOf(foe);
   if (which < 0) return;
   for (const other of standingIn(world, which))
-    if (other !== foe) other.rest = Math.max(other.rest, HOLLOW.gap[which]!);
+    if (other !== foe) other.rest = Math.max(other.rest, HOLLOWS[which]!.gap);
 }
 
 /** The first wave is nearly gone: the rest pop up out of the ground, never right under you. */
@@ -68,12 +69,12 @@ function raiseSecond(world: World, which: number): void {
   const { top } = world;
   const middle = HOLLOWS[which]!;
   world.secondAt[which] = world.time;
-  SECOND[which]!.forEach((born, i) => {
+  HERE.second[which]!.forEach((born, i) => {
     const isClose = Math.hypot(born.x - top.x, born.y - top.y) < 190;
     const at = isClose ? { x: 2 * middle.x - born.x, y: 2 * middle.y - born.y } : born;
     const foe = makeFoe({ ...born, x: at.x, y: at.y });
     // One after the other, like popcorn.
-    Object.assign(foe, { mood: 'rising', since: -0.13 * i, alert: 0, rest: 1 + i * HOLLOW.gap[which]! });
+    Object.assign(foe, { mood: 'rising', since: -0.13 * i, alert: 0, rest: 1 + i * HOLLOWS[which]!.gap });
     world.foes.push(foe);
     tell(world, 'foe-rise', foe.x, foe.y);
   });
@@ -97,7 +98,7 @@ export function clearHollow(world: World, burst: Foe): void {
     for (let k = 0; k < HOLLOW.lap; k++) {
       const angle = (k / HOLLOW.lap) * Math.PI * 2;
       const [x, y] = [hollow.x + Math.cos(angle) * r, hollow.y + Math.sin(angle) * r];
-      world.drops.push({ x, y, trail: DROP_TRAILS + i, takenAt: -1 });
+      world.drops.push({ x, y, trail: dropTrails() + i, takenAt: -1 });
     }
     tell(world, 'hollow', hollow.x, hollow.y, { n: i, size: HOLLOW.r });
   });

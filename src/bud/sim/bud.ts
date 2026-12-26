@@ -5,27 +5,19 @@
 //   folding    a tremble, then petals fold from the inside out and flip you off
 // It borrows the first land: its movement, shots, colour and arena. world.boss stands in for the heart, so that
 // camera, sound, aim and warnings understand it.
-import type { GameEvent, Intent, World } from '../../white/model/index.ts';
+import type { Intent, World } from '../../white/model/index.ts';
+import type { Creature } from '../../white/sim/index.ts';
 import {
   BOSS,
-  Game,
   MOVE,
   ramDamage,
   rebound,
-  TICK,
   addToChain,
   chance,
   fire,
   hurtTop,
-  makeTop,
   splash,
-  spread,
   tell,
-  updateFight,
-  updatePaint,
-  updateScore,
-  updateShots,
-  updateTop,
 } from '../../white/sim/index.ts';
 import type { Layer } from './petals.ts';
 import { makeLayer, middleOf, movePetals, strikePetal, touchPetals, wallAt } from './petals.ts';
@@ -41,61 +33,29 @@ export interface Flower {
   hasAimed: boolean;
 }
 
-/** You arrive at the south of its bowl. */
-const ENTRY = { x: 0, y: 700 };
-
-export class BudGame {
-  readonly world: World;
+export class Bud implements Creature {
   readonly flower: Flower = { mood: 'asleep', since: 0, layers: [makeLayer(0)], hasAimed: false };
+  private readonly world: World;
 
-  constructor(seed = 11) {
-    const { world } = new Game(seed);
+  constructor(world: World) {
     this.world = world;
-    world.foes.length = world.stalks.length = world.drops.length = 0;
-    world.paint.amount.fill(0);
-    world.paint.share = 0;
-    spread(world, 0, 0, 1000, 0.5);
-    spread(world, ENTRY.x, ENTRY.y, 330, 1);
-    world.paint.best = 10;
     this.flower.layers[0]!.grown = 1;
-    Object.assign(world.top, makeTop(ENTRY), { rest: 3 });
     Object.assign(world.boss, { life: BUD.heartLife[0]!, act: 'fan' });
-    world.events.length = 0;
   }
 
-  start(): void {
-    this.world.phase = 'play';
-    this.world.phaseTime = 0;
-    Object.assign(this.world.top, makeTop(ENTRY), { rest: 3 });
-  }
-
-  takeEvents(): GameEvent[] {
-    return this.world.events.splice(0);
-  }
-
-  tick(intent: Intent): void {
-    const { world, flower } = this;
-    world.time += TICK;
-    world.phaseTime += TICK;
-    if (world.phase === 'title') return;
-    const before = world.events.length;
-    updateTop(world, intent, TICK);
-    updateFight(world, intent, TICK);
-    flower.since += TICK;
-    world.boss.since += TICK;
+  update(world: World, _intent: Intent, dt: number): void {
+    const { flower } = this;
+    flower.since += dt;
+    world.boss.since += dt;
     this.keepTime();
     // Nothing turns while the floor is showing what will be hit, nor while it lies open.
     const isStill =
       flower.mood === 'open' || (flower.mood === 'swelling' && flower.since > BUD.swell - BUD.still);
-    movePetals(world, flower.layers, isStill ? 0 : 1, TICK);
-    if (flower.mood !== 'freed') {
-      touchPetals(world, flower.layers, TICK);
-      this.touchHeart();
-      this.strike();
-    }
-    updateShots(world, TICK);
-    updatePaint(world, TICK);
-    updateScore(world, before, TICK);
+    movePetals(world, flower.layers, isStill ? 0 : 1, dt);
+    if (flower.mood === 'freed') return;
+    touchPetals(world, flower.layers, dt);
+    this.touchHeart();
+    this.strike();
   }
 
   private become(mood: Flower['mood']): void {

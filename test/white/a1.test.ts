@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { START, GROOVES, NO_INTENT } from '../../src/white/model/index.ts';
+import { WHITE_LOOK } from '../../src/white/view/materials.ts';
 import { Ground, PaintTexture } from '../../src/white/view/ground.ts';
 import { Game } from '../../src/white/sim/index.ts';
 import { CameraRig } from '../../src/white/view/camera.ts';
@@ -80,7 +81,7 @@ test('a single contiguous strip covers the top at every groove and on the shore'
   const game = new Game();
   const { world } = game;
   const scene = new THREE.Scene();
-  const ground = new Ground(scene, new PaintTexture(world));
+  const ground = new Ground(scene, new PaintTexture(world), WHITE_LOOK);
   const mesh = scene.children[0] as THREE.Mesh<THREE.PlaneGeometry>;
   const { geometry } = mesh;
   const { widthSegments } = geometry.parameters;

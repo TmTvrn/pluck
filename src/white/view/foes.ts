@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { Foe } from '../model/index.ts';
-import { FOES } from '../sim/index.ts';
+import { FOES, HERE } from '../sim/index.ts';
 import { INK, TIME, awake, broken, glow, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 import { tintColor } from './plants.ts';
@@ -238,7 +238,7 @@ function makeSlurp(tint: THREE.Color): THREE.Mesh {
   return mesh;
 }
 
-export const FOE_BUILDERS: Record<Foe['kind'], FoeBuilder> = {
+export const FOE_BUILDERS: Record<string, FoeBuilder> = {
   rival(tint) {
     const { material, uniforms } = thiefBellyMaterial(2, 42);
     uniforms.uFoeTint.value.copy(tint);
@@ -301,7 +301,7 @@ const MAX_SPIKES = MAX_THIEVES * 4;
 /** Leaf ears: these run from you with something worth having. */
 const HARES = [-109, -130, -131];
 /** How far out the eyes sit, how high, and how far to either side. */
-const EYES: Record<Foe['kind'], { ring: number; high: number; apart: number }> = {
+const EYES: Record<string, { ring: number; high: number; apart: number }> = {
   rival: { ring: 17, high: 33, apart: 0.58 },
   pod: { ring: 21, high: 22, apart: 0.7 },
   bearer: { ring: 18, high: 57, apart: 0.55 },
@@ -423,6 +423,8 @@ export class Foes implements Part {
     let spikeCount = 0;
     let eyeCount = 0;
     for (const foe of world.foes) {
+      // A land draws its own kinds itself.
+      if (HERE.kinds?.[foe.kind]) continue;
       this.live.add(foe.id);
       let vis = this.shown.get(foe.id);
       this.bounds.center.set(foe.x, 32, foe.y);
@@ -432,7 +434,7 @@ export class Foes implements Part {
       }
       if (!vis) {
         const tint = tintColor(foe.home.x, foe.home.y);
-        const build = FOE_BUILDERS[foe.kind] ?? FOE_BUILDERS.rival;
+        const build = FOE_BUILDERS[foe.kind]!;
         vis = build(tint);
         dress(vis, foe.id);
         this.shown.set(foe.id, vis);
@@ -444,7 +446,7 @@ export class Foes implements Part {
 
       // The eyes ride above the liquid and pinch shut with each long gulp.
       vis.group.updateMatrixWorld(true);
-      const { ring, high, apart } = EYES[foe.kind];
+      const { ring, high, apart } = EYES[foe.kind]!;
       const isDizzy = foe.mood === 'dizzy';
       const isWide = foe.fright > 0 || foe.mood === 'stuffed' || (foe.alert >= 0 && foe.alert < 0.6);
       const blink = isWide ? 0 : Math.max(0, Math.cos(time * 3 + foe.id)) ** 38;

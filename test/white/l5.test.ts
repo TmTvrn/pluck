@@ -3,10 +3,12 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/white/sim/index.ts';
 import { Critters } from '../../src/white/view/critters.ts';
+import { Far } from '../../src/white/view/far/index.ts';
 
 test('Critters and Far stay well within L5 draw-call budget using InstancedMesh', () => {
   const scene = new THREE.Scene();
   const critters = new Critters(scene);
+  new Far(scene);
   const instanced = scene.children.filter((c) => c instanceof THREE.InstancedMesh);
   assert.ok(
     instanced.length >= 5 && instanced.length <= 10,

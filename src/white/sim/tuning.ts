@@ -209,8 +209,8 @@ export const FOES = {
   dizzy: 1.4,
   spent: 0.85,
   dizzyHit: 2,
-  /** Nobody attacks you while you are still on the shore. */
-  shore: 8330,
+  /** Nobody attacks you while you are still this near the row you started on. */
+  shore: 470,
   /** One bursts: those this near get a fright, for so long, and lose their turn. */
   frightNear: 430,
   fright: 0.8,
@@ -254,10 +254,6 @@ export const HOLLOW = {
   first: 0.7,
   /** With this many left standing, the second wave pops up. */
   nearly: 1,
-  /** For each hollow: seconds between two attacks, how many may be at it at once, and how fast they charge. */
-  gap: [1.1, 1.05, 0.85],
-  atOnce: [1, 1, 2],
-  charge: [560, 620, 690],
   /** Drops in its lap of honour. */
   lap: 14,
   /** Seconds before its spring can be used, how near you must come, and how long the flight takes. */

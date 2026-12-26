@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/white/sim/index.ts';
+import { WHITE_LOOK } from '../../src/white/view/materials.ts';
 import { Ground, PaintTexture } from '../../src/white/view/ground.ts';
 import { Plants } from '../../src/white/view/plants.ts';
 
@@ -9,7 +10,7 @@ test('Ground and Plants stay well within L4 draw-call budget using instanced ste
   const game = new Game(4);
   const scene = new THREE.Scene();
   const paint = new PaintTexture(game.world);
-  new Ground(scene, paint);
+  new Ground(scene, paint, WHITE_LOOK);
   const plants = new Plants(scene, paint, game.world);
 
   // Ground, three kinds of stem part and their leaves. Grass and flowers come in bands, of which only the near ones are drawn.

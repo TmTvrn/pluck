@@ -1,7 +1,7 @@
 // Sound made from nothing. Pre-renders porcelain voice variants in small batches so live play never stalls.
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { GameEvent, Paint, World } from '../model/index.ts';
-import { BOUNDS, LAND, outside } from '../model/index.ts';
+import { BOUNDS, LAND, outside, perLand } from '../model/index.ts';
 import { Music } from './music.ts';
 import type { VoiceKind } from './synth.ts';
 import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
@@ -13,42 +13,44 @@ const VARIANTS = 2;
 const BROOK_TRY = [-1.12, -2.2, -0.42, -2.75, -1.62, 0.12, 3.05, -0.05, 2.8, -2.45];
 
 /** Brook foot & floor-wake spots matching view/water.ts, derived purely from model/land.ts. */
-const BROOK_SPOTS: readonly { x: number; y: number; fx: number; fy: number }[] = LAND.filter(
-  ({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380,
-).flatMap(({ ax, ay, r }, hollow) => {
-  const random = seededRandom(300 + hollow);
-  const found: { x: number; y: number; fx: number; fy: number }[] = [];
-  for (const angle of BROOK_TRY) {
-    if (found.length === 3) break;
-    const [sway, turn] = [40 + random() * 34, random() * TAU];
-    let ok = true;
-    let footX = ax;
-    let footY = ay;
-    for (let i = 0; i < 27; i++) {
-      const share = i / 26;
-      const out = 415 - 274 * share;
-      const aside = Math.sin(share * 5.5 + turn) * sway * Math.min(1, (1 - share) * 2 + 0.25);
-      const x = ax + Math.cos(angle) * (r + out) - Math.sin(angle) * aside;
-      const y = ay + Math.sin(angle) * (r + out) + Math.cos(angle) * aside;
-      if (outside(x, y) <= (i === 26 ? 58 * 1.95 : 27 + 50)) {
-        ok = false;
-        break;
+const brookSpots = perLand<readonly { x: number; y: number; fx: number; fy: number }[]>(() =>
+  LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380).flatMap(
+    ({ ax, ay, r }, hollow) => {
+      const random = seededRandom(300 + hollow);
+      const found: { x: number; y: number; fx: number; fy: number }[] = [];
+      for (const angle of BROOK_TRY) {
+        if (found.length === 3) break;
+        const [sway, turn] = [40 + random() * 34, random() * TAU];
+        let ok = true;
+        let footX = ax;
+        let footY = ay;
+        for (let i = 0; i < 27; i++) {
+          const share = i / 26;
+          const out = 415 - 274 * share;
+          const aside = Math.sin(share * 5.5 + turn) * sway * Math.min(1, (1 - share) * 2 + 0.25);
+          const x = ax + Math.cos(angle) * (r + out) - Math.sin(angle) * aside;
+          const y = ay + Math.sin(angle) * (r + out) + Math.cos(angle) * aside;
+          if (outside(x, y) <= (i === 26 ? 58 * 1.95 : 27 + 50)) {
+            ok = false;
+            break;
+          }
+          if (i === 26) {
+            footX = x;
+            footY = y;
+          }
+        }
+        if (!ok) continue;
+        found.push({
+          x: footX,
+          y: footY,
+          fx: ax + Math.cos(angle) * (r - 70),
+          fy: ay + Math.sin(angle) * (r - 70),
+        });
       }
-      if (i === 26) {
-        footX = x;
-        footY = y;
-      }
-    }
-    if (!ok) continue;
-    found.push({
-      x: footX,
-      y: footY,
-      fx: ax + Math.cos(angle) * (r - 70),
-      fy: ay + Math.sin(angle) * (r - 70),
-    });
-  }
-  return found;
-});
+      return found;
+    },
+  ),
+);
 
 function paintSample(paint: Paint, x: number, y: number): number {
   const col = clamp(Math.floor((x - BOUNDS.x0) / paint.cell), 0, paint.columns - 1);
@@ -338,7 +340,7 @@ export class Sound {
     if (this.brookGain) {
       let brookLevel = 0;
       if (!preBlastHush && !inFlight && phase !== 'title') {
-        for (const spot of BROOK_SPOTS) {
+        for (const spot of brookSpots()) {
           const dist = Math.hypot(top.x - spot.x, top.y - spot.y);
           if (dist >= 920) continue;
           const wake = clamp((paintSample(paint, spot.fx, spot.fy) - 0.08) / 0.65, 0, 1);

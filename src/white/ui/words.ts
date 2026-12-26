@@ -1,19 +1,12 @@
 // Words and minimal world-toned cues: title, one hint at a time, porcelain colour ring, place names, and edge rim.
 // The points and the ending have files of their own.
 import { keyName } from './options.ts';
-import { tintAt, type World, type GameEvent } from '../model/index.ts';
+import { HOLLOWS, PLACE, tintAt, type Hollow, type World, type GameEvent } from '../model/index.ts';
 import { thievesIn } from '../sim/index.ts';
 import { computeDanger } from './danger.ts';
 import { Ending } from './ending.ts';
 import { Purse, type Place } from './purse.ts';
 import { Teacher, type Lesson } from './teach.ts';
-
-// The entrances span the main path and both side routes.
-const HOLLOWS = [
-  { name: 'Poppy Cup', entrance: 8205, colour: '#ed3045' },
-  { name: 'Honeycomb', entrance: 6228, colour: '#f7a315' },
-  { name: 'Fern Lake', entrance: 4364, colour: '#0cb576' },
-] as const;
 
 const WOUNDS = ['It cracked!', 'It cracked again!'];
 
@@ -68,7 +61,7 @@ export class Words {
   private readonly place: HTMLElement;
   private readonly entered = new Set<string>();
   private placeUntil = 0;
-  private hollow: (typeof HOLLOWS)[number] | undefined;
+  private hollow: Hollow | undefined;
   private readonly countries = new Set<number>();
 
   constructor(root: HTMLElement) {
@@ -90,6 +83,11 @@ export class Words {
     this.ending = new Ending(root);
   }
 
+  /** Where you go from here when the land is won, if anywhere. */
+  set next(name: string | undefined) {
+    this.ending.next = name;
+  }
+
   /** A new run: the names of the places come again, but what you have learnt you keep. */
   again(): void {
     this.purse.again();
@@ -107,7 +105,7 @@ export class Words {
         this.placeUntil = 0;
       }
       if (type === 'boss-wound') this.purse.title(WOUNDS[n! - 1]!, '#8f4bf0');
-      if (type === 'boss-freed') this.purse.title('The Still is free!', '#8f4bf0');
+      if (type === 'boss-freed') this.purse.title(PLACE.creature + ' is free!', '#8f4bf0');
     }
     this.purse.update(world, events, place);
     this.ending.update(world);
@@ -115,7 +113,7 @@ export class Words {
     if (phase === 'play' && world.thrown < 0) {
       if (top.down < 0 && world.boss.mood !== 'freed') {
         let here: typeof this.hollow;
-        if (top.y >= 2680) for (const area of HOLLOWS) if (top.y <= area.entrance) here = area;
+        if (top.y >= PLACE.wilds) for (const area of HOLLOWS) if (top.y <= area.entrance) here = area;
         if (this.hollow !== here) {
           this.hollow = here;
           this.drop.style.setProperty('--fill', here?.colour ?? 'transparent');

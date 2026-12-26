@@ -56,25 +56,25 @@ const open = async (name) => {
     'console',
     (line) => line.type() === 'error' && (failures++, console.error(`${name}: ${line.text().slice(0, 900)}`)),
   );
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/bud.html?qa=1`);
-  await page.waitForFunction(() => window.__bud);
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1&land=garden`);
+  await page.waitForFunction(() => window.__white);
   await page.addStyleTag({ content: '#ui * { transition: none !important }' });
   return page;
 };
 for (const name of names.filter((each) => each !== 'run')) {
   const page = await open(name);
   const stats = await page.evaluate(`(() => {
-    const w = window.__bud;
+    const w = window.__white;
     let at = { x: 0, y: 700 };
     const hold = (world) => { Object.assign(world.top, at, { vx: 0, vy: 0, safe: 0.1 }); return {}; };
     const park = (x, y) => { at = { x, y }; };
     const go = ({ x, y }) => { const r = 490; at = { x: x * r, y: y * r }; w.step(0.02, hold); };
-    const until = (mood) => { if ('${name}' !== 'title') w.world.phase = 'play'; w.step('${name}' === 'swelling' ? 0.6 : 1.6, hold); for (let i = 0; i < 800 && w.game.flower.mood !== mood; i++) w.step(1 / 60, hold); };
-    const wound = (n) => { w.world.phase = 'play'; w.step(0.1, hold); while (w.world.boss.wounds < n) w.game.wound(); };
+    const until = (mood) => { if ('${name}' !== 'title') w.world.phase = 'play'; w.step('${name}' === 'swelling' ? 0.6 : 1.6, hold); for (let i = 0; i < 800 && w.game.creature.flower.mood !== mood; i++) w.step(1 / 60, hold); };
+    const wound = (n) => { w.world.phase = 'play'; w.step(0.1, hold); while (w.world.boss.wounds < n) w.game.creature.wound(); };
     ${SCENES[name]};
     w.draw();
     const { calls, triangles } = w.view.renderer.info.render;
-    return { calls, triangles, mood: w.game.flower.mood };
+    return { calls, triangles, mood: w.game.creature.flower.mood };
   })()`);
   await page.screenshot({ path: join(out, `${name}.png`) });
   console.log(`${name.padEnd(9)} ${stats.mood}  calls=${stats.calls}  tris=${stats.triangles}`);
@@ -84,18 +84,19 @@ if (names.includes('run')) {
   const page = await open('run');
   await page.evaluate(async () => {
     const { play } = await import('/test/bud/bot.ts');
-    window.__play = () => play(window.__bud.game);
-    window.__bud.start(1);
+    window.__play = () => play({ world: window.__white.world, flower: window.__white.game.creature.flower });
+    window.__white.start(1);
+    Object.assign(window.__white.world.top, { x: 0, y: 700 });
   });
   for (let shot = 0; shot < 30; shot++) {
     const now = await page.evaluate(() => {
-      const w = window.__bud;
+      const w = window.__white;
       w.step(4.1, () => window.__play());
       w.draw();
       return {
         time: w.world.time,
         phase: w.world.phase,
-        mood: w.game.flower.mood,
+        mood: w.game.creature.flower.mood,
         wounds: w.world.boss.wounds,
       };
     });
