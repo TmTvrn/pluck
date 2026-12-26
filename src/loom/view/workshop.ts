@@ -24,6 +24,10 @@ type Lay = (
   casts?: boolean,
 ) => void;
 
+/** Whether something tall here would stand before the floor behind it. */
+const hides = (x: number, y: number): boolean =>
+  [-110, 0, 110].some((aside) => [190, 330, 470].some((back) => outside(x + aside, y - back) < 0));
+
 /** Spots along the banks, never two close together. */
 function spots(from: number, to: number, apart: number, seed: number): Spot[] {
   const roll = seededRandom(seed);
@@ -34,7 +38,7 @@ function spots(from: number, to: number, apart: number, seed: number): Spot[] {
     const out = outside(x, y);
     if (out < from || out > to) continue;
     if (found.some((spot) => Math.hypot(spot.x - x, spot.y - y) < apart)) continue;
-    found.push({ x, y, out, isLow: outside(x, y - 190) < 30 || outside(x, y - 330) < 0 });
+    found.push({ x, y, out, isLow: hides(x, y) });
   }
   return found;
 }
@@ -122,7 +126,7 @@ export class Workshop implements Part {
         [0.42, -930],
       ] as const) {
         const [px, py] = [x + side * 760, y + back];
-        if (outside(px, py) < 70) continue;
+        if (outside(px, py) < 70 || hides(px, py) || hides(px, py - 200)) continue;
         spools.push(at(px, py, -10, 2.1 - 0.4 * Math.abs(side), 0, 0, 0.03 * side));
         spoolTints.push(tintHere(px, py, side > 0 ? 1 : 3));
       }
@@ -282,7 +286,7 @@ export class Workshop implements Part {
   /** Little pompoms on short stems, asleep under the lacquer until the colour comes. */
   private sprout(many: Lay, paint: PaintTexture): void {
     const places = [...spots(-32, 60, 62, 77).slice(0, 700)];
-    const shape = fluff(10, 24, 6, '#b8b8c8', '#ffffff', 1, 1);
+    const shape = fluff(12, 44, 3, '#c8c8d8', '#ffffff', 1.5, 1);
     const material = patchShader(wool(), {
       name: 'loom-pompoms',
       uniforms: paint.uniforms,

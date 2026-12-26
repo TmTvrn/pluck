@@ -130,3 +130,30 @@ test('three wounds free it, and it knits a rug for joy before the land is won', 
   assert.equal(world.phase, 'won');
   assert.equal(weaver.rug, 1);
 });
+
+test('a loaded arrow through the hole you made goes to its heart: more than you could shoot in that time', () => {
+  const { game, world, weaver } = fight();
+  const chord = weaver.chords[0]!;
+  const [x, y] = [(chord.a.x + chord.b.x) / 2, (chord.a.y + chord.b.y) / 2];
+  const away = Math.hypot(x, y);
+  const out = { x: x / away, y: y / away };
+  Object.assign(weaver.coats[0]!, { left: 0.4, head: Math.atan2(y, x) + 1, idle: 0 });
+  Object.assign(world.top, { x: x - out.x * 60, y: y - out.y * 60, vx: 0, vy: 0 });
+  const before = world.boss.life;
+  for (let i = 0; i < 190; i++) {
+    world.boss.rest = 9;
+    world.boss.bored = 0;
+    game.tick(i < 130 ? push(out.x, out.y) : push(-out.x, -out.y, { dash: i === 130 }));
+  }
+  assert.ok(before - world.boss.life >= 8, `it costs ${(before - world.boss.life).toFixed(1)}`);
+});
+
+test('standing still, or only circling, and shooting is a poor way to win', () => {
+  const { game, world } = fight();
+  world.boss.rest = 0;
+  run(game, 45, () => {
+    const { x, y } = world.top;
+    return push(-x / 200, (520 - y) / 200, { shoot: true });
+  });
+  assert.ok(world.boss.wounds <= 1, `${world.boss.wounds} wounds in 45 s`);
+});

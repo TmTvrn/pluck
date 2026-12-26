@@ -2,6 +2,7 @@ import type { Scenery } from '../../white/view/index.ts';
 import { Foes } from '../../white/view/index.ts';
 import type { Weaver } from '../sim/index.ts';
 import { Lint } from './lint.ts';
+import { GreatLoom } from './loom.ts';
 import { DUSK } from './look.ts';
 import { Marks } from './marks.ts';
 import { Silk } from './silk.ts';
@@ -17,6 +18,7 @@ export const loomScenery = (weaver: Weaver): Scenery => ({
     // Whoever has yarn to lay comes before it, so that it lies where they are now.
     return [
       new Workshop(scene, paint),
+      new GreatLoom(scene, weaver),
       new Creature(scene, silk, weaver),
       new Thieves(scene, silk),
       silk,

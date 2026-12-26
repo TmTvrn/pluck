@@ -368,6 +368,10 @@ export class Weaver implements Creature {
       if (top.dashing > 0) this.hit(3, 'ram');
       [top.vx, top.vy] = [(top.x / away) * 620, (top.y / away) * 620];
       top.dashing = 0;
+    } else if (isInward && (top.dashing > 0 || Math.hypot(top.vx, top.vy) > WEAVER.pokeAt)) {
+      // In through the hole you made: an arrow to its belly, and out again.
+      rebound(world, WEAVER.poke);
+      this.hit(WEAVER.poke, 'ram');
     } else hurtTop(world, 0, 0);
   }
 
@@ -398,7 +402,10 @@ export class Weaver implements Creature {
         : undefined;
       if (coat) {
         spent.add(shot);
+        const { idle } = coat;
         this.loosen(coat, isThrown ? WEAVER.thrown : WEAVER.bolt, isThrown);
+        // Pecking at it does not keep it from knitting.
+        if (!isThrown) coat.idle = idle;
         if (!isThrown) tell(world, 'foe-block', shot.x, shot.y, { angle });
       } else if (away < boss.r + shot.r + 14) {
         spent.add(shot);
