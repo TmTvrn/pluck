@@ -108,7 +108,8 @@ body[data-page~='settings'] .title {
 .page.finale h2 {
   font-weight: 400;
   letter-spacing: -0.045em;
-  font-size: clamp(38px, min(8.4vw, 15vh), 124px);
+  font-size: clamp(34px, min(8.4vw, 12vh), 124px);
+  line-height: 1.1;
   -webkit-text-stroke: 0.1em #fffaf2;
   paint-order: stroke fill;
   filter: drop-shadow(0 0.04em #deb5dc) drop-shadow(0 0.06em 0.09em #41234944);
@@ -398,8 +399,10 @@ body[data-page~='sheet'] .place {
 }
 .finale ol {
   display: inline-grid;
-  gap: 8px;
-  margin: 2vh 0 1vh;
+  /* Six lands, the sum, every charm and the button: all of it fits, however low the window is. */
+  gap: clamp(4px, 1vh, 10px);
+  margin: 1vh 0 0.6vh;
+  font-size: clamp(12px, 2.3vh, 22px);
   padding: 0;
   list-style: none;
 }
@@ -409,7 +412,7 @@ body[data-page~='sheet'] .place {
   align-items: center;
   gap: 12px;
   min-width: min(86vw, 460px);
-  padding: 7px 18px 8px 12px;
+  padding: clamp(1px, 0.7vh, 8px) 18px clamp(2px, 0.8vh, 9px) 12px;
   border-radius: 24px;
   background: #fffcf5;
   box-shadow: 0 4px #d9c3dd;
@@ -441,7 +444,7 @@ body[data-page~='sheet'] .place {
 }
 .finale .total b {
   display: block;
-  font-size: clamp(32px, min(5vw, 8vh), 62px);
+  font-size: clamp(26px, min(5vw, 6.4vh), 62px);
   line-height: 1.1;
   color: #08785f;
 }
@@ -449,7 +452,7 @@ body[data-page~='sheet'] .place {
   min-height: 12px;
 }
 .finale .row img {
-  width: clamp(40px, 5.4vw, 72px);
+  width: clamp(24px, min(5vw, 6.6vh), 72px);
 }
 .finale .thanks {
   max-width: 30em;
