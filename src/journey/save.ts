@@ -101,6 +101,8 @@ type Loose = Record<string, unknown>;
 const isThing = (it: unknown): it is Loose => typeof it === 'object' && it !== null && !Array.isArray(it);
 const amount = (it: unknown): number =>
   typeof it === 'number' && Number.isFinite(it) && it >= 0 ? Math.min(it, 1e9) : 0;
+const whole = (it: unknown): number[] =>
+  Array.isArray(it) ? it.filter((each) => Number.isInteger(each)) : [];
 const names = (it: unknown, known: readonly string[]): string[] =>
   Array.isArray(it) ? known.filter((each) => it.includes(each)) : [];
 const inOrder = (it: unknown, known: readonly string[]): string[] =>
@@ -119,7 +121,8 @@ function memento(it: unknown): Memento | undefined {
     points: amount(it.points),
     time: amount(it.time),
     falls: amount(it.falls),
-    waiting: Array.isArray(it.waiting) ? it.waiting.filter((each) => Number.isInteger(each)) : [],
+    trails: whole(it.trails),
+    waiting: whole(it.waiting),
   };
 }
 

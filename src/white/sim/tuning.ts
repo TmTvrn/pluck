@@ -257,7 +257,7 @@ export const HOLLOW = {
   /** Drops in its lap of honour. */
   lap: 14,
   /** Seconds before its spring can be used, how near you must come, and how long the flight takes. */
-  rises: 1.2,
+  rises: 1.9,
   pad: 50,
   flight: 1.7,
 };
@@ -322,7 +322,8 @@ export const SCORE = {
   blade: 400,
   trail: 250,
   allHollows: 5000,
-  /** What the medals ask for. */
+  /** What the medals ask for, and the share of it where there is only a creature. */
+  alone: 0.8,
   ranks: [
     ['Bud', 0],
     ['Bloom', 40000],
@@ -338,20 +339,22 @@ export const CHARM = {
   /** Seconds after the hollow is won: first the cheer, then the choice. */
   waits: 1,
   rises: 0.75,
+  /** Stay on the spring this long without choosing, and it throws you on all the same. */
+  patience: 6,
   reach: 56,
   sinks: 0.8,
   carousel: { r: 66, wide: 20, every: 0.3, hit: 1, more: 3 },
   cherries: { apart: 0.75, reach: 640 },
-  ribbon: { step: 24, wide: 46, lasts: 2.6, speed: 900, push: 1500, rest: 1.7, flies: 560 },
+  ribbon: { step: 24, wide: 46, lasts: 2.6, speed: 900, push: 1500, rest: 1.7, flies: 560, sticks: 0.8 },
   house: { waits: 1.3, reach: 640, speed: 780, hit: 3, most: 2 },
   drum: { r: 310, hit: 2, push: 520, shots: 10, early: 0.12 },
   hourglass: { lasts: 0.55, rest: 1.7, pace: 0.28 },
   pinwheel: { every: 0.42, reach: 430, speed: 820, early: 0.26 },
   star: { from: 4, shards: 7, safe: 0.9 },
-  pebbles: { reach: 470 },
+  pebbles: { reach: 470, over: 62 },
   globe: { lasts: 1.9, reach: 950, wide: 0.6, hit: 2, chill: 1.1, rest: 4, pace: 0.12 },
   needle: { rest: 0.4 },
-  domino: { r: 275, hit: 2, push: 380, after: 0.13 },
+  domino: { r: 275, hit: 2, push: 380, after: 0.13, arcs: 150 },
   /** Seconds of whirling that a second of running over colour is worth, how fast you must run, and how much colour. */
   brush: { rate: 0.42, speed: 380, colour: 0.5 },
   yoyo: { after: 0.4, turn: 10, speed: 1050, reach: 48 },

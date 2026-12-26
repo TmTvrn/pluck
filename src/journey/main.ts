@@ -18,7 +18,7 @@ import { frameTime } from './pace.ts';
 import { FAIRGROUND, PLACES } from './places.ts';
 import { Book, anyStore } from './save.ts';
 import { Settings } from './settings.ts';
-import { Shell } from './shell.ts';
+import { Shell, newLuck } from './shell.ts';
 import { HOME, Stage } from './stage.ts';
 
 const asked = new URLSearchParams(location.search);
@@ -29,6 +29,7 @@ const cover = new Cover();
 const pages = new Pages(root);
 const words = new Words(root);
 const sound = new Sound();
+pages.onTap = (isPress, step) => sound.tap(isPress, step);
 const hands = new Hands();
 const settings = new Settings(root, sound);
 root.addEventListener('input', ({ target }) => target instanceof HTMLInputElement && settings.hear(target));
@@ -47,6 +48,8 @@ const land = asked.get('land');
 if (land && LANDS.includes(land)) journey.visit(land);
 else if (land === FAIRGROUND.country.land.id) journey.ride(land, 1 + (Date.now() % 9973));
 else if (journey.canContinue) journey.resume();
+// The land behind the first title is the one you begin in, so that nobody waits for it twice.
+else journey.offer(newLuck());
 
 const stage = new Stage(
   document.querySelector<HTMLCanvasElement>('#stage')!,
@@ -96,7 +99,7 @@ addEventListener('keydown', () => sound.unlock(), true);
 addEventListener('pointerdown', () => sound.unlock(), true);
 addEventListener('resize', () => stage.resize());
 addEventListener('pagehide', () => {
-  shell.keep();
+  shell.leave();
   stage.remember();
 });
 settings.onPicture = (picture) => stage.ask(picture);
@@ -106,7 +109,7 @@ addEventListener('gamepaddisconnected', () => {
 addEventListener('blur', () => (wantsPause = true));
 addEventListener('focus', () => (wantsPause = false));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) shell.pause();
+  if (document.hidden) wantsPause = true;
 });
 
 /** Asked for while nothing could be paused, in the air for one: it is, as soon as it can be. */

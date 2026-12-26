@@ -1,7 +1,7 @@
 // What playing well earns. Every good thing puts points in a pot, and the combo multiplies it. Leave off for a moment
 // and the pot is paid out; take a blow first and it is gone. Winning a hollow or wounding the Still pays at once.
 // It listens to what happened and changes nothing in play, except that daring things keep the combo going too.
-import type { EventType, GameEvent, Score, World } from '../model/index.ts';
+import type { EventType, GameEvent, Land, Score, Way, World } from '../model/index.ts';
 import { HOLLOWS } from '../model/index.ts';
 import { dropTrails } from './drops.ts';
 import { HERE } from './country.ts';
@@ -153,7 +153,7 @@ export function tally(world: World): Tally {
     Math.max(0, Math.round((SCORE.par - score.time) / 2) * 2 * SCORE.second),
     blades * SCORE.blade,
     seen.size * SCORE.trail,
-    hollows === HOLLOWS.length ? SCORE.allHollows : 0,
+    HOLLOWS.length && hollows === HOLLOWS.length ? SCORE.allHollows : 0,
   ] as const;
   const total = bonus.reduce((sum, each) => sum + each, score.points + score.owed);
   return { time: score.time, blades, trails: seen.size, hollows, best: score.best, bonus, total };
@@ -161,8 +161,13 @@ export function tally(world: World): Tally {
 /** Trails there are, with the lap of honour in each hollow. */
 export const allTrails = (): number => dropTrails() + HOLLOWS.length;
 
+/** How much of the usual points a medal asks for: a creature by itself cannot pay as much as a whole land. */
+export const medalShare = ({ medals, hollows }: Land, way: Way): number =>
+  way === 'creature' ? SCORE.alone : (medals ?? (hollows.length ? 1 : SCORE.alone));
+
 /** Which medal, counted from 0. */
-export const rankFor = (total: number): number => SCORE.ranks.filter(([, asks]) => total >= asks).length - 1;
+export const rankFor = (total: number, share = 1): number =>
+  SCORE.ranks.filter(([, asks]) => total >= asks * share).length - 1;
 /** The same for rounds: one more for every turn of the whole Carousel. */
 export const rankForRound = (round: number): number =>
   Math.min(SCORE.ranks.length - 1, Math.floor(round / 7));

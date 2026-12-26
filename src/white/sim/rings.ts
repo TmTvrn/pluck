@@ -4,6 +4,7 @@ import type { Vec } from '../../math/index.ts';
 import type { Arc, Boss, Ring, World } from '../model/index.ts';
 import { splash } from './paint.ts';
 import { addToChain, tell } from './shared.ts';
+import { goesThrough } from './hooks.ts';
 import { hurtTop } from './hurt.ts';
 import { drill, ramDamage, rebound } from './top.ts';
 import { BOSS, MOVE } from './tuning.ts';
@@ -196,6 +197,11 @@ function touchTop(world: World): void {
   if (into > 0 && top.dashing > 0) {
     hitArc(world, hit.place, hit.slot, 2);
     if (drill(top)) return;
+    if (goesThrough(world)) {
+      top.dashRest = 0;
+      tell(world, 'charm-act', top.x, top.y, { charm: 'needle', angle: Math.atan2(top.vy, top.vx) });
+      return;
+    }
     if (top.ram > 0) top.ram = top.dashing = 0;
   }
   const clear = hit.ring.r + side * (BOSS.arcHalf + MOVE.r + 1);

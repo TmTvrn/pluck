@@ -14,7 +14,15 @@ function table(): { store: Store; open: () => Journey } {
   };
   return { store, open: () => new Journey(new Book(store, LANDS, CHARMS), LANDS) };
 }
-const halfway = { hollows: [true, false], rest: 2, points: 500, time: 40, falls: 0, waiting: [0] };
+const halfway = {
+  hollows: [true, false],
+  rest: 2,
+  points: 500,
+  time: 40,
+  falls: 0,
+  trails: [1, 3],
+  waiting: [0],
+};
 
 test('the first time there is nothing to continue, and the title shows the first land', () => {
   const journey = table().open();

@@ -1,9 +1,9 @@
 // The spring that rises in a hollow once it is yours: a fat glazed cap on a coil, light climbing out of it, and a string
 // of beads through the air that shows where it will throw you.
 import * as THREE from 'three';
-import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import { HOLLOWS, heightAt } from '../model/index.ts';
+import { HOLLOW } from '../sim/index.ts';
 import { INK, awake, glow } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
@@ -28,6 +28,8 @@ export class Springs implements Part {
   private readonly place = new THREE.Object3D();
   private squash = 0;
   private squashSpeed = 0;
+  /** 0..1: how far it has come up. */
+  private up = 0;
 
   constructor(scene: THREE.Scene) {
     this.coil = new THREE.Mesh(new THREE.TubeGeometry(new Coil(), 90, 5.5, 8), awake(INK));
@@ -94,7 +96,14 @@ export class Springs implements Part {
     this.squash += this.squashSpeed * Math.min(dt, 0.03);
 
     const since = world.time - world.clearedAt[near]!;
-    const t = clamp((since - 0.5) / 0.7, 0, 1);
+    // Never up under you while there is a charm to choose: it comes as you roll off.
+    const { top, gifts } = world;
+    const isUnder =
+      Math.hypot(top.x - x, top.y - y) < HOLLOW.pad &&
+      gifts.some(({ which, taken, sunk, isPassed }) => which === near && taken < 0 && sunk < 0 && !isPassed);
+    if (since < HOLLOW.rises - 0.7 || isUnder) this.up = 0;
+    else this.up = since > HOLLOW.rises + 2 && !gifts.length ? 1 : Math.min(1, this.up + dt / 0.7);
+    const t = this.up;
     const rise = t <= 0 ? 0 : 1 - Math.exp(-7 * t) * Math.cos(11 * t);
     const floor = heightAt(x, y);
     this.body.position.set(x, floor, y);

@@ -39,12 +39,15 @@ export function updateShots(world: World, dt: number): void {
     else if (outside(shot.x, shot.y) > 60 || shot.age > LASTS[shot.kind]) gone.add(shot);
     else if (!isTheirs(shot)) {
       if (strike(world, shot, gone)) gone.add(shot);
-    } else if (Math.hypot(shot.x - top.x, shot.y - top.y) < shot.r + MOVE.r - 5 && !top.isOpen) {
+    } else if (Math.hypot(shot.x - top.x, shot.y - top.y) < shot.r + MOVE.r - 5 && !isCaught(top)) {
       if (hurtTop(world, shot.x - shot.vx, shot.y - shot.vy)) gone.add(shot);
     }
   }
   if (gone.size) world.shots = world.shots.filter((shot) => !gone.has(shot));
 }
+
+/** Open hands take whatever comes, until they are full. Whoever never throws cannot hide behind them for ever. */
+const isCaught = ({ isOpen, held }: World['top']): boolean => isOpen && held < FIGHT.mostHeld;
 
 /** Motes swing round to your side when you are aiming at them, and only then come in. From Star Castle's sparks. */
 function hunt({ top }: World, shot: Shot, dt: number): void {

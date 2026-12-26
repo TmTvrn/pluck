@@ -20,7 +20,7 @@ body {
   pointer-events: none;
   color: #3a2350;
   font:
-    400 clamp(14px, 1.4vw, 20px) / 1.45 Chango,
+    400 clamp(14px, 1.4vw, 27px) / 1.45 Chango,
     system-ui,
     sans-serif;
 }
@@ -63,7 +63,7 @@ body {
   background: #fffaf5eb;
   border: 1.5px solid #3a235022;
   box-shadow: 0 4px 16px #3a23501c;
-  font-size: clamp(12px, 1.15vw, 15px);
+  font-size: clamp(12px, 1.15vw, 22px);
   color: #3a2350;
   white-space: nowrap;
 }
@@ -485,7 +485,7 @@ body[data-page] .pause {
 /* What a charm is and does, floating below it. */
 #ui .tag {
   inset: 0 auto auto 0;
-  width: min(236px, 43vw);
+  width: min(clamp(236px, 17vw, 330px), 43vw);
   text-align: center;
   transition: opacity 0.2s;
 }
@@ -512,11 +512,11 @@ body[data-page] .pause {
   font-weight: 400;
 }
 .tag b {
-  font-size: clamp(16px, 1.55vw, 22px);
+  font-size: clamp(16px, 1.55vw, 30px);
   line-height: 1.2;
 }
 .tag span {
-  font-size: clamp(11px, 1vw, 14px);
+  font-size: clamp(11px, 1vw, 20px);
   line-height: 1.3;
   color: #5a4470;
 }

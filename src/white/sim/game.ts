@@ -9,7 +9,7 @@ import type { Country, Creature } from './country.ts';
 import { HERE, enter } from './country.ts';
 import { makeFoes, updateFoes } from './foes.ts';
 import { raiseGifts, updateGifts } from './gifts.ts';
-import { hollowOf, updateSprings } from './hollows.ts';
+import { hollowOf, layLap, updateSprings } from './hollows.ts';
 import { creaturePace, paceOf, tickCharms } from './hooks.ts';
 import { updateFight } from './fight.ts';
 import { makeDrops, updateDrops } from './drops.ts';
@@ -26,6 +26,8 @@ export const TICK = 1 / 120;
 
 /** From the title you are flung right across the land to the far shore, and see the whole way back. */
 const FLIGHT = 2.6;
+/** The clock begins here when you come back to a land. */
+const LONG_AGO = 10;
 
 /** How far you had come in a land when you left it. */
 export interface Memento {
@@ -36,6 +38,8 @@ export interface Memento {
   points: number;
   time: number;
   falls: number;
+  /** Trails you had followed to the end. */
+  trails?: readonly number[];
   /** Hollows where two charms were still waiting for you. */
   waiting?: readonly number[];
 }
@@ -99,8 +103,10 @@ export class Game {
   }
 
   /** What was yours when you left still is. */
-  private goOn({ hollows, points, time, falls, waiting = [] }: Memento): void {
+  private goOn({ hollows, points, time, falls, trails = [], waiting = [] }: Memento): void {
     const { world } = this;
+    // All of it is long past: nothing leaps or rises again.
+    world.time = LONG_AGO;
     Object.assign(world.score, { points, time, falls });
     hollows.forEach((isYours, i) => {
       const hollow = HOLLOWS[i];
@@ -108,13 +114,16 @@ export class Game {
       world.clearedAt[i] = world.secondAt[i] = 0;
       world.foes = world.foes.filter((foe) => hollowOf(foe) !== i);
       splash(world, hollow.x, hollow.y, HOLLOW.r * 1.15);
+      layLap(world, i);
     });
+    for (const drop of world.drops) if (trails.includes(drop.trail)) drop.takenAt = 0;
     for (const which of waiting) if (world.clearedAt[which]! >= 0) raiseGifts(world, which);
   }
 
   memento(): Memento {
-    const { clearedAt, top, score, gifts } = this.world;
+    const { clearedAt, top, score, gifts, drops } = this.world;
     const { points, owed, time, falls } = score;
+    const open = new Set(drops.filter(({ takenAt }) => takenAt < 0).map(({ trail }) => trail));
     const left = gifts.filter(({ taken, sunk }) => taken < 0 && sunk < 0).map(({ which }) => which);
     return {
       hollows: clearedAt.map((at) => at >= 0),
@@ -122,6 +131,7 @@ export class Game {
       points: points + owed,
       time,
       falls,
+      trails: [...new Set(drops.map(({ trail }) => trail))].filter((trail) => !open.has(trail)),
       waiting: [...new Set(left)],
     };
   }
@@ -203,6 +213,7 @@ export class Game {
       updateFoes(world, TICK * paceOf(world));
       updateShots(world, TICK);
       updatePaint(world, TICK);
+      updateGifts(world, TICK);
       return;
     }
     updateTop(world, intent, TICK);

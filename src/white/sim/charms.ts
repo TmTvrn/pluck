@@ -1,14 +1,15 @@
 // What every charm does. Each is a new way to behave, and is told only through the hooks in hooks.ts.
 import { TAU, clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
-import type { Foe, GameEvent, World } from '../model/index.ts';
+import type { Foe, GameEvent, Shot, World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
 import { daze, hitFoe, isRooted } from './foes.ts';
 import type { Charm } from './hooks.ts';
-import { register } from './hooks.ts';
+import { paceOf, register } from './hooks.ts';
 import { paintAt } from './paint.ts';
+import { arcAt, hitArc } from './rings.ts';
 import { fire, isTheirs, tell } from './shared.ts';
-import { CHARM, FIGHT, MOVE } from './tuning.ts';
+import { BOSS, CHARM, FIGHT, MOVE } from './tuning.ts';
 
 const far = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
 const wayTo = (from: Vec, to: Vec): number => Math.atan2(to.y - from.y, to.x - from.x);
@@ -39,6 +40,37 @@ function mayTouch(world: World, foe: Foe, rest: number): boolean {
   foe.cutAt = world.time + rest;
   return true;
 }
+
+/** Off the top of a piece of shield and down behind it. */
+function skipOver(world: World, shot: Shot): void {
+  const { boss } = world;
+  const way = wayTo(shot, boss);
+  const away = far(shot, boss);
+  const isInward = shot.vx * (boss.x - shot.x) + shot.vy * (boss.y - shot.y) > 0;
+  const behind = away - CHARM.pebbles.over;
+  if (!isAwake(world) || !isInward || away < boss.r + 40 || !arcAt(boss, shot.x, shot.y, shot.r)) return;
+  const [x, y] = [boss.x - Math.cos(way) * behind, boss.y - Math.sin(way) * behind];
+  fire(world, 'bolt', x, y, way, FIGHT.boltSpeed).isChild = true;
+  act(world, 'pebbles', { x, y });
+}
+
+/** The pieces of shield on either side of where one stood. */
+function knockArcs(world: World, from: Vec): void {
+  const { boss } = world;
+  const [out, at] = [far(from, boss), wayTo(boss, from)];
+  let isAny = false;
+  for (const side of [-1, 1]) {
+    const angle = at + (side * TAU) / BOSS.arcs;
+    const next = arcAt(boss, boss.x + Math.cos(angle) * out, boss.y + Math.sin(angle) * out, 12);
+    if (!next) continue;
+    hitArc(world, next.place, next.slot, 1);
+    isAny = true;
+  }
+  if (isAny) act(world, 'domino', from, { size: CHARM.domino.arcs });
+}
+
+/** Among the thieves a blade has cut, this stands for the creature. No thief has it. */
+const CREATURE = 0;
 
 const LIST: readonly Charm[] = [
   {
@@ -101,11 +133,11 @@ const LIST: readonly Charm[] = [
   {
     id: 'ribbon',
     name: 'Silk Ribbon',
-    line: 'A dash leaves silk: you glide on it, thieves slip',
+    line: 'A dash leaves silk: you glide, thieves slip, shots stick',
     colour: '#d6409f',
     tick(world, dt) {
       const { top, toys } = world;
-      const { step, wide, lasts, speed, push, rest, flies } = CHARM.ribbon;
+      const { step, wide, lasts, speed, push, rest, flies, sticks } = CHARM.ribbon;
       const { ribbon } = toys;
       for (const each of ribbon) each.age += dt;
       while (ribbon.length && ribbon[0]!.age > lasts) ribbon.shift();
@@ -121,7 +153,16 @@ const LIST: readonly Charm[] = [
         top.vx += top.vx * more;
         top.vy += top.vy * more;
       }
-      if (!ribbon.length) return;
+      if (!ribbon.length) return void (toys.stuck.length = 0);
+      for (const shot of world.shots) {
+        if (!isTheirs(shot) || !ribbon.some((each) => far(each, shot) < wide * 0.7 + shot.r * 0.5)) continue;
+        // It crawls on through the silk, slow enough to pluck out of it.
+        shot.x -= shot.vx * sticks * dt * paceOf(world);
+        shot.y -= shot.vy * sticks * dt * paceOf(world);
+        if (toys.stuck.includes(shot.id)) continue;
+        toys.stuck.push(shot.id);
+        act(world, 'ribbon', shot);
+      }
       for (const foe of standing(world)) {
         if (isRooted(foe) || foe.mood === 'dizzy') continue;
         if (!ribbon.some((each) => far(each, foe) < wide * 0.7 + foe.r * 0.5)) continue;
@@ -134,7 +175,7 @@ const LIST: readonly Charm[] = [
   {
     id: 'house',
     name: 'Little House',
-    line: 'Lost blades fly home, through any thief about',
+    line: 'Lost blades fly home, through whoever is in the way',
     colour: '#1478e0',
     tick(world, dt) {
       const { top, loose } = world;
@@ -143,6 +184,9 @@ const LIST: readonly Charm[] = [
       const prey = (blade: Vec, cuts: readonly number[]): (Vec & { id: number })[] => [
         ...standing(world).filter((foe) => !cuts.includes(foe.id) && far(foe, blade) < reach),
         ...world.shots.filter((shot) => shot.kind === 'mote' && far(shot, blade) < reach),
+        ...(isAwake(world) && !cuts.includes(CREATURE) && far(world.boss, blade) < reach
+          ? [{ x: world.boss.x, y: world.boss.y, id: CREATURE }]
+          : []),
       ];
       // One at a time, and only when there is somebody to go through.
       let blade = loose.find(({ cuts }) => cuts);
@@ -164,6 +208,14 @@ const LIST: readonly Charm[] = [
         cuts.push(foe.id);
         act(world, 'house', foe);
         hitFoe(world, foe, hit);
+      }
+      // Over its shield and into the heart, as hard as something thrown.
+      const { boss } = world;
+      if (isAwake(world) && !cuts.includes(CREATURE) && far(blade, boss) < boss.r + 40) {
+        cuts.push(CREATURE);
+        act(world, 'house', blade);
+        const [x, y] = [blade.x, blade.y];
+        fire(world, 'thrown', x, y, wayTo(blade, boss), FIGHT.thrownSpeed).isChild = true;
       }
       const mote = world.shots.find((shot) => shot.kind === 'mote' && far(shot, blade) < shot.r + 22);
       if (!mote) return;
@@ -277,14 +329,14 @@ const LIST: readonly Charm[] = [
   {
     id: 'pebbles',
     name: 'Skipping Stones',
-    line: 'Your bolts skip on to the next thief',
+    line: 'Your bolts skip on to the next thief, or over a shield',
     colour: '#5a6b8c',
     struck(world, shot, foe) {
       if (shot.kind !== 'bolt' || shot.isChild) return;
       const motes = world.shots.filter(({ kind }) => kind === 'mote');
       const others: Vec[] = [...standing(world).filter((each) => each !== foe), ...motes];
       const to = nearest(shot, others, CHARM.pebbles.reach);
-      if (!to) return;
+      if (!to) return skipOver(world, shot);
       // Off the far side of the one it struck.
       const at = foe ?? shot;
       const way = wayTo(at, to);
@@ -326,15 +378,15 @@ const LIST: readonly Charm[] = [
   {
     id: 'needle',
     name: 'Needle',
-    line: 'Dash right through thieves, and at once again',
+    line: 'Dash through thieves and shields, and at once again',
     colour: '#7b3ff2',
     // Once in, you come out on the far side, even if the dash ends halfway.
-    goesThrough: ({ top, time }, foe) => top.dashing > 0 || time < (foe.cutAt ?? -1),
+    goesThrough: ({ top, time }, foe) => top.dashing > 0 || time < (foe?.cutAt ?? -1),
   },
   {
     id: 'domino',
     name: 'Domino',
-    line: 'A thief that bursts bowls its neighbours over',
+    line: 'Whatever bursts bowls its neighbours over',
     colour: '#3a2350',
     tick(world, dt) {
       const { falling } = world.toys;
@@ -343,6 +395,10 @@ const LIST: readonly Charm[] = [
       for (const it of falling) it.in -= dt;
       for (const it of falling.filter((each) => each.in <= 0)) {
         falling.splice(falling.indexOf(it), 1);
+        if (it.isArc) {
+          knockArcs(world, it);
+          continue;
+        }
         act(world, 'domino', it, { size: r });
         for (const foe of standing(world)) {
           const away = far(foe, it) || 1;
@@ -366,6 +422,8 @@ const LIST: readonly Charm[] = [
     },
     heard: {
       'foe-burst': ({ toys }, { x, y }) => void toys.falling.push({ x, y, in: CHARM.domino.after }),
+      'arc-burst': ({ toys }, { x, y }) =>
+        void toys.falling.push({ x, y, in: CHARM.domino.after, isArc: true }),
     },
   },
   {
@@ -374,6 +432,11 @@ const LIST: readonly Charm[] = [
     line: 'Dash through shots to catch them',
     colour: '#0ca868',
     scoops: ({ top }) => top.dashing > 0,
+    heard: {
+      catch(world, shot) {
+        if (!world.top.isOpen) act(world, 'ladle', shot);
+      },
+    },
   },
   {
     id: 'brush',
@@ -384,6 +447,11 @@ const LIST: readonly Charm[] = [
       const { rate, speed, colour } = CHARM.brush;
       if (Math.hypot(top.vx, top.vy) < speed) return 0;
       return paintAt(paint, top.x, top.y) >= colour ? rate : 0;
+    },
+    heard: {
+      charged(world, at) {
+        if (world.top.groove < 0) act(world, 'brush', at);
+      },
     },
   },
   {

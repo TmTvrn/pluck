@@ -15,6 +15,7 @@ import {
   fire,
   hasTurn,
   hitFoe,
+  hollowOf,
   hurtTop,
   pullTo,
   reel,
@@ -470,15 +471,17 @@ function parries(world: World, foe: Foe): boolean {
   return !rider(world, foe).isOn && foe.since < TAILOR.parries;
 }
 
-/** The post for its next seam: the one with you most nearly in between. */
+/** The post for its next seam: the one with you most nearly in between. Never out of its hall: that could not be won. */
 function postBeyond(world: World, foe: Foe): Vec | undefined {
   const { top } = world;
   let best: Vec | undefined;
   let least = 210;
+  const hall = HOLLOWS[hollowOf(foe)];
   for (const post of silkOf(world).posts) {
     const [dx, dy] = [post.x - foe.x, post.y - foe.y];
     const long = Math.hypot(dx, dy);
     if (long < TAILOR.least || long > TAILOR.most) continue;
+    if (hall && Math.hypot(post.x - hall.x, post.y - hall.y) > HOLLOW.r - 60) continue;
     const [ux, uy] = [dx / long, dy / long];
     const [px, py] = [top.x - foe.x, top.y - foe.y];
     const along = clamp(px * ux + py * uy, 0, long);

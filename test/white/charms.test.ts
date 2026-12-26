@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Foe, GameEvent, Intent, Shot } from '../../src/white/model/index.ts';
+import type { Foe, GameEvent, Intent, Shot, World } from '../../src/white/model/index.ts';
 import { GROOVES, HOLLOWS, NO_INTENT, outside } from '../../src/white/model/index.ts';
 import type { Setup } from '../../src/white/sim/index.ts';
 import {
@@ -10,6 +10,7 @@ import {
   HOLLOW,
   RESTLESS,
   TICK,
+  allTrails,
   charms,
   draw,
   fire,
@@ -18,6 +19,8 @@ import {
 } from '../../src/white/sim/index.ts';
 import { playThrough } from './support/bot.ts';
 import { brawl } from './support/brawler.ts';
+import { Pilgrim, pilgrimage } from './support/pilgrim.ts';
+import { Teacher } from '../../src/white/ui/teach.ts';
 
 /** The first bowl, empty, with you in the middle of it and what you carry. */
 function bowl(...ids: string[]) {
@@ -296,6 +299,25 @@ test('a hollow won offers two charms you do not have; one is taken, the other si
   }
 });
 
+test('a quiet moment: the charms are named before the spring, and never again once they are taken', () => {
+  const game = new Game(4);
+  const [bot, teacher] = [new Pilgrim(true, 4), new Teacher()];
+  game.start();
+  const lines: string[] = [];
+  let taken = -1;
+  while (game.world.time < 40 && taken < 1.6) {
+    const { world } = game;
+    game.tick(bot.play(world));
+    const events = game.takeEvents();
+    const line = teacher.update(world, events);
+    if (world.clearedAt[0]! >= 0 && line && line !== lines.at(-1)) lines.push(line);
+    taken = world.gifts.find((gift) => gift.taken >= 0)?.taken ?? -1;
+  }
+  assert.ok(taken >= 1.6, 'in the air it goes on leaving, so that its name is not waiting where you land');
+  assert.ok(lines.includes('charm'), lines.join());
+  assert.ok(!lines.includes('spring') || lines.indexOf('charm') < lines.indexOf('spring'), lines.join());
+});
+
 test('what is offered comes from the luck of the journey, and runs dry in peace', () => {
   const offer = (luck: number, setup: Setup = {}): string =>
     draw(new Game(7, undefined, { luck, ...setup }).world, 0).join();
@@ -314,6 +336,82 @@ test('every pair of charms can live together', () => {
       const result = brawl(which++ % 3, which % 2 ? 'good' : 'clumsy', which, 60, { charms: [a, b] });
       assert.ok(result.isWon, `${a} with ${b} never won the hollow`);
     }
+});
+
+/** The Still awake behind one ring, and you above it with a clear view. */
+function atTheStill(...ids: string[]) {
+  const game = new Game(5, undefined, { charms: ids, way: 'creature' });
+  game.start();
+  const { world } = game;
+  Object.assign(world.top, { x: 0, y: 520 });
+  Object.assign(world.boss, { mood: 'awake', wounds: 0, life: 40, rest: 99 });
+  const run = (seconds: number, intent: Partial<Intent> = {}): GameEvent[] => {
+    const events: GameEvent[] = [];
+    for (let t = 0; t < seconds; t += TICK) {
+      world.boss.rest = 99;
+      world.boss.bored = 0;
+      game.tick({ ...NO_INTENT, ...intent });
+      events.push(...game.takeEvents());
+    }
+    return events;
+  };
+  run(2.6);
+  world.boss.life = 60;
+  return { game, world, top: world.top, boss: world.boss, run };
+}
+
+test('no charm sleeps through the fight: needle, domino, stones, silk and house all act on the Still', () => {
+  const needle = atTheStill('needle');
+  Object.assign(needle.top, { x: 0, y: 290 });
+  needle.run(0.01, { y: -1, dash: true });
+  needle.run(0.1, { y: -1 });
+  assert.ok(needle.top.y < 190, `through the shield, not off it: ${needle.top.y}`);
+  assert.equal(needle.top.dashRest, 0);
+
+  const whole = ({ boss }: { boss: World['boss'] }): number =>
+    boss.rings[0]!.arcs.reduce((sum, { life }) => sum + life, 0);
+  const left = ['', 'domino', 'pebbles'].map((id) => {
+    const still = atTheStill(id);
+    const life = still.boss.life;
+    for (let i = 0; i < 2; i++) fire(still.world, 'bolt', 0, 330 + i * 40, -Math.PI / 2, FIGHT.boltSpeed);
+    still.run(0.5);
+    return { ring: whole(still), hurt: life - still.boss.life };
+  });
+  assert.ok(left[1]!.ring < left[0]!.ring, 'the neighbours crack too');
+  assert.ok(left[2]!.hurt > left[0]!.hurt, 'one skips over the shield');
+
+  const [bare, silk] = ['', 'ribbon'].map((id) => {
+    const still = atTheStill(id);
+    still.run(0.01, { x: 1, dash: true });
+    still.run(0.1);
+    const { x, y } = still.world.toys.ribbon[2] ?? still.top;
+    const shot = fire(still.world, 'pellet', x, y - 20, Math.PI / 2, 200);
+    still.top.safe = 9;
+    still.run(0.1);
+    return shot.y - (y - 20);
+  });
+  assert.ok(silk! < bare! * 0.4, 'it sticks in the silk');
+
+  const house = atTheStill('house');
+  const life = house.boss.life;
+  house.top.blades[5] = false;
+  house.world.loose.push({ id: 900, x: 0, y: -420, vx: 0, vy: 0, turn: 0, age: 0 });
+  house.run(3);
+  assert.ok(house.boss.life < life, 'home by way of its heart');
+  assert.ok(house.top.blades.every(Boolean));
+});
+
+test('open hands are no hiding place: once they are full, the next shot gets you', () => {
+  const { world, top, run, pellet } = bowl();
+  top.held = FIGHT.mostHeld - 1;
+  pellet(top.x + 60, top.y, -300);
+  run(0.3, { hold: true });
+  assert.equal(top.held, FIGHT.mostHeld);
+  assert.ok(top.blades.every(Boolean));
+  pellet(top.x + 60, top.y, -300);
+  run(0.3, { hold: true });
+  assert.equal(top.blades.filter(Boolean).length, 5);
+  assert.equal(world.shots.length, 0);
 });
 
 test('all of them at once, hammered at random: nothing breaks and nobody is stuck', () => {
@@ -382,12 +480,20 @@ test('you can leave a land and come back to what was yours', () => {
   game.start();
   const { world } = game;
   world.clearedAt[0] = 4;
+  for (const drop of world.drops) if (drop.trail === 1) drop.takenAt = 3;
+  world.drops.find(({ trail }) => trail === 2)!.takenAt = 3;
   Object.assign(world.top, { rest: 4 });
   Object.assign(world.score, { points: 900, owed: 100, time: 33, falls: 2 });
   const back = new Game(3, undefined, { from: game.memento() });
   back.start();
   assert.ok(back.world.clearedAt[0]! >= 0 && back.world.clearedAt[1]! < 0);
   assert.equal(back.world.score.points, 1000);
+  assert.deepEqual(
+    back.memento().trails,
+    [1],
+    'a trail once followed pays once, and half of one is there again',
+  );
+  assert.equal(allTrails() - HOLLOWS.length + 1, new Set(back.world.drops.map(({ trail }) => trail)).size);
   assert.ok(
     !back.world.foes.some(
       (foe) => Math.hypot(foe.home.x - HOLLOWS[0]!.x, foe.home.y - HOLLOWS[0]!.y) < HOLLOW.r,
@@ -405,4 +511,13 @@ test('restless: it hurts more than the first time, and honest hands still win it
       hurts[way] += result.hurts;
     }
   assert.ok(hurts.restless > hurts.plain);
+});
+
+test('a whole land the way it is meant: every hollow offers, and no spring throws you on before you could choose', () => {
+  for (const isSkilled of [true, false]) {
+    const { game, wonAt, hollows, waits } = pilgrimage(4, isSkilled);
+    assert.ok(wonAt > 0);
+    assert.equal(waits.length, hollows.length);
+    assert.equal(game.world.charms.length, hollows.length);
+  }
 });

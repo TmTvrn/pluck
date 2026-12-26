@@ -102,7 +102,10 @@ test('whoever falls by the Still rises clear of its shield', () => {
 test('the combo climbs step by step, and the medals ask for more each time', () => {
   assert.equal(timesFor(0), 1);
   assert.equal(timesFor(SCORE.steps.at(-1)!), 8);
-  assert.deepEqual([0, 40000, 80000, 150000].map(rankFor), [0, 1, 2, 3]);
+  assert.deepEqual(
+    [0, 40000, 80000, 150000].map((points) => rankFor(points)),
+    [0, 1, 2, 3],
+  );
 });
 
 test('a clean run is worth more than a clumsy one, and the last coins are never lost', () => {

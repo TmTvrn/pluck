@@ -34,6 +34,8 @@ const PAD: Record<number, Way> = { 12: 'up', 13: 'down', 14: 'left', 15: 'right'
 
 export class Pages {
   open?: Page;
+  /** You moved to another button, or pressed one: for the sound of it. */
+  onTap: (isPress: boolean, step: number) => void = () => {};
   /** A page is on its way out: nothing can be pressed. */
   isShut = false;
   private readonly box: HTMLElement;
@@ -93,6 +95,7 @@ export class Pages {
   /** As if the button you are on were pressed. */
   press(button = this.at): void {
     if (!this.open || this.isShut || !button) return;
+    this.onTap(true, button.classList.contains('main') ? 6 : 3);
     if (button instanceof HTMLInputElement) {
       if (button.type === 'checkbox') button.click();
       return;
@@ -101,7 +104,9 @@ export class Pages {
   }
 
   back(): void {
-    if (!this.isShut) this.open?.back?.();
+    if (this.isShut || !this.open?.back) return;
+    this.onTap(true, 1);
+    this.open.back();
   }
 
   /** A gamepad button, the stick counting as 12 to 15. */
@@ -143,6 +148,7 @@ export class Pages {
     if (isAcross && at instanceof HTMLInputElement && at.type === 'range') {
       at[step < 0 ? 'stepDown' : 'stepUp'](2);
       at.dispatchEvent(new Event('input', { bubbles: true }));
+      this.onTap(false, 1 + Math.round(Number(at.value) / 10));
       return;
     }
     const all = this.all();
@@ -174,6 +180,8 @@ export class Pages {
 
   private mark(button: HTMLElement): void {
     if (!button.matches('button, input') || this.at === button) return;
+    // Not when a page has only just come up.
+    if (this.at?.isConnected) this.onTap(false, 1 + Math.max(0, this.all().indexOf(button)));
     this.at?.classList.remove('at');
     this.at = button;
     button.classList.add('at');

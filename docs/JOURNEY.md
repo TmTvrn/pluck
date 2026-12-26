@@ -43,6 +43,9 @@ Between hollows you choose. When a hollow is yours, two charms rise beside its s
 
 - The rule of each is one entry in `src/white/sim/charms.ts`. What a charm may answer or listen to is in `hooks.ts`, its numbers are in `CHARM` in `tuning.ts`. A new one also needs a toy in `src/white/view/charms/models.ts`.
 - They work in every land by themselves. A creature that wants to be frozen by the Snow Globe needs nothing: its time runs slower. A creature with its own thieves only has to put them in `world.foes`.
+- Every charm must do something to a creature too, not only to thieves. `test/white/charms.test.ts` holds each of them to it.
+- The spring waits until you have seen the two charms. Stay on it for 6 seconds and it throws you on all the same.
+- Medals ask for `SCORE.alone` of the usual points where there is only a creature. A land can say its own share with `medals`.
 - A land without hollows offers none: raise them yourself with `raiseGifts` when something is won.
 - Without charms the game plays exactly as it does without this system. Tests hold every pair together.
 

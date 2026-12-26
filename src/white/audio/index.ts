@@ -67,6 +67,8 @@ export class Sound {
   private context?: BaseAudioContext;
   private out?: GainNode;
   private duck?: GainNode;
+  /** For the pages: it can be heard while the land holds its breath. */
+  private pageOut?: GainNode;
   private humOsc?: OscillatorNode;
   private humGain?: GainNode;
   private bedGain?: GainNode;
@@ -152,6 +154,10 @@ export class Sound {
 
     this.music = new Music(context, this.duck);
     this.music.loud = this.musicVolume;
+
+    this.pageOut = context.createGain();
+    this.pageOut.connect(limiter);
+    this.applyMasterGain();
   }
 
   /** Sets 0–1 master volume; safe to call before or after unlock(). */
@@ -173,6 +179,18 @@ export class Sound {
 
   private applyMasterGain(): void {
     if (this.out) this.out.gain.value = this.isMuted ? 0 : MASTER_GAIN * this.volume;
+    if (this.pageOut) this.pageOut.gain.value = MASTER_GAIN * this.volume;
+  }
+
+  /** On a page: a tap of glaze as you move along the buttons, a small bell when you press one. */
+  tap(isPress: boolean, step = 1): void {
+    if (!this.context || !this.pageOut || this.volume <= 0) return;
+    const src = this.context.createBufferSource();
+    src.buffer = this.getBuffer(isPress ? 'ding' : 'glazeTap', step, 0.5);
+    const gain = this.context.createGain();
+    gain.gain.value = isPress ? 0.4 : 0.22;
+    src.connect(gain).connect(this.pageOut);
+    src.start(this.context.currentTime);
   }
 
   update(world: World, events: readonly GameEvent[]): void {

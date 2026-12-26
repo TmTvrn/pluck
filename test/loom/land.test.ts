@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot, playThrough } from './bot.ts';
 import { begin } from './support.ts';
+import { hollowOf } from '../../src/white/sim/index.ts';
 import { silkOf } from '../../src/loom/sim/index.ts';
 import type { Intent } from '../../src/white/model/index.ts';
 import { HOLLOWS, NO_INTENT, outside } from '../../src/white/model/index.ts';
@@ -33,6 +34,22 @@ test('a good player wins the whole land on every seed, with every verb', () => {
     assert.ok(told.hurts <= 12, `${told.hurts} hurts`);
     for (const verb of ['shoot', 'catch', 'dash', 'slingshot', 'thread-hum', 'unravel'])
       assert.ok((told.counts[verb] ?? 0) > 0, `${verb} is used`);
+  }
+});
+
+test('a tailor never sews itself out of its hall, where breaking it would not count', () => {
+  for (const seed of [2, 3, 31]) {
+    const { game, world } = begin(seed);
+    const bot = new Bot(1, seed);
+    const homes = new Map(world.foes.map((foe) => [foe.id, hollowOf(foe)]));
+    while (world.time < 130) {
+      game.tick(bot.play(game));
+      game.takeEvents();
+      for (const foe of world.foes) {
+        if (!homes.has(foe.id)) homes.set(foe.id, hollowOf(foe));
+        if (homes.get(foe.id)! >= 0) assert.equal(hollowOf(foe), homes.get(foe.id), `${foe.kind} ${foe.id}`);
+      }
+    }
   }
 });
 

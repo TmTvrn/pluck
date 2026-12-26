@@ -118,6 +118,17 @@ export class Teacher {
     if (wants('ram') && top.charge > 1) return yield 'ram';
     if (wants('throw') && top.held > 0) return yield 'throw';
     if (wants('strike') && boss.open > 0 && !HERE.hint) return yield 'strike';
+    // A hollow is won and it is quiet: first the choice, then the spring, and nothing else.
+    const isOffered = gifts.some(({ taken, sunk, age, x, y }) => {
+      return taken < 0 && sunk < 0 && age > 0.6 && near({ x, y }) < 700;
+    });
+    if (isOffered && wants('charm')) return yield 'charm';
+    if (
+      wants('spring') &&
+      !isOffered &&
+      HOLLOWS.some((hollow, i) => clearedAt[i]! >= 0 && time - clearedAt[i]! > 2 && near(hollow) < 700)
+    )
+      yield 'spring';
     const isTheirs = ({ kind }: World['shots'][number]): boolean =>
       kind === 'pellet' || kind === 'mote' || kind === 'comet';
     const isShotAt = wants('catch') && shots.some((shot) => isTheirs(shot) && near(shot) < 420);
@@ -145,13 +156,6 @@ export class Teacher {
     const isAwake = boss.mood !== 'asleep' && boss.mood !== 'drinking';
     if (wants('shoot') && ((isAwake && near(boss) < 760) || foes.some((foe) => near(foe) < 560)))
       yield 'shoot';
-    if (wants('charm') && gifts.some((gift) => gift.sunk < 0 && gift.age > 0.6 && near(gift) < 700))
-      return yield 'charm';
-    if (
-      wants('spring') &&
-      HOLLOWS.some((hollow, i) => clearedAt[i]! >= 0 && time - clearedAt[i]! > 1.5 && near(hollow) < 700)
-    )
-      yield 'spring';
     if (wants('dash') && time > 20) yield 'dash';
   }
 

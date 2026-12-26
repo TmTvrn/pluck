@@ -5,7 +5,16 @@ export type { Memento, Setup } from './game.ts';
 export { charmOf, charms, paceOf } from './hooks.ts';
 export type { Charm } from './hooks.ts';
 export { draw, raiseGifts } from './gifts.ts';
-export { allTrails, rankFor, rankForRound, tally, timesFor, updateScore, worth } from './score.ts';
+export {
+  allTrails,
+  medalShare,
+  rankFor,
+  rankForRound,
+  tally,
+  timesFor,
+  updateScore,
+  worth,
+} from './score.ts';
 export type { Tally } from './score.ts';
 export { hasClearLine, ringsWanted } from './rings.ts';
 export * from './tuning.ts';

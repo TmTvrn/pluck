@@ -10,7 +10,7 @@ import { raiseGifts } from './gifts.ts';
 import { makeFoe } from './thieves.ts';
 import { splash } from './paint.ts';
 import { tell } from './shared.ts';
-import { FOES, HOLLOW, RESTLESS } from './tuning.ts';
+import { CHARM, FOES, HOLLOW, RESTLESS } from './tuning.ts';
 
 const isNear = ({ home }: Foe, middle: Vec): boolean =>
   Math.hypot(home.x - middle.x, home.y - middle.y) < HOLLOW.r;
@@ -98,6 +98,17 @@ function raiseSecond(world: World, which: number): void {
   });
 }
 
+/** The ring of drops for the lap of honour. */
+export function layLap(world: World, which: number): void {
+  const hollow = HOLLOWS[which]!;
+  const { r } = GROOVES[hollow.groove]!;
+  for (let k = 0; k < HOLLOW.lap; k++) {
+    const angle = (k / HOLLOW.lap) * Math.PI * 2;
+    const [x, y] = [hollow.x + Math.cos(angle) * r, hollow.y + Math.sin(angle) * r];
+    world.drops.push({ x, y, trail: dropTrails() + which, takenAt: -1 });
+  }
+}
+
 /** Called when a thief has burst. */
 export function clearHollow(world: World, burst: Foe): void {
   HOLLOWS.forEach((hollow, i) => {
@@ -121,12 +132,7 @@ function win(world: World, i: number): void {
     world.loose.length = 0;
     tell(world, 'blade-back', top.x, top.y, { n: top.blades.length });
   }
-  const { r } = GROOVES[hollow.groove]!;
-  for (let k = 0; k < HOLLOW.lap; k++) {
-    const angle = (k / HOLLOW.lap) * Math.PI * 2;
-    const [x, y] = [hollow.x + Math.cos(angle) * r, hollow.y + Math.sin(angle) * r];
-    world.drops.push({ x, y, trail: dropTrails() + i, takenAt: -1 });
-  }
+  layLap(world, i);
   tell(world, 'hollow', hollow.x, hollow.y, { n: i, size: HOLLOW.r });
   raiseGifts(world, i);
 }
@@ -137,7 +143,13 @@ export function updateSprings(world: World): void {
   if (top.down >= 0 || top.lift > 0 || world.phase !== 'play') return;
   HOLLOWS.forEach(({ x, y, to, rolls }, i) => {
     const at = world.clearedAt[i]!;
-    if (at < 0 || world.time - at < HOLLOW.rises || Math.hypot(top.x - x, top.y - y) > HOLLOW.pad) return;
+    if (at < 0) return;
+    const isOnIt = Math.hypot(top.x - x, top.y - y) < HOLLOW.pad;
+    // Nobody is thrown on before they have seen what is offered: if it came up under you, roll off it once.
+    const offered = world.gifts.filter(({ which, taken, sunk }) => which === i && taken < 0 && sunk < 0);
+    // Whoever stays there all the same has made up their mind.
+    for (const gift of offered) gift.isPassed ||= gift.age > (isOnIt ? CHARM.patience : CHARM.rises);
+    if (!isOnIt || world.time - at < HOLLOW.rises || offered.some(({ isPassed }) => !isPassed)) return;
     world.thrown = 0;
     world.flight = { from: { x, y }, to, lasts: HOLLOW.flight, ...(rolls && { rolls }) };
     Object.assign(top, { x, y, vx: 0, vy: 0, groove: -1, dashing: 0, ram: 0, charge: 0, isOpen: false });
