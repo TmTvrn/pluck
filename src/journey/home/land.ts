@@ -76,8 +76,8 @@ export const HOME_LAND: Land = {
   grooves: [{ x: 0, y: 0, r: 176 }],
   trails: [],
   stalks: [
-    [-452, 500],
-    [452, 500],
+    [-276, 610],
+    [276, 610],
   ],
   // The colours go round like a clock, slice by slice, each pure in its middle, and back along the beach in the south.
   tintAt(x, y) {

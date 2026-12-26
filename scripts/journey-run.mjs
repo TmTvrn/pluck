@@ -88,7 +88,10 @@ const choose = async (label, key = 'ArrowRight') => {
 /** Whatever scene is on: any button ends it. */
 const skip = async (name) => {
   await until(`the ${name}`, (name) => window.__white.shell.stage.theatre.scene?.name === name, name);
-  await page.waitForTimeout(1300);
+  await until('listening', () => {
+    const { scene, t } = window.__white.shell.stage.theatre;
+    return !scene || t > scene.deaf + 0.2;
+  });
   await shot(name);
   await press('Enter');
   await until('skipped', (name) => window.__white.shell.stage.theatre.scene?.name !== name, name);

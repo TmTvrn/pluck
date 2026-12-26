@@ -75,9 +75,10 @@ const PATH: readonly Mark[] = [
   [BANG - 0.2, -0.3, 440, 120, 16, 42, 108],
   [BANG + 0.6, -0.05, 900, 330, 0, 70, 60],
   [LEAVES + 0.6, 0.1, 900, 360, -110, 40, -130],
-  [WINKS, -0.2, 330, 118, GATE.x * 0.87, 50, GATE.y * 0.87],
-  [JUMPS, -0.1, 340, 96, GATE.x * 0.9, 56, GATE.y * 0.9],
-  [JUMPS + 0.8, 0.4, 260, 80, GATE.x, 62, GATE.y],
+  // Down the lane between its two neighbours, or their big hands are in the way.
+  [WINKS, 0.55, 470, 190, GATE.x * 0.9, 52, GATE.y * 0.9],
+  [JUMPS, 0.565, 400, 150, GATE.x * 0.93, 62, GATE.y * 0.93],
+  [JUMPS + 0.8, 0.567, 260, 90, GATE.x, 62, GATE.y],
   [OPENS, 0.567, 62, 64, GATE.x, 61, GATE.y],
 ];
 /** Calm: one place high up, and one near the top. Nothing flies. */

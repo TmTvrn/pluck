@@ -64,7 +64,8 @@ const SIZES: Record<string, readonly [size: number, turn: number]> = {
   // Its big hand lies before it, and not in the gate next door.
   white: [0.39, 0.62],
   garden: [0.5, 0],
-  loom: [0.43, 0],
+  // Its face between two of its legs, and not behind one.
+  loom: [0.43, 0.39],
   wheel: [0.62, 0],
   pool: [0.55, 0],
   box: [0.62, 0],
@@ -126,9 +127,11 @@ export class Toy implements Part {
     // As long as you are far away it looks about it, more this way than that.
     const { top } = frame.world;
     const far = clamp((Math.hypot(top.x - seat.x - move.x, top.y - seat.y - move.y) - 170) / 260, 0, 1);
+    const [dx, dy] = [(top.x - seat.x - move.x) / size, (top.y + 620 * far - seat.y - move.y) / size];
+    const [cos, sin] = [Math.cos(turned + move.turn), Math.sin(turned + move.turn)];
     Object.assign(world.top, {
-      x: (top.x - seat.x - move.x) / size,
-      y: (top.y + 620 * far - seat.y - move.y) / size,
+      x: dx * cos - dy * sin,
+      y: dx * sin + dy * cos,
       vx: top.vx,
       vy: top.vy,
       lift: top.lift,

@@ -12,8 +12,8 @@ export const FREES = 8.2;
 const PATH: readonly Mark[] = [
   [0, 0.12, 900, 330, 0, 90, 0],
   [1.3, 0.42, 740, 230, 0, 115, 0],
-  [2.2, 0.16, 1500, 330, 0, 90, 380],
-  [3.1, 0, 2350, 520, 0, 40, 1000],
+  [2.2, 0.16, 1480, 440, 0, 70, 380],
+  [3.1, 0, 2350, 600, 0, 40, 1000],
   [3.9, -0.1, 2500, 900, 0, 0, 1000],
   [5.3, -0.45, 1650, 640, 0, 60, 300],
   [6.9, -0.12, 960, 330, 0, 150, 60],
@@ -57,6 +57,7 @@ export function freeing({ world }: Game, wave: Wave): Scene {
       ...along(calm ? CALM : PATH, Math.min(t, FREES)),
       share: during(0, calm ? 1.6 : 0.9, FREES, FREES + 1.4, t),
     }),
+    isWide: ({ t }) => t > 2.3 && t < 5.6,
     // The thieves it meets are swept up, and that is the last of them.
     pose() {
       const { boss, foes } = world;

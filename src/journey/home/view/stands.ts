@@ -51,9 +51,10 @@ export function stands(
     own.forEach((each, i) =>
       pieces.push(
         ...put(each, {
-          x: seat.x + (own.length > 1 ? (i ? 28 : -28) : 0),
+          // Beside the big hand, and before the petals.
+          x: seat.x + (own.length > 1 ? (i ? 28 : -28) : 0) + (seat.land === 'white' ? 58 : 0),
           y: low + 25,
-          z: seat.y + 84,
+          z: seat.y + (seat.land === 'garden' ? 106 : 84),
           tip: -0.3,
         }),
       ),
