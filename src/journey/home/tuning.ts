@@ -10,6 +10,9 @@ export const PLAY = {
   /** You are through once you are this near its middle, and not beside it. */
   enters: 24,
   door: 34,
+  /** From where an open one draws you in, and how hard. */
+  draws: 170,
+  drawn: 2200,
   /** A cushion has you from here, and gives for so long. */
   cushion: 40,
   gives: 0.13,
