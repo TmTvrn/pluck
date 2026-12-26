@@ -157,7 +157,9 @@ const gardener: Kind = {
     } else if (foe.mood === 'charging') {
       slow(foe, 0.35, dt);
       if (foe.since > GARDENER.rollFor) {
-        become(foe, 'idle');
+        // It has rolled itself silly.
+        mind.tossed = 0.5;
+        daze(foe, GARDENER.bumped);
         foe.rest = Math.max(foe.rest, GARDENER.rest);
       }
     } else {
@@ -207,9 +209,10 @@ const gardener: Kind = {
       addToChain(world);
     } else if (foe.mood === 'charging' && theirs > 200 && !isKicked) {
       hurtTop(world, foe.x, foe.y);
-      become(foe, 'idle');
+      mindOf(toysOf(world), foe.id).tossed = 0.5;
+      daze(foe, GARDENER.bumped);
       foe.rest = GARDENER.rest;
-      [foe.vx, foe.vy] = [nx * 160, ny * 160];
+      [foe.vx, foe.vy] = [nx * 220, ny * 220];
     } else {
       foe.vx += nx * (120 + mine * 0.5);
       foe.vy += ny * (120 + mine * 0.5);
@@ -305,13 +308,13 @@ const kite: Kind = {
   },
   canAim: (world, foe) => {
     const toys = toysOf(world);
-    return world.top.lift > 0 || (toys.riding >= 0 && toys.riding === mindOf(toys, foe.id).wind);
+    return world.top.lift > 0 || (toys.inside >= 0 && toys.inside === mindOf(toys, foe.id).wind);
   },
   touched(world, foe) {
     const { top } = world;
     const toys = toysOf(world);
     const isUp =
-      top.lift > 0 || top.ram > 0 || (toys.riding >= 0 && toys.riding === mindOf(toys, foe.id).wind);
+      top.lift > 0 || top.ram > 0 || (toys.inside >= 0 && toys.inside === mindOf(toys, foe.id).wind);
     if (!isUp || top.down >= 0) return true;
     tell(world, 'clash', foe.x, foe.y, { size: 1, angle: Math.atan2(top.vy, top.vx) });
     hitFoe(world, foe, foe.life);

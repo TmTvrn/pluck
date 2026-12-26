@@ -1,7 +1,7 @@
 // Every number that decides how the Bud feels. Units: ground units and seconds.
 export const BUD = {
   /** Hits on its heart for each of its three wounds. */
-  heartLife: [20, 28, 36] as readonly number[],
+  heartLife: [26, 38, 50] as readonly number[],
   /** From the inside out: where the petals are hinged, how far they reach when they lie flat, and how many. */
   layers: [
     { r: 138, long: 120, petals: 5 },
@@ -49,7 +49,9 @@ export const BUD = {
   sighAt: 0.35,
   sighWarn: 0.85,
   sighFor: 0.95,
-  sigh: 2300,
+  sigh: 4400,
+  /** The fastest it blows you. */
+  sighMost: 640,
   /** Pushing this squarely towards it, you stand firm. */
   firm: 0.3,
 };
@@ -131,8 +133,8 @@ export const SNEEZER = {
   /** How far it blows, and how hard. */
   blows: 360,
   force: 860,
-  seeds: 7,
-  seedSpeed: 290,
+  seeds: 6,
+  seedSpeed: 260,
   /** Bolts tickle it: this many and it cannot hold it in. */
   tickles: 6,
   /** Flat and gasping afterwards. */
@@ -143,11 +145,11 @@ export const GARDENER = {
   life: 9,
   walk: 150,
   sees: 480,
-  warn: 0.75,
-  locked: 0.22,
-  rolls: 640,
+  warn: 0.85,
+  locked: 0.28,
+  rolls: 600,
   rollFor: 1.05,
-  rest: 1.3,
+  rest: 2.2,
   /** On its back, belly up: tossed, or after bumping a bank. */
   tossed: 2.3,
   bumped: 1,

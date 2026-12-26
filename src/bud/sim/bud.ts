@@ -85,7 +85,8 @@ export class Bud implements Creature {
     const { mood, since, layers } = flower;
     const last = (layers.length - 1) * BUD.apart;
     if (mood === 'asleep') {
-      if (Math.hypot(top.x, top.y) > 600 && !world.shots.length) return;
+      const away = Math.hypot(top.x, top.y);
+      if (away > 600 && (away > 900 || !world.shots.length)) return;
       this.rest('awake');
       this.become('shut');
       flower.since = BUD.shut[0]! - 1;
@@ -207,8 +208,9 @@ export class Bud implements Creature {
     const [nx, ny] = [top.x / away, top.y / away];
     if (top.down >= 0 || top.lift || top.groove >= 0 || top.ram > 0) return;
     if (this.push.x * nx + this.push.y * ny < -BUD.firm) return;
-    top.vx += nx * BUD.sigh * dt;
-    top.vy += ny * BUD.sigh * dt;
+    const gain = Math.min(BUD.sigh * dt, Math.max(0, BUD.sighMost - top.vx * nx - top.vy * ny));
+    top.vx += nx * gain;
+    top.vy += ny * gain;
   }
 
   /** The heart follows you, locks, shows its lanes, and then spits: the first land's fan. */
