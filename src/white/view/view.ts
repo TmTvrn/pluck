@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { GameEvent, World } from '../model/index.ts';
 import { CameraRig } from './camera.ts';
+import { Carried, Gifts } from './charms/index.ts';
 import { Drift } from './drift.ts';
 import { Drops } from './drops.ts';
 import { Coins } from './coins.ts';
@@ -42,8 +43,10 @@ export class View {
       new Drift(scene, paint),
       new Drops(scene),
       new Springs(scene),
+      new Gifts(scene),
       ...scenery.parts(scene, paint, world),
       new Hero(scene),
+      new Carried(scene),
       new Shots(scene),
       new Warnings(scene),
       new Streams(scene),
@@ -61,6 +64,21 @@ export class View {
     const { focus, lens } = this.rig;
     const frame: Frame = { world, events, dt, time: this.time, focus, lens, calm };
     for (const part of this.parts) part.update(frame);
+  }
+
+  /** Gives back everything it has put on the graphics card. */
+  dispose(): void {
+    this.scene.traverse((it) => {
+      if (!(it instanceof THREE.Mesh || it instanceof THREE.Points || it instanceof THREE.Line)) return;
+      it.geometry.dispose();
+      for (const material of [it.material].flat()) {
+        for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+        material.dispose();
+      }
+      if (it instanceof THREE.InstancedMesh) it.dispose();
+    });
+    this.scene.environment?.dispose();
+    this.renderer.dispose();
   }
 
   draw(): void {

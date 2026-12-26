@@ -3,6 +3,8 @@
 //   node scripts/white-shots.mjs                    all of them, into captures/white
 //   node scripts/white-shots.mjs shore fight        only these
 //   node scripts/white-shots.mjs --out=DIR --size=1920x1080 --bare fight
+//   node scripts/white-shots.mjs --land=garden title  the same, in another land
+//   node scripts/white-shots.mjs --do="w.launch(); w.step(1, {})" mine   a scene of your own
 // --bare leaves out the words. Needs Playwright. It takes the machine's heavy lock, so two never run at once.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -82,6 +84,17 @@ const SCENES = {
   collapse: `foesOff(); awake(2, 3); put(0, 520, 0, 0); w.world.boss.life = 1; w.world.shots.push({id: w.world.nextId++, kind: 'thrown', x: 0, y: 110, vx: 0, vy: -1250, r: 13, life: 1, age: 0}); w.step(0.24, {})`,
   freed: `foesOff(); awake(2, 3); put(0, 520, 0, 0); breakTo(1); free(); w.step(2.4, {})`,
   won: `foesOff(); put(0, 640, 0, 0); free(); w.step(9, {})`,
+  // The charms: all of them round one hollow, two that are offered, and what some of them do.
+  charms: `foesOff(); w.world.clearedAt[1] = 0.01; paint(465, 5430, 950); put(465, 5560, 0, 0); all.forEach((charm, i) => w.world.gifts.push({ charm, which: i, age: 0, isReady: false, taken: -1, sunk: -1, x: 205 + (i % 5) * 130, y: 5290 + Math.floor(i / 5) * 150 })); w.step(1.2, {})`,
+  offer: `offer(0, 'globe', 'cherries'); w.step(1.1, {})`,
+  take: `offer(0, 'globe', 'cherries'); w.step(0.9, {}); w.step(0.62, { x: -1, y: -0.42 })`,
+  carried: `carry('drum', 'house', 'star', 'cherries', 'yoyo'); foesOff(); awake(1, 2); put(0, 500, 500, 0); w.step(1.6, { shoot: true })`,
+  silk: `carry('ribbon'); paint(465, 5430, 700); put(200, 5700, 0, 0); w.step(0.1, { x: 1 }); w.step(0.02, { x: 1, dash: true }); w.step(0.7, { x: 1, y: -0.5 }); w.step(0.02, { y: -1, dash: true }); w.step(0.3, { y: -1, x: -0.3 })`,
+  saw: `carry('carousel'); paint(465, 5430, 700); put(465, 5600, 0, 0); w.world.top.held = 6; w.step(0.4, { hold: true, x: 1 })`,
+  seventh: `carry('star', 'needle'); foesOff(); awake(1, 2); put(0, 500, 500, 0); Object.assign(w.world.score, { pot: 900, drive: 25, times: 4 }); w.world.chain = 12; w.world.chainLeft = 2; w.step(0.8, { shoot: true })`,
+  frozen: `carry('globe'); paint(465, 5430, 700); put(465, 5700, 0, 0); for (const foe of w.world.foes) if (Math.hypot(foe.x - 465, foe.y - 5500) < 460) foe.frozen = 2; w.step(0.3, { y: -1 })`,
+  hush: `carry('hourglass'); foesOff(); awake(2, 3); put(0, 520, 100, 0); warn('fan', 1.1); w.world.toys.breath = 0.7; w.step(0.1, { x: 1 })`,
+  boom: `carry('drum'); paint(465, 5430, 700); put(465, 5700, 0, 0); Object.assign(w.world.top, { ram: 0.03, dashing: 0.03, vx: 0, vy: -700 }); w.step(0.13, { y: -1 })`,
 };
 const options = process.argv.slice(2).filter((word) => word.startsWith('--'));
 const names = process.argv.slice(2).filter((word) => !word.startsWith('--'));
@@ -102,6 +115,8 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 let failures = 0;
+const land = option('land') ?? 'white';
+if (option('do')) SCENES[(names[0] ??= 'mine')] = options.find((word) => word.startsWith('--do=')).slice(5);
 for (const name of names.length ? names : Object.keys(SCENES)) {
   const page = await browser.newPage({ viewport: { width, height } });
   page.on('pageerror', (error) => (failures++, console.error(`${name}: ${error.message}`)));
@@ -110,7 +125,7 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
     (line) => line.type() === 'error' && (failures++, console.error(`${name}: ${line.text()}`)),
   );
   const loadStart = Date.now();
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1`);
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1&land=${land}`);
   await page.waitForFunction(() => window.__white);
   const loadMs = Date.now() - loadStart;
   await page.addStyleTag({
@@ -134,6 +149,9 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
     const foesOff = () => { w.world.foes.length = 0; };
     const breakTo = (left) => w.world.boss.rings.forEach((ring, place) => ring.arcs.forEach((arc, i) => { if (place >= left || i % 3 === 0) Object.assign(arc, { life: 0, sinceHit: 0 }); }));
     const free = () => { Object.assign(w.world.boss, { mood: 'freed', since: 0 }); };
+    const all = ['carousel', 'cherries', 'ribbon', 'house', 'drum', 'hourglass', 'pinwheel', 'star', 'pebbles', 'globe', 'needle', 'domino', 'ladle', 'brush', 'yoyo'];
+    const carry = (...charms) => { w.world.charms = charms; };
+    const offer = (which, ...charms) => { const m = [[-320, 7410], [465, 5430], [-370, 3540]][which]; foesOff(); w.world.clearedAt[which] = 0.01; paint(...m, 950); put(m[0], m[1] + 210, 0, 0); charms.forEach((charm, i) => w.world.gifts.push({ charm, which, age: 0, isReady: false, taken: -1, sunk: -1, x: m[0] + (i ? 210 : -210), y: m[1] + 120 })); };
     ${SCENES[name]};
     w.draw();
     const { calls, triangles } = w.view.renderer.info.render;

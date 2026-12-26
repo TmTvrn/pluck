@@ -393,7 +393,7 @@ export class Hero implements Part {
     this.held.count = heldCount;
     this.held.instanceMatrix.needsUpdate = true;
 
-    this.field.visible = top.isOpen;
+    this.field.visible = top.isOpen || (top.dashing > 0 && world.charms.includes('ladle'));
     this.field.position.set(top.x, 8, top.y);
     this.field.scale.setScalar(1 + 0.03 * Math.sin(time * 18));
 

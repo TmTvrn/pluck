@@ -336,7 +336,7 @@ export const CHARM = {
   sinks: 0.8,
   carousel: { r: 66, wide: 20, every: 0.3, hit: 1, more: 3 },
   cherries: { apart: 0.75, reach: 640 },
-  ribbon: { step: 24, wide: 46, lasts: 2.6, speed: 900, push: 1500, rest: 1.7 },
+  ribbon: { step: 24, wide: 46, lasts: 2.6, speed: 900, push: 1500, rest: 1.7, flies: 560 },
   house: { waits: 1.3, reach: 640, speed: 780, hit: 3, most: 2 },
   drum: { r: 310, hit: 2, push: 520, shots: 10, early: 0.12 },
   hourglass: { lasts: 0.55, rest: 1.7, pace: 0.28 },

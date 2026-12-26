@@ -5,7 +5,7 @@ import { clamp } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { BossAct, GameEvent, World } from '../model/index.ts';
 import { TINTS, tintAt } from '../model/index.ts';
-import { BOSS } from '../sim/index.ts';
+import { BOSS, charmOf } from '../sim/index.ts';
 import { MINT, TIME, TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
@@ -352,7 +352,7 @@ export class Effects implements Part {
   }
 
   private react(
-    { type, x, y, size = 0.5, angle, n, tint: own }: GameEvent,
+    { type, x, y, size = 0.5, angle, n, tint: own, charm }: GameEvent,
     ringWay: 1 | -1,
     top: { x: number; y: number },
     calm: boolean,
@@ -393,6 +393,9 @@ export class Effects implements Part {
     else if (type === 'shoot') this.burst(x, y, Math.round(2 * scale), 3.6, new THREE.Color(MINT), angle);
     else if (type === 'slingshot' || type === 'groove-in')
       this.burst(x, y, Math.round(4 * scale), 4.4, new THREE.Color(MINT), angle);
+
+    if (type.startsWith('charm') || type === 'seventh' || type === 'freeze')
+      this.charmed(type, x, y, size, n, charm, scale);
 
     if (type === 'bloom') {
       if (size >= 340) {
@@ -442,6 +445,41 @@ export class Effects implements Part {
     else if (type === 'foe-block') this.wave(x, y, 54, 0.2, new THREE.Color('#7b3ff2'));
     else if (type === 'foe-gulp') this.wave(x, y, 95, 0.34, new THREE.Color('#ffae22'));
     else if (type === 'foe-warn') this.wave(x, y, 170, 0.5, new THREE.Color('#ff8a2a'));
+  }
+
+  /** What the charms do, each in its own colour. */
+  private charmed(
+    type: GameEvent['type'],
+    x: number,
+    y: number,
+    size: number,
+    n: number | undefined,
+    charm: string | undefined,
+    scale: number,
+  ): void {
+    const colour = new THREE.Color(charmOf(charm ?? '')?.colour ?? '#ffb51c');
+    if (type === 'charm') {
+      this.wave(x, y, 190, 0.5, colour, true);
+      this.wave(x, y, 120, 0.42, new THREE.Color('#fff0b8'), false, false, -0.07);
+      this.burst(x, y, Math.round(9 * scale), 7, colour);
+    } else if (type === 'charm-rise') this.wave(x, y, 240, 0.6, new THREE.Color('#ffd23e'));
+    else if (type === 'freeze') {
+      this.wave(x, y, size * 2.6 + 40, 0.4, new THREE.Color('#8fd4ff'), true);
+      this.burst(x, y, Math.round(6 * scale), 6, new THREE.Color('#d8f1ff'));
+    } else if (type === 'seventh') {
+      this.wave(x, y, n ? 130 : 230, 0.45, new THREE.Color('#ffb51c'), !n);
+      if (!n) this.burst(x, y, Math.round(9 * scale), 9, new THREE.Color('#ffc936'));
+    } else if (charm === 'drum') {
+      this.wave(x, y, size, 0.5, new THREE.Color('#ff5a3c'), true, true);
+      this.wave(x, y, size * 0.72, 0.42, new THREE.Color('#ffd98a'), false, false, -0.06);
+      this.wave(x, y, size * 0.45, 0.36, new THREE.Color('#ff5a3c'), false, false, -0.12);
+    } else if (charm === 'domino') {
+      this.wave(x, y, size, 0.42, new THREE.Color('#3a2350'));
+      this.wave(x, y, size * 0.8, 0.4, new THREE.Color('#fff3dc'), false, false, -0.05);
+    } else if (charm === 'needle') this.wave(x, y, 100, 0.3, colour);
+    else if (charm === 'cherries' || charm === 'carousel') this.wave(x, y, 74, 0.26, colour);
+    else if (charm === 'ribbon' || charm === 'house') this.wave(x, y, 90, 0.34, colour);
+    else if (charm === 'yoyo') this.wave(x, y, 86, 0.26, colour);
   }
 
   /** Explosive, short-lived backward cone of ceramic splinters for a charged ram — bigger with `n` (2..12). */

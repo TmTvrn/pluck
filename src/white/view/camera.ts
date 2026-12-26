@@ -157,7 +157,7 @@ export class CameraRig {
       this.kickY += (dy / len) * amount;
     };
 
-    for (const { type, x, y, angle = 0, size = 0.5, n = 1 } of events) {
+    for (const { type, x, y, angle = 0, size = 0.5, n = 1, charm } of events) {
       if (type === 'shoot') {
         this.kickX -= Math.cos(angle) * 1.6;
         this.kickY -= Math.sin(angle) * 1.6;
@@ -206,7 +206,11 @@ export class CameraRig {
         this.shake = Math.max(this.shake, 3.5 * size);
         this.kickX += Math.cos(angle) * 6 * size;
         this.kickY += Math.sin(angle) * 6 * size;
-      } else if (type === 'stalk') {
+      } else if (type === 'charm-act' && charm === 'drum') {
+        this.shake = Math.max(this.shake, 11);
+        this.zoom = Math.max(this.zoom, 0.6);
+      } else if (type === 'charm-act' && charm === 'domino') this.shake = Math.max(this.shake, 5);
+      else if (type === 'stalk') {
         this.shake = Math.max(this.shake, 3 * size);
         this.kickX += Math.cos(angle) * 5 * size;
         this.kickY += Math.sin(angle) * 5 * size;

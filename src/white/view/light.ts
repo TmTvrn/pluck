@@ -187,7 +187,7 @@ void main() {
 }
 
 /** What shines in the glaze: a bright warm sun window, a pearly overhead ribbon, and cool lilac walls. */
-function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
+export function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
   const room = new THREE.Scene();
   room.background = new THREE.Color('#a8a5c2');
   const panel = (w: number, h: number, at: [number, number, number], color: string, bright: number): void => {

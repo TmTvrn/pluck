@@ -105,14 +105,16 @@ const LIST: readonly Charm[] = [
     colour: '#d6409f',
     tick(world, dt) {
       const { top, toys } = world;
-      const { step, wide, lasts, speed, push, rest } = CHARM.ribbon;
+      const { step, wide, lasts, speed, push, rest, flies } = CHARM.ribbon;
       const { ribbon } = toys;
       for (const each of ribbon) each.age += dt;
       while (ribbon.length && ribbon[0]!.age > lasts) ribbon.shift();
       if (top.down >= 0 || world.thrown >= 0) return;
       const last = ribbon.at(-1);
-      if (top.dashing > 0 && (!last || far(last, top) > step)) ribbon.push({ x: top.x, y: top.y, age: 0 });
       const now = Math.hypot(top.vx, top.vy);
+      // It runs on behind you for as long as you are quicker than you could run: a loop of it carries you round.
+      const isLaying = top.dashing > 0 || (!!last && last.age < 0.12 && now > flies);
+      if (isLaying && (!last || far(last, top) > step)) ribbon.push({ x: top.x, y: top.y, age: 0 });
       const isOnIt = ribbon.some((each) => each.age > 0.25 && far(each, top) < wide);
       if (isOnIt && now > 120 && now < speed) {
         const more = Math.min(speed - now, push * dt) / now;
