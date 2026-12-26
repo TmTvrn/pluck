@@ -378,6 +378,13 @@ test('Going round and round and only shooting gets you hurt again and again', ()
   assert.ok(world.boss.wounds < 3, 'and it takes its time');
 });
 
+test('Standing in its bowl and shooting makes you fall: your blades do not simply roll back to you', () => {
+  const game = budGame();
+  game.start();
+  const events = run(game, 60, () => ({ shoot: true }));
+  assert.ok(events.some(({ type }) => type === 'topple'));
+});
+
 test('A throw at a thief finds him although you go on pushing', () => {
   const { game, world, toys, foe } = alone('sneezer');
   const cup = toys.cups[3]!;

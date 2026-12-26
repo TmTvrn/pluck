@@ -407,6 +407,9 @@ export class GardenThieves implements Part {
     const t = foe.mood === 'warning' ? clamp(foe.since / KITE.warn, 0, 1) : 0;
     const rattle = t * Math.sin(time * 52) * 0.13;
     body.position.y += 92 + 9 * Math.sin(time * 2.2 + foe.id) - 14 * t;
+    // A bolt went by below: up it bobs, eyes wide. You will not get it from down there.
+    const { tickled } = mindOf(toysOf(world), foe.id);
+    body.position.y += 52 * Math.sin(Math.min(1, tickled * 1.25) * Math.PI * 0.5);
     const squash = 0.2 * look.jolt * Math.cos(look.jolt * 9);
     body.scale.set(1 + squash + 0.1 * t, 1 - squash - 0.12 * t, 1 + squash + 0.1 * t);
     body.rotation.set(
@@ -420,7 +423,17 @@ export class GardenThieves implements Part {
     hot.scale.setScalar(3.5 + 8 * t);
     const watch = Math.atan2(world.top.y - foe.y, world.top.x - foe.x);
     look.main.rotation.y = 0;
-    this.look(look, 15, 0, 7.5, this.blink(foe, time), foe.fright > 0 || t > 0.3, false, 0, watch);
+    this.look(
+      look,
+      15,
+      0,
+      7.5,
+      this.blink(foe, time),
+      foe.fright > 0 || t > 0.3 || tickled > 0,
+      false,
+      0,
+      watch,
+    );
     // It is up in the air: its shade on the floor says where.
     this.matrix.makeScale(36, 1, 36).setPosition(foe.x, 7, foe.y);
     this.shades.setMatrixAt(this.shades.count++, this.matrix);

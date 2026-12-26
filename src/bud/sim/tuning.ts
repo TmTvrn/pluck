@@ -8,6 +8,8 @@ export const BUD = {
   tired: 0.4,
   reach: 540,
   thrown: 3,
+  /** How far a blade skids in its bowl. */
+  skid: 300,
   /** Seconds it takes to notice that you go another way. */
   notices: 0.25,
   /** From the inside out: where the petals are hinged, how far they reach when they lie flat, and how many. */

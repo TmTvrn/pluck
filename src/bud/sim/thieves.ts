@@ -309,6 +309,7 @@ const kite: Kind = {
   update(world, foe, dt) {
     const toys = toysOf(world);
     const mind = mindOf(toys, foe.id);
+    mind.tickled = Math.max(0, mind.tickled - 2.4 * dt);
     const { x, y } = hang(toys, foe);
     const wind = toys.winds[mind.wind]!;
     // Round and round, or to and fro where the wind has an end.
@@ -335,7 +336,12 @@ const kite: Kind = {
     } else if (foe.since > FOES.dizzy) become(foe, 'idle');
   },
   struck(world, foe, shot) {
-    if (shot.kind === 'chip' || (shot.kind === 'bolt' && !toysOf(world).lifted.has(shot))) return false;
+    if (shot.kind === 'chip') return false;
+    if (shot.kind === 'bolt' && !toysOf(world).lifted.has(shot)) {
+      // It pulls up its feet and lets the bolt go by below.
+      mindOf(toysOf(world), foe.id).tickled = 1;
+      return false;
+    }
     hitFoe(world, foe, shot.kind === 'thrown' ? foe.life : 2);
     return true;
   },

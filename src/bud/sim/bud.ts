@@ -6,6 +6,7 @@
 // It borrows the first land: its movement, shots, colour and arena. world.boss stands in for the heart, so that
 // camera, sound, aim and warnings understand it.
 import type { Intent, World } from '../../white/model/index.ts';
+import { outside } from '../../white/model/index.ts';
 import type { Creature } from '../../white/sim/index.ts';
 import {
   BOSS,
@@ -59,6 +60,7 @@ export class Bud implements Creature {
   };
   private readonly world: World;
   private push = { x: 0, y: 0 };
+  private readonly flung = new WeakSet<object>();
 
   constructor(world: World) {
     this.world = world;
@@ -82,6 +84,7 @@ export class Bud implements Creature {
     if (flower.mood === 'freed') return;
     this.pounce();
     this.breathe(dt);
+    this.scatter();
     touchPetals(world, flower.layers, dt);
     this.touchHeart();
     this.strike();
@@ -184,6 +187,26 @@ export class Bud implements Creature {
     this.rest('awake');
     this.become('open');
     flower.hasAimed = false;
+  }
+
+  /** A blade knocked off in its bowl skids farther than anywhere else: you have to go and fetch it, or come away without. */
+  private scatter(): void {
+    const { loose, top } = this.world;
+    if (this.flower.mood === 'asleep') return;
+    for (const blade of loose) {
+      if (this.flung.has(blade)) continue;
+      this.flung.add(blade);
+      const way = Math.atan2(blade.vy, blade.vx);
+      const side = blade.id % 2 ? 1 : -1;
+      for (const turn of [0, 0.5 * side, -0.5 * side, 1.1 * side, -1.1 * side, 1.7 * side, -1.7 * side]) {
+        const [x, y] = [Math.cos(way + turn), Math.sin(way + turn)];
+        const [far, half] = [BUD.skid, BUD.skid / 2];
+        if (outside(top.x + x * far, top.y + y * far) > -40) continue;
+        if (outside(top.x + x * half, top.y + y * half) > -30) continue;
+        Object.assign(blade, { vx: x * far * 2.6, vy: y * far * 2.6 });
+        break;
+      }
+    }
   }
 
   /** What its breath does to the bowl: a ring of wind from the first wound on, and from the second a great sigh. */

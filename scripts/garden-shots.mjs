@@ -45,6 +45,13 @@ const SCENES = {
   pool: `at(-280, 1750); play(1)`,
   squeeze: `at(-560, 1130); play(1)`,
   bowl: `at(-300, 720); play(0.5)`,
+  first: `at(-300, 7280, 500, 0); play(1.75, { x: 1 })`,
+  rim: `bud(0); rim(0); play(0.1, inward())`,
+  pounce: `bud(0); rim(0); play(0.75, inward())`,
+  pounced: `bud(0); rim(0); until(() => world.boss.life < 40, inward()); play(0.06)`,
+  breezy: `bud(1); at(0, 660, 300, 0); play(1.2, { x: 1 })`,
+  sigh: `bud(2); w.game.creature.flower.since = 0; at(0, 480); play(1.05, { x: 0.01 })`,
+  open3: `bud(2); at(-480, 160); play(4.2, { x: 0.01 })`,
 };
 const words = process.argv.slice(2);
 const option = (name) => words.find((word) => word.startsWith(`--${name}=`))?.split('=')[1];
@@ -87,9 +94,23 @@ for (const name of names.filter((each) => each !== 'run')) {
     const at = (x, y, vx = 0, vy = 0) => Object.assign(world.top, { x, y, vx, vy, safe: 0.2 });
     const play = (seconds, push = {}) => w.step(seconds, () => push);
     const only = (id) => { world.foes = world.foes.filter((foe) => foe.id === id); };
-    const until = (kind, mood) => { const { x, y } = world.top; for (let i = 0; i < 700 && !world.foes.some((foe) => foe.kind === kind && foe.mood === mood); i++) w.step(1 / 60, () => (at(x, y), {})); };
+    const until = (kind, mood) => { if (typeof kind === 'function') { for (let i = 0; i < 400 && !kind(); i++) w.step(1 / 120, () => mood); return; } const { x, y } = world.top; for (let i = 0; i < 700 && !world.foes.some((foe) => foe.kind === kind && foe.mood === mood); i++) w.step(1 / 60, () => (at(x, y), {})); };
     const wake = (x, y, r) => { const { paint } = world; const { x0, y0 } = w.game.country.land.bounds; for (let i = 0; i < paint.amount.length; i++) { const px = x0 + ((i % paint.columns) + 0.5) * paint.cell; const py = y0 + (Math.floor(i / paint.columns) + 0.5) * paint.cell; paint.amount[i] = Math.max(paint.amount[i], Math.min(1, Math.max(0, (r - Math.hypot(px - x, py - y)) / 90))); } w.step(0.5); };
     const win = (which) => { const h = w.game.country.land.hollows[which]; const { x, y } = world.top; for (let i = 0; i < 40 && world.clearedAt[which] < 0; i++) { for (const foe of world.foes) if (Math.hypot(foe.home.x - h.x, foe.home.y - h.y) < 800) { foe.life = 0.1; world.shots.push({ id: 5e6 + i * 50 + world.shots.length, kind: 'thrown', x: foe.x, y: foe.y, vx: 0, vy: -10, r: 13, life: 1, age: 0 }); } w.step(1 / 30, () => (at(x, y), {})); } };
+    const bud = (wounds) => {
+      const { flower } = w.game.creature;
+      world.foes = [];
+      at(0, 560); w.step(0.1);
+      for (let i = 0; i < 40 && world.boss.wounds < wounds; i++) {
+        if (flower.mood === 'open') { world.boss.life = 0.1; world.shots.push({ id: 7e6 + i, kind: 'thrown', x: 0, y: 100, vx: 0, vy: -10, r: 13, life: 1, age: 0 }); }
+        w.step(0.4, () => (at(0, 660), {}));
+      }
+      w.step(2.6, () => (at(0, 660), {}));
+      world.shots.length = 0; Object.assign(flower, { mood: 'shut', since: 0 }); world.top.blades.fill(true);
+    };
+    let from = { x: 0, y: 1 };
+    const inward = () => ({ x: -from.x, y: -from.y });
+    const rim = (i) => { const angle = [0.62, 2.52, 3.77, 5.65][i]; from = { x: Math.cos(angle), y: Math.sin(angle) }; w.step(0.6, () => (at(0, 700), {})); at(from.x * 705, from.y * 705, from.x * 500, from.y * 500); };
     ${SCENES[name]};
     w.draw();
     const { calls, triangles } = w.view.renderer.info.render;
