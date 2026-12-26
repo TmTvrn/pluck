@@ -67,7 +67,13 @@ export type EventType =
   | 'coin' // one coin of it counted in. n: how many so far
   | 'spill' // a blow, and the pot is gone. n: points lost
   | 'milestone' // n: tenths of the land in colour
-  | 'won';
+  | 'won'
+  // The garden
+  | 'cup' // you rolled into a flower, and it gives under you. size: how fast
+  | 'toss' // it throws you, or a thief. angle: where to, n: how many flowers in a row, size: how far. Below 0.6 a thief
+  | 'land' // you come down in a splash of petals. size: 1 for a dive
+  | 'sneeze' // a puffball blows everything away. size: 1 if you made it burst
+  | 'puff'; // it breathes in
 
 export interface GameEvent {
   type: EventType;

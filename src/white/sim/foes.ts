@@ -315,6 +315,7 @@ function touch(world: World, foe: Foe): void {
   const away = Math.hypot(dx, dy) || 1;
   const over = foe.r + MOVE.r - away;
   if (over <= 0) return;
+  if (HERE.kinds?.[foe.kind]?.touched?.(world, foe) || top.lift > 0) return;
   const [nx, ny] = [dx / away, dy / away];
   if (top.ram > 0) {
     // Straight through, one after the other.

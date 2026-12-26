@@ -11,7 +11,7 @@ export { WHITE } from './white.ts';
 // The steps by themselves, for the lands that come after this one.
 export { updateFight } from './fight.ts';
 export { become, charge, daze, hitFoe, pullTo, reel, roll, slow, updateFoes, warn } from './foes.ts';
-export { hasTurn, hollowOf } from './hollows.ts';
+export { hasTurn, hollowOf, takeTurn } from './hollows.ts';
 export { hurtTop } from './hurt.ts';
 export { paintAt, splash, spread, updatePaint } from './paint.ts';
 export { addToChain, chance, fire, tell } from './shared.ts';

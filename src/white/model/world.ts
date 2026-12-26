@@ -39,6 +39,8 @@ export interface Top extends Vec {
   ram: number;
   dashRest: number;
   safe: number;
+  /** How high up in the air you are, or 0. Up there only the land moves you, and nothing touches you. */
+  lift: number;
   shootRest: number;
   /** Seconds since you toppled, or -1 while up. */
   down: number;
