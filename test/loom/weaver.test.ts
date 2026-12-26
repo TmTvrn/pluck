@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { begin, push, run } from './support.ts';
+import { fire } from '../../src/white/sim/index.ts';
 import { WEAVER } from '../../src/loom/sim/index.ts';
 import type { Weaver } from '../../src/loom/sim/index.ts';
 import type { World } from '../../src/white/model/index.ts';
@@ -59,6 +60,20 @@ test('lean on the loose end and it unravels, spins, and stands there undressed',
   assert.ok(stitches >= 8, `${stitches} stitches slip off`);
   assert.ok(spun > 5, 'it spins');
   assert.ok(world.boss.open > 0);
+});
+
+test('nothing you shoot parts its loose end', () => {
+  const { game, world, weaver } = fight();
+  const tail = weaver.tail!;
+  const [x, y] = [(tail.a.x + tail.b.x) / 2, (tail.a.y + tail.b.y) / 2];
+  const at = Math.atan2(y, x);
+  for (let i = 0; i < 40; i++) {
+    fire(world, 'bolt', x - Math.sin(at) * 60, y + Math.cos(at) * 60, at - Math.PI / 2, 900);
+    world.boss.rest = 9;
+    game.tick(push(0, 0));
+  }
+  run(game, 0.3, push(0, 0));
+  assert.ok(weaver.tail === tail && tail.isWhole);
 });
 
 test('dressed it hardly feels a bolt; undressed it does', () => {

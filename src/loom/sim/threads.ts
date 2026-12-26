@@ -49,6 +49,8 @@ export interface Thread {
   give: number;
   /** It pays out yarn when drawn: you may run past its ends with it. */
   isTail?: boolean;
+  /** Something heavy hangs from it. */
+  isLaden?: boolean;
   /** You, and the thieves in it. */
   held?: Held;
   foes: Map<number, Held>;
@@ -159,7 +161,7 @@ export function updateThreads(world: World, intent: Intent, dt: number): void {
     moveBeads(thread, dt);
   }
   silk.threads = silk.threads.filter(({ isWhole, lasts, since }) => isWhole || !lasts || since < 1);
-  hitPosts(world, silk);
+  hitPosts(world, silk, intent);
 }
 
 function isClear({ top }: World, thread: Thread): boolean {
@@ -257,7 +259,9 @@ function leanOn(world: World, thread: Thread, intent: Intent, dt: number): void 
     return;
   }
   // It creeps under your weight if you stay.
-  const tired = Math.max(0, held.since - SILK.creepsAfter) * SILK.creeps * (thread.isTail ? 0 : 1);
+  const strain = thread.isLaden ? SILK.strained : 1;
+  const tired =
+    Math.max(0, held.since - SILK.creepsAfter / strain) * SILK.creeps * strain * (thread.isTail ? 0 : 1);
   const drawn = Math.max(0, held.drawn);
   const force =
     SILK.weight * (drawn / SILK.holds) ** SILK.stiffer * Math.max(0.35, 1 - tired) +
@@ -439,8 +443,9 @@ function batShots(world: World, thread: Thread, dt: number): void {
     if (shot.kind === 'bolt' || shot.kind === 'thrown') {
       hum(world, thread, shot.x, shot.y, shot.kind === 'bolt' ? 0.12 : 0.4);
       wear(world, thread, shot.kind === 'bolt' ? SILK.bolt : SILK.thrown);
-    } else if (shot.kind === 'comet') snap(world, thread);
-    else {
+    } else if (shot.kind === 'comet') {
+      if (!thread.isTail) snap(world, thread);
+    } else {
       const angle = findHome(world, shot, Math.atan2(shot.vy - 2 * speed * ny, shot.vx - 2 * speed * nx));
       Object.assign(shot, {
         kind: 'thrown',
@@ -473,8 +478,9 @@ function findHome({ foes, boss }: World, shot: Shot, way: number): number {
   return best;
 }
 
-/** What hits it adds up, and heals with a little peace. */
+/** What hits it adds up, and heals with a little peace. Not on a loose end: that must always be there to pull at. */
 export function wear(world: World, thread: Thread, much: number): void {
+  if (thread.isTail) return;
   thread.life -= much;
   thread.sinceHit = 0;
   if (thread.life <= 0) snap(world, thread);
@@ -526,8 +532,12 @@ function moveBeads(thread: Thread, dt: number): void {
 }
 
 /** Round posts you slide off, and thieves too. */
-function hitPosts({ top, foes, thrown }: World, { posts, riders }: Silk): void {
-  const bump = (it: { x: number; y: number; vx: number; vy: number }, r: number): void => {
+function hitPosts({ top, foes, thrown }: World, { posts, riders }: Silk, intent: Intent): void {
+  const bump = (
+    it: { x: number; y: number; vx: number; vy: number },
+    r: number,
+    push = { x: 0, y: 0 },
+  ): void => {
     for (const post of posts) {
       const [dx, dy] = [it.x - post.x, it.y - post.y];
       if (Math.abs(dx) > 70 || Math.abs(dy) > 70) continue;
@@ -537,11 +547,18 @@ function hitPosts({ top, foes, thrown }: World, { posts, riders }: Silk): void {
       it.x += (dx / away) * over;
       it.y += (dy / away) * over;
       const into = -(it.vx * dx + it.vy * dy) / away;
-      if (into <= 0) continue;
-      it.vx += (dx / away) * into * 1.3;
-      it.vy += (dy / away) * into * 1.3;
+      if (into > 0) {
+        it.vx += (dx / away) * into * 1.1;
+        it.vy += (dy / away) * into * 1.1;
+      }
+      // Never a dead stop: whoever pushes on is led round it, on the side they are nearer to.
+      if (push.x * dx + push.y * dy >= 0) continue;
+      const side = push.x * dy - push.y * dx >= 0 ? 1 : -1;
+      const [tx, ty] = [(-dy / away) * -side, (dx / away) * -side];
+      const lacks = SILK.rounds - (it.vx * tx + it.vy * ty);
+      if (lacks > 0) [it.vx, it.vy] = [it.vx + tx * lacks, it.vy + ty * lacks];
     }
   };
-  if (top.down < 0 && thrown < 0) bump(top, MOVE.r);
+  if (top.down < 0 && thrown < 0) bump(top, MOVE.r, intent);
   for (const foe of foes) if (!riders.has(foe.id) && foe.kind !== 'pod') bump(foe, foe.r * 0.8);
 }

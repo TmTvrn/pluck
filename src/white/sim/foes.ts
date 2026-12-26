@@ -347,7 +347,8 @@ function touch(world: World, foe: Foe): void {
   const theirs = Math.max(0, foe.vx * nx + foe.vy * ny);
   const throwApart = 240 + 0.7 * (mine + theirs);
   const isDash = top.dashing > 0;
-  const isBlocked = !isDash && isShielded(foe, top.x, top.y);
+  const isSolid = !!HERE.kinds?.[foe.kind]?.isSolid?.(world, foe);
+  const isBlocked = isSolid || (!isDash && isShielded(foe, top.x, top.y));
   top.vx += nx * throwApart;
   top.vy += ny * throwApart;
   if (!isRooted(foe)) knock(world, foe, -nx, -ny, throwApart * (isBlocked ? 0.4 : 1), isDash);
@@ -355,7 +356,9 @@ function touch(world: World, foe: Foe): void {
     angle: Math.atan2(ny, nx),
     size: Math.min(1, throwApart / 900),
   });
-  if (isDash || (!isBlocked && mine > theirs + 40))
+  if (isSolid && isDash)
+    tell(world, 'foe-block', foe.x + nx * foe.r, foe.y + ny * foe.r, { angle: Math.atan2(ny, nx) });
+  else if (isDash || (!isBlocked && mine > theirs + 40))
     hitFoe(world, foe, isDash ? FOES.dashHit : 1 + Math.round(top.spin));
   // Only a charge can hurt you. Anything else is a bump.
   else if (foe.mood === 'charging' && theirs > 200) hurtTop(world, foe.x, foe.y);

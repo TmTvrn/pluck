@@ -45,11 +45,15 @@ export const SILK = {
   returnFinds: 0.6,
   /** Snapped, it is spun again after this long. */
   mendsIn: 9,
+  /** A thread with something heavy hanging from it is near its end already: it creeps this much sooner and faster. */
+  strained: 3.2,
   /** For thieves: how stiff it is, and how much faster they come out than they went in. */
   foeStiff: 62,
   foeBack: 1.3,
   foeLeast: 170,
   post: 19,
+  /** Push against one, and you slip round it this fast. */
+  rounds: 330,
 };
 
 export const BOBBIN = {
@@ -65,7 +69,7 @@ export const BOBBIN = {
   near: 85,
   spit: 300,
   /** Flicked off: what that costs it at the deepest draw, how fast it flies, and how long until it climbs back on. */
-  flick: 9,
+  flick: 17,
   flies: 760,
   climbs: 2.6,
   walks: 190,
@@ -73,7 +77,7 @@ export const BOBBIN = {
 
 export const POMPON = {
   r: 38,
-  life: 10,
+  life: 20,
   sees: 400,
   /** How far its cord reaches from where it hangs. */
   reach: 330,
@@ -82,6 +86,8 @@ export const POMPON = {
   /** Down, sitting there, and up again. */
   drop: 0.14,
   sits: 1.05,
+  /** Padded all round: what is left of a bolt or a dash, even then. */
+  padded: 0.5,
   back: 0.5,
   every: 1.5,
   /** The circle on the ground is what gets hit. */
@@ -89,7 +95,7 @@ export const POMPON = {
   /** Its thread snaps: how long it falls, how wide it bursts, and what that does to the others. */
   falls: 0.42,
   bursts: 235,
-  hurts: 14,
+  hurts: 20,
 };
 
 export const TAILOR = {
@@ -97,6 +103,8 @@ export const TAILOR = {
   life: 15,
   sees: 640,
   walks: 330,
+  /** How far from the middle of its hall it backs off before you. */
+  roams: 560,
   warn: 0.75,
   locked: 0.22,
   dash: 880,
@@ -106,7 +114,9 @@ export const TAILOR = {
   lasts: 8,
   /** Out of breath at the far post, holding the end. Tug at its seam and it is yours. */
   pants: 2.2,
-  yank: 10,
+  yank: 17,
+  /** Until it has sewn for this long it parries with its thimble: bait it, then take its seam. Seconds. */
+  parries: 4.5,
   /** How wide its charge is on the ground. */
   half: 30,
 };

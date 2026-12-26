@@ -23,6 +23,8 @@ export interface Kind {
   isRooted?: boolean;
   /** One tick, except while it is rising. It has to move itself on: see `roll`. */
   update(world: World, foe: Foe, dt: number): void;
+  /** Right now you only bounce off it, dash or no dash: it wants another answer. A ram goes through all the same. */
+  isSolid?(world: World, foe: Foe): boolean;
   /** One of your shots meets it. True: that was all, the shot is spent. False: it flies on. Undefined: a plain hit. */
   struck?(world: World, foe: Foe, shot: Shot, damage: number): boolean | undefined;
   /** Whether your bolts may find it by themselves now. Without this they always may. */
