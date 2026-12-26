@@ -11,11 +11,13 @@ export interface LumpGame extends Game {
   readonly works: Works;
 }
 
+export const asLump = (game: Game): LumpGame =>
+  Object.assign(game, { lump: game.creature as Lump, works: worksOf(game.world) });
+
 export const houseGame = (seed = 11): LumpGame => {
   const game = new Game(seed, WHEELHOUSE);
-  const lump = game.creature as Lump;
   game.start();
-  return Object.assign(game, { lump, works: worksOf(game.world) });
+  return asLump(game);
 };
 
 export function lumpGame(seed = 11): LumpGame {

@@ -87,7 +87,12 @@ export type EventType =
   | 'charm' // you took one. charm: which
   | 'charm-act' // one that you carry does its thing here. charm: which, size: how far it reaches
   | 'seventh' // the seventh blade grew. n: 1, or 0 when it took a blow for you
-  | 'freeze'; // a thief or the creature is frozen stiff. size: how big it is
+  | 'freeze' // a thief or the creature is frozen stiff. size: how big it is
+  // The Moon Pool
+  | 'sink' // an eye swallows you, or a thief. n: 1 for a thief, tint
+  | 'gush' // and the other one spits out. angle: which way, n: 1 for a thief, tint
+  | 'tingle' // a jelly's shock. size: how far
+  | 'moon-off'; // a moon leaves its round. angle: which way, size: how fast, tint
 
 export interface GameEvent {
   type: EventType;
