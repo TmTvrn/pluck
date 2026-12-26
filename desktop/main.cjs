@@ -1,5 +1,15 @@
 // Pluck in a window of its own. Everything it needs lies in game/; it never goes to the net.
-const { Menu, app, BrowserWindow, ipcMain, net, powerSaveBlocker, protocol, session } = require('electron');
+const {
+  Menu,
+  app,
+  BrowserWindow,
+  ipcMain,
+  net,
+  powerSaveBlocker,
+  protocol,
+  screen,
+  session,
+} = require('electron');
 const { existsSync } = require('node:fs');
 const { join, normalize, sep } = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -28,13 +38,21 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
 ]);
 
+/** Whether enough of its upper edge to take hold of would be on a screen that is there today. */
+const canBeSeen = ({ x, y, width }) =>
+  [x, y, width].every(Number.isFinite) &&
+  screen.getAllDisplays().some(({ workArea: at }) => {
+    const across = Math.min(x + width, at.x + at.width) - Math.max(x, at.x);
+    return across > 160 && y >= at.y - 10 && y < at.y + at.height - 80;
+  });
+
 let win;
 function open() {
   const kept = read(WINDOW) ?? {};
   win = new BrowserWindow({
     width: kept.width ?? 1280,
     height: kept.height ?? 720,
-    ...(Number.isFinite(kept.x) && Number.isFinite(kept.y) && { x: kept.x, y: kept.y }),
+    ...(canBeSeen(kept) && { x: kept.x, y: kept.y }),
     minWidth: 640,
     minHeight: 360,
     fullscreen: !isCheck && (isDeck || (kept.isFull ?? true)),
@@ -80,7 +98,11 @@ function open() {
   webContents.on('will-navigate', (event, url) => url !== HOME && event.preventDefault());
   // If what draws it dies, it comes back once. The saves are in the file.
   let falls = 0;
-  webContents.on('render-process-gone', () => (falls++ ? app.quit() : win.loadURL(HOME)));
+  webContents.on('render-process-gone', (_, { reason }) => {
+    if (reason === 'clean-exit' || win.isDestroyed()) return;
+    if (falls++) app.quit();
+    else win.loadURL(HOME);
+  });
   if (isCheck) check(webContents);
   void win.loadURL(isCheck ? HOME + '?qa=live' : HOME);
 }
