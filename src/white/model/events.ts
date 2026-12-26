@@ -81,7 +81,13 @@ export type EventType =
   // The Loom
   | 'thread-hum' // a thread was touched, plucked or let go. n: its note, 1 low to 12 high, size: how hard
   | 'thread-snap' // it parted. n: its note, size: how long it was, tint: its colour
-  | 'unravel'; // stitches pulled off a coat. n: how many are left of it, size: how hard, tint: its colour
+  | 'unravel' // stitches pulled off a coat. n: how many are left of it, size: how hard, tint: its colour
+  // Charms
+  | 'charm-rise' // two of them come up beside the spring. n: which hollow
+  | 'charm' // you took one. charm: which
+  | 'charm-act' // one that you carry does its thing here. charm: which, size: how far it reaches
+  | 'seventh' // the seventh blade grew. n: 1, or 0 when it took a blow for you
+  | 'freeze'; // a thief or the creature is frozen stiff. size: how big it is
 
 export interface GameEvent {
   type: EventType;
@@ -95,6 +101,7 @@ export interface GameEvent {
   act?: BossAct;
   /** Which stolen colour comes out: an index into TINTS. Without it, the colour of the ground there. */
   tint?: number;
+  charm?: string;
 }
 
 /**

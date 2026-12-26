@@ -1,6 +1,7 @@
 // What a blow does to you. Every knocked-off blade lands on reachable porcelain inside the land.
 import type { World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
+import { takesBlow } from './hooks.ts';
 import { tell } from './shared.ts';
 import { FIGHT } from './tuning.ts';
 
@@ -29,6 +30,7 @@ function safeBladeAngle(x: number, y: number, wanted: number): number {
 export function hurtTop(world: World, fromX: number, fromY: number, blades = 1): boolean {
   const { top } = world;
   if (top.safe > 0 || top.down >= 0 || world.phase !== 'play') return false;
+  if (takesBlow(world)) return true;
   const angle = Math.atan2(top.y - fromY, top.x - fromX);
   world.chain = 0;
   top.held = 0;

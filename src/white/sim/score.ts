@@ -42,7 +42,6 @@ export function updateScore(world: World, from: number, dt: number): void {
     return;
   }
   if (world.boss.mood !== 'freed') score.time += dt;
-  findNearMisses(world);
   for (const event of world.events.slice(from)) {
     const [points, drive] = worth(event);
     score.pot += points;
@@ -103,8 +102,9 @@ function count(world: World, dt: number): void {
 }
 
 /** Something that could have hurt you is going away again, and it was close. */
-function findNearMisses(world: World): void {
-  const { top, shots, foes } = world;
+export function findNearMisses(world: World): void {
+  const { top, shots, foes, phase } = world;
+  if (phase === 'won') return;
   for (const foe of foes) if (foe.mood !== 'charging') foe.isDodged = false;
   if (top.down >= 0 || world.thrown >= 0 || (top.safe > 0 && top.dashing <= 0)) return;
   const passes = (it: { x: number; y: number; vx: number; vy: number; r: number }): boolean => {

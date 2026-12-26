@@ -6,10 +6,11 @@ import { HOLLOWS, outside } from '../model/index.ts';
 import { splash } from './paint.ts';
 import { addToChain, fire, tell } from './shared.ts';
 import { clearHollow, hasTurn, hollowOf, noticeYou, takeTurn } from './hollows.ts';
+import { goesThrough } from './hooks.ts';
 import { hurtTop } from './hurt.ts';
 import { HERE } from './country.ts';
 import { COURIER, GUARD } from './white.ts';
-import { FOES, MOVE, RAM } from './tuning.ts';
+import { CHARM, FOES, MOVE, RAM } from './tuning.ts';
 
 export { makeFoes } from './thieves.ts';
 
@@ -21,6 +22,12 @@ export function updateFoes(world: World, dt: number): void {
   // A second wave may join while we go through them.
   for (const foe of [...world.foes]) {
     if (foe.life <= 0) continue;
+    if (foe.frozen && foe.frozen > 0 && foe.mood !== 'stuffed') {
+      // Stiff as china. You can only knock against it.
+      foe.frozen -= dt;
+      touch(world, foe);
+      continue;
+    }
     foe.since += dt;
     foe.rest = Math.max(0, foe.rest - dt);
     foe.fright = Math.max(0, foe.fright - dt);
@@ -324,6 +331,15 @@ function touch(world: World, foe: Foe): void {
     return;
   }
   if (foe.mood === 'rising') return;
+  if (goesThrough(world, foe)) {
+    if (world.time < (foe.cutAt ?? -1)) return;
+    foe.cutAt = world.time + CHARM.needle.rest;
+    top.dashRest = 0;
+    tell(world, 'charm-act', foe.x, foe.y, { charm: 'needle', angle: Math.atan2(top.vy, top.vx) });
+    if (!isRooted(foe)) daze(foe);
+    hitFoe(world, foe, FOES.dashHit);
+    return;
+  }
   top.x += nx * over;
   top.y += ny * over;
   const mine = Math.max(0, -(top.vx * nx + top.vy * ny)) + top.spin * 110;
@@ -416,7 +432,7 @@ export function strikeFoe(world: World, foe: Foe, shot: Shot, damage: number): b
 }
 
 export function hitFoe(world: World, foe: Foe, damage: number): void {
-  foe.life -= damage;
+  foe.life -= foe.frozen && foe.frozen > 0 ? damage * CHARM.globe.hit : damage;
   addToChain(world);
   tell(world, 'foe-hit', foe.x, foe.y, { n: Math.max(0, foe.life) });
   if (foe.life > 0) return;

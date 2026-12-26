@@ -6,7 +6,7 @@ import { splash, spread } from './paint.ts';
 import { arcMiddle, hasClearLine, touchBoss } from './rings.ts';
 import { addToChain, chance, fire, tell } from './shared.ts';
 import { hurtTop } from './hurt.ts';
-import { BOSS, MOVE } from './tuning.ts';
+import { BOSS, MOVE, RESTLESS } from './tuning.ts';
 
 export function makeBoss(): Boss {
   return {
@@ -238,7 +238,9 @@ function choose(world: World): BossAct | undefined {
 
 /** Each phase first shows what it has, one thing at a time, and then mixes it up. */
 function newAttack(world: World): readonly BossAct[] {
-  const { plan, wounds } = world.boss;
+  const { plan } = world.boss;
+  const ahead = world.way === 'restless' ? RESTLESS.ahead : 0;
+  const wounds = Math.min(BOSS.wounds - 1, world.boss.wounds + ahead);
   const all = BOSS.attacks[wounds]!;
   let pick = plan.turns;
   if (pick >= BOSS.lessons[wounds]!) {
