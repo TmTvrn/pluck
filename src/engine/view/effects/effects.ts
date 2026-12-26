@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { clamp } from '../../../math/index.ts';
 import { patchShader } from '../../../shaders/index.ts';
 import type { BossAct, GameEvent, World } from '../../model/index.ts';
-import { TINTS, tintAt } from '../../model/index.ts';
+import { TINTS } from '../../model/index.ts';
 import { BOSS, charmOf } from '../../sim/index.ts';
 import { MINT, TIME, TINT_COLORS, awake } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
+import { pureTint } from '../tints.ts';
 
 /** Hard cap: at most 60 shards on the floor/air at once, oldest melting away first. */
 const PIECES = 60;
@@ -20,15 +21,6 @@ const LANE_HALVES: Record<BossAct, number> = {
   comet: 46,
   blast: BOSS.blastHalf,
 };
-
-/** Pick a pure, clean glaze pigment at (x, y) — never a muddy RGB blend across the gold/green border. */
-function pureGlazeAt(x: number, y: number): THREE.Color {
-  const raw = tintAt(x, y);
-  const low = Math.floor(raw);
-  const high = Math.min(TINTS.length - 1, low + 1);
-  const pick = Math.random() < raw - low ? high : low;
-  return new THREE.Color(TINT_COLORS[TINTS[pick]!]);
-}
 
 /** Thick curved porcelain shard geometry: jagged broken ceramic wedge with a glazed outer face and raw broken edges. */
 function shardGeometry(): THREE.BufferGeometry {
@@ -358,7 +350,7 @@ export class Effects implements Part {
     calm: boolean,
   ): void {
     const scale = calm ? 0.5 : 1;
-    const tint = own === undefined ? pureGlazeAt(x, y) : new THREE.Color(TINT_COLORS[TINTS[own]!]);
+    const tint = own === undefined ? pureTint(x, y) : new THREE.Color(TINT_COLORS[TINTS[own]!]);
     const awayHero = Math.atan2(y - top.y, x - top.x);
 
     // Ten big, heavy own-colour stoneware chunks for a broken arc (crack, beat, tip outward, bounce once & ring).
@@ -404,7 +396,7 @@ export class Effects implements Part {
       for (let i = 0; i < 6 * scale; i++) {
         const at = (i / 6 / scale) * Math.PI * 2;
         const [rx, ry] = [x + Math.cos(at) * size, y + Math.sin(at) * size];
-        this.burst(rx, ry, 3, 9, pureGlazeAt(rx, ry), at + (angle ?? 1) * 0.9);
+        this.burst(rx, ry, 3, 9, pureTint(rx, ry), at + (angle ?? 1) * 0.9);
       }
     else if (type === 'slam') this.burst(x, y, Math.round(14 * scale), 14, tint);
     else if (type === 'doll-land') this.burst(x, y, Math.round((5 + 4 * (n ?? 0)) * scale), 9, tint);

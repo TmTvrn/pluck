@@ -5,8 +5,8 @@ import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../shaders/index.ts';
 import { BOUNDS, LAKE, heightAt } from '../model/index.ts';
 import { TIME, awake, porcelain } from './materials.ts';
-import { tintColor } from './plants/plants.ts';
 import type { Frame, Part } from './part.ts';
+import { tintColor } from './tints.ts';
 
 const RIPPLES = 20;
 /** A new ring of the wake every so far. */

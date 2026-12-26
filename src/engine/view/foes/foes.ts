@@ -6,9 +6,9 @@ import type { Foe } from '../../model/index.ts';
 import { FOES, HERE } from '../../sim/index.ts';
 import { INK, TIME, awake, broken, glow, porcelain } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
-import { tintColor } from '../plants/plants.ts';
 import { turned } from '../shapes/index.ts';
 import type { Outline } from '../shapes/index.ts';
+import { tintColor } from '../tints.ts';
 
 interface FoeVisual {
   group: THREE.Group;

@@ -3,21 +3,12 @@ import * as THREE from 'three';
 import { clamp, seededRandom } from '../../../math/index.ts';
 import { patchShader } from '../../../shaders/index.ts';
 import type { World } from '../../model/index.ts';
-import {
-  BOUNDS,
-  GROOVES,
-  GROOVE_HALF,
-  LAKE,
-  TINTS,
-  heightAt,
-  isDish,
-  outside,
-  tintAt,
-} from '../../model/index.ts';
+import { BOUNDS, GROOVES, GROOVE_HALF, LAKE, heightAt, isDish, outside, tintAt } from '../../model/index.ts';
 import type { PaintTexture } from '../ground.ts';
 import { PAINT_GLSL } from '../ground.ts';
-import { PORCELAIN, TIME, TINT_COLORS, TINT_VIAS, awake, porcelain } from '../materials.ts';
+import { PORCELAIN, TIME, awake, porcelain } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
+import { tintColor } from '../tints.ts';
 
 const TUFTS = 6500;
 const BLOSSOMS = 2250;
@@ -207,16 +198,6 @@ function leafGeometry(): THREE.BufferGeometry {
   }
   geometry.computeVertexNormals();
   return geometry;
-}
-
-export function tintColor(x: number, y: number): THREE.Color {
-  const at = tintAt(x, y);
-  const low = Math.min(3, Math.floor(at));
-  const share = (at - low) * 2;
-  const via = new THREE.Color(TINT_VIAS[low]!);
-  return share < 1
-    ? new THREE.Color(TINT_COLORS[TINTS[low]!]).lerp(via, share)
-    : via.lerp(new THREE.Color(TINT_COLORS[TINTS[low + 1]!]), share - 1);
 }
 
 /** Smooth organic drift density in 0..1 so grass, moss, and poppies gather in natural meadow drifts instead of uniform grids. */

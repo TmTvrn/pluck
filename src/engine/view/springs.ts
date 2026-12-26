@@ -6,6 +6,7 @@ import { HOLLOWS, heightAt } from '../model/index.ts';
 import { HOLLOW } from '../sim/index.ts';
 import { INK, awake, glow } from './materials.ts';
 import type { Frame, Part } from './part.ts';
+import { IN_SIGHT } from './part.ts';
 import type { Outline } from './shapes/index.ts';
 import { turnedSoft } from './shapes/index.ts';
 
@@ -82,7 +83,7 @@ export class Springs implements Part {
   update({ world, events, dt, focus, calm }: Frame): void {
     // Only the nearest is ever in sight.
     let near = -1;
-    let least = 1700;
+    let least = IN_SIGHT;
     HOLLOWS.forEach(({ x, y }, i) => {
       const away = Math.hypot(x - focus.x, y - focus.y);
       if (world.clearedAt[i]! >= 0 && away < least) [near, least] = [i, away];

@@ -3,81 +3,44 @@
 import * as THREE from 'three';
 import { TAU, clamp } from '../../../math/index.ts';
 import type { Foe } from '../../../engine/model/index.ts';
-import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, Stock, TIME, awake, porcelain, tintColor, turnedSoft } from '../../../engine/view/index.ts';
+import type { Frame, ThiefBody } from '../../../engine/view/index.ts';
+import {
+  TIME,
+  Thieves,
+  UNHURT,
+  awake,
+  depthOf,
+  joltOf,
+  porcelain,
+  turnedSoft,
+} from '../../../engine/view/index.ts';
 import { CLAM, JELLY } from '../sim/index.ts';
 
-interface Shown {
-  group: THREE.Group;
+interface Shown extends ThiefBody {
   upper?: THREE.Group;
   pearl?: THREE.Mesh;
   bell?: THREE.Mesh;
   arms: THREE.Mesh[];
-  eyes: THREE.Mesh[];
-  ring?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   gape: number;
-  life: number;
-  jolt: number;
 }
 
-export class PoolThieves implements Part {
-  private readonly scene: THREE.Scene;
-  private readonly shown = new Map<number, Shown>();
-  private readonly stock = new Stock();
-  private readonly white = awake('#fffaf0');
-  private readonly ink = awake(INK);
+export class PoolThieves extends Thieves<Shown> {
   private readonly shell = shellShape();
-  private readonly outside_ = porcelain('#eef3ff');
+  private readonly clay = porcelain('#eef3ff');
 
   constructor(scene: THREE.Scene) {
-    this.scene = scene;
+    super(scene, ['clam', 'jelly']);
   }
 
-  *rehearse(): Iterable<THREE.Object3D> {
-    yield this.clam(new THREE.Color()).group;
-    const { group, ring } = this.jelly(new THREE.Color());
-    yield group;
-    if (ring) yield ring;
+  protected build(kind: string, tint: THREE.Color): Shown {
+    return kind === 'clam' ? this.clam(tint) : this.jelly(tint);
   }
 
-  update({ world, time, dt, focus }: Frame): void {
-    const live = new Set<number>();
-    for (const foe of world.foes) {
-      if (foe.kind !== 'clam' && foe.kind !== 'jelly') continue;
-      live.add(foe.id);
-      let shown = this.shown.get(foe.id);
-      if (Math.hypot(foe.x - focus.x, foe.y - focus.y) > 1700) {
-        if (shown) shown.group.visible = false;
-        if (shown?.ring) shown.ring.visible = false;
-        continue;
-      }
-      if (!shown) {
-        const tint = tintColor(foe.home.x, foe.home.y);
-        shown = foe.kind === 'clam' ? this.clam(tint) : this.jelly(tint);
-        this.shown.set(foe.id, shown);
-        this.scene.add(shown.group);
-        if (shown.ring) this.scene.add(shown.ring);
-      }
-      this.pose(shown, foe, time, dt);
-    }
-    for (const [id, { group, ring }] of this.shown) {
-      if (live.has(id)) continue;
-      this.scene.remove(group);
-      if (ring) this.scene.remove(ring);
-      this.shown.delete(id);
-    }
-  }
-
-  private pose(shown: Shown, foe: Foe, time: number, dt: number): void {
-    const { group, upper, pearl, bell, arms, eyes, ring } = shown;
-    if (foe.life < shown.life) shown.jolt = 1;
-    shown.life = foe.life;
-    shown.jolt *= Math.exp(-7 * dt);
+  protected pose(shown: Shown, foe: Foe, { time, dt }: Frame): void {
+    const { group, upper, pearl, bell, arms, eyes, mark } = shown;
     const isDizzy = foe.mood === 'dizzy';
-    const rise = foe.mood === 'rising' ? clamp(foe.since / 0.7, 0, 1) : 1;
-    const from = foe.mood === 'rising' ? -90 * Math.exp(-6 * rise) * Math.cos(8 * rise) : 0;
-    const squash = 0.22 * shown.jolt * Math.cos(shown.jolt * 9);
-    group.visible = true;
+    const from = depthOf(foe);
+    const squash = 0.22 * joltOf(shown, foe, dt);
     group.rotation.set(0, -foe.angle, 0);
     if (upper && pearl) {
       const isWarning = foe.mood === 'warning';
@@ -99,7 +62,7 @@ export class PoolThieves implements Part {
       });
       return;
     }
-    if (!bell || !ring) return;
+    if (!bell || !mark) return;
     // It swims in the air: pumps, and sinks a little.
     const pump = Math.sin(time * (foe.mood === 'warning' ? 17 : 4.2) + foe.id);
     const wind = foe.mood === 'warning' ? clamp(foe.since / JELLY.warn, 0, 1) : 0;
@@ -122,31 +85,16 @@ export class PoolThieves implements Part {
       eye.scale.y = Math.sin(time * 1.2 + foe.id) > 0.97 ? 0.15 : 1;
       eye.children[0]!.position.set(6, isDizzy ? 3 * Math.sin(time * 12 + i) : 0, 0);
     });
-    ring.visible = wind > 0 || shock > 0;
-    ring.position.set(foe.x, 18, foe.y);
-    ring.material.uniforms.uFill!.value = shock ? 1 : wind;
-    ring.material.uniforms.uShock!.value = shock ? 1 - foe.since / JELLY.lasts : 0;
-  }
-
-  private eye(x: number, y: number, z: number, r: number): THREE.Mesh {
-    const ball = new THREE.Mesh(
-      this.stock.shape(`eye${r}`, () => new THREE.SphereGeometry(r, 18, 14)),
-      this.white,
-    );
-    ball.position.set(x, y, z);
-    ball.add(
-      new THREE.Mesh(
-        this.stock.shape(`dark${r}`, () => new THREE.SphereGeometry(r * 0.58, 14, 12)),
-        this.ink,
-      ),
-    );
-    return ball;
+    mark.visible = wind > 0 || shock > 0;
+    mark.position.set(foe.x, 18, foe.y);
+    mark.material.uniforms.uFill!.value = shock ? 1 : wind;
+    mark.material.uniforms.uShock!.value = shock ? 1 - foe.since / JELLY.lasts : 0;
   }
 
   private clam(tint: THREE.Color): Shown {
     const group = new THREE.Group();
     const glaze = awake(tint);
-    const lower = new THREE.Mesh(this.shell, this.outside_);
+    const lower = new THREE.Mesh(this.shell, this.clay);
     lower.scale.y = -0.55;
     lower.position.y = 11;
     const flesh = new THREE.Mesh(
@@ -156,7 +104,7 @@ export class PoolThieves implements Part {
     flesh.scale.y = 0.42;
     flesh.position.y = 13;
     const upper = new THREE.Group();
-    const cap = new THREE.Mesh(this.shell, this.outside_);
+    const cap = new THREE.Mesh(this.shell, this.clay);
     cap.position.x = 30;
     const band = new THREE.Mesh(
       this.stock.shape('4', () => new THREE.SphereGeometry(8, 16, 12)),
@@ -171,12 +119,12 @@ export class PoolThieves implements Part {
       awake('#fff6ff'),
     );
     pearl.position.set(12, 23, 0);
-    const eyes = [-1, 1].map((side) => this.eye(17, 20, side * 12, 8.5));
+    const eyes = [-1, 1].map((side) => this.eye([17, 20, side * 12], 8.5));
     group.add(lower, flesh, upper, pearl, ...eyes);
     group.traverse((part) => (part.castShadow = true));
     this.stock.fuse('clam', group, [upper, pearl, ...eyes]);
     group.scale.setScalar(CLAM.r / 32);
-    return { group, upper, pearl, arms: [], eyes, gape: 0, life: 99, jolt: 0 };
+    return { group, upper, pearl, arms: [], eyes, gape: 0, ...UNHURT };
   }
 
   private jelly(tint: THREE.Color): Shown {
@@ -199,17 +147,17 @@ export class PoolThieves implements Part {
       arm.position.set(Math.cos(angle) * 15, 0, Math.sin(angle) * 15);
       return arm;
     });
-    const eyes = [-1, 1].map((side) => this.eye(25, 11, side * 11, 8));
+    const eyes = [-1, 1].map((side) => this.eye([25, 11, side * 11], 8));
     group.add(bell, ...arms, ...eyes);
     group.traverse((part) => (part.castShadow = true));
     this.stock.fuse('jelly', group, [bell, ...arms, ...eyes]);
-    const ring = new THREE.Mesh(
+    const mark = new THREE.Mesh(
       this.stock.shape('8', () => new THREE.CircleGeometry(JELLY.shock, 64).rotateX(-Math.PI / 2)),
       tingleStuff(),
     );
-    ring.renderOrder = 2;
-    ring.visible = false;
-    return { group, bell, arms, eyes, ring, gape: 0, life: 99, jolt: 0 };
+    mark.renderOrder = 2;
+    mark.visible = false;
+    return { group, bell, arms, eyes, mark, gape: 0, ...UNHURT };
   }
 }
 

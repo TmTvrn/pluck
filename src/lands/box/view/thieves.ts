@@ -3,77 +3,36 @@
 import * as THREE from 'three';
 import { TAU, clamp } from '../../../math/index.ts';
 import type { Foe } from '../../../engine/model/index.ts';
-import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, Stock, awake, tintColor, turnedSoft } from '../../../engine/view/index.ts';
+import type { Frame, ThiefBody } from '../../../engine/view/index.ts';
+import { Thieves, UNHURT, awake, depthOf, joltOf, turnedSoft } from '../../../engine/view/index.ts';
 import { DRUMMER, SPINNER } from '../sim/index.ts';
 
-interface Shown {
+interface Shown extends ThiefBody {
   kind: string;
-  group: THREE.Group;
   /** What turns by itself: the sails of a spinner. The arms of a drummer. */
   moving: THREE.Object3D[];
-  eyes: THREE.Mesh[];
-  life: number;
-  jolt: number;
 }
 
-export class BoxThieves implements Part {
-  private readonly scene: THREE.Scene;
-  private readonly shown = new Map<number, Shown>();
-  private readonly stock = new Stock();
-  private readonly white = awake('#fffaf0');
-  private readonly ink = awake(INK);
+export class BoxThieves extends Thieves<Shown> {
   private readonly gold = awake('#ffc24a');
   private readonly cream = awake('#fff0d6');
 
   constructor(scene: THREE.Scene) {
-    this.scene = scene;
+    super(scene, ['drummer', 'spinner']);
     this.gold.metalness = 0.35;
   }
 
-  *rehearse(): Iterable<THREE.Object3D> {
-    yield this.drummer(new THREE.Color()).group;
-    yield this.spinner(new THREE.Color()).group;
+  protected build(kind: string, tint: THREE.Color): Shown {
+    return kind === 'drummer' ? this.drummer(tint) : this.spinner(tint);
   }
 
-  update({ world, time, dt, focus }: Frame): void {
-    const live = new Set<number>();
-    for (const foe of world.foes) {
-      if (foe.kind !== 'drummer' && foe.kind !== 'spinner') continue;
-      live.add(foe.id);
-      let shown = this.shown.get(foe.id);
-      if (Math.hypot(foe.x - focus.x, foe.y - focus.y) > 1700) {
-        if (shown) shown.group.visible = false;
-        continue;
-      }
-      if (!shown) {
-        const tint = tintColor(foe.home.x, foe.home.y);
-        shown = foe.kind === 'drummer' ? this.drummer(tint) : this.spinner(tint);
-        this.shown.set(foe.id, shown);
-        this.scene.add(shown.group);
-      }
-      this.pose(shown, foe, time, dt);
-    }
-    for (const [id, { group }] of this.shown) {
-      if (live.has(id)) continue;
-      this.scene.remove(group);
-      this.shown.delete(id);
-    }
-  }
-
-  private pose(shown: Shown, foe: Foe, time: number, dt: number): void {
+  protected pose(shown: Shown, foe: Foe, { time, dt }: Frame): void {
     const { group, moving, eyes } = shown;
-    if (foe.life < shown.life) shown.jolt = 1;
-    shown.life = foe.life;
-    shown.jolt *= Math.exp(-7 * dt);
     const isDizzy = foe.mood === 'dizzy';
     const isWarning = foe.mood === 'warning';
-    const rise = foe.mood === 'rising' ? clamp(foe.since / 0.7, 0, 1) : 1;
-    const from = foe.mood === 'rising' ? -90 * Math.exp(-6 * rise) * Math.cos(8 * rise) : 0;
-    const squash = 0.2 * shown.jolt * Math.cos(shown.jolt * 9);
-    group.visible = true;
+    const squash = 0.2 * joltOf(shown, foe, dt);
     group.scale.set(1 + squash, 1 - squash, 1 + squash);
-    group.position.set(foe.x, 5 + from, foe.y);
+    group.position.set(foe.x, 5 + depthOf(foe), foe.y);
     eyes.forEach((eye, i) => {
       const roll = time * 12 + i;
       eye.children[0]!.position.set(5.5, isDizzy ? 3 * Math.sin(roll) : 0, isDizzy ? 3 * Math.cos(roll) : 0);
@@ -103,21 +62,6 @@ export class BoxThieves implements Part {
     moving[0]!.rotation.y += (isDizzy ? 2 : isWarning ? 34 : 16) * dt;
     moving[1]!.rotation.y = -foe.angle;
     if (isWarning) group.position.x += 2 * Math.sin(time * 70);
-  }
-
-  private eye(x: number, y: number, z: number, r: number): THREE.Mesh {
-    const ball = new THREE.Mesh(
-      this.stock.shape(`eye${r}`, () => new THREE.SphereGeometry(r, 18, 14)),
-      this.white,
-    );
-    ball.position.set(x, y, z);
-    ball.add(
-      new THREE.Mesh(
-        this.stock.shape(`dark${r}`, () => new THREE.SphereGeometry(r * 0.58, 14, 12)),
-        this.ink,
-      ),
-    );
-    return ball;
   }
 
   private drummer(tint: THREE.Color): Shown {
@@ -175,7 +119,7 @@ export class BoxThieves implements Part {
       this.gold,
     );
     plume.position.set(-13, 98, 0);
-    const eyes = [-1, 1].map((side) => this.eye(4, 61, side * 8.5, 7));
+    const eyes = [-1, 1].map((side) => this.eye([4, 61, side * 8.5], 7));
     const blush = awake('#ff6f74');
     const cheeks = [-1, 1].map((side) => {
       const cheek = new THREE.Mesh(
@@ -209,7 +153,7 @@ export class BoxThieves implements Part {
     group.add(head, hat, brim, plume, ...eyes, ...cheeks, ...moving);
     group.traverse((part) => (part.castShadow = true));
     this.stock.fuse('drummer', group, [...eyes, ...moving]);
-    return { kind: 'drummer', group, moving, eyes, life: 99, jolt: 0 };
+    return { kind: 'drummer', group, moving, eyes, ...UNHURT };
   }
 
   private spinner(tint: THREE.Color): Shown {
@@ -256,11 +200,11 @@ export class BoxThieves implements Part {
       sails.add(sail);
     }
     const face = new THREE.Group();
-    const eyes = [-1, 1].map((side) => this.eye(18, 46, side * 8.5, 7.5));
+    const eyes = [-1, 1].map((side) => this.eye([18, 46, side * 8.5], 7.5));
     face.add(...eyes);
     group.add(body, belt, cap, sails, face);
     group.traverse((part) => (part.castShadow = true));
     this.stock.fuse('spinner', group, [sails, face, ...eyes]);
-    return { kind: 'spinner', group, moving: [sails, face], eyes, life: 99, jolt: 0 };
+    return { kind: 'spinner', group, moving: [sails, face], eyes, ...UNHURT };
   }
 }

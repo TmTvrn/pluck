@@ -5,7 +5,7 @@ import { clamp, seededRandom } from '../../math/index.ts';
 import { BOUNDS, heightAt, outside } from '../model/index.ts';
 import { INK, PORCELAIN, porcelain } from './materials.ts';
 import type { Frame, Part } from './part.ts';
-import { tintColor } from './plants/plants.ts';
+import { tintColor } from './tints.ts';
 
 const COUNT = 72;
 /** So many dance round the creature once it is free. */

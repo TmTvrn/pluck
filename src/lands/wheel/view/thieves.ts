@@ -3,14 +3,15 @@
 import * as THREE from 'three';
 import { TAU, clamp } from '../../../math/index.ts';
 import type { Foe } from '../../../engine/model/index.ts';
-import type { Frame, Part } from '../../../engine/view/index.ts';
+import type { Frame, ThiefBody } from '../../../engine/view/index.ts';
 import {
-  INK,
-  Stock,
   TIME,
+  Thieves,
+  UNHURT,
   awake,
+  depthOf,
+  joltOf,
   porcelain,
-  tintColor,
   turned,
   turnedSoft,
 } from '../../../engine/view/index.ts';
@@ -18,79 +19,34 @@ import type { Works } from '../sim/index.ts';
 import { SPOUT, isOn } from '../sim/index.ts';
 import { DISC } from './discs.ts';
 
-interface Shown {
-  group: THREE.Group;
+/** How much of an eye is dark. */
+const DARK = 0.56;
+
+interface Shown extends ThiefBody {
   lid?: THREE.Object3D;
-  mark?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  eyes: THREE.Object3D[];
   fingers: THREE.Object3D[];
-  life: number;
-  jolt: number;
 }
 
-export class WheelThieves implements Part {
-  private readonly scene: THREE.Scene;
+export class WheelThieves extends Thieves<Shown> {
   private readonly works: Works;
-  private readonly shown = new Map<number, Shown>();
-  private readonly stock = new Stock();
   private readonly shell = porcelain('#fff4e6');
-  private readonly ink = awake(INK);
-  private readonly white = awake('#fffaf0');
 
   constructor(scene: THREE.Scene, works: Works) {
-    this.scene = scene;
+    super(scene, ['spout', 'clinger']);
     this.works = works;
   }
 
-  *rehearse(): Iterable<THREE.Object3D> {
-    const { group, mark } = this.teapot(new THREE.Color());
-    yield group;
-    if (mark) yield mark;
-    yield this.limpet(new THREE.Color()).group;
+  protected build(kind: string, tint: THREE.Color): Shown {
+    return kind === 'spout' ? this.teapot(tint) : this.limpet(tint);
   }
 
-  update({ world, dt, time, focus }: Frame): void {
-    const live = new Set<number>();
-    for (const foe of world.foes) {
-      if (foe.kind !== 'spout' && foe.kind !== 'clinger') continue;
-      live.add(foe.id);
-      let shown = this.shown.get(foe.id);
-      const isNear = Math.hypot(foe.x - focus.x, foe.y - focus.y) < 1700;
-      if (!isNear) {
-        if (shown) shown.group.visible = false;
-        if (shown?.mark) shown.mark.visible = false;
-        continue;
-      }
-      if (!shown) {
-        const tint = tintColor(foe.home.x, foe.home.y);
-        shown = foe.kind === 'spout' ? this.teapot(tint) : this.limpet(tint);
-        this.shown.set(foe.id, shown);
-        this.scene.add(shown.group);
-        if (shown.mark) this.scene.add(shown.mark);
-      }
-      this.pose(shown, foe, time, dt);
-    }
-    for (const [id, { group, mark }] of this.shown) {
-      if (live.has(id)) continue;
-      this.scene.remove(group);
-      if (mark) this.scene.remove(mark);
-      this.shown.delete(id);
-    }
-  }
-
-  private pose(shown: Shown, foe: Foe, time: number, dt: number): void {
+  protected pose(shown: Shown, foe: Foe, { time, dt }: Frame): void {
     const { group, lid, mark, eyes, fingers } = shown;
-    if (foe.life < shown.life) shown.jolt = 1;
-    shown.life = foe.life;
-    shown.jolt *= Math.exp(-8 * dt);
     const on = this.works.wheels.some((wheel) => isOn(wheel, foe.x, foe.y));
     const isDizzy = foe.mood === 'dizzy';
-    const rise = foe.mood === 'rising' ? clamp(foe.since / 0.7, 0, 1) : 1;
-    const out = foe.mood === 'rising' ? -90 * Math.exp(-6 * rise) * Math.cos(8 * rise) : 0;
-    group.visible = true;
-    group.position.set(foe.x, (on ? DISC : 2) + out, foe.y);
+    group.position.set(foe.x, (on ? DISC : 2) + depthOf(foe), foe.y);
     group.rotation.set(isDizzy ? 0.2 * Math.sin(time * 9) : 0, -foe.angle, 0, 'YXZ');
-    const squash = 0.2 * shown.jolt * Math.cos(shown.jolt * 9);
+    const squash = 0.2 * joltOf(shown, foe, dt, 8);
     if (lid && mark) {
       const wind = foe.mood === 'warning' ? clamp(foe.since / SPOUT.warn, 0, 1) : 0;
       const isPouring = foe.mood === 'charging';
@@ -126,20 +82,6 @@ export class WheelThieves implements Part {
         isDizzy ? 3 * Math.cos(time * 12) : 0,
       );
     }
-  }
-
-  private eye(x: number, y: number, z: number, r: number): THREE.Mesh {
-    const ball = new THREE.Mesh(
-      this.stock.shape(`eye${r}`, () => new THREE.SphereGeometry(r, 18, 14)),
-      this.white,
-    );
-    ball.position.set(x, y, z);
-    const dark = new THREE.Mesh(
-      this.stock.shape(`dark${r}`, () => new THREE.SphereGeometry(r * 0.56, 14, 12)),
-      this.ink,
-    );
-    ball.add(dark);
-    return ball;
   }
 
   private teapot(tint: THREE.Color): Shown {
@@ -222,7 +164,7 @@ export class WheelThieves implements Part {
       glaze,
     );
     lid.add(cap);
-    const eyes = [-1, 1].map((side) => this.eye(28, 46, side * 15, 10.5));
+    const eyes = [-1, 1].map((side) => this.eye([28, 46, side * 15], 10.5, DARK));
     group.add(body, band, nose, lip, handle, lid, ...eyes);
     group.traverse((part) => (part.castShadow = true));
     this.stock.fuse('teapot', group, [lid, ...eyes]);
@@ -232,7 +174,7 @@ export class WheelThieves implements Part {
     );
     mark.frustumCulled = mark.visible = false;
     mark.renderOrder = 2;
-    return { group, lid, mark, eyes, fingers: [], life: 99, jolt: 0 };
+    return { group, lid, mark, eyes, fingers: [], ...UNHURT };
   }
 
   private limpet(tint: THREE.Color): Shown {
@@ -260,11 +202,11 @@ export class WheelThieves implements Part {
       hold.add(arm);
       return hold;
     });
-    const eyes = [-1, 1].map((side) => this.eye(22, 21, side * 11, 8.5));
+    const eyes = [-1, 1].map((side) => this.eye([22, 21, side * 11], 8.5, DARK));
     group.add(body, crown, ...fingers, ...eyes);
     group.traverse((part) => (part.castShadow = true));
     this.stock.fuse('limpet', group, [...fingers, ...eyes]);
-    return { group, eyes, fingers, life: 99, jolt: 0 };
+    return { group, eyes, fingers, ...UNHURT };
   }
 }
 

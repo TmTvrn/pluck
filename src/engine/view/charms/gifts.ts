@@ -7,6 +7,7 @@ import { heightAt } from '../../model/index.ts';
 import { charmOf } from '../../sim/index.ts';
 import { INK, awake, porcelain } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
+import { IN_SIGHT } from '../part.ts';
 import { charmToy } from './models.ts';
 import type { Outline } from '../shapes/index.ts';
 import { turnedSoft } from '../shapes/index.ts';
@@ -52,7 +53,7 @@ export class Gifts implements Part {
     for (const stand of [...this.stands]) {
       if (isThere(stand.gift)) {
         const { x, y } = stand.gift;
-        stand.body.visible = Math.hypot(x - focus.x, y - focus.y) < 1700;
+        stand.body.visible = Math.hypot(x - focus.x, y - focus.y) < IN_SIGHT;
         if (stand.body.visible) this.show(stand, frame);
         continue;
       }
