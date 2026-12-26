@@ -17,6 +17,8 @@ export class Settings {
   /** Auto finds the best picture the machine keeps up with. */
   picture = pictureOf(saved('picture'));
   onPicture: (picture: Picture) => void = () => {};
+  /** So that the hand can tell how strong it is now. */
+  onRumble: () => void = () => {};
   isCalm = (saved('calm') ?? String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true';
   isBig = saved('big') === 'true';
   private before = 100;
@@ -136,6 +138,7 @@ export class Settings {
     if (name === 'volume' || name === 'music' || name === 'shake' || name === 'rumble') {
       this[name] = Number(value);
       save(name, value);
+      if (name === 'rumble') this.onRumble();
     } else if (name === 'isCalm' || name === 'isBig') {
       this[name] = checked;
       save(name === 'isCalm' ? 'calm' : 'big', String(checked));

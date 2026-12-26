@@ -25,7 +25,8 @@ export type PadFamily = keyof typeof NAMES;
 export function familyOf(id: string, isDeck = false): PadFamily {
   if (/054c|playstation|dualsense|dualshock|sony|^wireless controller/i.test(id)) return 'playstation';
   if (/057e|nintendo|switch|joy-con/i.test(id)) return 'nintendo';
-  if (/28de|steam|valve/i.test(id) || isDeck) return 'deck';
+  // 11ff is what Steam puts in the place of any gamepad on Linux. That one is a Deck only when the wrapper says so.
+  if (isDeck || (/28de|steam|valve/i.test(id) && !/11ff/i.test(id))) return 'deck';
   return 'xbox';
 }
 
@@ -107,7 +108,11 @@ export class Pads {
 
   /** The one in use, and which of its buttons have just gone down. The stick and the cross count as 12 to 15. */
   read(all: readonly (Gamepad | null)[], dt: number): { pad?: Gamepad; fresh: number[]; isTouched: boolean } {
-    const here = all.filter((each): each is Gamepad => !!each?.connected);
+    // Wheels, throttles and some keyboards say they are gamepads too, with a stick that lies at its end for ever. Only
+    // when there is no proper one do they count.
+    const any = all.filter((each): each is Gamepad => !!each?.connected);
+    const proper = any.filter(({ mapping }) => mapping === 'standard');
+    const here = proper.length ? proper : any;
     const isBusy = ({ axes, buttons }: Gamepad): boolean =>
       Math.hypot(axes[0] ?? 0, axes[1] ?? 0) > 0.4 || buttons.some(({ pressed }) => pressed);
     const pad =

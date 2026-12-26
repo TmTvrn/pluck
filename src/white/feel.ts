@@ -187,6 +187,12 @@ export class Rumble {
     if (strength > 0 && weak + strong > 0) this.send([lasts, weak * strength, strong * strength]);
   }
 
+  /** One of middle weight, to choose the strength by. */
+  sample(): void {
+    this.play([140, 0.55, 0.6]);
+    this.busy = 0;
+  }
+
   /** The game stands still. */
   stop(): void {
     this.row = [];
@@ -196,6 +202,8 @@ export class Rumble {
 
 function shakePad([duration, weakMagnitude, strongMagnitude]: Shake): void {
   if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+  // Only for whoever plays with one: on the table beside the keyboard it only rattles.
+  if (!document.body.classList.contains('pad')) return;
   for (const pad of navigator.getGamepads()) {
     const motor = pad?.connected && pad.vibrationActuator;
     if (!motor || !motor.playEffect) continue;

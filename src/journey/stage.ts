@@ -49,7 +49,7 @@ export class Stage {
     ];
     this.quality = new AdaptiveQuality(
       qualityOverride() ?? settings.picture,
-      Number(saved('step') ?? NaN) || undefined,
+      stepOf(saved('step')),
       Math.min(2, devicePixelRatio || 1),
     );
     [this.game, this.view] = this.make(land, seed, setup);
@@ -91,7 +91,15 @@ export class Stage {
 
   /** Auto, Low or High. */
   ask(picture: Picture): void {
-    if (!qualityOverride()) this.quality.ask(picture);
+    if (qualityOverride() || !this.quality.ask(picture)) return;
+    // Standing still, the game draws nothing by itself, and you want to see what you chose.
+    this.view.draw();
+  }
+
+  /** One shake as strong as Settings says. */
+  shiver(): void {
+    this.rumble.strength = this.settings.rumble / 100;
+    this.rumble.sample();
   }
 
   /** What the machine can do, for the next time. */
@@ -127,6 +135,10 @@ export class Stage {
     this.view.draw();
   }
 }
+
+/** The least there is, 0, counts as well. */
+const stepOf = (kept: string | null): number | undefined =>
+  kept !== null && Number.isInteger(Number(kept)) ? Number(kept) : undefined;
 
 export const recipe = (land: string, seed: number, setup: Setup): string =>
   JSON.stringify([land, seed, setup]);

@@ -31,6 +31,12 @@ const MOVES: Record<string, number> = {
   low: 0.7,
   drift: 60,
   push: 40,
+  // How far a petal is open, a foot lifted, a moon grown, the wind-up box leant.
+  open: 0.3,
+  up: 0.3,
+  grown: 0.3,
+  lean: 0.3,
+  breath: 0.3,
 };
 /** Clocks: they only ever run on by a tick, or begin again. */
 const CLOCKS = new Set(['time', 'phaseTime', 'thrown', 'since', 'age']);
