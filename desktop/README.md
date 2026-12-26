@@ -16,7 +16,7 @@ On a Linux machine without a screen: `xvfb-run -a npm run check`. As root, Elect
 
 | For | Command | Result | Best built on |
 |---|---|---|---|
-| Windows | `npm run win` | `release/win-unpacked` with `pluck.exe` | Windows. From Linux it needs Wine for the icon |
+| Windows | `npm run win` | `release/win-unpacked` with `pluck.exe` | Windows or Linux |
 | Linux and Steam Deck | `npm run linux` | `release/linux-unpacked` with `pluck` | Linux |
 | Mac | `npm run mac` | `release/mac-universal/Pluck.app` | a Mac. It has to be signed and notarised with your own Apple account |
 

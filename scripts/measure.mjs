@@ -44,9 +44,11 @@ let failures = 0;
  * shader among it is a moment in which the picture stands still. */
 async function play(page, land) {
   await page.setViewportSize({ width: 320, height: 180 });
-  const { warmed, late, geometries, textures } = await page.evaluate(async (land) => {
+  const { built, warmed, late, geometries, textures } = await page.evaluate(async (land) => {
     const w = window.__white;
+    const from = performance.now();
     w.start(7, land);
+    const built = performance.now() - from;
     const { renderer } = w.view;
     const began = performance.now();
     await w.view.warm();
@@ -102,6 +104,7 @@ async function play(page, land) {
     w.world.boss.since = 0;
     run('freed', 4, { x: 0, y: 200 });
     return {
+      built,
       warmed,
       late,
       geometries: renderer.info.memory.geometries - before,
@@ -109,7 +112,7 @@ async function play(page, land) {
     };
   }, land);
   console.log(
-    `  ${land.padEnd(7)}played    shaders made before ${Math.round(warmed)} ms, during play: ${late.length}  shapes ${geometries}  textures ${textures}`,
+    `  ${land.padEnd(7)}played    built in ${Math.round(built)} ms, shaders made before in ${Math.round(warmed)} ms, during play: ${late.length}  shapes ${geometries}  textures ${textures}`,
   );
   for (const line of late) console.log(`      ${line}`);
   if (late.length) failures++;
