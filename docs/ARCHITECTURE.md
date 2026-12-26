@@ -34,6 +34,6 @@ docs/classic, docs/archive   pages about the old game, and handoffs whose work i
 | Add a thief | `kinds` of a land's `Country`; its body in that land's `view` |
 | Add a charm | `engine/sim/charms.ts`, its toy in `engine/view/charms/models.ts` |
 | Add a marble | One entry in `journey/deeds.ts` |
-| Add a sound | A voice in `engine/audio/voices/render.ts`, and which event plays it in `engine/audio/index.ts` |
+| Add a sound | A voice in its family in `engine/audio/voices`, and which event plays it in `engine/audio/cues.ts` |
 | Change a page | Its file in `journey/pages`, its look beside it |
 | Change what is saved | `journey/save.ts`. Old saves must still load |
