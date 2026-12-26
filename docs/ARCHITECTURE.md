@@ -35,5 +35,5 @@ docs/classic, docs/archive   pages about the old game, and handoffs whose work i
 | Add a charm | `engine/sim/charms.ts`, its toy in `engine/view/charms/models.ts` |
 | Add a marble | One entry in `journey/deeds.ts` |
 | Add a sound | A voice in `engine/audio/synth.ts`, and which event plays it in `engine/audio/index.ts` |
-| Change words on a page | `journey/shell.ts` |
+| Change a page | Its file in `journey/pages`, its look beside it |
 | Change what is saved | `journey/save.ts`. Old saves must still load |

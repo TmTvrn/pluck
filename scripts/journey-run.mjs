@@ -134,7 +134,7 @@ const end = async () => {
 const mash = Number(process.argv.find((word) => word.startsWith('--mash='))?.slice(7) ?? 0);
 if (mash) {
   await page.goto(url);
-  await onPage('home');
+  await onPage('menu');
   const keys = [
     'Enter',
     'Escape',
@@ -182,14 +182,14 @@ if (process.argv.includes('--touch')) {
       { timeout: 90_000 },
     );
   await hand.goto(url);
-  await at('home');
+  await at('menu');
   await hand.waitForTimeout(900);
   await see('home');
   await hand.tap('[data-do=settings]');
   await at('settings');
   await see('settings');
   await hand.tap('[data-do=back]');
-  await at('home');
+  await at('menu');
   await hand.touchscreen.tap(200, 420);
   await wait(() => window.__white.shell.stage.theatre.scene?.name === 'opening');
   await hand.waitForTimeout(900);
@@ -226,20 +226,20 @@ if (process.argv.includes('--touch')) {
   await at('won');
   await hand.waitForTimeout(600);
   await see('ending');
-  await hand.tap('[data-do=visit]');
+  await hand.tap('[data-do=home]');
   await wait(() => document.body.classList.contains('home') && !document.body.dataset.page);
   await hand.waitForTimeout(1500);
   await see('at-home');
   await hand.tap('.pause');
   await at('paused');
   await hand.tap('[data-do=title]');
-  await at('home');
+  await at('menu');
   await hand.tap('[data-do=lands]');
   await at('lands');
   await hand.waitForTimeout(500);
   await see('lands');
   await hand.tap('[data-do=back]');
-  await at('home');
+  await at('menu');
   await hand.waitForTimeout(700);
   await see('home-again');
   await hand.tap('[data-do=games]');
@@ -254,7 +254,7 @@ if (process.argv.includes('--touch')) {
 
 console.log('The first time');
 await page.goto(url);
-await onPage('home');
+await onPage('menu');
 await shot('first');
 check('Begin and Settings only', (await page.locator('.page button').count()) === 2);
 await page.evaluate(() => (window.first = window.__white.view));
@@ -342,7 +342,7 @@ await page.keyboard.up('ArrowUp');
 
 console.log('Shut in the middle of a land, and back');
 await page.reload();
-await onPage('home');
+await onPage('menu');
 await shot('back');
 await press('Enter');
 await landed('white');
@@ -373,7 +373,7 @@ check('with your charm', (await page.evaluate(() => window.__white.world.charms.
 
 console.log('Reload, continue');
 await page.reload();
-await onPage('home');
+await onPage('menu');
 await shot('continue');
 check('it says where', (await page.locator('.page .main').textContent()).includes('Garden'));
 await press('Enter');
@@ -429,7 +429,7 @@ await onPage('finale');
 await page.waitForTimeout(1500);
 await shot('finale');
 await press('Enter');
-await onPage('home');
+await onPage('menu');
 check('nothing to continue', !(await saved()).trip);
 await shot('home');
 
@@ -442,7 +442,7 @@ await press('KeyP');
 await onPage('paused');
 await choose('How it began', 'ArrowDown');
 await skip('opening');
-await onPage('home');
+await onPage('menu');
 await choose('Home');
 await pottering();
 await page.waitForTimeout(1500);
@@ -460,7 +460,7 @@ check('only a visit', !(await saved()).trip);
 await press('KeyP');
 await onPage('paused');
 await choose('Back', 'ArrowDown');
-await onPage('home');
+await onPage('menu');
 
 console.log('The lands you have reached');
 await choose('Lands');
@@ -496,7 +496,7 @@ await choose('Lands');
 await onPage('lands');
 await shot('lands-restless');
 await press('Escape');
-await onPage('home');
+await onPage('menu');
 
 console.log('The games');
 const games = async () => {
@@ -507,7 +507,7 @@ const leaveIt = async () => {
   await press('KeyP');
   await onPage('paused');
   await choose('Back', 'ArrowDown');
-  await onPage('home');
+  await onPage('menu');
 };
 await games();
 await shot('games');
@@ -561,7 +561,7 @@ await page.waitForTimeout(1200);
 await shot('creatures-end');
 check('a best of its own', !!(await saved()).creatures);
 await press('Enter');
-await onPage('home');
+await onPage('menu');
 
 console.log('A new journey while one is running');
 await choose('New journey');
@@ -569,7 +569,7 @@ await landed('white');
 await press('KeyP');
 await onPage('paused');
 await choose('Back', 'ArrowDown');
-await onPage('home');
+await onPage('menu');
 await choose('New journey');
 check('asks once more', (await page.locator('.page .at').textContent()).startsWith('Leave'));
 await shot('sure');
@@ -579,7 +579,7 @@ await landed('white');
 console.log('Shut the moment the creature is free');
 await page.evaluate(() => (window.__white.world.boss.mood = 'freed'));
 await page.reload();
-await onPage('home');
+await onPage('menu');
 check('it stays free', (await saved()).trip.land === 'garden');
 
 console.log('A broken save, and no storage at all');
@@ -595,7 +595,7 @@ await page.evaluate(() => {
   );
 });
 await page.reload();
-await onPage('home');
+await onPage('menu');
 await context.addInitScript(() =>
   Object.defineProperty(window, 'localStorage', {
     get() {
@@ -604,7 +604,7 @@ await context.addInitScript(() =>
   }),
 );
 await page.reload();
-await onPage('home');
+await onPage('menu');
 await press('Enter');
 await landed('white');
 

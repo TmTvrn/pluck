@@ -1,0 +1,11 @@
+/* Everything round the playing. Each file lies beside what it dresses; pages.css comes first, because the others change it. */
+@import './pages/pages.css';
+@import './pages/menu.css';
+@import './pages/lands.css';
+@import './pages/paused.css';
+@import './pages/settings.css';
+@import './pages/choose.css';
+@import './pages/marbles.css';
+@import './pages/finale.css';
+@import './signs.css';
+@import './marbles.css';

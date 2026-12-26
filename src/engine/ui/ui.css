@@ -1,5 +1,15 @@
 @import '@fontsource/chango/latin-400.css';
 
+/* What the words and pages are made of: ink on porcelain, each pill standing on its edge. */
+:root {
+  --ink: #3a2350;
+  --pale-ink: #6b5480;
+  --paper: #fffcf5;
+  --rim: #fffaf2;
+  --edge: #d9c3dd;
+  --mint: #08785f;
+}
+
 html,
 body {
   height: 100%;
@@ -18,7 +28,7 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  color: #3a2350;
+  color: var(--ink);
   font:
     400 clamp(14px, 1.4vw, 27px) / 1.45 Chango,
     system-ui,
@@ -64,7 +74,7 @@ body {
   border: 1.5px solid #3a235022;
   box-shadow: 0 4px 16px #3a23501c;
   font-size: clamp(12px, 1.15vw, 22px);
-  color: #3a2350;
+  color: var(--ink);
   white-space: nowrap;
 }
 #ui .place {
@@ -166,7 +176,7 @@ body {
   border-radius: 999px;
   padding: 12px 16px;
   background: #fff9f2cc;
-  color: #3a2350;
+  color: var(--ink);
   font: inherit;
   font-size: 13px;
   touch-action: none;
@@ -185,8 +195,8 @@ body {
 .ending h2 {
   letter-spacing: -0.065em;
   font-size: clamp(52px, min(16vw, 19vh), 164px);
-  color: #3a2350;
-  -webkit-text-stroke: 0.08em #fffaf2;
+  color: var(--ink);
+  -webkit-text-stroke: 0.08em var(--rim);
   paint-order: stroke fill;
   filter: drop-shadow(0 0.04em #deb5dc) drop-shadow(0 0.06em 0.09em #41234944);
 }
@@ -194,7 +204,7 @@ body {
   font-size: min(18vw, 20dvh, 190px);
 }
 .title span {
-  color: #08785f;
+  color: var(--mint);
   display: inline-block;
   rotate: 8deg;
 }
@@ -204,9 +214,9 @@ body {
   margin: 12px auto 0;
   font: inherit;
   color: inherit;
-  background: #fffcf5;
+  background: var(--paper);
   box-shadow:
-    0 4px #d9c3dd,
+    0 4px var(--edge),
     0 8px 18px #30214822;
   border: 0;
   border-radius: 28px;
@@ -214,14 +224,13 @@ body {
 }
 .pause {
   pointer-events: auto;
-}
-.pause {
   position: absolute;
   top: max(6px, env(safe-area-inset-top));
   left: max(16px, env(safe-area-inset-left));
   width: 44px;
   height: 44px;
   padding: 0;
+  z-index: 2;
   cursor: pointer;
 }
 #ui.calm * {
@@ -275,7 +284,7 @@ body[data-page] .pause {
   font-size: clamp(11px, 1.1vw, 15px);
 }
 .ending .again {
-  color: #08785f;
+  color: var(--mint);
   opacity: 0;
 }
 .ending.counted .again {
@@ -293,8 +302,8 @@ body[data-page] .pause {
   min-width: clamp(58px, 7.5vw, 104px);
   padding: 5px 4px 7px;
   border-radius: 18px;
-  background: #fffcf5;
-  box-shadow: 0 4px #d9c3dd;
+  background: var(--paper);
+  box-shadow: 0 4px var(--edge);
   line-height: 1.1;
   opacity: 0;
   translate: 0 26px;
@@ -322,11 +331,11 @@ body[data-page] .pause {
 }
 .tally i {
   font-size: clamp(10px, 0.9vw, 13px);
-  color: #6b5480;
+  color: var(--pale-ink);
 }
 .tally u {
   font-size: clamp(11px, 1vw, 14px);
-  color: #08785f;
+  color: var(--mint);
 }
 .sum b {
   font-size: clamp(26px, min(4vw, 6vh), 50px);
@@ -341,9 +350,9 @@ body[data-page] .pause {
 .sum b,
 .sum span {
   font-weight: 400;
-  -webkit-text-stroke: 0.24em #fffaf2;
+  -webkit-text-stroke: 0.24em var(--rim);
   paint-order: stroke fill;
-  filter: drop-shadow(0 2px #d9c3dd);
+  filter: drop-shadow(0 2px var(--edge));
   white-space: nowrap;
 }
 /* A glazed button that fills with colour, medal by medal. */
@@ -351,10 +360,10 @@ body[data-page] .pause {
   width: clamp(34px, 3.4vw, 48px);
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 4px solid #fffaf2;
+  border: 4px solid var(--rim);
   background: #ff8b98;
   box-shadow:
-    0 4px #d9c3dd,
+    0 4px var(--edge),
     inset 0 -4px 6px #3a235033,
     inset 0 4px 5px #fff9;
   scale: 0;
@@ -382,7 +391,7 @@ body[data-page] .pause {
 /* A restless medal has a rim of ink and gold. */
 .medal[data-way='restless'],
 .ending[data-way='restless'] .medal {
-  border-color: #3a2350;
+  border-color: var(--ink);
   outline: 3px solid #ffb51c;
 }
 
@@ -395,7 +404,7 @@ body[data-page] .pause {
   line-height: 1.1;
 }
 .points.counting {
-  color: #08785f;
+  color: var(--mint);
   scale: 1.12;
 }
 #ui .pot,
@@ -422,13 +431,13 @@ body[data-page] .pause {
   color: #fff;
   background:
     radial-gradient(closest-side, var(--fill) 80%, transparent 82%),
-    conic-gradient(#fffaf2 calc(var(--left) * 360deg), #3a2350 0);
+    conic-gradient(var(--rim) calc(var(--left) * 360deg), var(--ink) 0);
 }
 .pot i {
   margin-left: -12px;
   padding: 2px 12px 3px 18px;
   border-radius: 0 20px 20px 0;
-  background: #fffaf2;
+  background: var(--rim);
   font-size: 15px;
   font-style: normal;
 }
@@ -441,11 +450,11 @@ body[data-page] .pause {
 }
 .pops .cheer {
   font-size: 20px;
-  color: #08785f;
+  color: var(--mint);
 }
 .pops .paid {
   font-size: 26px;
-  color: #08785f;
+  color: var(--mint);
 }
 .pops .lost {
   font-size: 26px;
@@ -465,15 +474,12 @@ body[data-page] .pause {
   display: block;
   font-weight: 400;
   font-size: clamp(44px, 6.4vw, 92px);
-  -webkit-text-stroke: 0.13em #fffaf2;
-  color: #3a2350;
+  -webkit-text-stroke: 0.13em var(--rim);
+  color: var(--ink);
 }
 .banner.fall b {
   color: #d4213a;
   font-size: clamp(30px, 4vw, 56px);
-}
-.pause {
-  z-index: 2;
 }
 @media (max-width: 640px) {
   #ui .place {
@@ -523,4 +529,12 @@ body[data-page] .pause {
 
 .ending small:empty {
   display: none;
+}
+
+/* While you play the arrow lies in the way. It comes back when the mouse moves. */
+body.no-mouse:not([data-page]),
+body.no-mouse:not([data-page]) *,
+body.no-mouse.pad,
+body.no-mouse.pad * {
+  cursor: none !important;
 }

@@ -48,7 +48,7 @@ Object.assign(SCENES, {
     ],
   ],
   dance: [
-    `${everything} w.start(7, 'home'); w.shell.dance(() => {})`,
+    `${everything} w.start(7, 'home'); w.shell.tellDance(() => {})`,
     [0.5, 1.6, 3.5, 5, 7, 9.5, 11.5, 14.5, 15.1, 16.5, 18, 21],
   ],
   // Everybody from near by.
@@ -113,10 +113,10 @@ async function photograph(name, land) {
   const pictures = [];
   let now = 0;
   const file = land === 'home' ? name : `${name}-${land}`;
-  await page.evaluate(`(() => {
+  await page.evaluate(`(async () => {
   const w = window.__white;
   const ALL = ['white', 'garden', 'loom', 'wheel', 'pool', 'box'];
-  const FOUND = w.shell.charms;
+  const FOUND = (await import('/src/journey/furnish.ts')).CHARMS;
   /** The last blow, as the simulation tells it. */
   const free = () => {
     const { creature, world } = w.game;

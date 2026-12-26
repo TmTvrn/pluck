@@ -154,7 +154,7 @@ function check(webContents) {
   const look = async () => {
     while (
       !(await ask(
-        `document.body.dataset.page === 'home' && !document.querySelector('#cover.on') && !window.__white.shell.isBusy`,
+        `document.body.dataset.page === 'menu' && !document.querySelector('#cover.on') && !window.__white.shell.isBusy`,
       ))
     )
       await wait(500);

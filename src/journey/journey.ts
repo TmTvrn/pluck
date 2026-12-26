@@ -55,6 +55,11 @@ export class Journey {
     return this.run.order[this.run.at]!;
   }
 
+  /** What the land you are in grows from. */
+  get seed(): number {
+    return 7 + (((this.run.luck - 1) * 13 + this.run.at * 5) % 9973);
+  }
+
   get canContinue(): boolean {
     return !!this.book.saved.trip;
   }
@@ -275,3 +280,6 @@ export const sum = (stages: readonly Best[]): Best => ({
   points: stages.reduce((all, { points }) => all + points, 0),
   time: stages.reduce((all, { time }) => all + time, 0),
 });
+
+/** Luck is the one thing that is new every time. */
+export const newLuck = (): number => 1 + (Date.now() % 99991);
