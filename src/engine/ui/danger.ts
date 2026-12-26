@@ -1,6 +1,6 @@
-// Screen-edge danger rim: thin edge tint only for threats coming from off screen, in each attack's own colour.
+// A thin glow at the edge of the screen where something dangerous comes from outside it, in the colour of that attack.
 import { clamp } from '../../math/index.ts';
-import type { World } from '../model/index.ts';
+import type { BossAct, World } from '../model/index.ts';
 
 interface DangerState {
   /** 0..1 intensity on each screen edge. */
@@ -20,14 +20,16 @@ const COLORS = {
   rival: '#ff4b3a',
 } as const;
 
-/** Approximate visible ground half-extents around the player: threats inside this are already on screen. */
+/** Its lanes: their colour, and half of how wide they are. */
+const LANES: Partial<Record<BossAct, readonly [string, number]>> = {
+  blast: [COLORS.blast, 92],
+  comet: [COLORS.comet, 54],
+};
+
+/** About how far you see from where you are: whatever is inside this is in the picture already. */
 const ON_SCREEN_X = 680;
 const ON_SCREEN_Y = 560;
 
-const isOffScreen = (fromX: number, fromY: number, topX: number, topY: number): boolean =>
-  Math.abs(fromX - topX) > ON_SCREEN_X || Math.abs(fromY - topY) > ON_SCREEN_Y;
-
-/** Pure threat evaluation so both the UI and tests can check imminent off-screen edge danger. */
 export function computeDanger(world: World): DangerState {
   const result: DangerState = { left: 0, right: 0, top: 0, bottom: 0, color: COLORS.blast };
   if (world.phase !== 'play' || world.top.down >= 0) return result;
@@ -35,9 +37,8 @@ export function computeDanger(world: World): DangerState {
   let peak = 0;
 
   const mark = (fromX: number, fromY: number, strength: number, color: string): void => {
-    if (strength <= 0.02 || !isOffScreen(fromX, fromY, top.x, top.y)) return;
-    const dx = fromX - top.x;
-    const dy = fromY - top.y;
+    const [dx, dy] = [fromX - top.x, fromY - top.y];
+    if (strength <= 0.02 || (Math.abs(dx) <= ON_SCREEN_X && Math.abs(dy) <= ON_SCREEN_Y)) return;
     const dist = Math.hypot(dx, dy) || 1;
     const nx = dx / dist;
     const ny = dy / dist;
@@ -51,24 +52,19 @@ export function computeDanger(world: World): DangerState {
     }
   };
 
-  // Locked boss lanes pointing across you when the Still itself is off screen.
-  if (boss.mood === 'warning' && boss.isLocked && boss.lanes.length) {
-    const color = boss.act === 'blast' ? COLORS.blast : boss.act === 'comet' ? COLORS.comet : COLORS.shot;
-    const half = boss.act === 'blast' ? 92 : boss.act === 'comet' ? 54 : 36;
-    for (const lane of boss.lanes) {
-      const [cos, sin] = [Math.cos(lane), Math.sin(lane)];
-      const along = (top.x - boss.x) * cos + (top.y - boss.y) * sin;
-      const across = Math.abs((top.y - boss.y) * cos - (top.x - boss.x) * sin);
-      if (along > 0 && across < half) mark(boss.x, boss.y, 1 - (across / half) * 0.4, color);
-    }
-  } else if (boss.mood === 'blasting') {
-    const [cos, sin] = [Math.cos(boss.gaze), Math.sin(boss.gaze)];
-    const along = (top.x - boss.x) * cos + (top.y - boss.y) * sin;
-    const across = Math.abs((top.y - boss.y) * cos - (top.x - boss.x) * sin);
-    if (along > 0 && across < 110) mark(boss.x, boss.y, 1, COLORS.blast);
-  }
+  /** A lane across you, out of its mouth. */
+  const lane = (angle: number, half: number, color: string, eases: number): void => {
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const [dx, dy] = [top.x - boss.x, top.y - boss.y];
+    const across = Math.abs(dy * cos - dx * sin);
+    if (dx * cos + dy * sin > 0 && across < half) mark(boss.x, boss.y, 1 - (across / half) * eases, color);
+  };
+  if (boss.mood === 'warning' && boss.isLocked) {
+    const [color, half] = LANES[boss.act] ?? [COLORS.shot, 36];
+    for (const angle of boss.lanes) lane(angle, half, color, 0.4);
+  } else if (boss.mood === 'blasting') lane(boss.gaze, 110, COLORS.blast, 0);
 
-  // Incoming off-screen enemy shots heading straight toward you.
+  // Shots that come straight at you.
   for (const shot of world.shots) {
     if (shot.kind !== 'pellet' && shot.kind !== 'mote' && shot.kind !== 'comet') continue;
     const dx = top.x - shot.x;
@@ -83,7 +79,7 @@ export function computeDanger(world: World): DangerState {
     mark(shot.x, shot.y, clamp((1 - (dist - 500) / (reach - 500)) * toward, 0, 1), color);
   }
 
-  // Charging rivals coming in from off screen.
+  // Thieves on their way to you.
   for (const foe of world.foes) {
     if (foe.mood !== 'charging') continue;
     const dist = Math.hypot(foe.x - top.x, foe.y - top.y);
@@ -91,4 +87,30 @@ export function computeDanger(world: World): DangerState {
   }
 
   return result;
+}
+
+const EDGES = ['left', 'right', 'top', 'bottom'] as const;
+
+export class DangerRim {
+  private readonly box: HTMLElement;
+  private last = '';
+
+  constructor(root: HTMLElement) {
+    root.insertAdjacentHTML('beforeend', '<div class="danger" aria-hidden="true"></div>');
+    this.box = root.querySelector<HTMLElement>('.danger')!;
+  }
+
+  update(world: World): void {
+    const danger = computeDanger(world);
+    const strengths = EDGES.map((edge) => danger[edge].toFixed(3));
+    const now = `${danger.color} ${strengths.join(' ')}`;
+    if (now === this.last) return;
+    this.last = now;
+    this.box.classList.toggle(
+      'on',
+      EDGES.some((edge) => danger[edge] > 0.05),
+    );
+    this.box.style.setProperty('--danger-color', danger.color);
+    EDGES.forEach((edge, i) => this.box.style.setProperty(`--d-${edge}`, strengths[i]!));
+  }
 }

@@ -1,6 +1,6 @@
 // Teaches by doing: one short line at the moment it is useful, gone for good once you have done it. No page needed.
 import { GROOVES, HOLLOWS, PLACE } from '../model/index.ts';
-import type { GameEvent, World } from '../model/index.ts';
+import type { EventType, GameEvent, World } from '../model/index.ts';
 import { HERE, duelOf } from '../sim/index.ts';
 
 export type Lesson =
@@ -41,6 +41,26 @@ const SHOWS: Record<Lesson, readonly [number, number]> = {
 /** Once the Still is awake there is enough to look at: a line comes back only this much later. */
 const CALM = 30;
 
+/** These push aside whatever is being read. */
+const CANNOT_WAIT: ReadonlySet<Lesson> = new Set(['ram', 'throw', 'dive', 'strike', 'respin', 'duel', 'own']);
+/** And these are what a fight is about. */
+const HELPS_IN_FIGHT: ReadonlySet<Lesson> = new Set(['strike', 'throw', 'ram', 'own', 'respin']);
+
+/** You have done it once: that is enough. The rest of the lessons ask for more than that. */
+const TAUGHT: Partial<Record<EventType, Lesson>> = {
+  'foe-hit': 'shoot',
+  'boss-hit': 'shoot',
+  'arc-hit': 'shoot',
+  catch: 'catch',
+  dash: 'dash',
+  throw: 'throw',
+  spring: 'spring',
+  charm: 'charm',
+  charged: 'whirl',
+  'blade-back': 'fetch',
+  slingshot: 'dash',
+};
+
 /** Once shown, a line stays at least this long; the whirl takes a moment to get into. */
 const least = (lesson: Lesson): number => (lesson === 'whirl' ? 4 : 1.3);
 
@@ -74,18 +94,7 @@ export class Teacher {
     // Long enough to be read, unless you have done it or something cannot wait.
     const isGone = this.line === 'own' && !HERE.hint?.(world);
     const isRead = !this.line || isGone || now < this.changedAt || now - this.changedAt > least(this.line);
-    if (
-      this.line &&
-      !isRead &&
-      !this.learnt.has(this.line) &&
-      next !== 'ram' &&
-      next !== 'throw' &&
-      next !== 'dive' &&
-      next !== 'strike' &&
-      next !== 'respin' &&
-      next !== 'duel' &&
-      next !== 'own'
-    )
+    if (this.line && !isRead && !this.learnt.has(this.line) && !(next && CANNOT_WAIT.has(next)))
       return this.line;
     if (next !== this.line) this.changedAt = now;
     this.line = next;
@@ -99,17 +108,11 @@ export class Teacher {
       else if (type === 'hum-turns' && (n ?? 0) >= 3) this.learnt.add('respin');
       if (type === 'duel-hit' && ++this.flung > 4) this.learnt.add('duel');
       if (type === 'boss-hit' && boss.open > 0 && ++this.strikes > 7) this.learnt.add('strike');
-      if (type === 'foe-hit' || type === 'boss-hit' || type === 'arc-hit') this.learnt.add('shoot');
-      else if (type === 'catch' || type === 'dash' || type === 'throw' || type === 'spring')
-        this.learnt.add(type);
-      else if (type === 'land' && size === 1) this.learnt.add('dive');
-      else if (type === 'charm') this.learnt.add('charm');
-      else if (type === 'charged') this.learnt.add('whirl');
-      else if (type === 'blade-back') this.learnt.add('fetch');
-      else if (type === 'slingshot') {
-        this.learnt.add('dash');
-        if (size === 1 && top.ram > 0) this.learnt.add('ram');
-      } else if (type === 'hurt' && n === 0) this.since.delete('fetch');
+      const taught = TAUGHT[type];
+      if (taught) this.learnt.add(taught);
+      if (type === 'land' && size === 1) this.learnt.add('dive');
+      if (type === 'slingshot' && size === 1 && top.ram > 0) this.learnt.add('ram');
+      if (type === 'hurt' && n === 0) this.since.delete('fetch');
     }
   }
 
@@ -173,13 +176,7 @@ export class Teacher {
   private mayShow(lesson: Lesson, { phaseTime: now, top, boss }: World): boolean {
     if (lesson === 'whirl' && top.charge > 0.12) return true;
     const [shows, pause] = SHOWS[lesson];
-    const isBusy =
-      boss.mood !== 'asleep' &&
-      lesson !== 'strike' &&
-      lesson !== 'throw' &&
-      lesson !== 'ram' &&
-      lesson !== 'own' &&
-      lesson !== 'respin';
+    const isBusy = boss.mood !== 'asleep' && !HELPS_IN_FIGHT.has(lesson);
     const rests = pause + (isBusy ? CALM : 0);
     const since = this.since.get(lesson);
     if (since === undefined || now < since || now - since >= shows + rests) {
