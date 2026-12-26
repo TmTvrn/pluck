@@ -574,7 +574,7 @@ body[data-scene='through'] #ui > * {
 }
 /* The words of the very end. */
 #ui > .credits {
-  inset: 11% 0 auto;
+  inset: 5.5% 0 auto;
   text-align: center;
   pointer-events: none;
   opacity: 0;
@@ -595,5 +595,5 @@ body[data-scene='through'] #ui > * {
   paint-order: stroke fill;
 }
 .credits b {
-  font-size: clamp(38px, min(8.4vw, 15vh), 124px);
+  font-size: clamp(30px, min(6.4vw, 12vh), 104px);
 }

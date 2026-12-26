@@ -51,6 +51,11 @@ Object.assign(SCENES, {
     `${everything} w.start(7, 'home'); w.shell.dance(() => {})`,
     [0.5, 1.6, 3.5, 5, 7, 9.5, 11.5, 14.5, 15.1, 16.5, 18, 21],
   ],
+  // Everybody from near by.
+  faces: [
+    `${everything} w.start(7, 'home'); w.step(1); let k = 0; const at = [[-431,360],[-461,-317],[-112,-549],[301,-472],[545,-131],[482,284],[-349,-548],[0,784]]; w.shell.stage.theatre.play({ name: 'faces', lasts: 99, deaf: 99, film: ({ t }) => { const [x, y] = at[Math.min(7, Math.floor(t))]; return { eye: [x + 30, 190, y + 470], at: [x, 80, y], share: 1 }; } })`,
+    [0.8, 1.8, 2.8, 3.8, 4.8, 5.8, 6.8, 7.8],
+  ],
   roll: [`${everything} w.start(7, 'home'); w.step(2)`, [0.5]],
 });
 const words = process.argv.slice(2);
@@ -72,9 +77,22 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 let failures = 0;
-for (const [name, land] of (names.length ? names : ['mine']).flatMap((name) =>
-  (option('land') ?? 'white').split(',').map((land) => [name, land]),
-)) {
+const LANDED = ['meeting', 'freeing', 'mine'];
+const list = (names.length ? names : ['mine']).flatMap((name) =>
+  (LANDED.includes(name) ? (option('land') ?? 'white').split(',') : ['home']).map((land) => [name, land]),
+);
+for (const [name, land] of list)
+  try {
+    await photograph(name, land);
+  } catch (error) {
+    failures++;
+    console.error(name, land, error.message.slice(0, 600));
+  }
+await browser.close();
+await server.close();
+process.exit(failures ? 1 : 0);
+
+async function photograph(name, land) {
   const [does, moments] = SCENES[name] ?? ['', [0.5, 1, 2, 3]];
   const at = option('at')?.split(',').map(Number) ?? moments;
   const page = await browser.newPage({
@@ -82,8 +100,11 @@ for (const [name, land] of (names.length ? names : ['mine']).flatMap((name) =>
     reducedMotion: words.includes('--calm') ? 'reduce' : 'no-preference',
   });
   page.on('pageerror', (error) => (failures++, console.error(error.stack)));
-  page.on('console', (line) => line.type() === 'error' && (failures++, console.error(line.text())));
-  const query = option('query') ?? `qa=1&story&land=${land}`;
+  page.on(
+    'console',
+    (line) => line.type() === 'error' && (failures++, console.error(line.text().slice(0, 700))),
+  );
+  const query = option('query') ?? `qa=1&story&land=${land === 'home' ? 'white' : land}`;
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html?${query}`);
   await page.waitForFunction(() => window.__white);
   await page.addStyleTag({
@@ -91,7 +112,7 @@ for (const [name, land] of (names.length ? names : ['mine']).flatMap((name) =>
   });
   const pictures = [];
   let now = 0;
-  const file = `${name}-${land}`;
+  const file = land === 'home' ? name : `${name}-${land}`;
   await page.evaluate(`(() => {
   const w = window.__white;
   const ALL = ['white', 'garden', 'loom', 'wheel', 'pool', 'box'];
@@ -133,6 +154,3 @@ for (const [name, land] of (names.length ? names : ['mine']).flatMap((name) =>
   await page.close();
   await sheet.close();
 }
-await browser.close();
-await server.close();
-process.exit(failures ? 1 : 0);
