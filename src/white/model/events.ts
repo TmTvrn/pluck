@@ -67,7 +67,11 @@ export type EventType =
   | 'coin' // one coin of it counted in. n: how many so far
   | 'spill' // a blow, and the pot is gone. n: points lost
   | 'milestone' // n: tenths of the land in colour
-  | 'won';
+  | 'won'
+  // The Loom
+  | 'thread-hum' // a thread was touched, plucked or let go. n: its note, 1 low to 12 high, size: how hard
+  | 'thread-snap' // it parted. n: its note, size: how long it was, tint: its colour
+  | 'unravel'; // stitches pulled off a coat. n: how many are left of it, size: how hard, tint: its colour
 
 export interface GameEvent {
   type: EventType;
