@@ -9,7 +9,7 @@ import { raiseGifts } from './gifts.ts';
 import { makeFoe } from './thieves.ts';
 import { splash } from './paint.ts';
 import { tell } from './shared.ts';
-import { FOES, HOLLOW, RESTLESS } from './tuning.ts';
+import { CHARM, FOES, HOLLOW, RESTLESS } from './tuning.ts';
 
 const isNear = ({ home }: Foe, middle: Vec): boolean =>
   Math.hypot(home.x - middle.x, home.y - middle.y) < HOLLOW.r;
@@ -114,7 +114,12 @@ export function updateSprings(world: World): void {
   if (top.down >= 0 || world.phase !== 'play') return;
   HOLLOWS.forEach(({ x, y, to }, i) => {
     const at = world.clearedAt[i]!;
-    if (at < 0 || world.time - at < HOLLOW.rises || Math.hypot(top.x - x, top.y - y) > HOLLOW.pad) return;
+    if (at < 0) return;
+    const isOnIt = Math.hypot(top.x - x, top.y - y) < HOLLOW.pad;
+    // Nobody is thrown on before they have seen what is offered: if it came up under you, roll off it once.
+    const offered = world.gifts.filter(({ which, taken, sunk }) => which === i && taken < 0 && sunk < 0);
+    if (!isOnIt) for (const gift of offered) gift.isPassed ||= gift.age > CHARM.rises;
+    if (!isOnIt || world.time - at < HOLLOW.rises || offered.some(({ isPassed }) => !isPassed)) return;
     world.thrown = 0;
     world.flight = { from: { x, y }, to, lasts: HOLLOW.flight };
     Object.assign(top, { x, y, vx: 0, vy: 0, groove: -1, dashing: 0, ram: 0, charge: 0, isOpen: false });

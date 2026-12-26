@@ -10,6 +10,8 @@ export interface Gift extends Vec {
   age: number;
   /** You have been clear of it since it rose, so that nothing is ever chosen by accident. */
   isReady: boolean;
+  /** You have been clear of the spring since it rose: from then on the spring may throw you on without it. */
+  isPassed?: boolean;
   /** Seconds since it was taken, or since the other was, or -1. */
   taken: number;
   sunk: number;
@@ -39,7 +41,9 @@ export interface Toys {
   /** You were ramming a tick ago. */
   wasRam: boolean;
   /** Bursts about to knock their neighbours over. */
-  falling: (Vec & { in: number })[];
+  falling: (Vec & { in: number; isArc?: boolean })[];
+  /** Shots that have run into the silk. */
+  stuck: number[];
 }
 export const noToys = (): Toys => ({
   ribbon: [],
@@ -53,6 +57,7 @@ export const noToys = (): Toys => ({
   cutIn: 0,
   wasRam: false,
   falling: [],
+  stuck: [],
 });
 
 /** plain: as it was made. restless: a freed land again, faster and harder. creature: only its creature, nobody else. */

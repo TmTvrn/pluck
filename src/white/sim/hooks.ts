@@ -18,8 +18,8 @@ export interface Charm {
   struck?(world: World, shot: Shot, foe?: Foe): void;
   /** Takes a blow for you: true if it did. */
   takesBlow?(world: World): boolean;
-  /** You go right through this thief instead of bouncing off. */
-  goesThrough?(world: World, foe: Foe): boolean;
+  /** You go right through this thief instead of bouncing off, or, without one, through a piece of shield. */
+  goesThrough?(world: World, foe?: Foe): boolean;
   /** Your hands catch, although you hold them shut. */
   scoops?(world: World): boolean;
   /** Seconds of whirling that a second is worth here, outside a groove. */
@@ -51,7 +51,7 @@ export function struck(world: World, shot: Shot, foe?: Foe): void {
 }
 export const takesBlow = (world: World): boolean =>
   world.charms.some((id) => ALL.get(id)?.takesBlow?.(world));
-export const goesThrough = (world: World, foe: Foe): boolean =>
+export const goesThrough = (world: World, foe?: Foe): boolean =>
   world.charms.some((id) => ALL.get(id)?.goesThrough?.(world, foe));
 export const scoops = (world: World): boolean => world.charms.some((id) => ALL.get(id)?.scoops?.(world));
 export const winds = (world: World): number =>
