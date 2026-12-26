@@ -94,4 +94,4 @@ export const ball = (
   [sx, sy, sz]: Point = [1, 1, 1],
   fine = 16,
 ): THREE.BufferGeometry =>
-  new THREE.SphereGeometry(r, fine, Math.max(5, Math.round(fine * 0.7))).scale(sx, sy, sz).translate(x, y, z);
+  new THREE.SphereGeometry(r, fine, Math.max(3, Math.round(fine * 0.7))).scale(sx, sy, sz).translate(x, y, z);

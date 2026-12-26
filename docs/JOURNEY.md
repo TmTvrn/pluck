@@ -22,6 +22,18 @@ Later lands follow the same recipe. A land lasts 6 to 12 minutes the first time:
 - have one landmark that draws you on, squeeze before it reveals, and leave quiet between the big moments;
 - have a bot in its tests that wins it honestly, a random masher that never gets stuck, and a test of its new thing.
 
+## The Shy Garden, as it is built
+
+Being thrown and being carried. The state of both lives beside the world (`src/bud/sim/state.ts`), fresh with every game.
+
+- **Flowers that throw you** (`cups.ts`). Roll in, it gives under you for a blink, and you fly the way you push: onto a thief, into the next flower, over a hedge. Push back at once and you stay on the ground. In the air nothing touches you, you still steer, a ring shows where you will come down, and a dash is a dive. You land in a splash that bowls thieves over. `top.lift` is how high you are; while it is above 0 only the land moves you.
+- **Winds full of pollen** (`winds.ts`). They carry you, tired thieves, pellets, and your bolts if those go roughly their way: that is how you shoot round a corner. Pushing against one always wins at once.
+- **Thieves** (`thieves.ts`). The puffball is only tickled by bolts, and its sneeze blows everyone away: come down on it, or feed it something while it breathes in. The gardener is shut to everything: shove it into a flower, a bank or another thief, and it lies on its back. The kite hangs over your bolts: fire from inside its wind, or fly into it.
+- **Tumble Bells** is about flowers, **Whisper Round** about a wind round a hill, **Pinwheel Lawn** about both. Hedges can be jumped with a flower, and every place can also be reached on foot.
+- **The Bud**: flowers at the rim throw you over its shut petals onto its head, and it flies open with fright. From its first wound on, a wind goes round between the grooves and turns with every breath. From the second on it sighs: hold on, use a groove, or let it blow you into a flower.
+
+`node scripts/garden-shots.mjs` photographs all of it, and `test/bud/wanderer.ts` plays it.
+
 ## Charms
 
 Between hollows you choose. When a hollow is yours, two charms rise beside its spring: roll over one, and it is yours for the rest of the journey. A charm changes how you play, never only a number: two different players end up with two different tops. Which ones are offered comes from the seed.

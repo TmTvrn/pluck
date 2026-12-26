@@ -126,7 +126,7 @@ const lilies = twice((open) => {
     const [cx, cz] = [Math.cos(angle) * side, Math.sin(angle) * side];
     parts.push(
       souled(
-        skin(2, 5, (u, v) => {
+        skin(2, 4, (u, v) => {
           const s = u * 2 - 1;
           const half = (open ? 7.5 : 3) * Math.sin(Math.PI * (0.08 + 0.9 * v)) ** 0.8 * s;
           const out = open ? 2 + 21 * v * v + 4 * v : 2 + 3 * v;
@@ -142,10 +142,10 @@ const lilies = twice((open) => {
     (open ? 40 : 14) * Math.sin(v * 1.9),
     0,
   ];
-  parts.push(souled(stem(spray, 1.1, 0.7, 3, 5), 0));
+  parts.push(souled(stem(spray, 1.1, 0.7, 3, 3), 0));
   for (const v of [0.6, 0.8, 1]) {
     const [x, y] = spray(v);
-    parts.push(souled(ball(open ? 4.6 : 2, [x, y - (open ? 5 : 1), 0], [1, 1.15, 1], 6), 1));
+    parts.push(souled(ball(open ? 4.6 : 2, [x, y - (open ? 5 : 1), 0], [1, 1.15, 1], 4), 1));
   }
   return parts;
 });
@@ -308,7 +308,7 @@ export class Growths implements Part {
     grow(umbrella, plant(31, 170, 52, 420, [0.7, 1.75], 200, 170), true);
     grow(bells, plant(47, 190, 46, 330, [0.62, 1.35], 190, 120), true);
     grow(pads, plant(59, 1000, -46, 300, [0.7, 1.5], 0, 0), false);
-    grow(lilies, plant(83, 2700, -330, 210, [0.62, 1.1], 0, 0), false);
+    grow(lilies, plant(83, 2300, -330, 210, [0.62, 1.1], 0, 0), false);
   }
 
   update({ world: { top } }: Frame): void {

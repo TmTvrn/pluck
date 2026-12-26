@@ -106,6 +106,8 @@ function toss(world: World, toys: Toys, cup: Cup, way: number, isPushing: boolea
   top.safe = Math.max(top.safe, 0.2);
   top.spin = Math.min(1, top.spin + 0.12);
   top.dashRest = 0;
+  // From flower to flower without touching the ground.
+  if (toys.hops > 1) addToChain(world);
   tell(world, 'toss', cup.x, cup.y, {
     angle: Math.atan2(dy, dx),
     size: far > CUP.far ? 1 : 0.7,
