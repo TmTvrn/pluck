@@ -64,7 +64,8 @@ vec2 swell(vec2 p) {
   vec2 waves = swell(vAt);
   float deep = smoothstep(0., 210., off + 16. * waves.x);
   vec3 sea = mix(vec3(.02, .72, .66), vec3(.0, .30, .70), deep);
-  sea = mix(sea, vec3(.02, .13, .48), smoothstep(150., 1100., off));
+  sea = mix(sea, vec3(.0, .20, .60), smoothstep(150., 800., off));
+  sea = mix(sea, vec3(.16, .56, .82), smoothstep(900., 3000., off));
   // Light goes through where a wave stands up.
   sea += vec3(.0, .10, .09) * smoothstep(.6, 2., waves.y + waves.x);
   sea = mix(sea, vec3(.80, .83, .86) - .12 * deep, uPale[6] * .9);

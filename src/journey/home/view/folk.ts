@@ -45,7 +45,7 @@ export function setFree({ world, creature }: Soul): void {
   Object.assign(world.boss, { mood: 'freed', since: 20, wounds: 3, full: 0 });
   const whole = creature as {
     flower?: Bud['flower'];
-    coats?: unknown[];
+    coats?: Weaver['coats'];
     box?: Hum['box'];
     mood?: string;
     since?: number;
@@ -53,15 +53,16 @@ export function setFree({ world, creature }: Soul): void {
   const mind: { mood?: string; since?: number } = whole.flower ?? whole;
   if ('mood' in mind) Object.assign(mind, { mood: 'freed', since: 20 });
   if (whole.flower) for (const layer of whole.flower.layers) Object.assign(layer, { open: 1, openSpeed: 0 });
-  // One round to keep it warm, if it had any left.
-  if (whole.coats) whole.coats.length = Math.min(1, whole.coats.length);
+  // One warm round for the Weaver, now that it need not hide.
+  whole.coats?.splice(0, 9, { place: 0, r: 128, tint: 1, left: 1, head: 0, idle: 0, grown: 1 });
   // Old Hum has put his blades away.
   for (const blade of whole.box?.blades ?? []) Object.assign(blade, { holds: 0, isOut: true });
 }
 
-/** How small each has to be, and how high it sits. */
-const SIZES: Record<string, readonly [size: number, up: number]> = {
-  white: [0.44, 0],
+/** How small each has to be, and how it is turned. */
+const SIZES: Record<string, readonly [size: number, turn: number]> = {
+  // Its big hand lies before it, and not in the gate next door.
+  white: [0.39, 0.62],
   garden: [0.5, 0],
   loom: [0.43, 0],
   wheel: [0.62, 0],
@@ -108,7 +109,7 @@ export class Toy implements Part {
     const { seat, world, creature } = its;
     const { dt, time, calm } = frame;
     const it = this.resident();
-    const [small, up] = SIZES[seat.land]!;
+    const [small, turned] = SIZES[seat.land]!;
     const size = small * this.size;
     const since = it?.since ?? 99;
     const force = it?.force ?? 0;
@@ -116,22 +117,18 @@ export class Toy implements Part {
     const jelly = force * 0.34 * Math.exp(-4.2 * since) * Math.cos(since * 19) * (calm ? 0.4 : 1);
     const flat = seat.land === 'wheel' && since < 2 ? 0.5 * Math.exp(-6 * Math.max(0, since - 0.18)) : 0;
     const high = Math.max(0.25, 1 - jelly - flat - move.squash);
-    group.position.set(
-      seat.x + move.x,
-      heightAt(seat.x, seat.y) + STAND_HIGH + up + move.up,
-      seat.y + move.y,
-    );
+    group.position.set(seat.x + move.x, heightAt(seat.x, seat.y) + STAND_HIGH + move.up, seat.y + move.y);
     group.scale.set(size / Math.sqrt(high), size * high, size / Math.sqrt(high));
     const twirl = seat.land === 'box' && since < 1.3 ? since * 5.6 : 0;
-    group.rotation.y = move.turn + twirl;
+    group.rotation.y = turned + move.turn + twirl;
 
     // You, as it sees you from up there.
     // As long as you are far away it looks about it, more this way than that.
     const { top } = frame.world;
-    const far = clamp((Math.hypot(top.x - seat.x, top.y - seat.y) - 170) / 260, 0, 1);
+    const far = clamp((Math.hypot(top.x - seat.x - move.x, top.y - seat.y - move.y) - 170) / 260, 0, 1);
     Object.assign(world.top, {
-      x: (top.x - seat.x) / size,
-      y: (top.y + 620 * far - seat.y) / size,
+      x: (top.x - seat.x - move.x) / size,
+      y: (top.y + 620 * far - seat.y - move.y) / size,
       vx: top.vx,
       vy: top.vy,
       lift: top.lift,

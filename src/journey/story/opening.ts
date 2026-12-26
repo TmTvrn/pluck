@@ -11,7 +11,7 @@ import type { Mark, Moment, Scene } from './theatre.ts';
 import { along, ease, passes } from './theatre.ts';
 import type { Wave } from './wave.ts';
 
-export const OPENS = 26;
+export const OPENS = 25.2;
 /** When the bottles come, when the first slice goes, and how long each takes. */
 const [COMES, DRINKS, EACH] = [6.7, 8.7, 0.95];
 const POURS = 1.15;
@@ -55,7 +55,7 @@ const HOPS: readonly (readonly [number, number, number])[] = [
   [6.15, 6.5, 26],
   [BANG + 0.05, BANG + 0.75, 150],
   [WINKS, WINKS + 0.5, 62],
-  [JUMPS, JUMPS + 0.6, 70],
+  [JUMPS, JUMPS + 1.1, 84],
 ];
 
 /** The camera. Way, far, high, and what it looks at. */
@@ -72,13 +72,13 @@ const PATH: readonly Mark[] = [
   [DRINKS + 4.4, 0.3, 980, 420, 380, 40, -260],
   [SILENCE - 0.4, 0.2, 1500, 900, 60, 0, -20],
   [CREEPS + 0.3, 0, 560, 190, 0, 34, 110],
-  [BANG - 0.2, -0.12, 430, 105, 0, 40, 110],
+  [BANG - 0.2, -0.3, 440, 120, 16, 42, 108],
   [BANG + 0.6, -0.05, 900, 330, 0, 70, 60],
   [LEAVES + 0.6, 0.1, 900, 360, -110, 40, -130],
-  [WINKS, 0.24, 520, 150, GATE.x * 0.86, 48, GATE.y * 0.86],
-  [JUMPS, 0.3, 430, 105, GATE.x * 0.92, 52, GATE.y * 0.92],
-  [JUMPS + 0.8, 0.5, 210, 66, GATE.x, 60, GATE.y],
-  [OPENS, 0.55, 60, 62, GATE.x, 60, GATE.y],
+  [WINKS, -0.2, 330, 118, GATE.x * 0.87, 50, GATE.y * 0.87],
+  [JUMPS, -0.1, 340, 96, GATE.x * 0.9, 56, GATE.y * 0.9],
+  [JUMPS + 0.8, 0.4, 260, 80, GATE.x, 62, GATE.y],
+  [OPENS, 0.567, 62, 64, GATE.x, 61, GATE.y],
 ];
 /** Calm: one place high up, and one near the top. Nothing flies. */
 const CALM: readonly Mark[] = [
@@ -144,7 +144,7 @@ export function opening(
         down: -1,
       });
       top.charge = t > BANG - 0.9 && t < BANG ? clamp((t - BANG + 0.9) / 0.8, 0, 1.2) : 0;
-      if (t > JUMPS + 0.5) top.lift = 0.02;
+      if (t > JUMPS + 0.58) top.lift = 0.02;
 
       // The bells it runs along, and those who play with it.
       bells.forEach((bell, i) => {
@@ -339,8 +339,8 @@ function act(
   [it.x, it.y] = [x, y];
   it.angle = Math.atan2(seat.y - y, seat.x - x);
   if (!first && passes(moment, pours)) say('boss-hit', seat.x, seat.y, { size: 0.3 });
-  // When it is all over they make themselves scarce: what is left to see is nothing at all.
-  return t < SILENCE + 0.2 || false;
+  // Then it makes itself scarce. The first stays, and looks at what it has done.
+  return t < Math.min(pours + 1.3, SILENCE + 0.2);
 }
 
 /** On tiptoe, three steps and a stop, until it stands right over you. */
@@ -349,7 +349,7 @@ function creep(it: Foe, t: number): void {
   const steps = Math.min(4, Math.floor(age / 0.4) + ease(0, 0.6, (age % 0.4) / 0.4));
   const y = 120 - 62 - (4 - steps) * 62;
   [it.vx, it.vy] = [0, (y - it.y) * 14];
-  Object.assign(it, { x: 26 - steps * 4, y, angle: Math.PI / 2, since: age });
+  Object.assign(it, { x: 84 - steps * 6, y, angle: Math.PI / 2, since: age });
   it.mood = age < 0.35 ? 'rising' : t > BANG - 0.5 ? 'dizzy' : 'idle';
   it.fright = t > BANG - 0.9 ? 1 : 0;
   it.isDrinking = age > 1.65 && t < BANG - 0.8;
