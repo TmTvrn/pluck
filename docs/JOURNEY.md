@@ -66,6 +66,14 @@ A rival you have beaten moves in at home (`Saved.outdone`, `Lodger` in `src/jour
 
 `src/journey/cup`: one great dish on an island, under Games on the title. The Cup sends all six rivals, one after another. You have three falls; beat the six and one is forgiven. Then they come again: quicker, with more dashes at a time, on a plate that turns, melts away or is of ice (`Dish.floor`). Those you have beaten sit in the front row. Two Tops gives the other top to whoever sits beside you: WASD and Space against arrows and Enter, keys against a gamepad, or two gamepads (`Hands.second`). Best of five falls, both of you with the same strength; `test/journey/cup.test.ts` has bots play both sides and checks that neither side has the better of it.
 
+## Marbles
+
+27 things worth doing at least once, each a glazed marble in a tray on the title page (`src/journey/deeds.ts`). A dent in the
+tray says how its marble is earned, so the tray is a list of tricks to try. Most are seen happening (`Onlooker` reads the
+events of the land you play), the rest are read from the save, so whoever did it before has it too. One rolls in at the upper
+left with three rising taps, never during a scene, and not in Two Tops. The names in `DEED_IDS` never change: they are in
+people's saves, and Steam can take them over as achievements.
+
 ## Nesting dolls
 
 `src/white/sim/doll.ts` and `src/white/view/dolls.ts`, for any land: put `doll` in its `kinds`, `new Dolls(scene)` in its

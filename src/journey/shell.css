@@ -693,3 +693,155 @@ body[data-scene='through'] #ui > * {
 .credits b {
   font-size: clamp(30px, min(6.4vw, 12vh), 104px);
 }
+
+/* Marbles. */
+.glass {
+  position: relative;
+  display: block;
+  flex: none;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--glass);
+  box-shadow:
+    inset -0.28em -0.4em 0.7em #1c0d3d73,
+    inset 0.1em 0.16em 0.4em #ffffff80,
+    0 0.2em 0.34em #3a235066;
+}
+/* The swirl, then the light on the glass. */
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  rotate: var(--turn);
+  background:
+    radial-gradient(62% 34% at 22% 42%, var(--swirl) 64%, transparent 70%),
+    radial-gradient(62% 34% at 78% 58%, var(--swirl) 64%, transparent 70%),
+    radial-gradient(40% 20% at 74% 34%, var(--glass) 62%, transparent 70%),
+    radial-gradient(40% 20% at 26% 66%, var(--glass) 62%, transparent 70%);
+  box-shadow: inset 0 0 0.6em 0.1em var(--glass);
+  border-radius: 50%;
+}
+.glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(19% 13% at 33% 24%, #fff 55%, transparent),
+    radial-gradient(60% 42% at 62% 86%, #ffffff59, transparent),
+    radial-gradient(circle at 38% 30%, transparent 52%, #1c0d3d59);
+}
+#ui > .marble {
+  /* Under the pause button, where nothing else is and no thumb rests. */
+  inset: calc(76px + env(safe-area-inset-top)) auto auto max(16px, env(safe-area-inset-left));
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(420px, 78vw);
+  padding: 9px 24px 11px 10px;
+  border-radius: 40px;
+  background: #fffaf5f5;
+  box-shadow: 0 5px #d9c3dd;
+  pointer-events: none;
+  visibility: hidden;
+  translate: calc(-100% - 60px) 0;
+  transition:
+    translate 0.6s cubic-bezier(0.2, 1.35, 0.4, 1),
+    visibility 0s 0.6s;
+}
+#ui > .marble.on {
+  visibility: visible;
+  translate: 0;
+  transition: translate 0.6s cubic-bezier(0.2, 1.35, 0.4, 1);
+}
+.marble .glass {
+  width: 52px;
+  font-size: 15px;
+  rotate: -540deg;
+  transition: rotate 0.9s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.marble.on .glass {
+  rotate: 0deg;
+}
+.marble p {
+  margin: 0;
+  line-height: 1.2;
+}
+.marble b {
+  display: block;
+  font-weight: 400;
+  font-size: 1.15em;
+  color: #3a2350;
+}
+.marble span {
+  font-size: 0.76em;
+  color: #6b5480;
+}
+#ui > .marble.calm,
+.marble.calm .glass {
+  transition-duration: 0.01s;
+}
+.marbles section {
+  width: min(95vw, 620px);
+}
+.marbles .line {
+  margin: 0 0 10px;
+}
+.marbles .tray {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: clamp(4px, 1vw, 10px);
+  padding: clamp(10px, 1.6vw, 18px);
+  border-radius: 34px;
+  background: #ecd9de;
+  box-shadow:
+    inset 0 6px 10px #b48fb066,
+    inset 0 -3px #fffaf2;
+}
+.marbles .tray button {
+  padding: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+}
+.marbles .tray button.at {
+  outline: 4px solid #3a2350;
+  outline-offset: 2px;
+}
+.marbles .glass,
+.marbles .dent {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  margin: 0;
+  opacity: 1;
+  font-size: clamp(10px, 1.5vw, 15px);
+}
+.marbles .dent {
+  border-radius: 50%;
+  background: #dcc3cf;
+  box-shadow:
+    inset 0 5px 7px #a47c9f80,
+    0 2px #fff6f0;
+}
+.marbles .about {
+  min-height: 3.4em;
+  margin: 14px 0 10px;
+  line-height: 1.35;
+  font-size: 0.86em;
+  color: #6b5480;
+}
+.marbles .about b {
+  display: block;
+  font-weight: 400;
+  font-size: 1.2em;
+  color: #3a2350;
+}
+@media (max-width: 560px) {
+  .marbles .tray {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}

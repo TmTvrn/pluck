@@ -2,6 +2,7 @@
 // It must never stand in the way of playing: without storage it lasts for the session, and whatever is broken in it is
 // left out piece by piece rather than thrown away whole.
 import type { Memento } from '../white/sim/index.ts';
+import { DEED_IDS } from './deeds.ts';
 
 const VERSION = 1;
 const KEY = 'pluck.journey';
@@ -55,6 +56,8 @@ export interface Saved {
   housed: string[];
   /** The lands whose rival you have sent out of its own dish: they come to live with you. */
   outdone: string[];
+  /** Your marbles: what you have done at least once. */
+  deeds: string[];
   /** You have seen how it all began. */
   opened: boolean;
 }
@@ -99,6 +102,7 @@ export const nothing = (): Saved => ({
   met: [],
   housed: [],
   outdone: [],
+  deeds: [],
   opened: false,
 });
 
@@ -178,6 +182,7 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
     met: names([...names(it.met, lands), ...names(it.freed, lands)], lands),
     housed: names(it.housed, lands).filter((land) => names(it.freed, lands).includes(land)),
     outdone: names(it.outdone, lands),
+    deeds: names(it.deeds, DEED_IDS),
     opened: it.opened === true,
     ...(ongoing && { trip: ongoing }),
     ...(creatures && { creatures }),

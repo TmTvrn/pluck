@@ -141,6 +141,15 @@ export class Journey {
     return fresh;
   }
 
+  /** Done for the first time: it is yours. */
+  award(deeds: readonly string[]): void {
+    const { saved } = this.book;
+    const fresh = deeds.filter((id) => !saved.deeds.includes(id));
+    if (!fresh.length) return;
+    saved.deeds.push(...fresh);
+    this.book.write();
+  }
+
   /** You have seen how it began. */
   opened(): void {
     if (this.book.saved.opened) return;

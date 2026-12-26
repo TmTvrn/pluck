@@ -6,6 +6,8 @@ import type { Tally } from '../white/sim/index.ts';
 import { COUNTED, amount, clock } from '../white/ui/index.ts';
 import { charmPictures } from '../white/view/index.ts';
 import type { Cover } from './cover.ts';
+import { DEEDS, Onlooker, keptDeeds } from './deeds.ts';
+import type { Deed } from './deeds.ts';
 import type { Journey, Verdict } from './journey.ts';
 import { isEndless, sum } from './journey.ts';
 import type { Pages } from './pages.ts';
@@ -28,6 +30,12 @@ import {
   opening,
   through,
 } from './story/index.ts';
+
+/** What is written down when these happen may be worth a marble. */
+const KEEPS: readonly GameEvent['type'][] = ['charm', 'duel-won', 'won', 'cup-won', 'round', 'over'];
+/** A glass marble with a swirl in it. */
+const marbleOf = ({ glass: [glass, swirl, turn] }: Deed): string =>
+  `<i class="glass" style="--glass:${glass};--swirl:${swirl};--turn:${turn}deg"></i>`;
 
 const landOf = (id: string) => EVERYWHERE.find(({ country }) => country.land.id === id)!.country.land;
 /** Charms you bring into a restless land, and to the creatures. */
@@ -60,6 +68,13 @@ export class Shell {
   /** Whose gate you are near at home, and the words of the end. */
   private readonly sign: HTMLElement;
   private readonly credits: HTMLElement;
+  /** A marble rolls in when you have earned one. Several take turns, and none comes into a scene. */
+  private readonly marble: HTMLElement;
+  private readonly rolling: Deed[] = [];
+  private marbleFor = 0;
+  private readonly onlooker = new Onlooker();
+  /** For the sound of it. */
+  onMarble = (): void => {};
   private signed = '';
   private saying = '';
 
@@ -89,7 +104,12 @@ export class Shell {
     this.sign.setAttribute('role', 'status');
     this.credits = document.createElement('div');
     this.credits.className = 'credits';
-    root.append(this.arrival, this.sign, this.credits);
+    this.marble = document.createElement('div');
+    this.marble.className = 'marble';
+    this.marble.setAttribute('role', 'status');
+    root.append(this.arrival, this.sign, this.credits, this.marble);
+    // What was done before there were marbles comes without a fuss.
+    journey.award(this.keptDeeds().map(({ id }) => id));
     this.isLongAgo = isNew(this.journey);
     stage.home = () => furnish(journey, this.isLongAgo);
   }
@@ -120,6 +140,85 @@ export class Shell {
     const { journey } = this;
     if (journey.canContinue) journey.resume();
     else journey.offer(this.freshLuck);
+  }
+
+  // Marbles.
+
+  private keptDeeds(): Deed[] {
+    const { journey } = this;
+    return keptDeeds(journey.book.saved, {
+      lands: journey.lands.length,
+      charms: CHARMS.length,
+      isGold: ({ bests }) =>
+        journey.lands.some((land) =>
+          (['plain', 'restless'] as const).some((kind) => {
+            const best = bests[land]?.[kind];
+            return !!best && rankFor(best.points, medalShare(landOf(land), kind)) >= 3;
+          }),
+        ),
+    });
+  }
+
+  private lookOn(events: readonly GameEvent[]): void {
+    const { journey, stage, marble, rolling } = this;
+    const { world } = stage.game;
+    const isPlayed = !this.isHome && journey.run.what !== 'two' && world.phase !== 'title';
+    if (isPlayed && events.length) {
+      const fresh = this.onlooker.look(world, events, journey.book.saved.deeds);
+      if (events.some(({ type }) => KEEPS.includes(type))) fresh.push(...this.keptDeeds());
+      this.award(fresh);
+    }
+    if (this.isPaused || stage.theatre.scene || (this.pages.open && this.pages.open.name !== 'won')) return;
+    const now = performance.now();
+    if (now < this.marbleFor) return;
+    marble.classList.remove('on');
+    // One is out of the way before the next rolls in.
+    if (now < this.marbleFor + 500 || !rolling.length) return;
+    marble.classList.toggle('calm', this.settings.isCalm);
+    marble.innerHTML = `${marbleOf(rolling[0]!)}<p><b>${rolling[0]!.name}</b><span>${rolling[0]!.line}</span></p>`;
+    rolling.shift();
+    marble.classList.add('on');
+    this.marbleFor = now + 4200;
+    this.onMarble();
+  }
+
+  private award(deeds: readonly Deed[]): void {
+    if (!deeds.length) return;
+    this.journey.award(deeds.map(({ id }) => id));
+    this.rolling.push(...deeds);
+  }
+
+  /** The tray: what you have, and what is still to do. */
+  private marbles(start = ''): void {
+    const { journey, pages } = this;
+    const mine = journey.book.saved.deeds;
+    pages.show(
+      {
+        name: 'marbles sheet',
+        html: `<section>
+          <h2>Marbles</h2><p class="line">${mine.length} of ${DEEDS.length}</p>
+          <div class="tray">${DEEDS.map((deed) => {
+            const isMine = mine.includes(deed.id);
+            return `<button data-do="look" data-id="${deed.id}" aria-label="${deed.name}. ${deed.line}${isMine ? ' Yours.' : ''}">${isMine ? marbleOf(deed) : '<i class="dent"></i>'}</button>`;
+          }).join('')}</div>
+          <p class="about"></p>
+          <nav><button data-do="back" class="main">Back</button></nav>
+        </section>`,
+        on: { look: () => {}, back: () => this.title() },
+        back: () => this.title(),
+        onto: ({ dataset }) => {
+          const deed = DEEDS.find(({ id }) => id === dataset.id);
+          const about = pages.find('.about');
+          if (about)
+            about.innerHTML = deed
+              ? `<b>${deed.name}</b>${deed.line}`
+              : mine.length < DEEDS.length
+                ? 'Every dent in the tray is something to try.'
+                : 'Every single one. Give them a good roll.';
+        },
+      },
+      start || '[data-do=look]',
+    );
   }
 
   // The title.
@@ -177,7 +276,7 @@ export class Shell {
   title(): void {
     this.isPaused = false;
     const { journey, pages, stage } = this;
-    const { opened, reached, freed, trip } = journey.book.saved;
+    const { opened, reached, freed, trip, deeds } = journey.book.saved;
     const pill = (what: string, words: string, note = '', main = false): string =>
       `<button data-do="${what}"${main ? ' class="main"' : ''}>${words}${note && `<i>${note}</i>`}</button>`;
     if (this.isHome) stage.game.world.phase = 'title';
@@ -190,6 +289,7 @@ export class Shell {
         ${freed.length ? pill('visit', 'Home') : ''}
         ${freed.length || reached.length > 1 ? pill('lands', 'Lands') : ''}
         ${trip || opened || freed.length ? pill('games', 'Games') : ''}
+        ${freed.length || deeds.length ? pill('marbles', 'Marbles', `${deeds.length} of ${DEEDS.length}`) : ''}
         ${pill('settings', 'Settings')}
         ${window.pluckDesktop ? pill('quit', 'Quit') : ''}
       </nav>`,
@@ -216,6 +316,7 @@ export class Shell {
         },
         visit: () => void this.visitHome(),
         lands: () => this.lands(),
+        marbles: () => this.marbles(),
         settings: () => this.openSettings(() => this.title()),
         quit: () => window.pluckDesktop?.quit(),
       },
@@ -698,6 +799,7 @@ export class Shell {
     const scene = stage.theatre.scene?.name ?? '';
     if (document.body.dataset.scene !== scene) document.body.dataset.scene = scene;
     if (this.isHome) this.watchHome();
+    this.lookOn(events);
     if (this.tells) this.tell(events);
     // Whoever starts a land without the pages, tests for one, has them out of the way.
     if (phase === 'play' && pages.open?.name === 'home') pages.close();

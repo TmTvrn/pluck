@@ -68,6 +68,8 @@ const shell = new Shell(root, stage, journey, pages, cover, settings, (isQuiet) 
   if (sound.isMuted !== isQuiet) sound.toggle();
 });
 shell.tells = qa !== '1' || asked.has('story');
+// Three rising taps: it rolls in and knocks against the others.
+shell.onMarble = () => [0, 90, 210].forEach((wait, i) => setTimeout(() => sound.tap(true, 3 + i * 2), wait));
 words.judge = (result) => shell.judge(result);
 stage.onEvents = (events) => shell.watch(events);
 

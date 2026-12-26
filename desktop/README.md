@@ -41,4 +41,4 @@ Auto-Cloud, one file, `saves.json`:
 | Linux, Deck | `LinuxXdgConfigHome` | `Pluck` |
 | Mac | `MacAppSupport` | `Pluck` |
 
-Not in here yet: achievements and anything else that needs Steam's own library.
+Not in here yet: achievements (the game keeps its own, the marbles in `src/journey/deeds.ts`, whose names Steam can take over) and anything else that needs Steam's own library.
