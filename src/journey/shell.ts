@@ -10,7 +10,7 @@ import { DEEDS, Onlooker, keptDeeds } from './deeds.ts';
 import type { Deed } from './deeds.ts';
 import type { Journey, Verdict } from './journey.ts';
 import { isEndless, sum } from './journey.ts';
-import type { Pages } from './pages.ts';
+import type { Pages } from './pages/pages.ts';
 import { CUP, EVERYWHERE, FAIRGROUND, TWO } from './places.ts';
 import type { Best, Kind } from './save.ts';
 import type { Settings } from './settings.ts';

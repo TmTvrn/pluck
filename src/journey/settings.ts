@@ -2,7 +2,7 @@
 import { KEY_LABELS, PAD, bindKey, keyName, save, saved } from '../engine/ui/index.ts';
 import type { PadAct } from '../engine/ui/index.ts';
 import type { Picture } from '../engine/view/index.ts';
-import type { Page } from './pages.ts';
+import type { Page } from './pages/pages.ts';
 
 interface Hears {
   setVolume(level: number): void;

@@ -2,7 +2,7 @@
 //   ?land=garden  begins in that land
 //   ?qa=1         nothing moves by itself; window.__white moves it, for tests and pictures. Nothing is kept.
 //   ?qa=live      plays as always, with window.__white beside it.
-import './shell.css';
+import './pages/pages.css';
 import { Sound } from '../engine/audio/index.ts';
 import type { Intent, World } from '../engine/model/index.ts';
 import { NO_INTENT } from '../engine/model/index.ts';
@@ -13,7 +13,7 @@ import type { View } from '../engine/view/index.ts';
 import { Cover } from './cover.ts';
 import { furnish } from './furnish.ts';
 import { Journey } from './journey.ts';
-import { Pages } from './pages.ts';
+import { Pages } from './pages/pages.ts';
 import { frameTime } from './pace.ts';
 import { FAIRGROUND, PLACES } from './places.ts';
 import { Book, anyStore } from './save.ts';
