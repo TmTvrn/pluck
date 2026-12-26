@@ -1,5 +1,6 @@
 import type { Scenery } from '../../../engine/view/index.ts';
 import { Critters, Foes, Mounds, Plants, Water } from '../../../engine/view/index.ts';
+import { crests } from './crests.ts';
 import { Far } from './far.ts';
 import { WHITE_LOOK } from './look.ts';
 import { Relics } from './relics.ts';
@@ -16,7 +17,7 @@ export const whiteScenery = (): Scenery => ({
     new Water(scene, paint),
     new Still(scene),
     new Shield(scene),
-    new Foes(scene),
+    new Foes(scene, crests),
     new Critters(scene),
     new Far(scene),
   ],

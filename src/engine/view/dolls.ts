@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
 import type { Foe } from '../model/index.ts';
 import { DOLL, dollOf } from '../sim/index.ts';
-import { joltOf } from './foes/thieves.ts';
+import { joltOf } from './foes/index.ts';
 import { INK, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 import { IN_SIGHT } from './part.ts';

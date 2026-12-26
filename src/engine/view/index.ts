@@ -13,14 +13,12 @@ export { WAKES, WAKES_NEEDS } from './wakes.ts';
 // Parts any land may use again.
 export { RivalBody, rivalsIn } from './duel/duel.ts';
 export { Dolls } from './dolls.ts';
+export * from './foes/index.ts';
 export { Critters } from './critters.ts';
-export { Foes, extras as thiefExtras } from './foes/foes.ts';
 export { Lake } from './lake.ts';
 export { Mounds } from './mounds.ts';
 export { Plants } from './plants/plants.ts';
 export * from './shapes/index.ts';
 export { pureTint, tintColor } from './tints.ts';
-export { Thieves, UNHURT, depthOf, joltOf } from './foes/thieves.ts';
-export type { ThiefBody } from './foes/thieves.ts';
 export { isInTitle } from './open.ts';
 export { Water, isInBrook } from './water.ts';

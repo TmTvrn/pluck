@@ -5,7 +5,7 @@ import type { Foe, World } from '../../../engine/model/index.ts';
 import { heightAt } from '../../../engine/model/index.ts';
 import { FOES } from '../../../engine/sim/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, awake, dyed, glow, thiefExtras, together } from '../../../engine/view/index.ts';
+import { INK, awake, dyed, glow, makeSigns, together } from '../../../engine/view/index.ts';
 import type { Mind } from '../sim/index.ts';
 import { GARDENER, KITE, SNEEZER, laneOf, mindOf, toysOf } from '../sim/index.ts';
 import { ball, skin, stem } from './forms.ts';
@@ -284,7 +284,7 @@ export class GardenThieves implements Part {
   private build(kind: 'sneezer' | 'gardener' | 'kite', home: { x: number; y: number }): Look3 {
     const main = new THREE.Mesh(this.shapes[kind], this.glaze);
     const body = new THREE.Group();
-    const { mark, stars } = thiefExtras();
+    const { mark, stars } = makeSigns();
     const hot = new THREE.Mesh(SPARK, glow('#ff6a28', 2));
     const group = new THREE.Group();
     main.castShadow = main.receiveShadow = true;

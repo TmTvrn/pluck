@@ -6,7 +6,7 @@ import type { Foe } from '../../engine/model/index.ts';
 import { BOUNDS, TINTS, heightAt } from '../../engine/model/index.ts';
 import { FLOOD, reachOf } from '../../engine/sim/index.ts';
 import type { Frame, Part } from '../../engine/view/index.ts';
-import { INK, TINT_COLORS, awake, joined, turned } from '../../engine/view/index.ts';
+import { INK, TINT_COLORS, awake, cork, joined, turned } from '../../engine/view/index.ts';
 
 const ROUND = 260;
 const BEADS = 150;
@@ -91,8 +91,7 @@ export class Wave implements Part {
       this.beads.setColorAt(i, colour.set(i % 7 ? TINT_COLORS[TINTS[i % 5]!] : '#fff8ec'));
     this.bottles = new THREE.InstancedMesh(bottle(), awake('#ffffff'), BLOWN);
     this.bottles.material = Object.assign(awake('#ffffff'), { vertexColors: true });
-    const dry = Object.assign(awake('#eba55c'), { normalMap: null, roughness: 0.9, clearcoat: 0 });
-    this.corks = new THREE.InstancedMesh(new THREE.CylinderGeometry(9.5, 7, 17, 16), dry, BLOWN);
+    this.corks = new THREE.InstancedMesh(new THREE.CylinderGeometry(9.5, 7, 17, 16), cork(), BLOWN);
     for (const mesh of [this.water, this.beads, this.bottles, this.corks]) {
       mesh.frustumCulled = false;
       mesh.castShadow = mesh !== this.water;

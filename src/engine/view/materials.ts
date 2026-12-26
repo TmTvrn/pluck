@@ -332,6 +332,12 @@ export function awake(color: THREE.ColorRepresentation): THREE.MeshPhysicalMater
   return applyGlazeShader(material, 'white-awake', 1, 0.85);
 }
 
+/** Dry and warm among all the glaze. */
+export function cork(): THREE.MeshPhysicalMaterial {
+  const stuff = awake('#eba55c');
+  return Object.assign(stuff, { normalMap: null, roughness: 0.9, clearcoat: 0 });
+}
+
 /** Fresh, bright unglazed bisque porcelain for broken faces and snapped edges. */
 export function broken(color: THREE.ColorRepresentation = '#fffaf0'): THREE.MeshStandardMaterial {
   const { normal, rough } = bisqueTextures();
