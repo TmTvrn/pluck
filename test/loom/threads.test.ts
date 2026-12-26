@@ -152,6 +152,22 @@ test('it hums its own note: short ones high, long ones low', () => {
   assert.ok(notes[0]! > notes[1]! && notes[1]! > notes[2]!);
 });
 
+test('a post is no dead stop, however squarely you run at it', () => {
+  for (const [x, y] of [
+    [0, -1],
+    [1, 0],
+    [0.7, 0.7],
+  ] as const) {
+    const { game, world } = corner();
+    silkOf(world).threads.length = 0;
+    silkOf(world).posts.push({ x: 900, y: 2050 });
+    Object.assign(world.top, { x: 900 - x * 90, y: 2050 - y * 90 });
+    run(game, 0.7, push(x, y));
+    const past = (world.top.x - 900) * x + (world.top.y - 2050) * y;
+    assert.ok(past > 40, `pushing ${x} ${y}: ${past.toFixed(0)} past it`);
+  }
+});
+
 test('the same hands do the same thing', () => {
   const play = (): string => {
     const { game, world } = corner();

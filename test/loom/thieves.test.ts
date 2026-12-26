@@ -104,3 +104,44 @@ test('a tailor sews its way between two posts, and panting it holds the end', ()
   assert.ok(seam, 'it leaves a seam');
   assert.ok(pants > 0.8, `it holds the end for ${pants.toFixed(2)} s`);
 });
+
+test('a dash does not get a bobbin off its thread: the thread does', () => {
+  const { game, world, foe } = meet('bobbin');
+  foe.rest = 9;
+  Object.assign(world.top, { x: foe.x - 160, y: 2050 });
+  run(game, 0.5, (at) => push(1, 0, { dash: at < 0.01 }));
+  assert.ok(riderOf(world, foe).isOn, 'it holds on');
+  assert.equal(foe.life, LOOM.kinds!.bobbin!.life, 'and feels nothing');
+});
+
+test('a thread with a pompon on it is near its end: lean, and down it comes', () => {
+  const { game, world, foe } = meet('pompon');
+  Object.assign(world.top, { x: 820 });
+  let took = -1;
+  for (let i = 0; i < 120 * 4 && took < 0; i++) {
+    world.top.safe = 0.2;
+    game.tick(push(0, -1));
+    if (!silkOf(world).threads[0]!.isWhole) took = i / 120;
+  }
+  assert.ok(took > 0.5 && took < 2.2, `it parts after ${took.toFixed(1)} s`);
+  run(game, 0.6, push(0, 0));
+  assert.ok(foe.life <= 0, 'and the pompon bursts');
+});
+
+test('a tailor parries with its thimble, until it is out of breath with a seam in its hand', () => {
+  const { game, world, foe } = meet('tailor');
+  Object.assign(world.top, { x: 900, y: 2250, safe: 0 });
+  const { life } = foe;
+  // Nowhere to sew to, so it only stands there.
+  run(game, 0.8, push(0, 0, { shoot: true }));
+  assert.equal(foe.life, life, 'parried');
+  world.shots.length = 0;
+  riderOf(world, foe).isOn = true;
+  riderOf(world, foe).since = 2;
+  riderOf(world, foe).thread = silkOf(world).threads[0]!;
+  run(game, 0.8, () => {
+    foe.mood = 'idle';
+    return push(0, 0, { shoot: true });
+  });
+  assert.ok(foe.life < life, 'open while it pants');
+});

@@ -5,9 +5,11 @@
 import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Foe, World } from '../../white/model/index.ts';
-import { outside } from '../../white/model/index.ts';
+import { HOLLOWS, outside } from '../../white/model/index.ts';
 import type { Kind } from '../../white/sim/index.ts';
 import {
+  FOES,
+  HOLLOW,
   become,
   daze,
   fire,
@@ -114,10 +116,10 @@ const bobbin: Kind = {
     const { thread } = me;
     const { riders } = silkOf(world);
     foe.turn += dt * (foe.mood === 'dizzy' ? 14 : 2 + Math.hypot(foe.vx, foe.vy) * 0.03);
-    if (me.isOn && (!thread?.isWhole || (foe.mood === 'dizzy' && world.top.dashing > 0))) {
-      // Its thread is gone from under it, or you dashed it off.
+    if (me.isOn && !thread?.isWhole) {
+      // Its thread is gone from under it.
       fallOff(world, foe, me);
-      if (!thread?.isWhole) hitFoe(world, foe, 3);
+      hitFoe(world, foe, 3);
       if (foe.life <= 0) return;
     }
     if (me.isOn && thread) {
@@ -133,6 +135,7 @@ const bobbin: Kind = {
     else become(foe, 'idle');
     roll(world, foe, dt);
   },
+  isSolid: (world, foe) => rider(world, foe).isOn,
   struck(world, foe, shot) {
     const me = rider(world, foe);
     if (!me.isOn || foe.mood === 'rising') return undefined;
@@ -262,6 +265,7 @@ const pompon: Kind = {
     const { thread } = me;
     const { top } = world;
     silkOf(world).riders.add(foe.id);
+    if (thread) thread.isLaden = true;
     me.since += dt;
     const go = (does: Rider['does']): void => {
       me.does = does;
@@ -338,9 +342,14 @@ const pompon: Kind = {
     }
     foe.vx = foe.vy = 0;
   },
+  isSolid: (world, foe) => rider(world, foe).does !== 'sit',
   struck(world, foe, shot) {
     const { does } = rider(world, foe);
-    return does === 'sit' || foe.mood === 'rising' ? undefined : armour(world, foe, shot);
+    if (foe.mood === 'rising') return undefined;
+    if (does !== 'sit') return armour(world, foe, shot);
+    // Soft enough to feel it, thick enough not to feel much.
+    hitFoe(world, foe, shot.kind === 'thrown' ? 3 : POMPON.padded * FOES.dizzyHit);
+    return true;
   },
 };
 
@@ -398,7 +407,7 @@ const tailor: Kind = {
         const from = { x: foe.x - top.x, y: foe.y - top.y };
         const away = Math.hypot(from.x, from.y) || 1;
         const isShy = away < 240 && top.down < 0;
-        const at = me.since > 0 || !isShy ? foe.home : { x: foe.x + from.x, y: foe.y + from.y };
+        const at = me.since > 0 || !isShy ? foe.home : keepIn(foe, foe.x + from.x, foe.y + from.y);
         const sway = Math.sin(world.time * 2.1 + foe.id) * 40;
         pullTo(foe, at.x + sway, at.y, isShy ? TAILOR.walks : TAILOR.walks * 0.6, dt);
         const to =
@@ -440,7 +449,24 @@ const tailor: Kind = {
     } else reel(foe, dt);
     roll(world, foe, dt);
   },
+  isSolid: parries,
+  struck: (world, foe, shot) =>
+    shot.kind !== 'thrown' && parries(world, foe) ? armour(world, foe, shot) : undefined,
 };
+
+/** It backs off, but never out of its own hall with you after it. */
+function keepIn({ home }: Foe, x: number, y: number): Vec {
+  const hall = HOLLOWS.find((it) => Math.hypot(it.x - home.x, it.y - home.y) < HOLLOW.r);
+  if (!hall) return { x, y };
+  const share = Math.min(1, TAILOR.roams / (Math.hypot(x - hall.x, y - hall.y) || 1));
+  return { x: hall.x + (x - hall.x) * share, y: hall.y + (y - hall.y) * share };
+}
+
+/** Up on its toes, thimble first. It cannot keep that up for ever, nor while it sews or pants. */
+function parries(world: World, foe: Foe): boolean {
+  if (foe.mood !== 'idle' && foe.mood !== 'warning') return false;
+  return !rider(world, foe).isOn && foe.since < TAILOR.parries;
+}
 
 /** The post for its next seam: the one with you most nearly in between. */
 function postBeyond(world: World, foe: Foe): Vec | undefined {
