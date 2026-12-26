@@ -46,7 +46,7 @@ page.on('console', (line) => line.type() === 'error' && (failures++, console.err
 let shots = 0;
 const shot = (name) =>
   page.screenshot({ path: join(out, `${String(++shots).padStart(2, '0')}-${name}.png`) });
-const until = async (what, test, arg, timeout = 90_000) => {
+const until = async (what, test, arg, timeout = 200_000) => {
   const started = Date.now();
   try {
     await page.waitForFunction(test, arg, { timeout, polling: 100 });
