@@ -6,6 +6,7 @@ export { WHITE_SCENERY } from './scenery.ts';
 export { charmPictures } from './charms/index.ts';
 export type { PaintTexture } from './ground.ts';
 export { PAINT_GLSL } from './ground.ts';
+export { WAKES, WAKES_NEEDS } from './wakes.ts';
 // Parts any land may use again.
 export { Critters } from './critters.ts';
 export { Foes, extras as thiefExtras } from './foes.ts';

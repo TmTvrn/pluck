@@ -5,6 +5,9 @@ import { gardenScenery } from '../bud/view/index.ts';
 import { LOOM } from '../loom/sim/index.ts';
 import type { Weaver } from '../loom/sim/index.ts';
 import { loomScenery } from '../loom/view/index.ts';
+import { MOONPOOL } from '../pool/sim/index.ts';
+import type { Gulp } from '../pool/sim/index.ts';
+import { poolScenery } from '../pool/view/index.ts';
 import { WHEELHOUSE } from '../wheel/sim/index.ts';
 import type { Lump } from '../wheel/sim/index.ts';
 import { wheelScenery } from '../wheel/view/index.ts';
@@ -23,4 +26,5 @@ export const PLACES: readonly Place[] = [
   { country: GARDEN, scenery: ({ creature }) => gardenScenery(creature as Bud) },
   { country: LOOM, scenery: ({ creature }) => loomScenery(creature as Weaver) },
   { country: WHEELHOUSE, scenery: ({ creature }) => wheelScenery(creature as Lump) },
+  { country: MOONPOOL, scenery: ({ creature }) => poolScenery(creature as Gulp) },
 ];

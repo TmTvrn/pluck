@@ -326,6 +326,10 @@ export class Hero implements Part {
       this.body.scale.multiply(this.scale.set(1 + 0.18 * squash, 1 - 0.3 * squash, 1 + 0.18 * squash));
       this.body.rotation.z += motion * 0.36 * Math.sin(t * 29) * Math.exp(-6 * t);
     }
+    // Under water, on the way from one eye to another.
+    const isUnder = isLifted && top.lift < 0.05;
+    if (isUnder) this.body.scale.setScalar(0.001);
+    this.shadow.visible = (flying || isLifted) && !isUnder;
     // Flash the stone during invulnerability without ever losing the player.
     const pulse = top.safe > 0 ? motion * (1 + Math.sin(time * 24)) * 0.14 : 0;
     this.gem.scale.setScalar(1 + pulse + pop);

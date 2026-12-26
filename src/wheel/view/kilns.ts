@@ -5,7 +5,7 @@ import { TAU, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import { BOUNDS, LAND, heightAt, outside } from '../../white/model/index.ts';
 import type { Frame, PaintTexture, Part } from '../../white/view/index.ts';
-import { PAINT_GLSL, TIME, broken, glow, porcelain, tintColor } from '../../white/view/index.ts';
+import { PAINT_GLSL, TIME, WAKES, broken, glow, porcelain, tintColor } from '../../white/view/index.ts';
 
 const POTS = 420;
 const PUFFS = 5;
@@ -206,18 +206,6 @@ function archGeometry(): THREE.BufferGeometry {
     .rotateY(Math.PI / 2)
     .translate(106, 32, 0);
 }
-
-const WAKES = `
-  vec2 wakeAt = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz;
-  // The land inside speaks for what stands outside it.
-  vWake = 0.;
-  for (int i = 0; i < 6; i++) {
-    float a = float(i) * 1.0472;
-    vWake = max(vWake, paintAt(wakeAt + 190. * vec2(cos(a), sin(a))));
-  }
-  vWake = smoothstep(.1, .75, vWake);
-  vRise = position.y;
-  vRound = atan(position.z, position.x);`;
 
 /** Raw clay below, glaze poured over the shoulder with drips: it runs down as the ground wakes. */
 function glazed(paint: PaintTexture): THREE.MeshPhysicalMaterial {
