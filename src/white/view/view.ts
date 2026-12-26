@@ -31,6 +31,8 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
+    // Asking the driver about every shader makes it wait for each. Only while we build the game is that worth it.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.shadowMap.enabled = true;
     this.lens = new FinalLens(this.renderer);
     const { scene } = this;
