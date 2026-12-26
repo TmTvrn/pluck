@@ -68,7 +68,7 @@ export const CLAY = {
 export const LUMP = {
   r: 92,
   wakeWithin: 720,
-  life: [54, 72, 92],
+  life: [58, 96, 136],
   /** Its own turning, by wounds, and how much harder its wheel is to drive than the others. */
   pace: [0.42, -0.6, 0.72],
   heavy: 0.8,

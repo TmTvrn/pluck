@@ -1,5 +1,5 @@
 import type { Look, Scenery } from '../../white/view/index.ts';
-import { Critters, Foes, Mounds, Plants } from '../../white/view/index.ts';
+import { Critters, Foes, Dolls, Mounds, Plants } from '../../white/view/index.ts';
 import type { Gulp } from '../sim/index.ts';
 import { SPRINGS } from '../sim/index.ts';
 import { GulpBody } from './gulp.ts';
@@ -35,6 +35,7 @@ export const poolScenery = (gulp: Gulp): Scenery => ({
     new GulpBody(scene, gulp),
     new Moons(scene, gulp.pool),
     new Foes(scene),
+    new Dolls(scene),
     new PoolThieves(scene),
     new Critters(scene),
   ],

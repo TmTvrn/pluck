@@ -3,7 +3,7 @@
 //   The Round     three rows on one bend round a drummer. Keep going and they never stop ringing
 //   The Crossing  long rows from corner to corner, and somebody at the end of each
 import type { Born, Country } from '../../white/sim/index.ts';
-import { FOES } from '../../white/sim/index.ts';
+import { doll, dollLife, FOES } from '../../white/sim/index.ts';
 import { updateChimes } from './chimes.ts';
 import { Hum } from './hum.ts';
 import { BOX_LAND, CROSS, KEYS, ROUND } from './land.ts';
@@ -63,6 +63,7 @@ const SECOND: readonly (readonly Born[])[] = [
     { id: -614, kind: 'drummer', x: KEYS.x + 150, y: KEYS.y - 40 },
     { id: -615, kind: 'spinner', x: KEYS.x - 460, y: KEYS.y },
     { id: -616, kind: 'rival', x: KEYS.x - 150, y: KEYS.y + 240, life: LIFE },
+    { id: -618, kind: 'doll', x: KEYS.x, y: KEYS.y + 420, life: dollLife(1) },
     { id: -617, kind: 'rival', x: KEYS.x + 460, y: KEYS.y, life: LIFE },
   ],
   [
@@ -77,6 +78,7 @@ const SECOND: readonly (readonly Born[])[] = [
     { id: -657, kind: 'drummer', x: CROSS.x, y: CROSS.y },
     { id: -658, kind: 'rival', ...at(CROSS, 0.74, 640), life: LIFE },
     { id: -659, kind: 'rival', ...at(CROSS, 2.4, 640), life: LIFE },
+    { id: -660, kind: 'doll', ...at(CROSS, 4.5, 420), life: dollLife(2) },
   ],
 ];
 
@@ -84,7 +86,7 @@ export const MUSICBOX: Country = {
   land: BOX_LAND,
   first: FIRST,
   second: SECOND,
-  kinds: KINDS,
+  kinds: { ...KINDS, doll },
   creature: (world) => {
     const hum = new Hum(world);
     hums.set(world, hum);

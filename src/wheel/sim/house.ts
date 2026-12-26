@@ -3,7 +3,7 @@
 //   Three Gears   the middle wheel turns the outer two, backwards. Clingers hold the train until you knock them off
 //   The Nest      two wheels inside each other: whirl the inner one, then the outer one, and mind which way they go
 import type { Born, Country } from '../../white/sim/index.ts';
-import { FOES } from '../../white/sim/index.ts';
+import { doll, dollLife, FOES } from '../../white/sim/index.ts';
 import { FIRST as LITTLE, GEARS, NEST, TURN, WHEEL_LAND } from './land.ts';
 import { Lump } from './lump.ts';
 import { worksOf } from './state.ts';
@@ -89,6 +89,7 @@ const SECOND: readonly (readonly Born[])[] = [
     { id: -456, kind: 'spout', ...at(NEST, -1, 400) },
     { id: -457, kind: 'rival', ...at(NEST, 2.8, 400), does: 'hold', life: RIVAL },
     { id: -458, kind: 'rival', ...at(NEST, 5, 400), does: 'hold', life: RIVAL },
+    { id: -459, kind: 'doll', ...at(NEST, 1.57, 420), life: dollLife(2) },
   ],
 ];
 
@@ -96,7 +97,7 @@ export const WHEELHOUSE: Country = {
   land: WHEEL_LAND,
   first: FIRST,
   second: SECOND,
-  kinds: KINDS,
+  kinds: { ...KINDS, doll },
   creature: (world) => new Lump(world),
   update(world, _intent, dt) {
     updateWheels(world, worksOf(world), dt);

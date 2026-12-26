@@ -1,5 +1,5 @@
 import type { Look, Scenery } from '../../white/view/index.ts';
-import { Critters, Foes, Mounds, Plants } from '../../white/view/index.ts';
+import { Critters, Foes, Dolls, Mounds, Plants } from '../../white/view/index.ts';
 import type { Hum } from '../sim/index.ts';
 import { COURSES } from '../sim/index.ts';
 import { Chimes } from './chimes.ts';
@@ -37,6 +37,7 @@ export const boxScenery = (hum: Hum): Scenery => ({
     new HumBody(scene, hum),
     new Marks(scene, hum),
     new Foes(scene),
+    new Dolls(scene),
     new BoxThieves(scene),
     new Critters(scene),
   ],

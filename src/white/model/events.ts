@@ -82,6 +82,10 @@ export type EventType =
   | 'thread-hum' // a thread was touched, plucked or let go. n: its note, 1 low to 12 high, size: how hard
   | 'thread-snap' // it parted. n: its note, size: how long it was, tint: its colour
   | 'unravel' // stitches pulled off a coat. n: how many are left of it, size: how hard, tint: its colour
+  // Nesting dolls, in many lands
+  | 'doll-leap' // it is off the ground. n: how many are still inside
+  | 'doll-land' // and down again. size: how wide it hits
+  | 'doll-crack' // a shell bursts, and the next one jumps out. n: how many were inside, size
   // Charms
   | 'charm-rise' // two of them come up beside the spring. n: which hollow
   | 'charm' // you took one. charm: which

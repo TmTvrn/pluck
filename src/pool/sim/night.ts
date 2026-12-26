@@ -3,7 +3,7 @@
 //   The Round Dance  jellies drift round the eye in the middle. Break their round
 //   Four Moons       two pairs across each other, and thieves in all the corners
 import type { Born, Country } from '../../white/sim/index.ts';
-import { FOES } from '../../white/sim/index.ts';
+import { doll, dollLife, FOES } from '../../white/sim/index.ts';
 import { Gulp } from './gulp.ts';
 import { CROSS, DANCE, EYES, POOL_LAND } from './land.ts';
 import { poolOf } from './state.ts';
@@ -78,6 +78,7 @@ const SECOND: readonly (readonly Born[])[] = [
     { id: -557, kind: 'rival', ...at(CROSS, 2.36, 470), life: LIFE },
     { id: -558, kind: 'rival', ...at(CROSS, -0.78, 470), life: LIFE },
     { id: -559, kind: 'jelly', x: CROSS.x + 185, y: CROSS.y - 330 },
+    { id: -560, kind: 'doll', ...at(CROSS, 1.57, 330), life: dollLife(2) },
   ],
 ];
 
@@ -85,7 +86,7 @@ export const MOONPOOL: Country = {
   land: POOL_LAND,
   first: FIRST,
   second: SECOND,
-  kinds: KINDS,
+  kinds: { ...KINDS, doll },
   creature: (world) => new Gulp(world),
   update(world, intent, dt) {
     updateWells(world, poolOf(world), intent, dt);

@@ -1,6 +1,7 @@
 // Everybody in the Loom, and the silk that is there from the start.
 import type { World } from '../../white/model/index.ts';
 import type { Born, Country } from '../../white/sim/index.ts';
+import { doll, dollLife } from '../../white/sim/index.ts';
 import { BARE_POSTS, LOOM_LAND, THREADS } from './land.ts';
 import { LOOM_KINDS } from './thieves.ts';
 import { silkOf, spin, updateThreads } from './threads.ts';
@@ -73,6 +74,7 @@ const SECOND: readonly (readonly Born[])[] = [
     { id: -361, kind: 'pompon', x: 130, y: 3075 },
     { id: -362, kind: 'bearer', x: 130, y: 3260 },
     { id: -363, kind: 'rival', x: -260, y: 3560 },
+    { id: -366, kind: 'doll', x: 130, y: 3560, life: dollLife(1) },
     { id: -364, kind: 'pod', x: 330, y: 3880 },
     { id: -365, kind: 'pompon', x: 530, y: 3625 },
   ],
@@ -92,7 +94,7 @@ export const LOOM: Country = {
   land: LOOM_LAND,
   first: FIRST,
   second: SECOND,
-  kinds: LOOM_KINDS,
+  kinds: { ...LOOM_KINDS, doll },
   update: updateThreads,
   creature(world) {
     string(world);

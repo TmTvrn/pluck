@@ -30,6 +30,7 @@ export {
 export { hasTurn, hollowOf, takeTurn } from './hollows.ts';
 export { makeFoe } from './thieves.ts';
 export { hurtTop } from './hurt.ts';
+export { DOLL, doll, dollLife, dollOf } from './doll.ts';
 export { paintAt, splash, spread, updatePaint } from './paint.ts';
 export { addToChain, chance, fire, tell } from './shared.ts';
 export { updateShots } from './shots.ts';

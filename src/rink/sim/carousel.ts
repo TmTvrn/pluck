@@ -9,7 +9,7 @@ import { LOOM, silkOf, spin } from '../../loom/sim/index.ts';
 import { MOONPOOL, poolOf } from '../../pool/sim/index.ts';
 import { WHEELHOUSE, worksOf } from '../../wheel/sim/index.ts';
 import type { Country } from '../../white/sim/index.ts';
-import { FOES, makeFoe } from '../../white/sim/index.ts';
+import { FOES, dollLife, makeFoe } from '../../white/sim/index.ts';
 import { RINK_LAND, WELLS, WHEEL_GROOVE, WHEEL_R, floorOf, wellGroove } from './land.ts';
 import { Rounds } from './rounds.ts';
 
@@ -27,7 +27,10 @@ export const CAROUSEL: Country = {
     const rounds = new Rounds(world);
     all.set(world, rounds);
     rounds.make = (_world, born) => makeFoe(born);
-    rounds.lifeOf = (kind) => Math.round((CAROUSEL.kinds?.[kind]?.life ?? PLAIN[kind]!) * rounds.tougher);
+    rounds.lifeOf = (kind) =>
+      kind === 'doll'
+        ? dollLife(rounds.round < 9 ? 1 : 2)
+        : Math.round((CAROUSEL.kinds?.[kind]?.life ?? PLAIN[kind]!) * rounds.tougher);
     // Every floor but the first is somebody else's until you get there.
     world.secondAt.fill(0);
     return rounds;

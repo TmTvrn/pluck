@@ -80,7 +80,7 @@ export const MOON = {
 export const GULP = {
   r: 96,
   wakeWithin: 740,
-  life: [72, 104, 136],
+  life: [80, 136, 190],
   rest: [1.1, 0.8, 0.6],
   acts: [
     [['fan'], ['swallow'], ['fan', 'fan'], ['swallow']],

@@ -7,7 +7,7 @@ import { PoolThieves, Whirlpools } from '../../pool/view/index.ts';
 import { worksOf } from '../../wheel/sim/index.ts';
 import { Discs, WheelThieves } from '../../wheel/view/index.ts';
 import type { Scenery } from '../../white/view/index.ts';
-import { Critters, Foes, Mounds, Plants } from '../../white/view/index.ts';
+import { Critters, Dolls, Foes, Mounds, Plants } from '../../white/view/index.ts';
 import { Fair } from './fair.ts';
 import { FAIR } from './look.ts';
 
@@ -32,6 +32,7 @@ export const rinkScenery = (): Scenery => ({
       new SilkThieves(scene, silk),
       silk,
       new Foes(scene),
+      new Dolls(scene),
       new GardenThieves(scene),
       new WheelThieves(scene, works),
       new PoolThieves(scene),

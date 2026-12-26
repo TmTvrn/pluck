@@ -1,5 +1,5 @@
 import type { Scenery } from '../../white/view/index.ts';
-import { Critters, Foes, Plants } from '../../white/view/index.ts';
+import { Dolls, Critters, Foes, Plants } from '../../white/view/index.ts';
 import type { Bud } from '../sim/index.ts';
 import { Breath } from './breath.ts';
 import { Growths } from './growth.ts';
@@ -24,6 +24,7 @@ export const gardenScenery = ({ flower }: Bud): Scenery => ({
     new Petals(scene, flower),
     new Breath(scene, flower),
     new Foes(scene),
+    new Dolls(scene),
     new GardenThieves(scene),
     new Critters(scene),
   ],

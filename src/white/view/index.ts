@@ -11,6 +11,7 @@ export type { PaintTexture } from './ground.ts';
 export { PAINT_GLSL } from './ground.ts';
 export { WAKES, WAKES_NEEDS } from './wakes.ts';
 // Parts any land may use again.
+export { Dolls } from './dolls.ts';
 export { Critters } from './critters.ts';
 export { Foes, extras as thiefExtras } from './foes.ts';
 export { Mounds } from './mounds.ts';

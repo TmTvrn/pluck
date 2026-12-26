@@ -68,7 +68,7 @@ export const HUM = {
   dash: 1.5,
   chord: 1.7,
   wakeWithin: 720,
-  life: [72, 100, 128],
+  life: [80, 134, 190],
   /** Its blades go round, by wounds; and it leans, and the lean goes round too. The high side lets you in underneath. */
   turns: [0.55, -0.7, 0.9],
   sways: [0.5, -0.62, 0.78],

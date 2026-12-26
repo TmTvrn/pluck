@@ -1,5 +1,5 @@
 import type { Look, Scenery } from '../../white/view/index.ts';
-import { Critters, Foes, Mounds, Plants } from '../../white/view/index.ts';
+import { Critters, Foes, Dolls, Mounds, Plants } from '../../white/view/index.ts';
 import type { Lump } from '../sim/index.ts';
 import { Coils } from './clay.ts';
 import { Discs } from './discs.ts';
@@ -32,6 +32,7 @@ export const wheelScenery = (lump: Lump): Scenery => ({
     new Coils(scene, lump.works),
     new LumpBody(scene, lump),
     new Foes(scene),
+    new Dolls(scene),
     new WheelThieves(scene, lump.works),
     new Critters(scene),
   ],

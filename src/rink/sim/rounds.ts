@@ -23,7 +23,7 @@ const NATIVES: Readonly<Record<Toy, readonly string[]>> = {
   crown: ['drummer', 'spinner', 'gardener', 'sneezer', 'clam'],
 };
 /** Those who need nothing but a floor under them. */
-const GUESTS = ['spinner', 'drummer', 'gardener', 'clam', 'sneezer'];
+const GUESTS = ['spinner', 'drummer', 'gardener', 'clam', 'sneezer', 'doll', 'doll'];
 
 export class Rounds implements Creature {
   /** Counted from 1; 0 while you are still on your way in. */
@@ -178,7 +178,8 @@ export class Rounds implements Creature {
         const kind = pool[Math.floor(this.random() * pool.length)]!;
         // One or two of the big ones are plenty.
         const most =
-          { spout: 1, tailor: 1, bearer: 2, drummer: 2, sneezer: 2, pompon: 2, bobbin: 3 }[kind] ?? 3;
+          { spout: 1, tailor: 1, doll: 1, bearer: 2, drummer: 2, sneezer: 2, pompon: 2, bobbin: 3 }[kind] ??
+          3;
         if (has(kind) >= most) {
           purse -= 0.3;
           continue;

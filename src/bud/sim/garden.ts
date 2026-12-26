@@ -4,7 +4,7 @@
 //   Pinwheel Lawn   both at once: a wind like a long S, and a flower in the eye of each half
 // On the road between them you meet each new thief once, alone, where its answer lies next to it.
 import type { Born, Country } from '../../white/sim/index.ts';
-import { FOES } from '../../white/sim/index.ts';
+import { doll, dollLife, FOES } from '../../white/sim/index.ts';
 import { Bud } from './bud.ts';
 import { updateCups } from './cups.ts';
 import { BELLS, GARDEN_LAND, LAWN, ROUND } from './land.ts';
@@ -98,6 +98,7 @@ const SECOND: readonly (readonly Born[])[] = [
     { id: -255, kind: 'kite', ...at(LAWN, 2, 420) },
     { id: -256, kind: 'sneezer', ...at(LAWN, -0.7, 520) },
     { id: -257, kind: 'gardener', ...at(LAWN, 1.6, 560) },
+    { id: -260, kind: 'doll', ...at(LAWN, 3.4, 420), life: dollLife(1) },
     { id: -258, kind: 'rival', ...at(LAWN, -1.8, 405), does: 'skate', life: RIVAL },
     { id: -259, kind: 'pod', ...at(LAWN, 0.15, 640), life: POD },
   ],
@@ -107,7 +108,7 @@ export const GARDEN: Country = {
   land: GARDEN_LAND,
   first: FIRST,
   second: SECOND,
-  kinds: KINDS,
+  kinds: { ...KINDS, doll },
   creature: (world) => new Bud(world),
   update(world, intent, dt) {
     const toys = toysOf(world);

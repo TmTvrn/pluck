@@ -52,4 +52,5 @@ export const WORTH: Readonly<Record<string, number>> = {
   kite: 1.5,
   tailor: 2.2,
   spout: 3,
+  doll: 5,
 };

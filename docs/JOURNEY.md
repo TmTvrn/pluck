@@ -46,6 +46,13 @@ Between hollows you choose. When a hollow is yours, two charms rise beside its s
 - A land without hollows offers none: raise them yourself with `raiseGifts` when something is won.
 - Without charms the game plays exactly as it does without this system. Tests hold every pair together.
 
+## Nesting dolls
+
+`src/white/sim/doll.ts` and `src/white/view/dolls.ts`, for any land: put `doll` in its `kinds`, `new Dolls(scene)` in its
+view and `{ kind: 'doll', life: dollLife(2) }` in a wave. A round wooden thief with a smaller, quicker one inside, and one
+more inside that. It leaps at where you stand (a mark shows where it comes down) and reels after its last leap. One waits in
+the last hollow of every land after the first.
+
 ## The Carousel
 
 `src/rink`, the endless ride. It is not on the way anywhere: its button comes to the title once a creature is free.

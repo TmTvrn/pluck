@@ -16,7 +16,10 @@ export type LandVoice =
   | 'drum'
   | 'noteDown'
   | 'humFalls'
-  | 'humTurns';
+  | 'humTurns'
+  | 'boing'
+  | 'knock'
+  | 'split';
 
 export const LAND_VOICES: readonly LandVoice[] = [
   'whirl',
@@ -32,6 +35,9 @@ export const LAND_VOICES: readonly LandVoice[] = [
   'noteDown',
   'humFalls',
   'humTurns',
+  'boing',
+  'knock',
+  'split',
 ];
 
 /** The voice of an event of one of the lands, and how loud. */
@@ -49,6 +55,9 @@ export const LAND_EVENTS: Partial<Record<EventType, readonly [voice: LandVoice, 
   'note-down': ['noteDown', 0.5],
   'hum-falls': ['humFalls', 0.9],
   'hum-turns': ['humTurns', 0.75],
+  'doll-leap': ['boing', 0.45],
+  'doll-land': ['knock', 0.7],
+  'doll-crack': ['split', 0.85],
   round: ['chord', 0.6],
   clean: ['whirl', 0.6],
   spared: ['gush', 0.7],
@@ -70,6 +79,9 @@ export const LAND_LASTS: Record<LandVoice, number> = {
   noteDown: 0.7,
   humFalls: 2.2,
   humTurns: 1.1,
+  boing: 0.42,
+  knock: 0.36,
+  split: 0.75,
 };
 
 const dies = (t: number, speed: number, attack = 0.004): number =>
@@ -116,6 +128,24 @@ export function landSound(
           s += Math.sin(TAU * [784, 880, 988, 1175][k]! * t) * dies(t - 0.1 - 0.07 * k, 9) * 0.11;
         break;
       }
+      case 'boing':
+        // A spring lets go, and wobbles.
+        s = run(170 + 330 * u + 38 * Math.sin(TAU * 19 * t) * (1 - u)) * dies(t, 7, 0.006) * 0.6;
+        s += run2(340 + 660 * u) * dies(t, 13, 0.006) * 0.16;
+        break;
+      case 'knock':
+        // Hollow wood on the floor.
+        s = run(128 - 40 * Math.min(1, t * 9)) * dies(t, 13, 0.002) * 0.85;
+        s += run2(392) * dies(t, 34, 0.001) * 0.4 + hush(0.5, 0.1) * dies(t, 60, 0.001) * 0.7;
+        break;
+      case 'split':
+        // Crack, and pop: the next one is out.
+        s = hush(0.6, 0.12) * (dies(t, 38, 0.001) + 0.7 * dies(t - 0.045, 42, 0.001)) * 1.1;
+        s +=
+          run(210 * 2 ** (2.2 * Math.min(1, Math.max(0, t - 0.06) / 0.11))) * dies(t - 0.06, 9, 0.006) * 0.5;
+        for (let k = 0; k < 3; k++)
+          s += Math.sin(TAU * [784, 988, 1175][k]! * t) * dies(t - 0.16 - 0.06 * k, 10) * 0.13;
+        break;
       case 'carve':
         // A wire through wet clay.
         s = hush(0.42, 0.14) * dies(t, 20, 0.008) * 1.2 + run(300 + 260 * u) * dies(t, 26, 0.006) * 0.28;
