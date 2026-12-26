@@ -30,9 +30,9 @@ export class Plants implements Part {
   private readonly scale = new THREE.Vector3();
   private readonly euler = new THREE.Euler();
 
-  constructor(scene: THREE.Scene, paint: PaintTexture, world: World) {
-    scene.add(buildTufts(paint, this.topPos));
-    scene.add(buildBlossoms(paint, this.topPos));
+  /** `hasMeadow` false: only the springy stalks. The land grows its own grass and flowers. */
+  constructor(scene: THREE.Scene, paint: PaintTexture, world: World, hasMeadow = true) {
+    if (hasMeadow) scene.add(buildTufts(paint, this.topPos), buildBlossoms(paint, this.topPos));
 
     // Instance all springy stem segments (1 InstancedMesh) and all buds (1 InstancedMesh) -> 2 meshes total instead of 84!
     const count = Math.max(1, world.stalks.length);

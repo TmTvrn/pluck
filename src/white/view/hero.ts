@@ -269,12 +269,14 @@ export class Hero implements Part {
     const bounce = Math.sin(Math.PI * this.spring) * motion;
     this.body.position.set(top.x, 2 + dropY + bounce * 31, top.y);
     const flying = world.thrown >= 0;
-    if (this.shadow.visible && !flying) {
+    // A land may toss you up as well: lower, and still upright.
+    const isLifted = top.lift > 0 && !flying;
+    if (this.shadow.visible && !flying && !isLifted) {
       this.landed = 0;
       this.lean.set(0, 0);
     } else this.landed = Math.min(1, this.landed + dt);
-    this.shadow.visible = flying;
-    this.ivory.castShadow = this.attached.castShadow = !flying;
+    this.shadow.visible = flying || isLifted;
+    this.ivory.castShadow = this.attached.castShadow = !flying && !isLifted;
     this.spinning.position.y = flying ? -25 : 0;
     if (flying) {
       // End-over-end about the belt, not the point. Ease out upright before impact.
@@ -286,6 +288,15 @@ export class Hero implements Part {
       this.shadow.position.set(top.x, heightAt(top.x, top.y) + 3, top.y);
       this.shadow.scale.setScalar(1 - 0.46 * arc);
       this.shadow.material.opacity = 0.72 - 0.28 * arc;
+    } else if (isLifted) {
+      const high = clamp(top.lift / 235, 0, 1);
+      this.body.position.y = 8 + top.lift;
+      const ahead = Math.atan2(top.vy, top.vx);
+      const lean = calm ? 0.1 : 0.42 * high;
+      this.body.rotation.set(Math.sin(ahead) * lean, 0, -Math.cos(ahead) * lean);
+      this.shadow.position.set(top.x, heightAt(top.x, top.y) + 4, top.y);
+      this.shadow.scale.setScalar(1 - 0.4 * high);
+      this.shadow.material.opacity = 0.75 - 0.25 * high;
     } else if (isDown) {
       // Roll onto the belt and rock twice around the contact patch.
       const fall = Math.min(1, top.down / 0.32);

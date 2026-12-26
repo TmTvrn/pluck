@@ -212,7 +212,7 @@ function shieldGlaze(): THREE.MeshPhysicalMaterial {
 }
 
 /** What every thief has besides its body, unseen until it is needed. */
-function extras(): Pick<FoeVisual, 'mark' | 'stars' | 'jolt'> {
+export function extras(): Pick<FoeVisual, 'mark' | 'stars' | 'jolt'> {
   const mark = new THREE.Mesh(markGeo, markGlaze.clone());
   const stars = new THREE.Mesh(starsGeo, starsGlaze);
   mark.visible = stars.visible = false;

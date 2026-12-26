@@ -7,7 +7,7 @@ export type { PaintTexture } from './ground.ts';
 export { PAINT_GLSL } from './ground.ts';
 // Parts any land may use again.
 export { Critters } from './critters.ts';
-export { Foes } from './foes.ts';
+export { Foes, extras as thiefExtras } from './foes.ts';
 export { Mounds } from './mounds.ts';
 export { Plants, tintColor } from './plants.ts';
 export { Relics } from './relics.ts';

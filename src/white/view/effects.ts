@@ -381,6 +381,10 @@ export class Effects implements Part {
       // Same weighty stoneware care for a thief that bursts: crack, beat, tip outward & low away from hero, bounce once & ring.
       this.burst(x, y, Math.max(4, Math.round(10 * scale)), 13, tint, awayHero, 0, true, true);
     else if (type === 'foe-rise') this.burst(x, y, Math.round(5 * scale), 7.5, new THREE.Color('#fff3e0'));
+    else if (type === 'toss') this.burst(x, y, Math.round(7 * scale), 7, new THREE.Color('#ff7d9c'));
+    else if (type === 'land')
+      this.burst(x, y, Math.round((size === 1 ? 16 : 9) * scale), 8.5, new THREE.Color('#ff7d9c'));
+    else if (type === 'sneeze') this.burst(x, y, Math.round(14 * scale), 6, new THREE.Color('#fff0b8'));
     else if (type === 'foe-block')
       // A few dull chips off the shield, and no light: it did nothing.
       this.burst(x, y, 2, 5, new THREE.Color('#7b3ff2'), angle, 0, true);
@@ -441,6 +445,11 @@ export class Effects implements Part {
     } else if (type === 'foe-rise') this.wave(x, y, 115, 0.42, tint);
     else if (type === 'foe-block') this.wave(x, y, 54, 0.2, new THREE.Color('#7b3ff2'));
     else if (type === 'foe-gulp') this.wave(x, y, 95, 0.34, new THREE.Color('#ffae22'));
+    else if (type === 'cup') this.wave(x, y, 95, 0.3, new THREE.Color('#ff7d9c'));
+    else if (type === 'toss' && size >= 0.6) this.wave(x, y, 150, 0.42, new THREE.Color('#ff7d9c'));
+    else if (type === 'land') this.wave(x, y, size === 1 ? 215 : 165, 0.44, new THREE.Color('#ffc63e'));
+    else if (type === 'sneeze')
+      this.wave(x, y, x || y ? 370 : 820, x || y ? 0.42 : 0.8, new THREE.Color('#fff0b8'));
     else if (type === 'foe-warn') this.wave(x, y, 170, 0.5, new THREE.Color('#ff8a2a'));
   }
 
