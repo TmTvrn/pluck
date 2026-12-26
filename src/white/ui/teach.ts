@@ -3,7 +3,7 @@ import { GROOVES, HOLLOWS } from '../model/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
 
 export type Lesson =
-  'move' | 'shoot' | 'catch' | 'throw' | 'dash' | 'whirl' | 'ram' | 'fetch' | 'spring' | 'strike';
+  'move' | 'shoot' | 'catch' | 'throw' | 'dash' | 'whirl' | 'ram' | 'fetch' | 'spring' | 'strike' | 'dive';
 
 /** Seconds a line stays, and seconds of quiet before it may come back. */
 const SHOWS: Record<Lesson, readonly [number, number]> = {
@@ -17,6 +17,7 @@ const SHOWS: Record<Lesson, readonly [number, number]> = {
   fetch: [5, 20],
   spring: [6, 12],
   strike: [99, 0],
+  dive: [3, 0],
 };
 /** Once the Still is awake there is enough to look at: a line comes back only this much later. */
 const CALM = 30;
@@ -55,6 +56,7 @@ export class Teacher {
       !this.learnt.has(this.line) &&
       next !== 'ram' &&
       next !== 'throw' &&
+      next !== 'dive' &&
       next !== 'strike'
     )
       return this.line;
@@ -70,6 +72,7 @@ export class Teacher {
       if (type === 'foe-hit' || type === 'boss-hit' || type === 'arc-hit') this.learnt.add('shoot');
       else if (type === 'catch' || type === 'dash' || type === 'throw' || type === 'spring')
         this.learnt.add(type);
+      else if (type === 'land' && size === 1) this.learnt.add('dive');
       else if (type === 'charged') this.learnt.add('whirl');
       else if (type === 'blade-back') this.learnt.add('fetch');
       else if (type === 'slingshot') {
@@ -84,6 +87,7 @@ export class Teacher {
     const near = (it: { x: number; y: number }): number => Math.hypot(it.x - top.x, it.y - top.y);
     const wants = (lesson: Lesson): boolean => !this.learnt.has(lesson);
     if (wants('move')) return yield 'move';
+    if (wants('dive') && top.lift > 60) return yield 'dive';
     if (wants('ram') && top.charge > 1) return yield 'ram';
     if (wants('throw') && top.held > 0) return yield 'throw';
     if (wants('strike') && boss.open > 0) return yield 'strike';

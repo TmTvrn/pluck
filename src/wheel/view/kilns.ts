@@ -94,11 +94,15 @@ export class Kilns implements Part {
         [-1.9, 230, 0.8],
         [-0.45, 210, 0.7],
         [-2.65, 200, 0.75],
+        [-2.95, 330, 0.7],
+        [-0.15, 330, 0.75],
       ] as const) {
         const turn = angle + (random() - 0.5) * 0.3;
         const [x, y] = [ax + Math.cos(turn) * (r + far), ay + Math.sin(turn) * (r + far)];
         const room = outside(x, y);
-        if (room < 120 || spots.some((s) => Math.hypot(s.x - x, s.y - y) < 330)) continue;
+        // Never between you and the one who looks on from the south.
+        const hides = [140, 260, 380, 500].some((far) => outside(x, y - far) < 30);
+        if (hides || room < 120 || spots.some((s) => Math.hypot(s.x - x, s.y - y) < 330)) continue;
         spots.push({ x, y, size: size * Math.min(1.25, 0.6 + r / 1300) });
       }
     }

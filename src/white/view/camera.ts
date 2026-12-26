@@ -27,6 +27,7 @@ export class CameraRig {
   private kickY = 0;
   private zoom = 0;
   private dip = 0;
+  private tossed = 0;
   private speedBreath = 0;
   private isPlaced = false;
 
@@ -246,9 +247,11 @@ export class CameraRig {
     // the skyline to stack the distant ear, jewel and point below it.
     const blend = title ? 1 : flying ? 1 - liftOff : 0;
     const airborne = 300 * flight;
+    // Up with you, a little, when the land tosses you.
+    this.tossed += ((calm ? 0 : 0.3 * top.lift) - this.tossed) * (1 - Math.exp(-6 * dt));
     // At takeoff keep the jewel in the close-up. Once overhead, let it rise
     // above the centre so there is space to see its shadow far below it.
-    this.lens.position.y += airborne * 0.36;
+    this.lens.position.y += airborne * 0.36 + this.tossed;
     const tall = smooth(1.2, 0.5, this.lens.aspect);
     const span = 417 - 48 * tall;
     const lift = 55 + 53 * tall;

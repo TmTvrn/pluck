@@ -24,6 +24,7 @@ const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, strin
     throw: 'Let go to throw it back',
     dash: 'Tap Dash to knock a thief over',
     ram: 'Glowing! Tap Dash to ram',
+    dive: 'Tap Dash up here to dive',
   }),
   pad: () => ({
     move: 'Left stick to move',
@@ -32,6 +33,7 @@ const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, strin
     throw: 'Let go to throw it back',
     dash: 'A  Dash into a thief',
     ram: 'Glowing!  A  Ram',
+    dive: 'A  Dive onto a thief',
   }),
   keys: () => ({
     move: ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].map(keyName).join(' ') + '  Move',
@@ -40,6 +42,7 @@ const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, strin
     throw: 'Let go to throw it back',
     dash: keyName('KeyZ') + '  Dash into a thief',
     ram: 'Glowing!  ' + keyName('KeyZ') + '  Ram',
+    dive: keyName('KeyZ') + '  Dive onto a thief',
   }),
 };
 
