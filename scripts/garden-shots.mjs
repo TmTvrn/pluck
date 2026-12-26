@@ -25,7 +25,7 @@ const SCENES = {
   land: `at(-938, 8060, 0, -420); play(1.42, { y: -1 })`,
   glade: `at(-300, 7430, 500, 60); play(0.9)`,
   gladeAwake: `wake(300, 7500, 700); at(-300, 7430, 500, 60); play(0.9)`,
-  puff: `only(-201); at(870, 7300); play(3.0)`,
+  puff: `only(-201); at(1180, 7480); play(1.4)`,
   sneeze: `only(-201); at(870, 7300); until('sneezer', 'warning'); play(0.85); `,
   sneezed: `only(-201); at(870, 7300); until('sneezer', 'dizzy'); play(0.1); `,
   bells: `at(880, 6650, 0, -100); play(1.2)`,
