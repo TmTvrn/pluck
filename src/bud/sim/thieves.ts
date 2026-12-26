@@ -342,7 +342,7 @@ const kite: Kind = {
       mindOf(toysOf(world), foe.id).tickled = 1;
       return false;
     }
-    hitFoe(world, foe, shot.kind === 'thrown' ? foe.life : 2);
+    hitFoe(world, foe, shot.kind === 'thrown' ? foe.life : KITE.bolt);
     return true;
   },
   canAim: (world, foe) => {

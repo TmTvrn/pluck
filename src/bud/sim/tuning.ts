@@ -179,6 +179,8 @@ export const GARDENER = {
 export const KITE = {
   r: 26,
   life: 6,
+  /** What a bolt does that reaches it. Flying into it bursts it at once. */
+  bolt: 1,
   sees: 640,
   every: 3.4,
   warn: 0.75,
