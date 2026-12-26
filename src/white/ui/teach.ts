@@ -1,6 +1,7 @@
 // Teaches by doing: one short line at the moment it is useful, gone for good once you have done it. No page needed.
 import { GROOVES, HOLLOWS } from '../model/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
+import { HERE } from '../sim/index.ts';
 
 export type Lesson =
   | 'move'
@@ -15,7 +16,8 @@ export type Lesson =
   | 'strike'
   | 'charm'
   | 'dive'
-  | 'respin';
+  | 'respin'
+  | 'own';
 
 /** Seconds a line stays, and seconds of quiet before it may come back. */
 const SHOWS: Record<Lesson, readonly [number, number]> = {
@@ -32,6 +34,7 @@ const SHOWS: Record<Lesson, readonly [number, number]> = {
   dive: [3, 0],
   respin: [99, 0],
   charm: [8, 14],
+  own: [99, 0],
 };
 /** Once the Still is awake there is enough to look at: a line comes back only this much later. */
 const CALM = 30;
@@ -74,7 +77,8 @@ export class Teacher {
       next !== 'throw' &&
       next !== 'dive' &&
       next !== 'strike' &&
-      next !== 'respin'
+      next !== 'respin' &&
+      next !== 'own'
     )
       return this.line;
     if (next !== this.line) this.changedAt = now;
@@ -103,15 +107,17 @@ export class Teacher {
   }
 
   /** What would help at this moment and is still to be learnt, most pressing first. */
-  private *useful({ top, boss, foes, shots, loose, clearedAt, time, gifts }: World): Generator<Lesson> {
+  private *useful(world: World): Generator<Lesson> {
+    const { top, boss, foes, shots, loose, clearedAt, time, gifts } = world;
     const near = (it: { x: number; y: number }): number => Math.hypot(it.x - top.x, it.y - top.y);
     const wants = (lesson: Lesson): boolean => !this.learnt.has(lesson);
     if (this.hasFallen) return wants('respin') ? yield 'respin' : undefined;
     if (wants('move')) return yield 'move';
+    if (HERE.hint?.(world)) return yield 'own';
     if (wants('dive') && top.lift > 60 && foes.some((foe) => near(foe) < 480)) return yield 'dive';
     if (wants('ram') && top.charge > 1) return yield 'ram';
     if (wants('throw') && top.held > 0) return yield 'throw';
-    if (wants('strike') && boss.open > 0) return yield 'strike';
+    if (wants('strike') && boss.open > 0 && !HERE.hint) return yield 'strike';
     const isTheirs = ({ kind }: World['shots'][number]): boolean =>
       kind === 'pellet' || kind === 'mote' || kind === 'comet';
     const isShotAt = wants('catch') && shots.some((shot) => isTheirs(shot) && near(shot) < 420);
@@ -124,7 +130,12 @@ export class Teacher {
     // Once you are on your way round, nothing else distracts you until you glow.
     if (wants('ram') && top.groove >= 0 && top.charge > 0.12) return yield 'whirl';
     // The ram matters most of all with the Still ahead, so every groove you come by offers it.
-    if (wants('ram') && !wants('shoot') && GROOVES.some((groove) => near(groove) < groove.r + 300))
+    if (
+      !HERE.hint &&
+      wants('ram') &&
+      !wants('shoot') &&
+      GROOVES.some((groove) => near(groove) < groove.r + 300)
+    )
       yield 'whirl';
     if (isShotAt) yield 'catch';
     if (wants('fetch') && loose.some((blade) => near(blade) < 450)) yield 'fetch';
@@ -149,6 +160,7 @@ export class Teacher {
       lesson !== 'strike' &&
       lesson !== 'throw' &&
       lesson !== 'ram' &&
+      lesson !== 'own' &&
       lesson !== 'respin';
     const rests = pause + (isBusy ? CALM : 0);
     const since = this.since.get(lesson);

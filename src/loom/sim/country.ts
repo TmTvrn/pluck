@@ -2,6 +2,7 @@
 import type { World } from '../../white/model/index.ts';
 import type { Born, Country } from '../../white/sim/index.ts';
 import { BARE_POSTS, LOOM_LAND, THREADS } from './land.ts';
+import { hintOf, learn } from './hints.ts';
 import { LOOM_KINDS } from './thieves.ts';
 import { silkOf, spin, updateThreads } from './threads.ts';
 import { Weaver } from './weaver.ts';
@@ -88,14 +89,23 @@ function string(world: World): void {
   for (const [x, y] of BARE_POSTS) silk.posts.push({ x, y });
 }
 
+const weavers = new WeakMap<World, Weaver>();
+
 export const LOOM: Country = {
   land: LOOM_LAND,
   first: FIRST,
   second: SECOND,
   kinds: LOOM_KINDS,
-  update: updateThreads,
+  update(world, intent, dt) {
+    updateThreads(world, intent, dt);
+    learn(world, weavers.get(world)!);
+  },
   creature(world) {
     string(world);
-    return new Weaver(world);
+    const weaver = new Weaver(world);
+    weavers.set(world, weaver);
+    return weaver;
   },
+  hint: (world) => hintOf(world, weavers.get(world)!),
+  wounded: ['It came undone!', 'Undone again!'],
 };

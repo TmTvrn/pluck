@@ -206,7 +206,7 @@ export class Weaver implements Creature {
     this.coats.push({
       place,
       r: WEAVER.coats[place]!,
-      tint: [1, 0, 4, 2, 3][(place + world.boss.wounds * 2) % 5]!,
+      tint: WEAVER.wools[world.boss.wounds]![place]!,
       left: 1,
       head: Math.atan2(world.top.y, world.top.x) + 1,
       idle: 0,
@@ -508,7 +508,7 @@ export class Weaver implements Creature {
     this.chords.length = 0;
     const starts = [[3], [2, 5], [1, 3, 6]][boss.wounds]!;
     for (const start of starts)
-      this.chords.push(spin(world, pin(at + start), pin(at + start + 2), (start + boss.wounds * 2) % 5));
+      this.chords.push(spin(world, pin(at + start), pin(at + start + 2), WEAVER.webs[boss.wounds]!));
   }
 
   // What it does to you.
@@ -803,7 +803,7 @@ export class Weaver implements Creature {
       since: 0,
       isLocked: false,
       r: WEAVER.hoopFrom,
-      tint: (boss.wounds * 2 + this.turns) % 5,
+      tint: WEAVER.webs[boss.wounds]!,
       hasHit: false,
     });
     boss.rest = WEAVER.hoopWarn + (this.next.length ? WEAVER.beat : WEAVER.rest)[boss.wounds]!;

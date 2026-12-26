@@ -156,13 +156,65 @@ export class Silk implements Part {
     this.ropes.lay({
       points,
       count: POINTS,
-      thick: () => (10 - 3.6 * drawn) * grown,
-      color: (share, _long, out) => {
+      thick: (share) =>
+        thread.isTail
+          ? // A bulge runs along it, out to where you can take hold.
+            13 - 4 * drawn + (near ? 0 : 5 * Math.max(0, Math.sin(share * 9 - time * 6)) ** 6)
+          : (10 - 3.6 * drawn) * grown,
+      color: (share, long, out) => {
         const bend = Math.exp(-(((share - at) * 5) ** 2));
-        out.copy(tint).lerp(HOT, clamp(drawn * 0.75 * (0.4 + 0.6 * bend) + (drawn > 0.85 ? 0.3 : 0), 0, 1));
+        // Its loose end is striped like a stocking: no other thread is.
+        const isStripe = thread.isTail && long % 58 < 24;
+        out
+          .copy(isStripe ? CREAM : tint)
+          .lerp(HOT, clamp(drawn * 0.75 * (0.4 + 0.6 * bend) + (drawn > 0.85 ? 0.3 : 0), 0, 1));
       },
-      glow: 0.2 + 0.4 * drawn,
+      glow: (thread.isTail ? 0.34 : 0.2) + 0.4 * drawn,
     });
+    if (thread.isTail) this.layTassel(thread, time);
+  }
+
+  /** A bow and a tassel at the pin, that jump up and down till somebody comes and pulls. */
+  private layTassel(thread: Thread, time: number): void {
+    const { b, a } = thread;
+    const long = lengthOf(thread);
+    const [ux, uy] = [(b.x - a.x) / long, (b.y - a.y) / long];
+    const { points } = this;
+    const tint = SILKS[thread.tint]!;
+    const hop = thread.held ? 0 : 12 * Math.abs(Math.sin(time * 4.2)) ** 2;
+    const count = 18;
+    for (const side of [-1, 1]) {
+      // One loop of the bow.
+      for (let i = 0; i < count; i++) {
+        const turn = (i / (count - 1)) * Math.PI * 2;
+        const out = 24 * (1 - Math.cos(turn));
+        const up = 15 * Math.sin(turn);
+        points[i * 3] = b.x - uy * out * side;
+        points[i * 3 + 1] = 52 + hop + up + out * 0.35;
+        points[i * 3 + 2] = b.y + ux * out * side;
+      }
+      this.ropes.lay({
+        points,
+        count,
+        thick: () => 7.5,
+        color: (_share, _long, out) => out.copy(tint),
+        glow: 0.4,
+      });
+      // And one of its ends.
+      for (let i = 0; i < 10; i++) {
+        const share = i / 9;
+        points[i * 3] = b.x + ux * 34 * share - uy * side * 20 * share;
+        points[i * 3 + 1] = 52 + hop - 40 * share * share;
+        points[i * 3 + 2] = b.y + uy * 34 * share + ux * side * 20 * share;
+      }
+      this.ropes.lay({
+        points,
+        count: 10,
+        thick: (share) => 6 + 5 * share,
+        color: (share, _long, out) => out.copy(share > 0.7 ? CREAM : tint),
+        glow: 0.4,
+      });
+    }
   }
 
   /** Two ends fly back to their posts and roll up. */

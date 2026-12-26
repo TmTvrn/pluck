@@ -48,6 +48,11 @@ export interface Country {
   creature(world: World): Creature;
   /** Whatever else goes on in this land, once a tick after you have moved. */
   update?(world: World, intent: Intent, dt: number): void;
+  /** A line of its own for this very moment, where its own new thing is the answer. The land knows what you have learnt of
+   * it. A land that has these no longer offers its grooves by itself. */
+  hint?(world: World): string | undefined;
+  /** What to say when its creature is wounded, once and twice. */
+  wounded?: readonly [string, string];
 
   // For a land that has rounds instead of a way through it.
   /** Who waits under the ground of a hollow right now, instead of `second`. */
