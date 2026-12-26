@@ -659,6 +659,16 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
       return 'block';
     case 'near':
       return 'whiff';
+    case 'charm-rise':
+      return 'popUp';
+    case 'charm':
+      return 'payout';
+    case 'seventh':
+      return event.n ? 'charged' : 'block';
+    case 'freeze':
+      return 'glazeCrack';
+    case 'charm-act':
+      return voiceForCharm(event.charm);
     case 'payout':
       return 'payout';
     case 'jackpot':
@@ -684,6 +694,31 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'ring-grow':
     case 'rings-turn':
       return 'throw';
+    default:
+      return undefined;
+  }
+}
+
+/** What a charm sounds like when it does its thing: borrowed from what it is most like. */
+function voiceForCharm(charm: string | undefined): VoiceKind | undefined {
+  switch (charm) {
+    case 'drum':
+      return 'cupLand';
+    case 'domino':
+      return 'block';
+    case 'hourglass':
+      return 'lock';
+    case 'ladle':
+    case 'yoyo':
+      return 'catch';
+    case 'cherries':
+    case 'pebbles':
+      return 'ricochet';
+    case 'needle':
+    case 'ribbon':
+      return 'whiff';
+    case 'house':
+      return 'ding';
     default:
       return undefined;
   }
@@ -721,7 +756,10 @@ export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
     case 'payout':
       return 0.4;
     case 'coin':
-      return 0.2;
+    case 'charm-act':
+      return 0.24;
+    case 'charm':
+      return 0.74;
     case 'boss-open':
       return 0.8;
     case 'jackpot':

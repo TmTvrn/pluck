@@ -1,18 +1,17 @@
 // The end of a run: each result drops in and adds its points, then the medal, and what the next one asks for.
 import type { World } from '../model/index.ts';
-import { HOLLOWS, PLACE } from '../model/index.ts';
+import { HOLLOWS } from '../model/index.ts';
 import { SCORE, allTrails, rankFor, tally } from '../sim/index.ts';
 import type { Tally } from '../sim/index.ts';
-import { save, saved } from './options.ts';
 import { amount } from './purse.ts';
 
 /** Seconds before the first result, between two, and how long the points take to count. */
 const FIRST = 0.35;
 const APART = 0.34;
-/** From here on one press starts again. */
+/** From here on you can go on. */
 export const COUNTED = FIRST + APART * 6;
 
-const clock = (seconds: number): string =>
+export const clock = (seconds: number): string =>
   Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 
 /** What to try for next, in one line. */
@@ -36,8 +35,8 @@ export class Ending {
   private result?: Tally;
   private start = 0;
   private shown = 0;
-  /** The land you go to from here. */
-  next?: string;
+  /** Asked once per ending: what was your best here until now? */
+  judge: (result: Tally) => { points: number; time: number } | undefined = () => undefined;
 
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML(
@@ -71,20 +70,15 @@ export class Ending {
 
   private fill(world: World): Tally {
     const result = tally(world);
-    // The first land's records keep the names they always had.
-    const own = PLACE.id === 'white' ? '' : '.' + PLACE.id;
     const { time, blades, trails, hollows, best, bonus, total } = result;
     const { points, owed } = world.score;
     this.start = this.shown = points + owed;
-    const fastest = Number(saved('fastest' + own));
-    const highest = Number(saved('score' + own));
-    const isFastest = time > 0 && (!fastest || time < fastest);
-    const isHighest = total > highest;
-    if (isFastest) save('fastest' + own, String(time));
-    if (isHighest) save('score' + own, String(total));
+    const before = this.judge(result);
+    const isFastest = !!before?.time && time < before.time;
+    const isHighest = !before || total > before.points;
     const plus = (points: number): string => (points ? '+' + amount(points) : '–');
     const rows = [
-      [clock(time), isFastest && fastest ? 'Fastest!' : 'Time', plus(bonus[0])],
+      [clock(time), isFastest ? 'Fastest!' : 'Time', plus(bonus[0])],
       [`${blades}/6`, 'Blades', plus(bonus[1])],
       // A land without trails has no hollows either.
       ...(world.drops.length
@@ -103,16 +97,12 @@ export class Ending {
     this.box.querySelector<HTMLElement>('.medal')!.dataset.rank = String(rank);
     this.box.querySelector('.sum span')!.textContent = SCORE.ranks[rank]![0];
     this.box.querySelector('.goal')!.textContent = nextGoal(result);
-    this.box.querySelector('.again')!.textContent =
-      (isHighest ? (highest ? 'New best! ' : '') : `Best ${amount(highest)} · `) + onText(this.next);
+    this.box.dataset.way = world.way;
+    this.box.querySelector('.again')!.textContent = !before
+      ? 'First medal here!'
+      : isHighest
+        ? 'New best!'
+        : `Best ${amount(before.points)}`;
     return result;
   }
-}
-
-function onText(next?: string): string {
-  const { classList } = document.body;
-  const what = next ? 'to go on to ' + next : 'to go again';
-  return classList.contains('touch')
-    ? 'Tap ' + what
-    : (classList.contains('pad') ? 'A' : 'Enter') + ' ' + what;
 }

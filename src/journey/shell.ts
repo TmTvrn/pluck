@@ -1,0 +1,502 @@
+// Everything round the playing: the title, the lands you have reached, choosing charms, pause, the ending, and the way from
+// one to the other. What is allowed and what is kept is decided in journey.ts.
+import type { GameEvent } from '../white/model/index.ts';
+import { charmOf, charms, rankFor } from '../white/sim/index.ts';
+import type { Tally } from '../white/sim/index.ts';
+import { COUNTED, amount, clock } from '../white/ui/index.ts';
+import { charmPictures } from '../white/view/index.ts';
+import type { Cover } from './cover.ts';
+import type { Journey, Verdict } from './journey.ts';
+import { sum } from './journey.ts';
+import type { Pages } from './pages.ts';
+import { PLACES } from './places.ts';
+import type { Best, Kind } from './save.ts';
+import type { Settings } from './settings.ts';
+import type { Stage } from './stage.ts';
+import { recipe } from './stage.ts';
+
+const landOf = (id: string) => PLACES.find(({ country }) => country.land.id === id)!.country.land;
+/** Charms you bring into a restless land, and to the creatures. */
+const BRING = { restless: 1, creatures: 3 };
+/** A picture page waits this long after the last turn before it makes the land. */
+const SETTLES = 320;
+
+export class Shell {
+  /** A land is being made. */
+  isBusy = false;
+  isPaused = false;
+  private readonly stage: Stage;
+  private readonly journey: Journey;
+  private readonly pages: Pages;
+  private readonly cover: Cover;
+  private readonly settings: Settings;
+  private readonly hush: (isQuiet: boolean) => void;
+  private readonly arrival: HTMLElement;
+  private verdict?: Verdict;
+  private freshLuck = newLuck();
+  private turning = 0;
+
+  constructor(
+    root: HTMLElement,
+    stage: Stage,
+    journey: Journey,
+    pages: Pages,
+    cover: Cover,
+    settings: Settings,
+    hush: (isQuiet: boolean) => void,
+  ) {
+    [this.stage, this.journey, this.pages, this.cover, this.settings] = [
+      stage,
+      journey,
+      pages,
+      cover,
+      settings,
+    ];
+    this.hush = hush;
+    this.arrival = document.createElement('div');
+    this.arrival.className = 'arrival';
+    this.arrival.setAttribute('role', 'status');
+    root.append(this.arrival);
+  }
+
+  /** The seed of the land you are in. */
+  static seedOf({ run }: Journey): number {
+    return 7 + (((run.luck - 1) * 13 + run.at * 5) % 9973);
+  }
+
+  /** What the title stands in front of: the journey you are on, or the one you are about to begin. */
+  prepare(): void {
+    const { journey } = this;
+    if (journey.canContinue) journey.resume();
+    else journey.offer(this.freshLuck);
+  }
+
+  // The title.
+
+  async home(): Promise<void> {
+    this.prepare();
+    await this.make({ small: '', big: 'Pluck' });
+    this.title();
+  }
+
+  title(): void {
+    this.isPaused = false;
+    const { journey, pages } = this;
+    const { reached, freed, trip } = journey.book.saved;
+    const pill = (what: string, words: string, note = '', main = false): string =>
+      `<button data-do="${what}"${main ? ' class="main"' : ''}>${words}${note && `<i>${note}</i>`}</button>`;
+    const many = trip ? trip.charms.length : 0;
+    pages.show({
+      name: 'home',
+      html: `<nav>
+        ${trip ? pill('continue', 'Continue', landOf(trip.land).name + (many ? ` · ${many} charm${many > 1 ? 's' : ''}` : ''), true) : ''}
+        ${pill('begin', trip || freed.length ? 'New journey' : 'Begin', '', !trip)}
+        ${freed.length || reached.length > 1 ? pill('lands', 'Lands') : ''}
+        ${freed.length ? pill('creatures', 'Creatures') : ''}
+        ${pill('settings', 'Settings')}
+      </nav>`,
+      on: {
+        continue: () => {
+          journey.resume();
+          void this.enter();
+        },
+        begin: (button) => {
+          // What you have is not thrown away by one slip of the finger.
+          if (trip && !button.dataset.sure) {
+            button.dataset.sure = 'yes';
+            button.innerHTML = 'Leave the old one?<i>Press again to begin</i>';
+            return;
+          }
+          journey.begin(this.freshLuck);
+          this.freshLuck = newLuck();
+          void this.enter();
+        },
+        lands: () => this.lands(),
+        creatures: () =>
+          this.choose('Creatures', 'One after another. Bring three charms.', BRING.creatures, (chosen) => {
+            journey.meetCreatures(chosen, newLuck());
+            void this.enter();
+          }),
+        settings: () => this.openSettings(() => this.title()),
+      },
+    });
+  }
+
+  private openSettings(back: () => void): void {
+    const { pages } = this;
+    pages.show(
+      this.settings.page(back, (page, start) => pages.show(page, start)),
+      '[name=volume]',
+    );
+  }
+
+  // The lands you have reached.
+
+  private lands(start = this.stage.game.country.land.id): void {
+    const { journey, pages, stage } = this;
+    const { reached, freed, bests } = journey.book.saved;
+    let at = Math.max(0, reached.indexOf(start));
+    const show = (focus?: string): void => {
+      const id = reached[at]!;
+      const { name, creature } = landOf(id);
+      const isFreed = freed.includes(id);
+      const line = (kind: Kind, best?: Best): string =>
+        best
+          ? `<p><i class="medal" data-rank="${rankFor(best.points)}" data-way="${kind}"></i><b>${amount(best.points)}</b><span>${best.time ? clock(best.time) : ''}${kind === 'restless' ? ' · Restless' : ''}</span></p>`
+          : '';
+      const own = line('plain', bests[id]?.plain) + line('restless', bests[id]?.restless);
+      pages.show(
+        {
+          name: 'lands',
+          html: `<header>
+            <button data-do="left" class="turn" aria-label="The land before" ${reached.length < 2 ? 'hidden' : ''}>‹</button>
+            <h2>${name}</h2>
+            <button data-do="right" class="turn" aria-label="The next land" ${reached.length < 2 ? 'hidden' : ''}>›</button>
+          </header>
+          <div class="bests">${own || `<p><span>${isFreed ? '' : creature + ' is still asleep'}</span></p>`}</div>
+          <nav>
+            <button data-do="play" class="main">Play</button>
+            ${isFreed ? '<button data-do="restless">Restless<i>Faster, and harder</i></button>' : ''}
+            <button data-do="back">Back</button>
+          </nav>`,
+          on: {
+            left: () => turn(-1),
+            right: () => turn(1),
+            play: () => {
+              journey.visit(id, 'plain', [], this.freshLuck);
+              void this.enter();
+            },
+            restless: () =>
+              this.choose('Restless', 'Bring one charm.', BRING.restless, (chosen) => {
+                journey.visit(id, 'restless', chosen, newLuck());
+                void this.enter();
+              }),
+            back: () => pages.back(),
+          },
+          back: () => {
+            clearTimeout(this.turning);
+            if (stage.game.country.land.id === journey.home) {
+              this.prepare();
+              this.title();
+            } else void this.home();
+          },
+          ...(reached.length > 1 && { turn }),
+          key: ({ code }) => {
+            // Up and down go along the row of buttons, because left and right turn the page.
+            if (code !== 'ArrowUp' && code !== 'ArrowDown') return false;
+            const all = [...document.querySelectorAll<HTMLElement>('.page nav button')];
+            const now = all.findIndex((each) => each.classList.contains('at'));
+            all[(now + (code === 'ArrowUp' ? -1 : 1) + all.length) % all.length]!.focus();
+            return true;
+          },
+        },
+        focus,
+      );
+    };
+    const turn = (step: number): void => {
+      at = (at + step + reached.length) % reached.length;
+      show();
+      clearTimeout(this.turning);
+      this.turning = window.setTimeout(() => {
+        const id = reached[at]!;
+        if (stage.game.country.land.id === id || this.isBusy) return;
+        journey.visit(id, 'plain', [], this.freshLuck);
+        void this.make({ big: '' }, true);
+      }, SETTLES);
+    };
+    show();
+  }
+
+  // Which charms to bring.
+
+  private choose(title: string, line: string, most: number, go: (chosen: string[]) => void): void {
+    const { found } = this.journey.book.saved;
+    if (!found.length) return go([]);
+    const pictures = charmPictures();
+    const chosen = found.length <= most ? [...found] : [];
+    const { pages } = this;
+    const mark = (): void => {
+      for (const { id } of charms()) {
+        const tile = pages.find<HTMLElement>(`[data-id=${id}]`);
+        tile?.classList.toggle('chosen', chosen.includes(id));
+        tile?.setAttribute('aria-pressed', String(chosen.includes(id)));
+      }
+      const left = Math.min(most, found.length) - chosen.length;
+      pages.find('[data-do=go]')!.innerHTML = left ? `Go<i>${left} more to choose</i>` : 'Go';
+    };
+    pages.show(
+      {
+        name: 'choose sheet',
+        html: `<section>
+          <h2>${title}</h2><p class="line">${line}</p>
+          <div class="tiles">${charms()
+            .map(({ id, name }) =>
+              found.includes(id)
+                ? `<button data-do="take" data-id="${id}" aria-label="${name}">${picture(pictures[id], name)}</button>`
+                : '<button disabled aria-label="Not found yet">?</button>',
+            )
+            .join('')}</div>
+          <p class="about"></p>
+          <nav><button data-do="go" class="main"></button><button data-do="back">Back</button></nav>
+        </section>`,
+        on: {
+          take: ({ dataset }) => {
+            const id = dataset.id!;
+            const now = chosen.indexOf(id);
+            if (now >= 0) chosen.splice(now, 1);
+            else {
+              chosen.push(id);
+              if (chosen.length > most) chosen.shift();
+            }
+            mark();
+          },
+          go: () => go(chosen),
+          back: () => pages.back(),
+        },
+        back: () => (title === 'Restless' ? this.lands() : this.title()),
+        onto: ({ dataset }) => {
+          const charm = charmOf(dataset.id ?? '');
+          const about = pages.find('.about');
+          if (about)
+            about.innerHTML = charm
+              ? `<b>${charm.name}</b> ${charm.line}`
+              : `${found.length} of ${charms().length} charms found`;
+        },
+      },
+      chosen.length ? '[data-do=go]' : '[data-do=take]',
+    );
+    mark();
+  }
+
+  // Into a land, and on to the next.
+
+  /** Into the land the journey names. If it stands there already you fly at once. */
+  async enter(): Promise<void> {
+    const { journey, stage } = this;
+    const { name } = landOf(journey.land);
+    const isThere =
+      stage.game.world.phase === 'title' &&
+      stage.madeFrom === recipe(journey.land, Shell.seedOf(journey), journey.setup());
+    if (!isThere) await this.make({ small: this.where(), big: name });
+    this.begin();
+  }
+
+  private begin(): void {
+    this.pages.close();
+    this.isPaused = false;
+    this.hush(false);
+    this.stage.release();
+    this.stage.game.launch();
+    this.greet();
+  }
+
+  /** The name of the land, large, while you fly over it. */
+  greet(): void {
+    const { name } = landOf(this.journey.land);
+    this.arrival.innerHTML = `<i>${this.where()}</i><b>${name}</b>`;
+  }
+
+  private where(): string {
+    const { what, kind, at, order } = this.journey.run;
+    if (what === 'creatures') return `Creature ${at + 1} of ${order.length}`;
+    if (what === 'journey') return `Land ${at + 1}`;
+    return kind === 'restless' ? 'Restless' : '';
+  }
+
+  private async make(words: { small?: string; big: string }, isQuiet = false): Promise<void> {
+    const { stage, cover, journey, pages } = this;
+    if (this.isBusy) return;
+    this.isBusy = true;
+    pages.isShut = !isQuiet;
+    document.body.classList.toggle('turning', isQuiet);
+    if (!isQuiet) this.arrival.innerHTML = '';
+    await cover.raise(stage.photograph(), words);
+    stage.renew(journey.land, Shell.seedOf(journey), journey.setup());
+    stage.settle();
+    this.isBusy = false;
+    pages.isShut = false;
+    void cover.lift();
+  }
+
+  // The ending.
+
+  /** The creature is free: writes it down. The words ask for this once, when they count. */
+  judge(result: Tally): Best | undefined {
+    this.verdict = this.journey.won(
+      { points: result.total, time: result.time },
+      this.stage.game.world.charms,
+    );
+    return this.verdict.before;
+  }
+
+  private ending(): void {
+    const { verdict = {}, pages, journey } = this;
+    const { next, whole } = verdict;
+    const isVisit = journey.run.what === 'visit';
+    const on = next ? `On to ${landOf(next).name}` : whole ? 'On' : 'Again';
+    pages.show({
+      name: 'won',
+      html: `<nav><button data-do="on" class="main">${on}</button>
+        ${isVisit ? '' : '<button data-do="again">Again</button>'}
+        <button data-do="title">${isVisit ? 'Lands' : 'Title'}</button></nav>`,
+      on: {
+        on: () => {
+          if (next) void this.travel();
+          else if (whole) this.finale(whole);
+          else void this.again();
+        },
+        again: () => void this.again(),
+        title: () => {
+          if (isVisit) void this.toLands();
+          else void this.home();
+        },
+      },
+      key: ({ code, repeat }) => {
+        if (code === 'KeyR' && !repeat) void this.again();
+        return code === 'KeyR';
+      },
+    });
+  }
+
+  private async toLands(): Promise<void> {
+    const { journey } = this;
+    journey.visit(journey.land, 'plain', [], this.freshLuck);
+    await this.make({ big: landOf(journey.land).name });
+    this.lands();
+  }
+
+  async travel(): Promise<void> {
+    this.journey.goOn();
+    await this.enter();
+  }
+
+  /** The same land over, just as you came into it. */
+  async again(): Promise<void> {
+    this.journey.again();
+    await this.make({ small: 'Once more', big: landOf(this.journey.land).name });
+    this.pages.close();
+    this.isPaused = false;
+    this.hush(false);
+    this.stage.game.again();
+  }
+
+  /** The very end of a journey, or of all the creatures. */
+  private finale(whole: Best & { before?: Best }): void {
+    const { run } = this.journey;
+    const isJourney = run.what === 'journey';
+    const pictures = run.charms.length ? charmPictures() : {};
+    const { points, time } = sum(run.done);
+    const isBest = !whole.before || points > whole.before.points;
+    this.pages.show({
+      name: 'finale',
+      html: `<section>
+        <h2>${isJourney ? 'All awake!' : 'All of them!'}</h2>
+        <ol>${run.done
+          .map(
+            (stage, i) =>
+              `<li style="--i:${i}"><i class="medal" data-rank="${rankFor(stage.points)}"></i><span>${isJourney ? landOf(stage.land).name : landOf(stage.land).creature}</span><b>${amount(stage.points)}</b><u>${clock(stage.time)}</u></li>`,
+          )
+          .join('')}</ol>
+        <p class="total" style="--i:${run.done.length}"><b>${amount(points)}</b><span>${clock(time)} · ${isBest ? 'your best yet' : `best ${amount(whole.before!.points)}`}</span></p>
+        <p class="row">${run.charms.map((id) => picture(pictures[id], charmOf(id)?.name ?? '')).join('')}</p>
+        ${isJourney ? '<p class="thanks">Every colour is back where it belongs, and you put it there. Thank you for playing.</p>' : ''}
+        <nav><button data-do="title" class="main">${isJourney ? 'The end' : 'Title'}</button></nav>
+      </section>`,
+      on: { title: () => void this.home() },
+      back: () => void this.home(),
+    });
+  }
+
+  // Pause.
+
+  pause(): void {
+    const { world } = this.stage.game;
+    if (this.isBusy || this.pages.open || world.phase !== 'play' || world.thrown >= 0) return;
+    this.keep();
+    this.isPaused = true;
+    this.hush(true);
+    this.stage.release();
+    this.pausePage();
+  }
+
+  private pausePage(start = '.main'): void {
+    const { stage, pages } = this;
+    const mine = stage.game.world.charms;
+    const pictures = mine.length ? charmPictures() : {};
+    pages.show(
+      {
+        name: 'paused sheet',
+        html: `<section>
+          <h2>${landOf(this.journey.land).name}</h2>
+          <nav>
+            <button data-do="continue" class="main">Continue</button>
+            <button data-do="again">Start this land over</button>
+            <button data-do="settings">Settings</button>
+            <button data-do="title">Back to the title</button>
+          </nav>
+          ${
+            mine.length
+              ? `<ul>${mine
+                  .map((id) => {
+                    const { name = '', line = '' } = charmOf(id) ?? {};
+                    return `<li>${picture(pictures[id], '')}<b>${name}</b><span>${line}</span></li>`;
+                  })
+                  .join('')}</ul>`
+              : ''
+          }
+        </section>`,
+        on: {
+          continue: () => this.unpause(),
+          again: () => void this.again(),
+          settings: () => this.openSettings(() => this.pausePage('[data-do=settings]')),
+          title: () => {
+            this.hush(false);
+            void this.home();
+          },
+        },
+        back: () => this.unpause(),
+        key: ({ code, repeat }) => {
+          if (code === 'KeyR' && !repeat) void this.again();
+          return code === 'KeyR';
+        },
+      },
+      start,
+    );
+  }
+
+  private unpause(): void {
+    this.pages.close();
+    this.isPaused = false;
+    this.hush(false);
+    this.stage.release();
+  }
+
+  // All along.
+
+  /** After every step of the game. */
+  watch(events: readonly GameEvent[]): void {
+    const { pages, stage } = this;
+    const { phase, phaseTime, thrown } = stage.game.world;
+    if (events.some(({ type }) => type === 'charm' || type === 'hollow' || type === 'spring')) this.keep();
+    if (phase === 'won' && phaseTime > COUNTED && !pages.open && !this.isBusy) this.ending();
+    // Whoever starts a land without the pages, tests for one, has them out of the way.
+    if (phase === 'play' && pages.open?.name === 'home') pages.close();
+    this.arrival.classList.toggle(
+      'on',
+      phase === 'play' && thrown >= 0.15 && thrown < 2.45 && !!this.arrival.innerHTML,
+    );
+    if (phase === 'play' && thrown < 0 && this.arrival.innerHTML && phaseTime > 1)
+      this.arrival.innerHTML = '';
+  }
+
+  keep(): void {
+    const { game } = this.stage;
+    if (game.world.phase === 'play' && game.world.boss.mood !== 'freed')
+      this.journey.keep(game.world.charms, game.memento());
+  }
+}
+
+const picture = (src: string | undefined, name: string): string =>
+  src ? `<img src="${src}" alt="${name}" title="${name}">` : `<em>${name}</em>`;
+/** Luck is the one thing that is new every time. */
+const newLuck = (): number => 1 + (Date.now() % 99991);

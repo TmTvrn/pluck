@@ -49,7 +49,7 @@ export class Hands {
     addEventListener('keyup', (event) => this.held.delete(mapped(event.code)));
     addEventListener('blur', () => this.release());
     addEventListener('pointerdown', (event) => {
-      if (event.target instanceof Element && event.target.closest('dialog,.pause')) return;
+      if (event.target instanceof Element && event.target.closest('.page, .pause')) return;
       this.onPress();
       if (event.pointerType === 'touch') this.startTouch(event);
     });

@@ -40,8 +40,11 @@ export interface Saved {
   reached: string[];
   freed: string[];
   bests: Record<string, Partial<Record<Kind, Best>>>;
-  /** The creatures one after the other. */
+  /** The creatures one after the other, and the whole journey from end to end. */
   creatures?: Best;
+  journey?: Best;
+  /** Every charm you have ever carried. */
+  found: string[];
 }
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -75,7 +78,7 @@ export function anyStore(): Store {
   };
 }
 
-export const nothing = (): Saved => ({ version: VERSION, reached: [], freed: [], bests: {} });
+export const nothing = (): Saved => ({ version: VERSION, reached: [], freed: [], bests: {}, found: [] });
 
 type Loose = Record<string, unknown>;
 const isThing = (it: unknown): it is Loose => typeof it === 'object' && it !== null && !Array.isArray(it);
@@ -99,6 +102,7 @@ function memento(it: unknown): Memento | undefined {
     points: amount(it.points),
     time: amount(it.time),
     falls: amount(it.falls),
+    waiting: Array.isArray(it.waiting) ? it.waiting.filter((each) => Number.isInteger(each)) : [],
   };
 }
 
@@ -132,14 +136,16 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
       if (plain || restless) bests[land] = { ...(plain && { plain }), ...(restless && { restless }) };
     }
   const ongoing = trip(it.trip, lands, charms);
-  const creatures = best(it.creatures);
+  const [creatures, journey] = [best(it.creatures), best(it.journey)];
   return {
     version: VERSION,
     reached: names(it.reached, lands),
     freed: names(it.freed, lands),
     bests,
+    found: names(it.found, charms),
     ...(ongoing && { trip: ongoing }),
     ...(creatures && { creatures }),
+    ...(journey && { journey }),
   };
 }
 
@@ -174,11 +180,15 @@ export class Book {
     return before;
   }
 
-  /** All of them, one after the other. */
-  freeAll(result: Best): Best | undefined {
-    const before = this.saved.creatures;
-    this.saved.creatures = better(before, result);
+  /** All of them: the creatures one after the other, or the whole journey. */
+  finish(what: 'creatures' | 'journey', result: Best): Best | undefined {
+    const before = this.saved[what];
+    this.saved[what] = better(before, result);
     return before;
+  }
+
+  find(charms: readonly string[]): void {
+    for (const each of charms) if (!this.saved.found.includes(each)) this.saved.found.push(each);
   }
 }
 

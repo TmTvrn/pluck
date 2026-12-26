@@ -189,6 +189,9 @@ export class Music {
   private notes: Note[] = [];
   private readonly context: BaseAudioContext;
 
+  /** 0 to 1, as you set it. */
+  loud = 1;
+
   constructor(context: BaseAudioContext, to: AudioNode) {
     this.context = context;
     this.out = context.createGain();
@@ -211,7 +214,7 @@ export class Music {
     }
     const wanted = energyOf(world);
     const isHushed = wanted.energy < 0;
-    this.out.gain.setTargetAtTime(isHushed ? 0 : 0.62, now, isHushed ? 0.12 : 0.05);
+    this.out.gain.setTargetAtTime(isHushed ? 0 : 0.62 * this.loud, now, isHushed ? 0.12 : 0.05);
     if (isHushed) {
       // The next entry is a fresh start on the first beat.
       this.nextAt = -1;

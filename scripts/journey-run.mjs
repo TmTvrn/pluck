@@ -1,0 +1,332 @@
+#!/usr/bin/env node
+// Walks the whole journey on the real page with real keys: title, land, charm, ending, next land, reload, continue, pause,
+// settings, the lands, restless, the creatures, the end, and a page without storage.
+//   node scripts/journey-run.mjs [--out=DIR] [--touch]
+// The fights themselves are cut short: what is on trial is every way from one page to another. Needs Playwright.
+import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+const LOCK = '/tmp/pluck-heavy';
+if (!process.env.PLUCK_LOCKED && spawnSync('which', ['flock']).status === 0) {
+  const env = { ...process.env, PLUCK_LOCKED: '1' };
+  const run = spawnSync('flock', [LOCK, process.execPath, ...process.argv.slice(1)], {
+    stdio: 'inherit',
+    env,
+  });
+  process.exit(run.status ?? 1);
+}
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const out = resolve(
+  process.argv.find((word) => word.startsWith('--out='))?.slice(6) ?? join(root, 'captures/journey'),
+);
+mkdirSync(out, { recursive: true });
+const { chromium } = createRequire(import.meta.url)('playwright');
+const server = await createServer({
+  root,
+  server: { port: 5500 + (process.pid % 900), host: '127.0.0.1', hmr: false, watch: null },
+  logLevel: 'error',
+});
+await server.listen();
+const browser = await chromium.launch({
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+const url = `http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=live`;
+const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+const page = await context.newPage();
+let failures = 0;
+page.on('pageerror', (error) => (failures++, console.error('! ' + error.stack)));
+page.on('console', (line) => line.type() === 'error' && (failures++, console.error('! ' + line.text())));
+
+let shots = 0;
+const shot = (name) =>
+  page.screenshot({ path: join(out, `${String(++shots).padStart(2, '0')}-${name}.png`) });
+const until = async (what, test, arg, timeout = 90_000) => {
+  const started = Date.now();
+  try {
+    await page.waitForFunction(test, arg, { timeout, polling: 100 });
+    console.log(`  ${what} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  } catch {
+    failures++;
+    console.error(`! never: ${what}`);
+    await shot('failed');
+    throw new Error(what);
+  }
+};
+const check = (what, isTrue) => {
+  if (!isTrue) failures++;
+  console.log(`${isTrue ? '  ' : '! '}${what}`);
+};
+const onPage = (name) =>
+  until(
+    `page ${name}`,
+    (name) => document.body.dataset.page?.split(' ')[0] === name && !window.__white.shell.isBusy,
+    name,
+  );
+const press = async (...keys) => {
+  for (const key of keys) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(90);
+  }
+};
+/** Along the page with the arrows until the button is the one you are on, then Enter. */
+const choose = async (label, key = 'ArrowRight') => {
+  for (let i = 0; i < 12; i++) {
+    const now = await page.evaluate(() => document.querySelector('.page .at')?.textContent ?? '');
+    if (now.startsWith(label)) return press('Enter');
+    await press(key);
+  }
+  failures++;
+  console.error(`! could not reach "${label}" with ${key}`);
+  await shot('unreached');
+};
+const landed = (land) =>
+  until(
+    `down in ${land}`,
+    (land) => {
+      const { world, game, shell } = window.__white;
+      return (
+        !shell.isBusy &&
+        world.phase === 'play' &&
+        world.thrown < 0 &&
+        game.country.land.id === land &&
+        !document.body.dataset.page
+      );
+    },
+    land,
+  );
+const free = () => page.evaluate(() => Object.assign(window.__white.world.boss, { mood: 'freed', since: 5 }));
+const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('pluck.journey')));
+
+console.log('The first time');
+await page.goto(url);
+await onPage('home');
+await shot('first');
+check('Begin and Settings only', (await page.locator('.page button').count()) === 2);
+await press('Enter');
+await until('the name of the land', () =>
+  document.querySelector('.arrival.on')?.textContent.includes('White World'),
+);
+await shot('arrival');
+await landed('white');
+
+console.log('A hollow and a charm');
+await page.evaluate(() => {
+  const { world } = window.__white;
+  world.secondAt[0] = 0;
+  const mine = world.foes.filter((foe) => foe.home.y > 6700 && Math.abs(foe.home.x + 320) < 800);
+  world.foes = world.foes.filter((foe) => !mine.includes(foe) || foe === mine[0]);
+  Object.assign(mine[0], { life: 0.5, x: -320, y: 7560, alert: 0 });
+  Object.assign(world.top, { x: -320, y: 7640, vx: 0, vy: 0, safe: 30 });
+  world.shots.push({ id: 9001, kind: 'thrown', x: -320, y: 7600, vx: 0, vy: -900, r: 13, life: 1, age: 0 });
+});
+await until('two charms', () => window.__white.world.gifts.filter(({ age }) => age > 1).length === 2);
+await shot('offer');
+let held = [];
+for (let i = 0; i < 160; i++) {
+  const { d, done } = await page.evaluate(() => {
+    const { top, gifts, charms } = window.__white.world;
+    return { d: [gifts[0].x - top.x, gifts[0].y - top.y], done: charms.length };
+  });
+  if (done) break;
+  const want = [];
+  if (Math.abs(d[0]) > 24) want.push(d[0] > 0 ? 'ArrowRight' : 'ArrowLeft');
+  if (Math.abs(d[1]) > 24) want.push(d[1] > 0 ? 'ArrowDown' : 'ArrowUp');
+  for (const key of held) if (!want.includes(key)) await page.keyboard.up(key);
+  for (const key of want) if (!held.includes(key)) await page.keyboard.down(key);
+  held = want;
+  await page.waitForTimeout(60);
+}
+for (const key of held) await page.keyboard.up(key);
+const mine = await page.evaluate(() => [...window.__white.world.charms]);
+check(`rolled over ${mine}`, mine.length === 1);
+await shot('taken');
+check('written down', (await saved()).trip.charms.join() === mine.join());
+
+console.log('Pause and settings');
+await press('KeyP');
+await onPage('paused');
+await shot('pause');
+await choose('Settings', 'ArrowDown');
+await onPage('settings');
+await press('ArrowDown', 'ArrowLeft', 'ArrowLeft');
+check('music turned down', (await page.evaluate(() => localStorage.getItem('pluck.white.music'))) === '80');
+await shot('settings');
+await press('Escape');
+await onPage('paused');
+await press('Escape');
+await landed('white');
+
+console.log('Shut in the middle of a land, and back');
+await page.reload();
+await onPage('home');
+await shot('back');
+await press('Enter');
+await landed('white');
+check(
+  'the hollow and the charm are still yours',
+  await page.evaluate(
+    (mine) =>
+      window.__white.world.clearedAt[0] >= 0 &&
+      window.__white.world.charms.join() === mine &&
+      !window.__white.world.gifts.length,
+    mine.join(),
+  ),
+);
+
+console.log('The ending and on');
+await free();
+await onPage('won');
+await page.waitForTimeout(500);
+await shot('ending');
+check('the next land waits', (await saved()).trip.land === 'garden');
+await press('Enter');
+await page.waitForTimeout(350);
+await shot('cover');
+await until('the garden', () => document.querySelector('.arrival.on')?.textContent.includes('Garden'));
+await shot('garden');
+await landed('garden');
+check('with your charm', (await page.evaluate(() => window.__white.world.charms.join())) === mine.join());
+
+console.log('Reload, continue');
+await page.reload();
+await onPage('home');
+await shot('continue');
+check('it says where', (await page.locator('.page .main').textContent()).includes('Garden'));
+await press('Enter');
+await landed('garden');
+check('with your charm', (await page.evaluate(() => window.__white.world.charms.join())) === mine.join());
+
+console.log('Every land after that, to the end of the journey');
+for (let i = 0; i < 6; i++) {
+  await free();
+  await onPage('won');
+  const isLast = (await page.locator('.page .main').textContent()) === 'On';
+  if (isLast) break;
+  await press('Enter');
+  await until(
+    'down',
+    () =>
+      window.__white.world.phase === 'play' &&
+      window.__white.world.thrown < 0 &&
+      !window.__white.shell.isBusy,
+  );
+}
+await press('Enter');
+await onPage('finale');
+await page.waitForTimeout(1500);
+await shot('finale');
+await press('Enter');
+await onPage('home');
+check('nothing to continue', !(await saved()).trip);
+await shot('home');
+
+console.log('The lands you have reached');
+await choose('Lands');
+await onPage('lands');
+await page.waitForTimeout(400);
+await shot('lands');
+const first = await page.evaluate(() => window.__white.game.country.land.id);
+await press('ArrowLeft');
+await until(
+  'another land behind the words',
+  (first) => window.__white.game.country.land.id !== first && !window.__white.shell.isBusy,
+  first,
+);
+await page.waitForTimeout(700);
+await shot('lands-other');
+const other = await page.evaluate(() => window.__white.game.country.land.id);
+await choose('Restless', 'ArrowDown');
+await onPage('choose');
+await shot('choose');
+await choose('Go', 'ArrowDown');
+await landed(other);
+check('restless', (await page.evaluate(() => window.__white.world.way)) === 'restless');
+await press('KeyP');
+await onPage('paused');
+await choose('Start', 'ArrowDown');
+await landed(other);
+check('still restless', (await page.evaluate(() => window.__white.world.way)) === 'restless');
+await free();
+await onPage('won');
+await shot('restless-ending');
+check('a restless best', !!(await saved()).bests[other].restless);
+await choose('Lands');
+await onPage('lands');
+await shot('lands-restless');
+await press('Escape');
+await onPage('home');
+
+console.log('The creatures');
+await choose('Creatures');
+await onPage('choose');
+await choose('Go', 'ArrowDown');
+for (let i = 0; i < 6; i++) {
+  await until(
+    'at a creature',
+    () =>
+      window.__white.world.way === 'creature' &&
+      window.__white.world.phase === 'play' &&
+      window.__white.world.thrown < 0 &&
+      !window.__white.shell.isBusy,
+  );
+  if (!i) await shot('creature');
+  await free();
+  await onPage('won');
+  const isLast = (await page.locator('.page .main').textContent()) === 'On';
+  await press('Enter');
+  if (isLast) break;
+}
+await onPage('finale');
+await page.waitForTimeout(1200);
+await shot('creatures-end');
+check('a best of its own', !!(await saved()).creatures);
+await press('Enter');
+await onPage('home');
+
+console.log('A new journey while one is running');
+await choose('New journey');
+await landed('white');
+await press('KeyP');
+await onPage('paused');
+await choose('Back', 'ArrowDown');
+await onPage('home');
+await choose('New journey');
+check('asks once more', (await page.locator('.page .at').textContent()).startsWith('Leave'));
+await shot('sure');
+await press('Enter');
+await landed('white');
+
+console.log('A broken save, and no storage at all');
+await page.evaluate(() => {
+  addEventListener('pagehide', (event) => event.stopImmediatePropagation(), true);
+  localStorage.setItem(
+    'pluck.journey',
+    '{"trip":{"land":"white","charms":7,"done":"x"},"bests":[],"reached":3',
+  );
+  localStorage.setItem(
+    'pluck.journey.spare',
+    '{"trip":{"land":"white","charms":7,"done":"x"},"bests":[],"reached":3}',
+  );
+});
+await page.reload();
+await onPage('home');
+await context.addInitScript(() =>
+  Object.defineProperty(window, 'localStorage', {
+    get() {
+      throw new Error('no storage');
+    },
+  }),
+);
+await page.reload();
+await onPage('home');
+await press('Enter');
+await landed('white');
+
+console.log(failures ? `${failures} went wrong` : 'Every way is open');
+await browser.close();
+await server.close();
+process.exit(failures ? 1 : 0);
