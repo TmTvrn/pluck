@@ -62,9 +62,11 @@ test('ram burst throws splinters backward along angle + PI, scales with n, and e
     });
     const pieces = (
       effects as unknown as {
-        pieces: Array<{ left: number; maxLeft: number; speed: THREE.Vector3; scale: THREE.Vector3 }>;
+        shards: {
+          pieces: Array<{ left: number; maxLeft: number; speed: THREE.Vector3; scale: THREE.Vector3 }>;
+        };
       }
-    ).pieces.filter((p) => p.left > 0);
+    ).shards.pieces.filter((p) => p.left > 0);
     return pieces;
   };
 

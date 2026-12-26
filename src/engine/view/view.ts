@@ -6,9 +6,7 @@ import { Carried, Gifts } from './charms/index.ts';
 import { DuelView } from './duel/duel.ts';
 import { Drift } from './drift.ts';
 import { Drops } from './drops.ts';
-import { Coins } from './effects/coins.ts';
-import { Effects } from './effects/effects.ts';
-import { Fountain } from './effects/fountain.ts';
+import { Coins, Effects, Fountain, Streams } from './effects/index.ts';
 import { Ground, PaintTexture } from './ground.ts';
 import { Hero } from './hero.ts';
 import type { AdaptiveQuality } from './lens/index.ts';
@@ -19,7 +17,6 @@ import type { Scenery } from './scenery.ts';
 import type { Frame, Part } from './part.ts';
 import { Springs } from './springs.ts';
 import { Shots } from './shots.ts';
-import { Streams } from './effects/streams.ts';
 import { Thrift } from './thrift.ts';
 import { Warnings } from './warnings.ts';
 
