@@ -342,7 +342,7 @@ export const CHARM = {
   house: { waits: 1.3, reach: 640, speed: 780, hit: 3, most: 2 },
   drum: { r: 310, hit: 2, push: 520, shots: 10, early: 0.12 },
   hourglass: { lasts: 0.55, rest: 1.7, pace: 0.28 },
-  pinwheel: { every: 0.34, reach: 430, speed: 820, early: 0.26 },
+  pinwheel: { every: 0.42, reach: 430, speed: 820, early: 0.26 },
   star: { from: 4, shards: 7, safe: 0.9 },
   pebbles: { reach: 470 },
   globe: { lasts: 1.9, reach: 950, wide: 0.6, hit: 2, chill: 1.1, rest: 4, pace: 0.12 },

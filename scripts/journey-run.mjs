@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Walks the whole journey on the real page with real keys: title, land, charm, ending, next land, reload, continue, pause,
 // settings, the lands, restless, the creatures, the end, and a page without storage.
-//   node scripts/journey-run.mjs [--out=DIR] [--touch]
+//   node scripts/journey-run.mjs [--out=DIR]
+//   node scripts/journey-run.mjs --mash=300    presses keys at random that often instead, and nothing may break
+//   node scripts/journey-run.mjs --touch       a telephone held upright, by finger
 // The fights themselves are cut short: what is on trial is every way from one page to another. Needs Playwright.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -105,6 +107,119 @@ const free = () =>
     Object.assign(world, { phase: 'won', phaseTime: 1.5 });
   });
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('pluck.journey')));
+
+const end = async () => {
+  console.log(failures ? `${failures} went wrong` : 'Every way is open');
+  await browser.close();
+  await server.close();
+  process.exit(failures ? 1 : 0);
+};
+const mash = Number(process.argv.find((word) => word.startsWith('--mash='))?.slice(7) ?? 0);
+if (mash) {
+  await page.goto(url);
+  await onPage('home');
+  const keys = [
+    'Enter',
+    'Escape',
+    'KeyP',
+    'KeyR',
+    'KeyZ',
+    'KeyX',
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'Enter',
+  ];
+  let seed = 7;
+  const seen = {};
+  for (let i = 0; i < mash; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    await page.keyboard.press(keys[(seed >>> 9) % keys.length]);
+    await page.waitForTimeout(40);
+    if (i % 23 === 22) await free();
+    const now = await page.evaluate(() => document.body.dataset.page?.split(' ')[0] ?? 'playing');
+    seen[now] = (seen[now] ?? 0) + 1;
+  }
+  console.log(seen);
+  await until('still alive', () => !window.__white.shell.isBusy && !document.querySelector('#cover.on'));
+  const { textures, geometries } = await page.evaluate(() => window.__white.view.renderer.info.memory);
+  console.log(`  textures=${textures} geometries=${geometries}`);
+  await shot('mashed');
+  await end();
+}
+if (process.argv.includes('--touch')) {
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const hand = await phone.newPage();
+  hand.on('pageerror', (error) => (failures++, console.error('! ' + error.stack)));
+  const see = (name) => hand.screenshot({ path: join(out, `touch-${name}.png`) });
+  const wait = (test) => hand.waitForFunction(test, undefined, { timeout: 90_000, polling: 100 });
+  const at = (name) =>
+    hand.waitForFunction(
+      (name) => document.body.dataset.page?.split(' ')[0] === name && !window.__white.shell.isBusy,
+      name,
+      { timeout: 90_000 },
+    );
+  await hand.goto(url);
+  await at('home');
+  await hand.waitForTimeout(900);
+  await see('home');
+  await hand.tap('[data-do=settings]');
+  await at('settings');
+  await see('settings');
+  await hand.tap('[data-do=back]');
+  await at('home');
+  await hand.touchscreen.tap(200, 420);
+  await wait(() => window.__white.world.phase === 'play' && window.__white.world.thrown < 0);
+  console.log('  a tap on the picture begins');
+  await hand.evaluate(() => {
+    const { world } = window.__white;
+    world.foes.length = 0;
+    world.clearedAt[0] = world.time;
+    Object.assign(world.top, { x: -320, y: 7640, vx: 0, vy: 0, safe: 30 });
+    ['globe', 'pinwheel'].forEach((charm, i) =>
+      world.gifts.push({
+        charm,
+        which: 0,
+        age: 0,
+        isReady: false,
+        taken: -1,
+        sunk: -1,
+        x: i ? -145 : -495,
+        y: 7440,
+      }),
+    );
+  });
+  await wait(() => window.__white.world.gifts[0].age > 1.2);
+  await see('offer');
+  await hand.evaluate(() => window.__white.world.charms.push('drum', 'ladle', 'hourglass'));
+  await hand.tap('.pause');
+  await at('paused');
+  await see('pause');
+  await hand.tap('[data-do=continue]');
+  await hand.evaluate(() => Object.assign(window.__white.world, { phase: 'won', phaseTime: 1.5 }));
+  await at('won');
+  await hand.waitForTimeout(600);
+  await see('ending');
+  await hand.tap('[data-do=title]');
+  await at('home');
+  await hand.tap('[data-do=lands]');
+  await at('lands');
+  await hand.waitForTimeout(500);
+  await see('lands');
+  await hand.tap('[data-do=back]');
+  await at('home');
+  await hand.waitForTimeout(700);
+  await see('home-again');
+  await hand.tap('[data-do=creatures]');
+  await at('choose');
+  await see('choose');
+  await end();
+}
 
 console.log('The first time');
 await page.goto(url);
@@ -331,7 +446,4 @@ await onPage('home');
 await press('Enter');
 await landed('white');
 
-console.log(failures ? `${failures} went wrong` : 'Every way is open');
-await browser.close();
-await server.close();
-process.exit(failures ? 1 : 0);
+await end();

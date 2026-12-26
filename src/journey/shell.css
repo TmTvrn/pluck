@@ -113,6 +113,10 @@ body[data-page~='settings'] .title {
   paint-order: stroke fill;
   filter: drop-shadow(0 0.04em #deb5dc) drop-shadow(0 0.06em 0.09em #41234944);
 }
+.page.lands h2 {
+  font-size: clamp(27px, min(6.6vw, 14vh), 104px);
+  white-space: nowrap;
+}
 .page .turn {
   width: 2.1em;
   height: 2.1em;
@@ -407,6 +411,9 @@ body.turning #cover p {
 .finale .thanks {
   max-width: 30em;
   margin: 0 auto 2.2vh;
+  padding: 8px 22px 10px;
+  border-radius: 24px;
+  background: #fffaf5e6;
 }
 
 /* Where you are going, while you fly there. */
@@ -434,6 +441,14 @@ body.turning #cover p {
   paint-order: stroke fill;
 }
 
+/* Nothing else to read while a page lies on top. Fingers have no keys to change. */
+body[data-page~='sheet'] #ui > :is(.hints, .touch-pad, .banner, .tag, .place, .pops) {
+  opacity: 0;
+}
+body.touch .settings .keys {
+  display: none;
+}
+
 /* Bigger words. */
 #ui.big .hints,
 #ui.big .place,
@@ -449,8 +464,16 @@ body.turning #cover p {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .page.home .main {
+  .page.home .main,
+  .page.home .main + :last-child {
     grid-column: 1 / -1;
+  }
+  .page nav button.at {
+    transform: translateY(-2px);
+  }
+  /* Its buttons take two rows here. */
+  #ui > .ending {
+    bottom: 122px;
   }
   .settings .sliders {
     grid-template-columns: 1fr;
