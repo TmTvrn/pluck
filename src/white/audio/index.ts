@@ -14,9 +14,9 @@ const BROOK_TRY = [-1.12, -2.2, -0.42, -2.75, -1.62, 0.12, 3.05, -0.05, 2.8, -2.
 
 /** Brook foot & floor-wake spots matching view/water.ts, derived purely from model/land.ts. */
 const brookSpots = perLand<readonly { x: number; y: number; fx: number; fy: number }[]>(() =>
-  (PLACE.isDry ? [] : LAND)
-    .filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380)
-    .flatMap(({ ax, ay, r }, hollow) => {
+  // Only a land with a lake has brooks.
+  LAND.filter(({ ax, ay, bx, by, r }) => PLACE.lake && ax === bx && ay === by && r > 380).flatMap(
+    ({ ax, ay, r }, hollow) => {
       const random = seededRandom(300 + hollow);
       const found: { x: number; y: number; fx: number; fy: number }[] = [];
       for (const angle of BROOK_TRY) {
@@ -49,7 +49,8 @@ const brookSpots = perLand<readonly { x: number; y: number; fx: number; fy: numb
         });
       }
       return found;
-    }),
+    },
+  ),
 );
 
 function paintSample(paint: Paint, x: number, y: number): number {

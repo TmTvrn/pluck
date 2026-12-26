@@ -32,6 +32,8 @@ export const SILK = {
   /** How fast a wave runs along it, and how fast it dies away. */
   wave: 5200,
   damp: 2.6,
+  /** How hard a bolt going through sets it swinging, and anything heavier. */
+  stirs: [130, 420] as readonly [number, number],
   /** What it stands: bolts take one, what it bats back takes three. It mends that many a second after a rest. */
   life: 14,
   bolt: 1,
@@ -111,7 +113,7 @@ export const TAILOR = {
 
 export const WEAVER = {
   /** Hits on what is under the coat, for each of its three wounds. */
-  life: [30, 36, 42] as readonly number[],
+  life: [44, 48, 54] as readonly number[],
   wounds: 3,
   /** Its coat, from the inside out. */
   coats: [165, 232, 299] as readonly number[],

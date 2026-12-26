@@ -46,8 +46,6 @@ export interface Land {
   start: Vec;
   /** Where you sit while the title shows. */
   overlook: Vec;
-  /** No brooks run down its banks. */
-  isDry?: boolean;
   /** Water you skate across. */
   lake?: Groove;
   hollows: readonly Hollow[];

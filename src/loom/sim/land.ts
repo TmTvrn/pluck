@@ -53,7 +53,6 @@ export const LOOM_LAND: Land = {
   ],
   bounds: { x0: -1504, x1: 1504, y0: -1024, y1: 9472 },
   start: START,
-  isDry: true,
   overlook: { x: 900, y: 2080 },
   hollows: [
     {
@@ -148,7 +147,7 @@ export const THREADS: readonly (readonly [number, number, number, number, number
   [325, 6985, 105, 7366, 1],
   // The crossing: one to each side.
   [70, 6560, 290, 6330, 0],
-  [-590, 6260, -420, 6530, 1],
+  [-600, 6260, -430, 6505, 1],
   [1040, 6540, 1330, 6560, 2],
   // The loft: three spokes to hang things from.
   [-620, 5010, -620, 4660, 1],
