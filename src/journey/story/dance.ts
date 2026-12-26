@@ -1,9 +1,10 @@
 // The end of the journey: they come down off their stands, dance round you, throw you up, and stand still for one picture.
+import { during, smoothBetween } from '../../math/index.ts';
 import type { GameEvent, World } from '../../engine/model/index.ts';
 import { SEATS, homeOf } from '../home/index.ts';
 import type { HomeScenery } from '../home/view/index.ts';
 import type { Mark, Scene } from './theatre.ts';
-import { along, during, ease, passes } from './theatre.ts';
+import { along, passes } from './theatre.ts';
 
 export const DANCES = 23;
 /** Seconds of a beat, when they start, change round, throw you and stand together. */
@@ -58,8 +59,8 @@ export function dance(world: World, home: HomeScenery, ends: (isSkipped: boolean
       const say = (type: GameEvent['type'], x: number, y: number, more: Partial<GameEvent> = {}): void =>
         void tells.push({ type, x, y, ...more });
       // You, in the middle; up in the air once; and in front for the picture.
-      const front = ease(STANDS - 0.2, STANDS + 0.8, t);
-      const start = 1 - ease(0.3, 1.8, t);
+      const front = smoothBetween(STANDS - 0.2, STANDS + 0.8, t);
+      const start = 1 - smoothBetween(0.3, 1.8, t);
       const share = (t - THROWS) / 1.7;
       const lift = share > 0 && share < 1 ? Math.max(1, 4 * 420 * share * (1 - share)) : 0;
       turn += dt * (12 + 10 * during(ROUND, ROUND + 1, STANDS, STANDS + 1, t));
@@ -90,8 +91,8 @@ export function dance(world: World, home: HomeScenery, ends: (isSkipped: boolean
       }
       // Round one way, and round the other.
       const gone = 0.52 * (Math.min(t, TURNS) - ROUND) - 0.62 * Math.max(0, Math.min(t, THROWS) - TURNS);
-      const isOut = ease(ROUND - 1.4, ROUND, t);
-      const together = ease(STANDS - 0.6, STANDS + 0.5, t);
+      const isOut = smoothBetween(ROUND - 1.4, ROUND, t);
+      const together = smoothBetween(STANDS - 0.6, STANDS + 0.5, t);
       for (const { move, soul } of home.toys) {
         const i = SEATS.findIndex(({ land }) => land === soul.seat.land);
         const { x, y, way } = soul.seat;
@@ -105,7 +106,7 @@ export function dance(world: World, home: HomeScenery, ends: (isSkipped: boolean
           own[1] + (picture[1] - own[1]) * together,
         ];
         const step = Math.abs(Math.sin((beat + (i % 2) * 0.5) * Math.PI));
-        const isDancing = t > ROUND ? 1 - 0.72 * ease(STANDS, STANDS + 0.6, t) : 0;
+        const isDancing = t > ROUND ? 1 - 0.72 * smoothBetween(STANDS, STANDS + 0.6, t) : 0;
         const heave = during(THROWS - 0.35, THROWS - 0.05, THROWS, THROWS + 0.25, t);
         const [sx, sy] = [(px - x) * isOut, (py - y) * isOut];
         Object.assign(move, {

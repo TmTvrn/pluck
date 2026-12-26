@@ -1,13 +1,12 @@
 // The Cup's island: benches full of onlookers, the Cup itself on its column behind them, and in front of them the rivals you
 // have beaten, who have come round to watch.
 import * as THREE from 'three';
-import { clamp } from '../../math/index.ts';
+import { clamp, smoothBetween } from '../../math/index.ts';
 import type { World } from '../../engine/model/index.ts';
 import { duelOf } from '../../engine/sim/index.ts';
 import type { Film, Frame, Part, RivalBody, Scenery } from '../../engine/view/index.ts';
 import { Critters, Plants, awake, rivalsIn } from '../../engine/view/index.ts';
 import { Sea } from '../home/view/sea.ts';
-import { ease } from '../story/theatre.ts';
 import { contestOf } from './contest.ts';
 import { BENCHES, CUP_ISLE, SEATS } from './land.ts';
 
@@ -197,7 +196,7 @@ export function filmCup(world: World, dt: number, time: number, calm: boolean): 
   const isBoth = duel.mood !== 'empty' && duel.mood !== 'over';
   at.x += ((isBoth ? (top.x + duel.x) / 2 : top.x) - at.x) * share;
   at.y += ((isBoth ? (top.y + duel.y) / 2 : top.y) - at.y) * share;
-  const near = phase === 'play' && thrown < 0 ? ease(0, 1.6, phaseTime) : 0;
+  const near = phase === 'play' && thrown < 0 ? smoothBetween(0, 1.6, phaseTime) : 0;
   const sway = calm ? 0 : Math.sin(time * 0.24);
   const mix = (a: number, b: number): number => a + (b - a) * near;
   return {

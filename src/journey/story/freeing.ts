@@ -1,10 +1,11 @@
 // It is free. Time nearly stops on the last blow; then the camera flies off before the wave of colour, until
 // the wave overtakes it, sees the whole of the land in bloom, and comes to rest where the two of you can be seen together.
+import { during } from '../../math/index.ts';
 import type { Intent } from '../../engine/model/index.ts';
 import { NO_INTENT } from '../../engine/model/index.ts';
 import type { Game } from '../../engine/sim/index.ts';
 import type { Mark, Moment, Scene } from './theatre.ts';
-import { along, during } from './theatre.ts';
+import { along } from './theatre.ts';
 import type { Wave } from './wave.ts';
 
 export const FREES = 8.2;

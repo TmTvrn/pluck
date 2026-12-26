@@ -1,7 +1,7 @@
 // The turning rings round the Still: clean concentric Star Castle circles with handmade glazed ceramic surface.
 // Instanced per ring radius (3 InstancedMeshes total) to stay well within the draw-call budget.
 import * as THREE from 'three';
-import { TAU, clamp } from '../../math/index.ts';
+import { TAU, clamp, smoothBetween } from '../../math/index.ts';
 import { patchShader } from '../../shaders/index.ts';
 import type { Boss, Ring } from '../model/index.ts';
 import { TINTS } from '../model/index.ts';
@@ -41,7 +41,7 @@ function arcGeometry(r: number): THREE.BufferGeometry {
 
     const radialNorm = clamp((rad - r) / BOSS.arcHalf, -1, 1);
 
-    const topFactor = smooth(HEIGHT * 0.55, HEIGHT, y);
+    const topFactor = smoothBetween(HEIGHT * 0.55, HEIGHT, y);
     const crown = (1 - radialNorm * radialNorm) * 4.2 * topFactor;
     pos.setY(i, y + crown);
     uv.setXY(i, x / 150, z / 150);
@@ -50,11 +50,6 @@ function arcGeometry(r: number): THREE.BufferGeometry {
   geometry.setAttribute('aArcRadius', new THREE.BufferAttribute(radius, 1));
   geometry.computeVertexNormals();
   return geometry;
-}
-
-function smooth(edge0: number, edge1: number, x: number): number {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-  return t * t * (3 - 2 * t);
 }
 
 /** Shoots up past its height like thick cream pouring from the glaze, then settles. */

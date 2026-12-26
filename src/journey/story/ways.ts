@@ -1,8 +1,9 @@
 // Short ways from one place to another: the creature throws you on to the next land, and a gate at home draws you in.
+import { smoothBetween } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { World } from '../../engine/model/index.ts';
 import type { Film, Scene } from './theatre.ts';
-import { dress, ease, passes } from './theatre.ts';
+import { dress, passes } from './theatre.ts';
 
 export const FLINGS = 1.25;
 
@@ -21,7 +22,7 @@ export function fling(world: World, isSmall: boolean, ends: () => void): Scene {
     ends,
     pose(moment, tells) {
       const { t, calm } = moment;
-      const to = ease(0, 0.3, t);
+      const to = smoothBetween(0, 0.3, t);
       const up = Math.max(0, t - 0.42);
       if (passes(moment, 0.08)) tells.push({ type: 'boss-hit', x: 0, y: 0, size: isSmall ? 0.4 : 1 });
       if (passes(moment, 0.42))
@@ -50,7 +51,7 @@ export function through(gate: Vec, facing: number, now: () => Film | undefined, 
     ends,
     film({ t, calm }) {
       from ??= now();
-      const share = ease(0, 0.55, t) * (calm ? 0.35 : 1);
+      const share = smoothBetween(0, 0.55, t) * (calm ? 0.35 : 1);
       const eye = [gate.x + Math.sin(facing) * 110, 66, gate.y + Math.cos(facing) * 110];
       const at = [gate.x, 60, gate.y];
       const mix = (a: readonly number[], b: readonly number[]): [number, number, number] =>
