@@ -212,6 +212,7 @@ export class Game {
       updateFoes(world, TICK * paceOf(world));
       updateShots(world, TICK);
       updatePaint(world, TICK);
+      updateGifts(world, TICK);
       return;
     }
     updateTop(world, intent, TICK);

@@ -19,7 +19,8 @@ import {
 } from '../../src/white/sim/index.ts';
 import { playThrough } from './support/bot.ts';
 import { brawl } from './support/brawler.ts';
-import { pilgrimage } from './support/pilgrim.ts';
+import { Pilgrim, pilgrimage } from './support/pilgrim.ts';
+import { Teacher } from '../../src/white/ui/teach.ts';
 
 /** The first bowl, empty, with you in the middle of it and what you carry. */
 function bowl(...ids: string[]) {
@@ -296,6 +297,25 @@ test('a hollow won offers two charms you do not have; one is taken, the other si
     for (let t = 0; t < 0.6; t += TICK) game.tick(NO_INTENT);
     assert.equal(world.charms.length, 3, 'the other is gone');
   }
+});
+
+test('a quiet moment: the charms are named before the spring, and never again once they are taken', () => {
+  const game = new Game(4);
+  const [bot, teacher] = [new Pilgrim(true, 4), new Teacher()];
+  game.start();
+  const lines: string[] = [];
+  let taken = -1;
+  while (game.world.time < 40 && taken < 1.6) {
+    const { world } = game;
+    game.tick(bot.play(world));
+    const events = game.takeEvents();
+    const line = teacher.update(world, events);
+    if (world.clearedAt[0]! >= 0 && line && line !== lines.at(-1)) lines.push(line);
+    taken = world.gifts.find((gift) => gift.taken >= 0)?.taken ?? -1;
+  }
+  assert.ok(taken >= 1.6, 'in the air it goes on leaving, so that its name is not waiting where you land');
+  assert.ok(lines.includes('charm'), lines.join());
+  assert.ok(!lines.includes('spring') || lines.indexOf('charm') < lines.indexOf('spring'), lines.join());
 });
 
 test('what is offered comes from the luck of the journey, and runs dry in peace', () => {

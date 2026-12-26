@@ -432,6 +432,11 @@ const LIST: readonly Charm[] = [
     line: 'Dash through shots to catch them',
     colour: '#0ca868',
     scoops: ({ top }) => top.dashing > 0,
+    heard: {
+      catch(world, shot) {
+        if (!world.top.isOpen) act(world, 'ladle', shot);
+      },
+    },
   },
   {
     id: 'brush',
@@ -442,6 +447,11 @@ const LIST: readonly Charm[] = [
       const { rate, speed, colour } = CHARM.brush;
       if (Math.hypot(top.vx, top.vy) < speed) return 0;
       return paintAt(paint, top.x, top.y) >= colour ? rate : 0;
+    },
+    heard: {
+      charged(world, at) {
+        if (world.top.groove < 0) act(world, 'brush', at);
+      },
     },
   },
   {
