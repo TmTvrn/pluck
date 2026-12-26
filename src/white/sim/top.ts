@@ -26,6 +26,7 @@ export function makeTop({ x, y }: Vec): Top {
     ram: 0,
     dashRest: 0,
     safe: 0,
+    lift: 0,
     shootRest: 0,
     down: -1,
     rest: 0,
@@ -41,6 +42,8 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
     if (top.down > RISE.after) rise(world);
     return;
   }
+  // Thrown into the air by something of this land, which also brings you down.
+  if (top.lift > 0) return updateSpin(world, dt);
   const length = Math.hypot(intent.x, intent.y);
   const isPushing = length > 0.15;
   const push = isPushing ? { x: intent.x / length, y: intent.y / length } : { x: 0, y: 0 };

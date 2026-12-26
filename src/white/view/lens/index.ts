@@ -1,3 +1,3 @@
 export { FinalLens } from './lens.ts';
-export { AdaptiveQuality, qualityOverride } from './quality.ts';
-export type { QualitySettings, QualityTier } from './quality.ts';
+export { AdaptiveQuality, STEPS, qualityOverride } from './quality.ts';
+export type { Picture, QualitySettings } from './quality.ts';

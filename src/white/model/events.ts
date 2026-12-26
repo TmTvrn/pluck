@@ -68,12 +68,43 @@ export type EventType =
   | 'spill' // a blow, and the pot is gone. n: points lost
   | 'milestone' // n: tenths of the land in colour
   | 'won'
+  // The garden
+  | 'cup' // you rolled into a flower, and it gives under you. size: how fast
+  | 'toss' // it throws you, or a thief. angle: where to, n: how many flowers in a row, size: how far. Below 0.6 a thief
+  | 'land' // you come down in a splash of petals. size: 1 for a dive
+  | 'sneeze' // a puffball blows everything away. size: 1 if you made it burst
+  | 'puff' // it breathes in
+  // The Wheelhouse
+  | 'whirl' // a wheel turned so fast that everything on it lost its hold. size: how wide it is, n: how many flew, angle: which way round
+  | 'carve' // your blades shave the clay. size: how deep, 0..1. ring, tint
+  | 'slam' // Lump comes down, and a ring runs out over the ground
+  // The Loom
+  | 'thread-hum' // a thread was touched, plucked or let go. n: its note, 1 low to 12 high, size: how hard
+  | 'thread-snap' // it parted. n: its note, size: how long it was, tint: its colour
+  | 'unravel' // stitches pulled off a coat. n: how many are left of it, size: how hard, tint: its colour
   // Charms
   | 'charm-rise' // two of them come up beside the spring. n: which hollow
   | 'charm' // you took one. charm: which
   | 'charm-act' // one that you carry does its thing here. charm: which, size: how far it reaches
   | 'seventh' // the seventh blade grew. n: 1, or 0 when it took a blow for you
-  | 'freeze'; // a thief or the creature is frozen stiff. size: how big it is
+  | 'freeze' // a thief or the creature is frozen stiff. size: how big it is
+  // The Moon Pool
+  | 'sink' // an eye swallows you, or a thief. n: 1 for a thief, tint
+  | 'gush' // and the other one spits out. angle: which way, n: 1 for a thief, tint
+  | 'tingle' // a jelly's shock. size: how far
+  | 'moon-off' // a moon leaves its round. angle: which way, size: how fast, tint
+  // The Music Box
+  | 'chime' // you rolled over a bar. n: how many in a row, angle: which way, size: how much of the row that is
+  | 'chord' // the whole row. size: how far it runs, tint
+  | 'drum' // a drummer's beat. size: how far it runs
+  | 'note-down' // a note comes down on the floor. size: how wide, tint
+  | 'hum-falls' // Old Hum lies there. Now it has to be spun
+  | 'hum-turns' // and it turns a little faster. n: eighths
+  // The Carousel
+  | 'round' // a new round begins on this floor. n: which, size: how wide the floor is
+  | 'clean' // a round without a scratch
+  | 'spared' // once all the way round: a fall is given back. n: how many you have again
+  | 'over'; // the last fall. n: the round it was
 
 export interface GameEvent {
   type: EventType;

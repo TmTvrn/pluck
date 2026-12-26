@@ -20,7 +20,17 @@ import {
   tell,
 } from '../../white/sim/index.ts';
 import type { Layer } from './petals.ts';
-import { makeLayer, middleOf, movePetals, strikePetal, touchPetals, wallAt } from './petals.ts';
+import {
+  makeLayer,
+  middleOf,
+  movePetals,
+  petalOver,
+  strikePetal,
+  tear,
+  touchPetals,
+  wallAt,
+} from './petals.ts';
+import { toysOf } from './state.ts';
 import { BUD } from './tuning.ts';
 
 export interface Flower {
@@ -31,11 +41,14 @@ export interface Flower {
   layers: Layer[];
   /** It has already aimed since it opened. */
   hasAimed: boolean;
+  /** Seconds since it began to breathe in for its big sigh, or -1. */
+  sigh: number;
 }
 
 export class Bud implements Creature {
-  readonly flower: Flower = { mood: 'asleep', since: 0, layers: [makeLayer(0)], hasAimed: false };
+  readonly flower: Flower = { mood: 'asleep', since: 0, layers: [makeLayer(0)], hasAimed: false, sigh: -1 };
   private readonly world: World;
+  private push = { x: 0, y: 0 };
 
   constructor(world: World) {
     this.world = world;
@@ -43,8 +56,9 @@ export class Bud implements Creature {
     Object.assign(world.boss, { life: BUD.heartLife[0]!, act: 'fan' });
   }
 
-  update(world: World, _intent: Intent, dt: number): void {
+  update(world: World, intent: Intent, dt: number): void {
     const { flower } = this;
+    this.push = intent;
     flower.since += dt;
     world.boss.since += dt;
     this.keepTime();
@@ -53,6 +67,8 @@ export class Bud implements Creature {
       flower.mood === 'open' || (flower.mood === 'swelling' && flower.since > BUD.swell - BUD.still);
     movePetals(world, flower.layers, isStill ? 0 : 1, dt);
     if (flower.mood === 'freed') return;
+    this.pounce();
+    this.breathe(dt);
     touchPetals(world, flower.layers, dt);
     this.touchHeart();
     this.strike();
@@ -69,7 +85,8 @@ export class Bud implements Creature {
     const { mood, since, layers } = flower;
     const last = (layers.length - 1) * BUD.apart;
     if (mood === 'asleep') {
-      if (Math.hypot(top.x, top.y) > 600 && !world.shots.length) return;
+      const away = Math.hypot(top.x, top.y);
+      if (away > 600 && (away > 900 || !world.shots.length)) return;
       this.rest('awake');
       this.become('shut');
       flower.since = BUD.shut[0]! - 1;
@@ -119,6 +136,81 @@ export class Bud implements Creature {
       world.phaseTime = 0;
       tell(world, 'won', 0, 0);
     }
+  }
+
+  /** Thrown over its petals by a flower at the rim, you come down on its head. It gets such a fright that it flies open. */
+  private pounce(): void {
+    const { world, flower } = this;
+    const { boss, top } = world;
+    const { landed } = toysOf(world);
+    if (!landed || flower.mood === 'asleep') return;
+    const away = Math.hypot(landed.x, landed.y);
+    if (away > boss.r + MOVE.r + 34 || !flower.layers.length) {
+      // On a petal that lies flat: a dive goes through it.
+      if (landed.isDive)
+        for (const layer of flower.layers) {
+          const slot = layer.open > 0.75 ? petalOver(layer, landed.x, landed.y, MOVE.r) : -1;
+          if (slot >= 0) tear(world, layer, slot);
+        }
+      return;
+    }
+    // Off again, back the way you came, or the way you flew if you hit it in the middle.
+    const speed = Math.hypot(top.vx, top.vy) || 1;
+    const [nx, ny] = away > 12 ? [landed.x / away, landed.y / away] : [-top.vx / speed, -top.vy / speed];
+    const clear = boss.r + MOVE.r + 2;
+    Object.assign(top, { x: nx * clear, y: ny * clear, vx: nx * BUD.bounce, vy: ny * BUD.bounce });
+    top.safe = Math.max(top.safe, BUD.bounceSafe);
+    top.dashRest = 0;
+    const damage = landed.isDive ? BUD.dive : BUD.pounce;
+    tell(world, 'ram', top.x, top.y, { n: damage, angle: Math.atan2(-ny, -nx) });
+    const { wounds } = boss;
+    this.hitHeart(damage, false);
+    if (boss.wounds > wounds || flower.mood === 'open' || flower.mood === 'reeling') return;
+    for (const layer of flower.layers) layer.isOpening = true;
+    flower.sigh = -1;
+    this.rest('awake');
+    this.become('open');
+    flower.hasAimed = false;
+  }
+
+  /** What its breath does to the bowl: a ring of wind from the first wound on, and from the second a great sigh. */
+  private breathe(dt: number): void {
+    const { world, flower } = this;
+    const { boss, top } = world;
+    const { mood, since } = flower;
+    const toys = toysOf(world);
+    const isAwake = mood !== 'asleep' && mood !== 'freed';
+    for (const cup of toys.cups) if (cup.isRim) cup.isOpen = isAwake;
+    for (const wind of toys.winds) {
+      if (!wind.isBud) continue;
+      // It dies down while the petals fold, and then comes from the other side.
+      const blows = isAwake && boss.wounds > 0 && mood !== 'folding' && mood !== 'reeling' ? 1 : 0;
+      const before = wind.strength;
+      wind.strength = Math.max(0, Math.min(1, before + (blows ? 1.6 : -2.6) * dt));
+      if (before > 0 && wind.strength === 0) wind.way = wind.way === 1 ? -1 : 1;
+    }
+    if (flower.sigh < 0) {
+      if (boss.wounds < 2 || mood !== 'shut' || since < BUD.sighAt || since - dt >= BUD.sighAt) return;
+      flower.sigh = 0;
+      tell(world, 'puff', 0, 0, { size: 1 });
+      return;
+    }
+    const before = flower.sigh;
+    flower.sigh += dt;
+    if (mood === 'reeling' || mood === 'freed' || flower.sigh > BUD.sighWarn + BUD.sighFor) {
+      flower.sigh = -1;
+      return;
+    }
+    if (flower.sigh < BUD.sighWarn) return;
+    if (before < BUD.sighWarn) tell(world, 'sneeze', 0, 0, { size: 1 });
+    // The grooves hold you, and so do you if you push towards it. Otherwise off to the rim, where the flowers are.
+    const away = Math.hypot(top.x, top.y) || 1;
+    const [nx, ny] = [top.x / away, top.y / away];
+    if (top.down >= 0 || top.lift || top.groove >= 0 || top.ram > 0) return;
+    if (this.push.x * nx + this.push.y * ny < -BUD.firm) return;
+    const gain = Math.min(BUD.sigh * dt, Math.max(0, BUD.sighMost - top.vx * nx - top.vy * ny));
+    top.vx += nx * gain;
+    top.vy += ny * gain;
   }
 
   /** The heart follows you, locks, shows its lanes, and then spits: the first land's fan. */
@@ -172,7 +264,7 @@ export class Bud implements Creature {
   private touchHeart(): void {
     const { top, boss } = this.world;
     const away = Math.hypot(top.x, top.y) || 1;
-    if (top.down >= 0 || away > boss.r + MOVE.r) return;
+    if (top.down >= 0 || top.lift || away > boss.r + MOVE.r) return;
     const clear = boss.r + MOVE.r + 1;
     [top.x, top.y] = [(top.x / away) * clear, (top.y / away) * clear];
     if (top.ram > 0 && top.x * top.vx + top.y * top.vy < 0) {

@@ -13,8 +13,12 @@ export interface Frame {
   lens: THREE.PerspectiveCamera;
   /** The player asked for less motion. */
   calm: boolean;
+  /** 0 to 1 while you meet the creature for the first time: its moment to show what it is like. */
+  greets?: number;
 }
 
 export interface Part {
   update(frame: Frame): void;
+  /** One of everything that only turns up later. Made ready while the land is still hidden, and not shown. */
+  rehearse?(): Iterable<THREE.Object3D>;
 }

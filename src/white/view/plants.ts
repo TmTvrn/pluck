@@ -30,9 +30,16 @@ export class Plants implements Part {
   private readonly scale = new THREE.Vector3();
   private readonly euler = new THREE.Euler();
 
-  constructor(scene: THREE.Scene, paint: PaintTexture, world: World) {
-    scene.add(buildTufts(paint, this.topPos));
-    scene.add(buildBlossoms(paint, this.topPos));
+  /** `hasMeadow` false: only the springy stalks. The land grows its own grass and flowers. Or where nothing can grow. */
+  constructor(
+    scene: THREE.Scene,
+    paint: PaintTexture,
+    world: World,
+    hasMeadow: boolean | ((x: number, y: number) => boolean) = true,
+  ) {
+    const canGrow = typeof hasMeadow === 'function' ? hasMeadow : () => true;
+    if (hasMeadow)
+      scene.add(buildTufts(paint, this.topPos, canGrow), buildBlossoms(paint, this.topPos, canGrow));
 
     // Instance all springy stem segments (1 InstancedMesh) and all buds (1 InstancedMesh) -> 2 meshes total instead of 84!
     const count = Math.max(1, world.stalks.length);
@@ -255,37 +262,26 @@ interface Sprout {
   place: THREE.Matrix4;
   color: THREE.Color;
 }
-/** The land is far longer than the picture. Cut into bands across it, only the near ones are drawn. */
-const BAND = 1050;
 
-function inBands(
+function sow(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
   sprouts: readonly Sprout[],
-): THREE.Group {
-  const group = new THREE.Group();
-  const bands = new Map<number, Sprout[]>();
-  for (const sprout of sprouts) {
-    const band = Math.floor(sprout.place.elements[14]! / BAND);
-    if (!bands.has(band)) bands.set(band, []);
-    bands.get(band)!.push(sprout);
-  }
-  for (const band of bands.values()) {
-    const mesh = new THREE.InstancedMesh(geometry, material, band.length);
-    band.forEach(({ place, color }, i) => {
-      mesh.setMatrixAt(i, place);
-      mesh.setColorAt(i, color);
-    });
-    mesh.computeBoundingSphere();
-    // The wind and the top push them about.
-    mesh.boundingSphere!.radius += 40;
-    group.add(mesh);
-  }
-  return group;
+): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(geometry, material, sprouts.length);
+  sprouts.forEach(({ place, color }, i) => {
+    mesh.setMatrixAt(i, place);
+    mesh.setColorAt(i, color);
+  });
+  return mesh;
 }
 
 /** Soft curved sunlit grass tufts nestled in low velvety moss cushions that wake in drifts and part around the spinning top. */
-function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THREE.Group {
+function buildTufts(
+  paint: PaintTexture,
+  uTopPos: { value: THREE.Vector2 },
+  canGrow: (x: number, y: number) => boolean,
+): THREE.InstancedMesh {
   const random = seededRandom(5);
   const clump = tuftGeometry();
   const material = patchShader(
@@ -338,6 +334,7 @@ function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THR
   while (sprouts.length < TUFTS) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
+    if (!canGrow(x, y)) continue;
     const out = outside(x, y);
     if (out > 340 || Math.hypot(x - LAKE.x, y - LAKE.y) < LAKE.r * 1.14) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 4)) continue;
@@ -352,7 +349,7 @@ function buildTufts(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THR
     const color = tintColor(x, y).offsetHSL(random() * 0.04 - 0.02, 0.1, 0.02 + random() * 0.1);
     sprouts.push({ place, color });
   }
-  return inBands(clump, material, sprouts);
+  return sow(clump, material, sprouts);
 }
 
 /** Five broad cupped petals that overlap, crinkled at the rim, round a domed golden button (uv.x < 0). */
@@ -405,7 +402,11 @@ function poppyGeometry(): THREE.BufferGeometry {
 }
 
 /** Cupped 5-petal poppies blooming in lush organic drifts along the banks and meadow borders (from still-a). */
-function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): THREE.Group {
+function buildBlossoms(
+  paint: PaintTexture,
+  uTopPos: { value: THREE.Vector2 },
+  canGrow: (x: number, y: number) => boolean,
+): THREE.InstancedMesh {
   const random = seededRandom(23);
   const poppy = poppyGeometry();
   const baseMat = awake('#ffffff');
@@ -460,6 +461,7 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
   while (sprouts.length < BLOSSOMS) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
+    if (!canGrow(x, y)) continue;
     const out = outside(x, y);
     // Cluster poppies in rich drifts along the banks and meadow borders, leaving play lanes open.
     // Reserve a third for little islands inside the pools so they open as soon as a thief bursts.
@@ -489,5 +491,5 @@ function buildBlossoms(paint: PaintTexture, uTopPos: { value: THREE.Vector2 }): 
       sprouts.push({ place, color: petalCol });
     }
   }
-  return inBands(poppy, material, sprouts);
+  return sow(poppy, material, sprouts);
 }

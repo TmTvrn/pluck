@@ -1,8 +1,9 @@
 // Words and minimal world-toned cues: title, one hint at a time, porcelain colour ring, place names, and edge rim.
 // The points and the ending have files of their own.
 import { keyName } from './options.ts';
+import { PAD } from './pad.ts';
 import { HOLLOWS, PLACE, tintAt, type Hollow, type World, type GameEvent } from '../model/index.ts';
-import { thievesIn } from '../sim/index.ts';
+import { HERE, thievesIn } from '../sim/index.ts';
 import { computeDanger } from './danger.ts';
 import { Ending } from './ending.ts';
 import { Tags } from './tags.ts';
@@ -26,14 +27,18 @@ const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, strin
     throw: 'Let go to throw it back',
     dash: 'Tap Dash to knock a thief over',
     ram: 'Glowing! Tap Dash to ram',
+    dive: 'Tap Dash up here to dive',
+    respin: 'Run round it and round it. Give it your spin',
   }),
   pad: () => ({
     move: 'Left stick to move',
-    shoot: 'B  Hold to shoot',
-    catch: 'X  Hold to catch',
+    shoot: PAD.nameOf('shoot') + '  Hold to shoot',
+    catch: PAD.nameOf('hold') + '  Hold to catch',
     throw: 'Let go to throw it back',
-    dash: 'A  Dash into a thief',
-    ram: 'Glowing!  A  Ram',
+    dash: PAD.nameOf('dash') + '  Dash into a thief',
+    ram: 'Glowing!  ' + PAD.nameOf('dash') + '  Ram',
+    dive: PAD.nameOf('dash') + '  Dive onto a thief',
+    respin: 'Run round it and round it. Give it your spin',
   }),
   keys: () => ({
     move: ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].map(keyName).join(' ') + '  Move',
@@ -42,6 +47,8 @@ const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, strin
     throw: 'Let go to throw it back',
     dash: keyName('KeyZ') + '  Dash into a thief',
     ram: 'Glowing!  ' + keyName('KeyZ') + '  Ram',
+    dive: keyName('KeyZ') + '  Dive onto a thief',
+    respin: 'Run round it and round it. Give it your spin',
   }),
 };
 
@@ -104,7 +111,7 @@ export class Words {
     const { phase, paint, top } = world;
     for (const { type, n } of events) {
       if (type === 'hollow') {
-        this.purse.title(HOLLOWS[n!]!.name + ' is yours!', HOLLOWS[n!]!.colour);
+        this.purse.title(HERE.sign?.(world)?.won ?? HOLLOWS[n!]!.name + ' is yours!', HOLLOWS[n!]!.colour);
         this.placeUntil = 0;
       }
       if (type === 'boss-wound') this.purse.title(WOUNDS[n! - 1]!, '#8f4bf0');
@@ -117,8 +124,10 @@ export class Words {
     if (phase === 'play' && world.thrown < 0) {
       if (top.down < 0 && world.boss.mood !== 'freed') {
         let here: typeof this.hollow;
-        if (top.y >= PLACE.wilds) for (const area of HOLLOWS) if (top.y <= area.entrance) here = area;
-        if (this.hollow !== here) {
+        const sign = HERE.sign?.(world);
+        if (sign) here = { ...HOLLOWS[sign.which]!, name: sign.name };
+        else if (top.y >= PLACE.wilds) for (const area of HOLLOWS) if (top.y <= area.entrance) here = area;
+        if (this.hollow?.name !== here?.name) {
           this.hollow = here;
           this.drop.style.setProperty('--fill', here?.colour ?? 'transparent');
           if (here && !this.entered.has(here.name)) {
@@ -131,7 +140,10 @@ export class Words {
       }
       for (const event of events) {
         if (event.type === 'foe-burst' && this.hollow) {
-          const left = thievesIn(world, HOLLOWS.indexOf(this.hollow));
+          const left = thievesIn(
+            world,
+            HOLLOWS.findIndex(({ x, y }) => x === this.hollow!.x && y === this.hollow!.y),
+          );
           if (left) {
             this.place.textContent = `${this.hollow.name} · ${left} to go`;
             this.placeUntil = world.phaseTime + 2.5;

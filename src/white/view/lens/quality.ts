@@ -1,90 +1,176 @@
-// Steps visual cost down when a machine runs slow, and never panics on a single hitch.
-import { followShare } from '../../../math/index.ts';
+// Finds the best picture this machine can keep up with, and stays there. It measures seconds, not frames, needs two bad
+// ones in a row to step down, a good while to try a step up, and after a try that failed it waits much longer before the
+// next one. So it settles, and never swings between two.
 
-export type QualityTier = 'high' | 'medium' | 'low';
+/** What the player asked for. */
+export type Picture = 'auto' | 'low' | 'high';
 
 export interface QualitySettings {
-  readonly tier: QualityTier;
-  readonly maxPixelRatio: number;
+  /** Pixels of the picture for each point of the screen, at most. The screen itself always keeps all of its own. */
+  readonly ratio: number;
   readonly shadowSize: number;
-  readonly useLens: boolean;
   readonly useBloom: boolean;
+  /** Softness of the far edge. */
+  readonly useDepth: boolean;
   readonly samples: number;
 }
 
-const PRESETS: Record<QualityTier, QualitySettings> = {
-  high: { tier: 'high', maxPixelRatio: 2, shadowSize: 2048, useLens: true, useBloom: true, samples: 4 },
-  medium: {
-    tier: 'medium',
-    maxPixelRatio: 1.35,
-    shadowSize: 1024,
-    useLens: true,
-    useBloom: true,
-    samples: 2,
-  },
-  low: { tier: 'low', maxPixelRatio: 1, shadowSize: 1024, useLens: false, useBloom: false, samples: 0 },
-};
+/** From the least to the most. Neighbours look nearly alike, so that a step is not noticed. */
+export const STEPS: readonly QualitySettings[] = [
+  { ratio: 0.55, shadowSize: 1024, useBloom: false, useDepth: false, samples: 0 },
+  { ratio: 0.7, shadowSize: 1024, useBloom: false, useDepth: false, samples: 0 },
+  { ratio: 0.85, shadowSize: 1024, useBloom: true, useDepth: false, samples: 0 },
+  { ratio: 1, shadowSize: 1024, useBloom: true, useDepth: true, samples: 2 },
+  { ratio: 1, shadowSize: 2048, useBloom: true, useDepth: true, samples: 4 },
+  { ratio: 1.3, shadowSize: 2048, useBloom: true, useDepth: true, samples: 4 },
+  { ratio: 1.6, shadowSize: 2048, useBloom: true, useDepth: true, samples: 4 },
+  { ratio: 2, shadowSize: 2048, useBloom: true, useDepth: true, samples: 4 },
+];
+const TOP = STEPS.length - 1;
+/** Where Low stays, and where a machine nobody knows yet begins. */
+const LOW = 1;
+const FIRST = 5;
+/** From here up it goes for all the frames the screen can show. Below, sixty a second are enough. */
+const COMFORT = 4;
 
-const SLOW = 0.0225;
-const VERY_SLOW = 0.048;
+const SIXTY = 1 / 60;
+const FASTEST = 1 / 120;
+/** One frame this long is a hitch, two in a row are a slow machine. */
 const HITCH = 0.1;
-const SMOOTH = 0.016;
-const MEMORY = 0.7;
-const LOWEST = 0.5;
+/** Seconds that are measured together. */
+const SPELL = 1;
+/** Late by this much on average, it is too much for the machine. By this much, far too much. */
+const LATE = 1.18;
+const FAR_LATE = 1.9;
+/** Good spells before it tries a step up, and how long it waits after the first try that failed. */
+const GOOD = 5;
+const WAIT = 45;
+/** A step up may cost this share of a frame of the card's time, where that can be measured. */
+const ROOM = 0.72;
 
-/** Watches real frame durations and steps quality down cleanly on slow machines. */
+/** How much more work a step is than another. Pixels count, and what is done for each of them. */
+const weight = ({ ratio, samples, shadowSize, useBloom }: QualitySettings, density: number): number =>
+  Math.min(ratio, density) ** 2 * (1 + samples * 0.07 + (useBloom ? 0.08 : 0)) + shadowSize / 8192;
+
 export class AdaptiveQuality {
-  /** 1 at best, down to 0.5 on a slow machine. */
-  level = 1;
-  private readonly locked?: QualityTier;
-  private frameTime = SMOOTH;
-  private sinceStep = 0;
+  /** Into STEPS. */
+  step: number;
+  private asked: Picture = 'auto';
+  /** Pixels the screen has for each point. Steps that ask for more than that are all the same. */
+  private readonly density: number;
+  private sum = 0;
+  private many = 0;
+  private quickest = 1;
+  /** The shortest time between two pictures there has been: what the screen can do. */
+  private refresh = SIXTY;
+  private bad = 0;
+  private good = 0;
   private wasLate = false;
+  private rests = 0.5;
+  /** Seconds since it last went up, and until it may again. */
+  private sinceUp = Infinity;
+  private patience = WAIT;
+  private blocked = 0;
+  private card = 0;
 
-  constructor(override?: QualityTier) {
-    this.locked = override;
-    if (override === 'medium') this.level = 0.75;
-    else if (override === 'low') this.level = 0.5;
-  }
-
-  get tier(): QualityTier {
-    if (this.locked) return this.locked;
-    if (this.level >= 0.85) return 'high';
-    if (this.level >= 0.65) return 'medium';
-    return 'low';
+  constructor(asked: Picture = 'auto', from = FIRST, density = 1) {
+    this.density = density;
+    this.step = Math.min(this.most, Math.max(0, Math.round(from)));
+    this.ask(asked);
   }
 
   get settings(): QualitySettings {
-    return PRESETS[this.tier];
+    return STEPS[this.step]!;
   }
 
-  /** Returns true when quality has just stepped down. */
-  watch(seconds: number): boolean {
-    if (this.locked || seconds <= 0) return false;
+  /** The first step that has every pixel of this screen. */
+  private get most(): number {
+    const all = STEPS.findIndex(({ ratio, samples }) => ratio >= this.density && samples === 4);
+    return all < 0 ? TOP : all;
+  }
+
+  /** True when the picture has to change for it. */
+  ask(asked: Picture): boolean {
+    const before = this.step;
+    this.asked = asked;
+    if (asked === 'low') this.step = LOW;
+    if (asked === 'high') this.step = this.most;
+    this.begin();
+    return this.step !== before;
+  }
+
+  private begin(): void {
+    this.sum = this.many = this.bad = this.good = 0;
+    this.quickest = 1;
+    // What is made anew takes a moment, and is no reason to change again.
+    this.rests = 0.5;
+  }
+
+  /** The time between two pictures, and how long the card worked at one, if it says. True when quality has just changed. */
+  watch(seconds: number, card = 0): boolean {
+    if (this.asked !== 'auto' || seconds <= 0) return false;
     // One long frame is a hitch or a returning tab; two in a row is a slow machine.
     const isLate = seconds > HITCH;
     const isHitch = isLate && !this.wasLate;
     this.wasLate = isLate;
     if (isHitch) return false;
-
     const dt = Math.min(0.5, seconds);
-    this.sinceStep += dt;
-    this.frameTime += (dt - this.frameTime) * followShare(1 / MEMORY, dt);
-    const isVerySlow = this.frameTime > VERY_SLOW;
-    const patience = isVerySlow ? 1.2 : 2.5;
-    if (this.sinceStep < patience || this.frameTime < SLOW || this.level <= LOWEST) return false;
+    this.sinceUp += dt;
+    this.blocked -= dt;
+    if (card > 0) this.card += (card - this.card) * (this.card ? 0.1 : 1);
+    if ((this.rests -= dt) > 0) return false;
+    this.sum += dt;
+    this.many++;
+    this.quickest = Math.min(this.quickest, dt);
+    if (this.sum < SPELL) return false;
+    const mean = this.sum / this.many;
+    this.refresh = Math.min(this.refresh, Math.max(FASTEST, this.quickest * 1.04));
+    this.sum = this.many = 0;
+    this.quickest = 1;
+    return this.judge(mean);
+  }
 
-    this.level = Math.max(LOWEST, this.level * (isVerySlow ? 0.62 : 0.82));
-    this.sinceStep = 0;
-    this.frameTime = SMOOTH;
+  private judge(mean: number): boolean {
+    const goal = this.step >= COMFORT ? this.refresh : SIXTY;
+    if (mean > goal * LATE) {
+      this.good = 0;
+      const isFar = mean > SIXTY * FAR_LATE;
+      if (++this.bad < 2 && !isFar) return false;
+      // The card is idle half of the time: fewer pixels would not help.
+      if (this.card > 0 && this.card < goal * 0.45 && this.step <= COMFORT) return false;
+      if (this.step === 0) return false;
+      this.go(this.step - (isFar && this.step > 2 ? 2 : 1));
+      // It has just been tried, and was too much.
+      if (this.sinceUp < 12) this.patience *= 3;
+      this.blocked = this.patience;
+      this.sinceUp = Infinity;
+      return true;
+    }
+    this.bad = 0;
+    if (mean > goal * 1.06) this.good = 0;
+    else this.good++;
+    if (this.good < GOOD || this.step >= this.most || this.blocked > 0) return false;
+    const next = this.step + 1;
+    const then = next >= COMFORT ? this.refresh : SIXTY;
+    if (this.card > 0) {
+      const more = weight(STEPS[next]!, this.density) / weight(this.settings, this.density);
+      if (this.card * more > then * ROOM) return false;
+    }
+    this.go(next);
+    this.sinceUp = 0;
     return true;
+  }
+
+  private go(step: number): void {
+    this.step = Math.max(0, Math.min(this.most, step));
+    this.card = 0;
+    this.begin();
   }
 }
 
-/** Reads an optional `?quality=high|medium|low` query override when running in a browser. */
-export function qualityOverride(): QualityTier | undefined {
+/** Reads an optional `?quality=high|low|auto` when running in a browser. */
+export function qualityOverride(): Picture | undefined {
   if (typeof location === 'undefined') return undefined;
   const raw = new URLSearchParams(location.search).get('quality');
-  if (raw === 'high' || raw === 'medium' || raw === 'low') return raw;
-  return undefined;
+  return raw === 'high' || raw === 'low' || raw === 'auto' ? raw : undefined;
 }

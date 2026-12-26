@@ -15,9 +15,21 @@ const smooth = (edge0: number, edge1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/** Where a scene wants to look from, and at what. Heights are y, as in the picture. */
+export interface Film {
+  eye: readonly [number, number, number];
+  at: readonly [number, number, number];
+  /** 0 leaves the camera to the game, 1 takes all of it. */
+  share: number;
+}
+
 export class CameraRig {
   readonly lens = new THREE.PerspectiveCamera(30, 1, 60, 4900);
   readonly focus = { x: 0, y: 0 };
+  /** A scene has the camera, or some of it. The game's own goes on below, so that it can be handed back. */
+  film?: Film | undefined;
+  /** The middle of what is seen on the ground, scene or no scene. */
+  readonly sees = { x: 0, y: 0 };
   /** How much of the shaking you want to see, 0 to 1. */
   shaking = 1;
   private elevation = TRAVEL;
@@ -29,8 +41,10 @@ export class CameraRig {
   private kickY = 0;
   private zoom = 0;
   private dip = 0;
+  private tossed = 0;
   private speedBreath = 0;
   private isPlaced = false;
+  private readonly before = { eye: new THREE.Vector3(), turn: new THREE.Quaternion() };
 
   update(world: World, events: readonly GameEvent[], dt: number, time: number, calm: boolean): void {
     const { top, boss } = world;
@@ -190,6 +204,9 @@ export class CameraRig {
         this.kickX += Math.cos(angle) * 16;
         this.kickY += Math.sin(angle) * 16;
         this.zoom = Math.max(this.zoom, 0.85);
+      } else if (type === 'whirl' || type === 'slam' || type === 'chord') {
+        this.shake = Math.max(this.shake, type === 'slam' ? 18 : 12);
+        this.zoom = Math.max(this.zoom, 0.6);
       } else if (type === 'boss-counter') {
         this.shake = Math.max(this.shake, 10);
         kickAway(x, y, 14);
@@ -212,7 +229,10 @@ export class CameraRig {
         this.shake = Math.max(this.shake, 11);
         this.zoom = Math.max(this.zoom, 0.6);
       } else if (type === 'charm-act' && charm === 'domino') this.shake = Math.max(this.shake, 5);
-      else if (type === 'stalk') {
+      else if (type === 'thread-snap') {
+        this.shake = Math.max(this.shake, 5 * size);
+        kickAway(x, y, 6 * size);
+      } else if (type === 'stalk') {
         this.shake = Math.max(this.shake, 3 * size);
         this.kickX += Math.cos(angle) * 5 * size;
         this.kickY += Math.sin(angle) * 5 * size;
@@ -246,9 +266,11 @@ export class CameraRig {
     // the skyline to stack the distant ear, jewel and point below it.
     const blend = title ? 1 : flying ? 1 - liftOff : 0;
     const airborne = 300 * flight;
+    // Up with you, a little, when the land tosses you.
+    this.tossed += ((calm ? 0 : 0.3 * top.lift) - this.tossed) * (1 - Math.exp(-6 * dt));
     // At takeoff keep the jewel in the close-up. Once overhead, let it rise
     // above the centre so there is space to see its shadow far below it.
-    this.lens.position.y += airborne * 0.36;
+    this.lens.position.y += airborne * 0.36 + this.tossed;
     const tall = smooth(1.2, 0.5, this.lens.aspect);
     const span = 417 - 48 * tall;
     const lift = 55 + 53 * tall;
@@ -261,7 +283,32 @@ export class CameraRig {
       (lift + 17 - 10 * tall + airborne) * blend + airborne * 0.36 * (1 - blend),
       sy + blend * (top.y - sy),
     );
+    this.follow(shaken * Math.sin(time * 71), shaken * Math.sin(time * 89 + 1));
     this.lens.updateMatrixWorld();
+  }
+
+  /** Hands as much of the camera to the scene as it asks for. */
+  private follow(shakeX: number, shakeY: number): void {
+    const { film, lens, before, focus, sees } = this;
+    const share = film ? clamp(film.share, 0, 1) : 0;
+    [sees.x, sees.y] = [focus.x, focus.y];
+    if (!film || !share) return;
+    before.eye.copy(lens.position);
+    before.turn.copy(lens.quaternion);
+    const [x, y, z] = film.at;
+    // A tall picture steps back until as much fits across.
+    const across = Math.tan((lens.fov * Math.PI) / 360) * lens.aspect;
+    const back = Math.max(1, (0.4 / across) ** 0.85);
+    lens.position.set(
+      x + (film.eye[0] - x) * back + shakeX * 0.6,
+      y + (film.eye[1] - y) * back + shakeY * 0.6,
+      z + (film.eye[2] - z) * back,
+    );
+    lens.lookAt(x + shakeX * 0.6, y + shakeY * 0.6, z);
+    lens.position.lerpVectors(before.eye, lens.position, share);
+    lens.quaternion.slerpQuaternions(before.turn, lens.quaternion, share);
+    sees.x += (x - sees.x) * share;
+    sees.y += (z - sees.y) * share;
   }
 
   resize(aspect: number): void {

@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { barOf, energyOf, paceOf, renderScore, renderTone } from '../../src/white/audio/music.ts';
 import type { Mode } from '../../src/white/audio/music.ts';
+import { SONGS } from '../../src/white/audio/songs.ts';
 import { Game } from '../../src/white/sim/index.ts';
 
 const MODES: readonly Mode[] = ['wander', 'fight'];
 
 test('every tuned note is one of the five of the hit chimes, or the C under one chord', () => {
-  for (const mode of MODES)
+  for (const [mode, song] of MODES.flatMap((each) =>
+    Object.values(SONGS).map((song) => [each, song] as const),
+  ))
     for (let bar = 0; bar < 16; bar++)
-      for (const { tone, pitch } of barOf(bar, 1, mode)) {
+      for (const { tone, pitch, step } of barOf(bar, 1, mode, song)) {
+        assert.ok(step >= 0 && step < song.steps);
         if (tone === 'kick' || tone === 'shaker' || tone === 'clack') continue;
         const place = ((pitch % 12) + 12) % 12;
         assert.ok([0, 2, 4, 7, 9].includes(place) || (tone !== 'glass' && place === 5), `${tone} ${pitch}`);
@@ -43,13 +47,26 @@ test('it follows the game: silent on the title, sparse on the shore, driving aga
 });
 
 test('no instrument clips or clicks, and the full band stays below full scale', () => {
-  for (const tone of ['marimba', 'glass', 'bass', 'kick', 'shaker', 'clack'] as const) {
+  for (const tone of [
+    'marimba',
+    'glass',
+    'bass',
+    'kick',
+    'shaker',
+    'clack',
+    'flute',
+    'harp',
+    'string',
+    'bowed',
+  ] as const) {
     const data = renderTone(tone, 16000);
     assert.ok(data.every((x) => Number.isFinite(x) && Math.abs(x) < 1));
     assert.ok(Math.abs(data[0]!) < 0.02 && Math.abs(data.at(-1)!) < 0.02, tone);
   }
-  const all = renderScore([{ bars: 4, energy: 1, mode: 'fight' }], 16000);
-  let peak = 0;
-  for (const x of all) peak = Math.max(peak, Math.abs(x * 0.62));
-  assert.ok(peak > 0.2 && peak < 1, `${peak}`);
+  for (const [land, song] of Object.entries(SONGS)) {
+    const all = renderScore([{ bars: 4, energy: 1, mode: 'fight' }], 16000, song);
+    let peak = 0;
+    for (const x of all) peak = Math.max(peak, Math.abs(x * 0.62));
+    assert.ok(peak > 0.2 && peak < 1, `${land}: ${peak}`);
+  }
 });

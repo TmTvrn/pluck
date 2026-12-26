@@ -1,6 +1,7 @@
 // Where charms may have a say. The rules of the game ask here; what each charm answers is in charms.ts. With none, every
 // question answers itself and the game is exactly as it was without them.
 import type { EventType, Foe, GameEvent, Shot, World } from '../model/index.ts';
+import { HERE } from './country.ts';
 import { CHARM, RESTLESS } from './tuning.ts';
 
 export interface Charm {
@@ -58,8 +59,10 @@ export const winds = (world: World): number =>
   world.charms.reduce((most, id) => Math.max(most, ALL.get(id)?.winds?.(world) ?? 0), 0);
 
 /** How fast time runs for everybody but you: thieves, the creature, and what they throw. */
-export const paceOf = ({ toys, way }: World): number =>
-  (toys.breath > 0 ? CHARM.hourglass.pace : 1) * (way === 'restless' ? RESTLESS.pace : 1);
+export const paceOf = (world: World): number =>
+  (world.toys.breath > 0 ? CHARM.hourglass.pace : 1) *
+  (world.way === 'restless' ? RESTLESS.pace : 1) *
+  (HERE.heat?.(world)?.pace ?? 1);
 /** And for the creature alone. */
 export const creaturePace = (world: World): number =>
   paceOf(world) * (world.toys.chill > 0 ? CHARM.globe.pace : 1);

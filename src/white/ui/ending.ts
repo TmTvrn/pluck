@@ -1,7 +1,7 @@
 // The end of a run: each result drops in and adds its points, then the medal, and what the next one asks for.
 import type { World } from '../model/index.ts';
 import { HOLLOWS, PLACE } from '../model/index.ts';
-import { SCORE, allTrails, medalShare, rankFor, tally } from '../sim/index.ts';
+import { HERE, SCORE, allTrails, medalShare, rankFor, rankForRound, tally } from '../sim/index.ts';
 import type { Tally } from '../sim/index.ts';
 import { amount } from './purse.ts';
 
@@ -15,7 +15,14 @@ export const clock = (seconds: number): string =>
   Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 
 /** What to try for next, in one line. */
-export function nextGoal({ total, hollows, trails, blades }: Tally, way: World['way'] = 'plain'): string {
+export function nextGoal(
+  { total, hollows, trails, blades, round }: Tally,
+  way: World['way'] = 'plain',
+): string {
+  if (round !== undefined) {
+    const rank = rankForRound(round) + 1;
+    return SCORE.ranks[rank] ? `Next: ${SCORE.ranks[rank][0]} in round ${rank * 7}` : 'Top medal!';
+  }
   const share = medalShare(PLACE, way);
   const next = SCORE.ranks[rankFor(total, share) + 1];
   // With only the creature there, nothing else can be asked for.
@@ -80,11 +87,15 @@ export class Ending {
     const isFastest = !!before?.time && time < before.time;
     const isHighest = !before || total > before.points;
     const plus = (points: number): string => (points ? '+' + amount(points) : '–');
+    const isEndless = result.round !== undefined;
+    this.box.querySelector('h2')!.textContent = HERE.verdict?.(world).title ?? 'Awake!';
     const rows = [
-      [clock(time), isFastest ? 'Fastest!' : 'Time', plus(bonus[0])],
-      [`${blades}/6`, 'Blades', plus(bonus[1])],
+      [clock(time), isFastest ? 'Fastest!' : 'Time', isEndless ? '' : plus(bonus[0])],
+      ...(isEndless
+        ? [[String(world.charms.length), 'Charms', '']]
+        : [[`${blades}/6`, 'Blades', plus(bonus[1])]]),
       // A land without trails has no hollows either.
-      ...(world.drops.length
+      ...(world.drops.length && !isEndless
         ? [
             [`${trails}/${allTrails()}`, 'Trails', plus(bonus[2])],
             ...(HOLLOWS.length ? [[`${hollows}/${HOLLOWS.length}`, 'Hollows', plus(bonus[3])]] : []),
@@ -96,15 +107,17 @@ export class Ending {
       .map(([value, name, points]) => `<div><b>${value}</b><i>${name}</i><u>${points}</u></div>`)
       .join('');
     this.chips = [...this.box.querySelectorAll<HTMLElement>('.tally div')];
-    const rank = rankFor(total, medalShare(PLACE, world.way));
+    const rank = isEndless ? rankForRound(result.round!) : rankFor(total, medalShare(PLACE, world.way));
     this.box.querySelector<HTMLElement>('.medal')!.dataset.rank = String(rank);
     this.box.querySelector('.sum span')!.textContent = SCORE.ranks[rank]![0];
     this.box.querySelector('.goal')!.textContent = nextGoal(result, world.way);
     this.box.dataset.way = world.way;
     this.box.querySelector('.again')!.textContent = !before
-      ? { plain: 'You may play it Restless now', restless: 'Your first restless medal!', creature: '' }[
-          world.way
-        ]
+      ? {
+          plain: isEndless ? '' : 'You may play it Restless now',
+          restless: 'Your first restless medal!',
+          creature: '',
+        }[world.way]
       : isHighest
         ? 'New best!'
         : `Best ${amount(before.points)}`;

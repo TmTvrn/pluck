@@ -1,6 +1,7 @@
 // Hands: keyboard (arrows & WASD), gamepad, and touch thumbs. Taps shorter than a frame still count.
 import { mapped } from './options.ts';
 import type { Intent } from '../model/index.ts';
+import { PAD, Pads, familyOf, stick } from './pad.ts';
 
 const ARROWS: Record<string, readonly [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -22,7 +23,8 @@ export class Hands {
   private isDashing = false;
   private tappedShoot = false;
   private tappedHold = false;
-  private padHeld = new Set<number>();
+  private readonly pads = new Pads();
+  private readAt = 0;
   private stickId = -1;
   private stickOrigin = { x: 0, y: 0 };
   private touchMove = { x: 0, y: 0 };
@@ -71,7 +73,7 @@ export class Hands {
 
   release(): void {
     this.held.clear();
-    this.spent();
+    this.taken();
     this.touchMove = { x: 0, y: 0 };
     this.touchShoot.clear();
     this.touchHold.clear();
@@ -137,6 +139,7 @@ export class Hands {
     }
   }
 
+  /** What the hands hold now. Once a frame, as late as possible: right before it is used. */
   read(): Intent {
     let x = this.touchMove.x;
     let y = this.touchMove.y;
@@ -144,47 +147,50 @@ export class Hands {
       x += ARROWS[code]?.[0] ?? 0;
       y += ARROWS[code]?.[1] ?? 0;
     }
-    let shoot = this.held.has('KeyC') || this.touchShoot.size > 0 || this.tappedShoot;
-    let hold = this.held.has('KeyX') || this.touchHold.size > 0 || this.tappedHold;
+    let shoot = this.held.has('KeyC') || this.touchShoot.size > 0;
+    let hold = this.held.has('KeyX') || this.touchHold.size > 0;
 
-    const pad = navigator.getGamepads?.().find((each) => each?.connected);
+    const now = performance.now();
+    const { pad, fresh, isTouched } = this.pads.read(
+      navigator.getGamepads?.() ?? [],
+      Math.min(0.1, (now - this.readAt) / 1000),
+    );
+    this.readAt = now;
     if (pad) {
-      const [px = 0, py = 0] = pad.axes;
+      if (isTouched) this.takeUp(pad);
       const pressed = (button: number): boolean => pad.buttons[button]?.pressed ?? false;
-      if (
-        (Math.hypot(px, py) > 0.22 || pad.buttons.some((b) => b.pressed)) &&
-        !document.body.classList.contains('pad')
-      ) {
-        document.body.classList.remove('touch');
-        document.body.classList.add('pad');
-      }
       if (!x && !y) {
-        if (Math.hypot(px, py) > 0.22) [x, y] = [px, py];
-        else {
-          if (pressed(14)) x -= 1;
-          if (pressed(15)) x += 1;
-          if (pressed(12)) y -= 1;
-          if (pressed(13)) y += 1;
+        ({ x, y } = stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0));
+        if (!x && !y) {
+          x = Number(pressed(15)) - Number(pressed(14));
+          y = Number(pressed(13)) - Number(pressed(12));
         }
       }
-      const held = new Set(pad.buttons.flatMap(({ pressed }, i) => (pressed ? [i] : [])));
-      if (Math.abs(py) > 0.6) held.add(py < 0 ? 12 : 13);
-      else if (Math.abs(px) > 0.6) held.add(px < 0 ? 14 : 15);
-      const fresh = [...held].filter((button) => !this.padHeld.has(button));
-      this.padHeld = held;
-      if (fresh.includes(0)) this.isDashing = true;
+      if (fresh.some((button) => PAD.of('dash').includes(button))) this.isDashing = true;
       for (const button of fresh) this.onPad(button);
-      hold ||= pressed(2) || pressed(6);
-      shoot ||= pressed(1) || pressed(7);
+      hold ||= PAD.of('hold').some(pressed);
+      shoot ||= PAD.of('shoot').some(pressed);
     }
     const length = Math.max(1, Math.hypot(x, y));
     return { x: x / length, y: y / length, shoot, hold, dash: this.isDashing };
   }
 
-  /** The simulation has acted on the latest buffered taps (dash, shoot, catch). */
-  spent(): void {
-    this.isDashing = false;
-    this.tappedShoot = false;
-    this.tappedHold = false;
+  /** What was tapped since the last time, however shortly. From here on it is up to whoever asked. */
+  taken(): { shoot: boolean; hold: boolean } {
+    const tapped = { shoot: this.tappedShoot, hold: this.tappedHold };
+    this.isDashing = this.tappedShoot = this.tappedHold = false;
+    return tapped;
+  }
+
+  /** From now on the words speak of this one. */
+  private takeUp({ id }: Gamepad): void {
+    const { classList } = document.body;
+    if (classList.contains('pad')) return;
+    classList.remove('touch');
+    classList.add('pad');
+    PAD.family = familyOf(
+      id,
+      'pluckDesktop' in window && !!(window.pluckDesktop as { isDeck?: boolean }).isDeck,
+    );
   }
 }

@@ -3,8 +3,8 @@
 import type { Memento, Setup } from '../white/sim/index.ts';
 import type { Best, Book, Kind, Stage, Trip } from './save.ts';
 
-/** journey: land after land. visit: one land for its own sake. creatures: one freed creature after another. */
-export type What = 'journey' | 'visit' | 'creatures';
+/** journey: land after land. visit: one land for its own sake. creatures: one freed creature after another. rink: the Carousel. */
+export type What = 'journey' | 'visit' | 'creatures' | 'rink';
 
 export interface Run {
   what: What;
@@ -97,11 +97,25 @@ export class Journey {
     );
   }
 
+  /** Round and round, with nothing but your luck. */
+  ride(land: string, luck: number): void {
+    this.run = this.fresh('rink', 'plain', [land], [], luck);
+  }
+
   /** What the land is made with. */
   setup(): Setup {
     const { what, kind, charms, luck, from } = this.run;
     const way = what === 'creatures' ? 'creature' : kind;
     return { charms, luck: luck + this.lands.indexOf(this.land), way, ...(from && { from }) };
+  }
+
+  /** Whether this is the first time you stand before the creature of this land. Asked again, it no longer is. */
+  meets(): boolean {
+    const { book, land } = this;
+    if (book.saved.met.includes(land)) return false;
+    book.saved.met.push(land);
+    book.write();
+    return true;
   }
 
   /** Keeps how far you are, so that you can stop at any moment. */
@@ -115,8 +129,14 @@ export class Journey {
   }
 
   /** The creature is free. */
-  won(result: Best, charms: readonly string[]): Verdict {
+  won(result: Best, charms: readonly string[], round = 0): Verdict {
     const { run, book } = this;
+    if (run.what === 'rink') {
+      const before = book.ride(result, round);
+      book.find(charms);
+      book.write();
+      return before ? { before } : {};
+    }
     const stage = { land: this.land, points: result.points, time: result.time };
     run.done = [...run.done.filter(({ land }) => land !== this.land), stage];
     run.charms = [...charms];

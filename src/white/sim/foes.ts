@@ -5,7 +5,7 @@ import type { Foe, Shot, World } from '../model/index.ts';
 import { HOLLOWS, outside } from '../model/index.ts';
 import { splash } from './paint.ts';
 import { addToChain, fire, tell } from './shared.ts';
-import { clearHollow, hasTurn, hollowOf, noticeYou, takeTurn } from './hollows.ts';
+import { clearHollow, hasTurn, heatOf, hollowOf, noticeYou, takeTurn } from './hollows.ts';
 import { goesThrough } from './hooks.ts';
 import { hurtTop } from './hurt.ts';
 import { HERE } from './country.ts';
@@ -98,7 +98,8 @@ function updateRival(world: World, foe: Foe, dt: number): void {
     // For the last moment it no longer follows you: that is when to step aside.
     if (foe.since < FOES.warn - FOES.locked) foe.angle = Math.atan2(dy, dx);
     pullTo(foe, foe.x - Math.cos(foe.angle) * 34, foe.y - Math.sin(foe.angle) * 34, 130, dt);
-    if (foe.since > FOES.warn) charge(foe, (HOLLOWS[which]?.charge ?? FOES.rivalCharge) * weight);
+    if (foe.since > FOES.warn)
+      charge(foe, (which < 0 ? FOES.rivalCharge : heatOf(world, which).charge) * weight);
   } else if (foe.mood === 'charging') {
     slow(foe, 0.8, dt);
     // It met nothing and has lost its balance: hit it now.
@@ -322,6 +323,7 @@ function touch(world: World, foe: Foe): void {
   const away = Math.hypot(dx, dy) || 1;
   const over = foe.r + MOVE.r - away;
   if (over <= 0) return;
+  if (HERE.kinds?.[foe.kind]?.touched?.(world, foe) || top.lift > 0) return;
   const [nx, ny] = [dx / away, dy / away];
   if (top.ram > 0) {
     // Straight through, one after the other.
@@ -345,7 +347,8 @@ function touch(world: World, foe: Foe): void {
   const theirs = Math.max(0, foe.vx * nx + foe.vy * ny);
   const throwApart = 240 + 0.7 * (mine + theirs);
   const isDash = top.dashing > 0;
-  const isBlocked = !isDash && isShielded(foe, top.x, top.y);
+  const isSolid = !!HERE.kinds?.[foe.kind]?.isSolid?.(world, foe);
+  const isBlocked = isSolid || (!isDash && isShielded(foe, top.x, top.y));
   top.vx += nx * throwApart;
   top.vy += ny * throwApart;
   if (!isRooted(foe)) knock(world, foe, -nx, -ny, throwApart * (isBlocked ? 0.4 : 1), isDash);
@@ -353,7 +356,9 @@ function touch(world: World, foe: Foe): void {
     angle: Math.atan2(ny, nx),
     size: Math.min(1, throwApart / 900),
   });
-  if (isDash || (!isBlocked && mine > theirs + 40))
+  if (isSolid && isDash)
+    tell(world, 'foe-block', foe.x + nx * foe.r, foe.y + ny * foe.r, { angle: Math.atan2(ny, nx) });
+  else if (isDash || (!isBlocked && mine > theirs + 40))
     hitFoe(world, foe, isDash ? FOES.dashHit : 1 + Math.round(top.spin));
   // Only a charge can hurt you. Anything else is a bump.
   else if (foe.mood === 'charging' && theirs > 200) hurtTop(world, foe.x, foe.y);

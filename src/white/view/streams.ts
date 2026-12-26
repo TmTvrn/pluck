@@ -257,8 +257,12 @@ export class Streams implements Part {
   }
 
   private take(color: THREE.Color): Drop {
-    const index = this.next;
-    this.next = (this.next + 1) % DROPS;
+    // The first one that has landed, so that only as many are drawn as fly.
+    let index = this.drops.findIndex(({ age, lasts }) => age >= lasts);
+    if (index < 0) {
+      index = this.next;
+      this.next = (this.next + 1) % DROPS;
+    }
     this.mesh.setColorAt(index, color);
     this.mesh.instanceColor!.needsUpdate = true;
     const drop = this.drops[index]!;
@@ -275,6 +279,7 @@ export class Streams implements Part {
 
   private move(dt: number, topX: number, topY: number): void {
     const { at, last, size, place, turn, long } = this;
+    let count = 0;
     this.drops.forEach((drop, i) => {
       drop.age += dt;
       const t = drop.age / drop.lasts;
@@ -282,6 +287,7 @@ export class Streams implements Part {
         this.mesh.setMatrixAt(i, place.makeScale(0, 0, 0));
         return;
       }
+      count = i + 1;
       where(drop, Math.max(0, t - 0.02), last, topX, topY);
       where(drop, t, at, topX, topY);
       last.subVectors(at, last);
@@ -293,6 +299,7 @@ export class Streams implements Part {
       size.set(grown * stretch, grown * 0.84, grown * 0.84);
       this.mesh.setMatrixAt(i, place.compose(at, turn, size));
     });
+    this.mesh.count = count;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

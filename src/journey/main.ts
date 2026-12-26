@@ -13,7 +13,8 @@ import type { View } from '../white/view/index.ts';
 import { Cover } from './cover.ts';
 import { Journey } from './journey.ts';
 import { Pages } from './pages.ts';
-import { PLACES } from './places.ts';
+import { frameTime } from './pace.ts';
+import { FAIRGROUND, PLACES } from './places.ts';
 import { Book, anyStore } from './save.ts';
 import { Settings } from './settings.ts';
 import { Shell, newLuck } from './shell.ts';
@@ -44,6 +45,7 @@ const journey = new Journey(
 );
 const land = asked.get('land');
 if (land && LANDS.includes(land)) journey.visit(land);
+else if (land === FAIRGROUND.country.land.id) journey.ride(land, 1 + (Date.now() % 9973));
 else if (journey.canContinue) journey.resume();
 // The land behind the first title is the one you begin in, so that nobody waits for it twice.
 else journey.offer(newLuck());
@@ -61,6 +63,7 @@ const stage = new Stage(
 const shell = new Shell(root, stage, journey, pages, cover, settings, (isQuiet) => {
   if (sound.isMuted !== isQuiet) sound.toggle();
 });
+shell.tells = qa !== '1' || asked.has('story');
 words.judge = (result) => shell.judge(result);
 stage.onEvents = (events) => shell.watch(events);
 
@@ -72,27 +75,41 @@ root.append(pause);
 
 hands.onPress = () => {
   sound.unlock();
+  if (shell.pressed()) return;
   // Anywhere on the picture will do for what you most likely want.
   if (pages.open && !pages.open.name.includes('sheet')) pages.press(pages.find('.main') ?? undefined);
 };
 hands.onPad = (button) => {
   sound.unlock();
+  if (shell.pressed()) return;
   if (pages.open) pages.pad(button);
   else if (button === 9) shell.pause();
 };
 hands.onKey = (code) => {
-  if (code === 'KeyM') settings.mute();
+  if (code === 'KeyM') return settings.mute();
+  // The arrows are held down all the time: they end nothing.
+  if (!code.startsWith('Arrow') && !'WASD'.includes(code.at(-1)!) && shell.pressed()) return;
   if (code === 'KeyP' || code === 'Escape') shell.pause();
 };
 addEventListener('keydown', () => sound.unlock(), true);
 addEventListener('pointerdown', () => sound.unlock(), true);
 addEventListener('resize', () => stage.resize());
-addEventListener('pagehide', () => shell.leave());
-if (qa !== '1') addEventListener('blur', () => shell.goAway());
-addEventListener('focus', () => (shell.isAway = false));
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) shell.goAway();
+addEventListener('pagehide', () => {
+  shell.leave();
+  stage.remember();
 });
+settings.onPicture = (picture) => stage.ask(picture);
+addEventListener('gamepaddisconnected', () => {
+  if (document.body.classList.contains('pad')) wantsPause = true;
+});
+addEventListener('blur', () => (wantsPause = true));
+addEventListener('focus', () => (wantsPause = false));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) wantsPause = true;
+});
+
+/** Asked for while nothing could be paused, in the air for one: it is, as soon as it can be. */
+let wantsPause = false;
 
 if (qa !== null) installHook();
 if (qa === '1') {
@@ -102,14 +119,16 @@ if (qa === '1') {
   let last = performance.now();
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const dt = frameTime((now - last) / 1000);
     last = now;
+    if (wantsPause && shell.pause()) wantsPause = false;
     const intent = hands.read();
     if (!shell.isPaused && !shell.isBusy) stage.advance(dt, pages.open ? NO_INTENT : intent);
   };
-  stage.settle();
-  void cover.lift();
-  requestAnimationFrame(frame);
+  void stage.settle().then(() => {
+    void cover.lift();
+    requestAnimationFrame(frame);
+  });
 }
 shell.title();
 

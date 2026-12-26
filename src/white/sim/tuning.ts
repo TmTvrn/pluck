@@ -297,6 +297,8 @@ export const SCORE = {
     'drops-all': [200, 3],
     near: [50, 3],
     catch: [30, 1],
+    'thread-snap': [40, 0.8],
+    unravel: [20, 0.35],
   } as Partial<Record<EventType, readonly [number, number]>>,
   /** A catch at the last moment. */
   brave: [100, 3],
@@ -335,6 +337,8 @@ export const CHARM = {
   /** Seconds after the hollow is won: first the cheer, then the choice. */
   waits: 1,
   rises: 0.75,
+  /** Stay on the spring this long without choosing, and it throws you on all the same. */
+  patience: 6,
   reach: 56,
   sinks: 0.8,
   carousel: { r: 66, wide: 20, every: 0.3, hit: 1, more: 3 },

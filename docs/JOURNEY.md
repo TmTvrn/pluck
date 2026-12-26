@@ -11,6 +11,9 @@ PLUCK is growing from one land into a whole game: a journey of lands, each with 
 | 1 | The White World | The Still | Turning rings. Break a way in | Grooves: whirl, sling, ram | White porcelain, low gold sun |
 | 2 | The Shy Garden | The Bud | Rhythm. It opens and shuts | Being tossed and carried: flowers that throw you, streams of pollen wind | Pale jade glaze in morning mist, tall soft flowers |
 | 3 | The Loom | The Weaver, a shy giant spider from somewhere else | Tension. Tug its threads, unravel it | Threads: lean in, draw them back, let go | Dusk. Deep indigo lacquer, bright silk, lanterns |
+| 4 | The Wheelhouse | Lump, a heap of clay that would like to be a pot | Turning. It hides behind coils of clay on its own wheel: carve them, or spin it dizzy | Wheels: run round the rim until everybody flies | Buff clay, turquoise sky, brick kilns with fire in their mouths |
+| 5 | The Moon Pool | Gulp, who has drunk everything and is still thirsty | Falling. Moons circle it: knock them out of their round, into it | Whirlpools: fall in at the edge, come out twice as fast. Shots bend too | Night. Black wet rock, glowing water, one huge moon |
+| 6 | The Music Box | Old Hum, the oldest humming top there is, afraid of falling over. That is what all the colour was for | Leaning. Its blades stop everything, but not under its high side. In the end it lies there, and you run round it until it spins again | Chimes: roll over a whole row and its chord bowls everybody over | Daybreak. Rose lacquer, gold scrolls, a drum with pins as tall as towers |
 
 Later lands follow the same recipe. A land lasts 6 to 12 minutes the first time: shore, three hollows or more with an idea each, a quiet stretch, the bowl.
 
@@ -22,14 +25,40 @@ Later lands follow the same recipe. A land lasts 6 to 12 minutes the first time:
 - have one landmark that draws you on, squeeze before it reveals, and leave quiet between the big moments;
 - have a bot in its tests that wins it honestly, a random masher that never gets stuck, and a test of its new thing.
 
+## The Shy Garden, as it is built
+
+Being thrown and being carried. The state of both lives beside the world (`src/bud/sim/state.ts`), fresh with every game.
+
+- **Flowers that throw you** (`cups.ts`). Roll in, it gives under you for a blink, and you fly the way you push: onto a thief, into the next flower, over a hedge. Push back at once and you stay on the ground. In the air nothing touches you, you still steer, a ring shows where you will come down, and a dash is a dive. You land in a splash that bowls thieves over. `top.lift` is how high you are; while it is above 0 only the land moves you.
+- **Winds full of pollen** (`winds.ts`). They carry you, tired thieves, pellets, and your bolts if those go roughly their way: that is how you shoot round a corner. Pushing against one always wins at once.
+- **Thieves** (`thieves.ts`). The puffball is only tickled by bolts, and its sneeze blows everyone away: come down on it, or feed it something while it breathes in. The gardener is shut to everything: shove it into a flower, a bank or another thief, and it lies on its back. The kite hangs over your bolts: fire from inside its wind, or fly into it.
+- **Tumble Bells** is about flowers, **Whisper Round** about a wind round a hill, **Pinwheel Lawn** about both. Hedges can be jumped with a flower, and every place can also be reached on foot.
+- **The Bud**: flowers at the rim throw you over its shut petals onto its head, and it flies open with fright. From its first wound on, a wind goes round between the grooves and turns with every breath. From the second on it sighs: hold on, use a groove, or let it blow you into a flower.
+
+`node scripts/garden-shots.mjs` photographs all of it, and `test/bud/wanderer.ts` plays it.
+
 ## Charms
 
 Between hollows you choose. When a hollow is yours, two charms rise beside its spring: roll over one, and it is yours for the rest of the journey. A charm changes how you play, never only a number: two different players end up with two different tops. Which ones are offered comes from the luck of the journey.
 
 - The rule of each is one entry in `src/white/sim/charms.ts`. What a charm may answer or listen to is in `hooks.ts`, its numbers are in `CHARM` in `tuning.ts`. A new one also needs a toy in `src/white/view/charms/models.ts`.
 - They work in every land by themselves. A creature that wants to be frozen by the Snow Globe needs nothing: its time runs slower. A creature with its own thieves only has to put them in `world.foes`.
+- Every charm must do something to a creature too, not only to thieves. `test/white/charms.test.ts` holds each of them to it.
+- The spring waits until you have seen the two charms. Stay on it for 6 seconds and it throws you on all the same.
+- Medals ask for `SCORE.alone` of the usual points where there is only a creature. A land can say its own share with `medals`.
 - A land without hollows offers none: raise them yourself with `raiseGifts` when something is won.
 - Without charms the game plays exactly as it does without this system. Tests hold every pair together.
+
+## The Carousel
+
+`src/rink`, the endless ride. It is not on the way anywhere: its button comes to the title once a creature is free.
+Seven striped floors, six in a ring and the crown in the middle, each with the toy of one land: rings, flowers, the
+wheel, threads, whirlpools, chimes. Roll onto a floor and its thieves come up in waves; the spring throws you to the next
+one, where there are more of them. Two charms after each round, but only one blade grows back. The third fall ends the
+ride; every whole turn gives one fall back. What counts is the round you reached.
+
+It may borrow from every land and no land may borrow from it. Its numbers are in `src/rink/sim/tuning.ts`. A country
+without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `src/white/sim/country.ts`.
 
 ## Round the lands
 

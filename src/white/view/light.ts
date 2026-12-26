@@ -55,8 +55,8 @@ export class Light implements Part {
     scene.fog = new THREE.Fog(this.air[0]!, 2200, 4900);
     this.dome = skyDome(look, this.towardSun);
     scene.add(this.dome);
-    scene.environment = studio(renderer);
-    scene.environmentIntensity = 0.49;
+    scene.environment = studio(renderer, look.windows);
+    scene.environmentIntensity = 0.49 * (look.shine ?? 1);
   }
 
   /** Lets adaptive quality trade shadow map resolution on slow machines. */
@@ -103,7 +103,7 @@ export class Light implements Part {
             Math.hypot(lens.position.x - focus.x, lens.position.y, lens.position.z - focus.y) - 150,
           );
     this.sky.groundColor.copy(this.bounce[0]!).lerp(this.bounce[1]!, share * 0.55);
-    this.scene.environmentIntensity = 0.49 + share * 0.06;
+    this.scene.environmentIntensity = (0.49 + share * 0.06) * (this.look.shine ?? 1);
   }
 
   /** Strips shadow casting from glowing pieces and tiny decorative sub-parts to keep draw calls within budget. */
@@ -186,13 +186,18 @@ void main() {
   return dome;
 }
 
-/** What shines in the glaze: a bright warm sun window, a pearly overhead ribbon, and cool lilac walls. */
-export function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
+/** What shines in the glaze: a bright warm sun window, a pearly overhead ribbon, and cool lilac walls. All of it takes on
+ * `tone` if there is one: by night no window is warm. */
+export function studio(renderer: THREE.WebGLRenderer, tone?: string): THREE.Texture {
   const room = new THREE.Scene();
-  room.background = new THREE.Color('#a8a5c2');
+  const through = (color: string): THREE.Color => {
+    const light = new THREE.Color(color);
+    return tone ? new THREE.Color(tone).multiplyScalar((light.r + light.g + light.b) / 3) : light;
+  };
+  room.background = through('#a8a5c2');
   const panel = (w: number, h: number, at: [number, number, number], color: string, bright: number): void => {
     const material = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(color).multiplyScalar(bright),
+      color: through(color).multiplyScalar(bright),
       side: THREE.DoubleSide,
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);

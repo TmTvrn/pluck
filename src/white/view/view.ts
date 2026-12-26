@@ -7,8 +7,10 @@ import { Drift } from './drift.ts';
 import { Drops } from './drops.ts';
 import { Coins } from './coins.ts';
 import { Effects } from './effects.ts';
+import { Fountain } from './fountain.ts';
 import { Ground, PaintTexture } from './ground.ts';
 import { Hero } from './hero.ts';
+import type { AdaptiveQuality } from './lens/index.ts';
 import { FinalLens } from './lens/index.ts';
 import { Light } from './light.ts';
 import { TIME } from './materials.ts';
@@ -18,7 +20,32 @@ import type { Frame, Part } from './part.ts';
 import { Springs } from './springs.ts';
 import { Shots } from './shots.ts';
 import { Streams } from './streams.ts';
+import { Thrift } from './thrift.ts';
 import { Warnings } from './warnings.ts';
+
+/** Making shaders may take this long at most, in milliseconds. Then the rest is made as it is needed. */
+const PATIENCE = 6000;
+const kept = new WeakSet<object>();
+
+/** One for each canvas, for as long as the page lives: it remembers its shaders from land to land. */
+const renderers = new WeakMap<HTMLCanvasElement, THREE.WebGLRenderer>();
+function rendererFor(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
+  const old = renderers.get(canvas);
+  if (old) return old;
+  // Smooth edges come from the film in lens.ts, the canvas needs none of its own.
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: 'high-performance',
+  });
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
+  // Asking the driver about every shader makes it wait for each. Only while we build the game is that worth it.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
+  renderer.shadowMap.enabled = true;
+  renderers.set(canvas, renderer);
+  return renderer;
+}
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -26,21 +53,26 @@ export class View {
   readonly rig = new CameraRig();
   private readonly parts: Part[];
   private readonly lens: FinalLens;
+  private readonly thrift: Thrift;
   private time = 0;
+  /** 0 to 1 while you meet the creature for the first time. */
+  greets?: number | undefined;
 
-  constructor(canvas: HTMLCanvasElement, world: World, scenery: Scenery = WHITE_SCENERY) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1;
-    this.renderer.shadowMap.enabled = true;
-    this.lens = new FinalLens(this.renderer);
+  constructor(
+    canvas: HTMLCanvasElement,
+    world: World,
+    scenery: Scenery = WHITE_SCENERY,
+    quality?: AdaptiveQuality,
+  ) {
+    this.renderer = rendererFor(canvas);
+    this.lens = new FinalLens(this.renderer, quality);
     const { scene } = this;
     const paint = new PaintTexture(world);
     this.parts = [
       new Light(scene, this.renderer, scenery.look),
       paint,
       new Ground(scene, paint, scenery.look),
-      new Drift(scene, paint),
+      new Drift(scene, paint, scenery.look.floats),
       new Drops(scene),
       new Springs(scene),
       new Gifts(scene),
@@ -52,7 +84,9 @@ export class View {
       new Streams(scene),
       new Effects(scene),
       new Coins(scene),
+      new Fountain(scene),
     ];
+    this.thrift = new Thrift(scene);
     this.resize();
   }
 
@@ -61,13 +95,20 @@ export class View {
     this.time += dt;
     TIME.value = this.time;
     this.rig.update(world, events, dt, this.time, calm);
-    const { focus, lens } = this.rig;
+    const { sees: focus, lens } = this.rig;
     const frame: Frame = { world, events, dt, time: this.time, focus, lens, calm };
+    if (this.greets !== undefined) frame.greets = this.greets;
     for (const part of this.parts) part.update(frame);
+  }
+
+  /** One more part, drawn after all the others. */
+  add(part: Part): void {
+    this.parts.push(part);
   }
 
   /** Gives back everything it has put on the graphics card. */
   dispose(): void {
+    this.thrift.dispose();
     this.scene.traverse((it) => {
       if (!(it instanceof THREE.Mesh || it instanceof THREE.Points || it instanceof THREE.Line)) return;
       it.geometry.dispose();
@@ -78,11 +119,33 @@ export class View {
       if (it instanceof THREE.InstancedMesh) it.dispose();
     });
     this.scene.environment?.dispose();
-    this.renderer.dispose();
+    this.lens.dispose();
+  }
+
+  /** Has the card make every shader of this land now, also for what is still hidden or not yet there, so that nothing
+   * stutters the first time a thief, a shot or an attack shows itself. */
+  async warm(): Promise<void> {
+    const { renderer, scene, lens, rig } = this;
+    const stage = new THREE.Group();
+    for (const part of this.parts) for (const it of part.rehearse?.() ?? []) stage.add(it);
+    scene.add(stage);
+    lens.aim();
+    const made = renderer.compileAsync(scene, rig.lens).catch(() => {});
+    renderer.setRenderTarget(null);
+    scene.remove(stage);
+    await Promise.race([made, new Promise((done) => setTimeout(done, PATIENCE))]);
+    // Keep them for the next land: most are the same everywhere.
+    for (const program of renderer.info.programs ?? []) {
+      if (kept.has(program)) continue;
+      kept.add(program);
+      program.usedTimes++;
+    }
   }
 
   draw(): void {
+    this.thrift.before(this.rig.lens);
     this.lens.draw(this.scene, this.rig.lens);
+    this.thrift.after();
   }
 
   resize(): void {

@@ -43,8 +43,14 @@ export interface Saved {
   /** The creatures one after the other, and the whole journey from end to end. */
   creatures?: Best;
   journey?: Best;
+  /** The Carousel: your most points, and how many rounds. */
+  rink?: Best & { round: number };
   /** Every charm you have ever carried. */
   found: string[];
+  /** The creatures you have met, by their land: each shows itself once. */
+  met: string[];
+  /** You have seen how it all began. */
+  opened: boolean;
 }
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -78,7 +84,15 @@ export function anyStore(): Store {
   };
 }
 
-export const nothing = (): Saved => ({ version: VERSION, reached: [], freed: [], bests: {}, found: [] });
+export const nothing = (): Saved => ({
+  version: VERSION,
+  reached: [],
+  freed: [],
+  bests: {},
+  found: [],
+  met: [],
+  opened: false,
+});
 
 type Loose = Record<string, unknown>;
 const isThing = (it: unknown): it is Loose => typeof it === 'object' && it !== null && !Array.isArray(it);
@@ -139,6 +153,7 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
       if (plain || restless) bests[land] = { ...(plain && { plain }), ...(restless && { restless }) };
     }
   const ongoing = trip(it.trip, lands, charms);
+  const rink = isThing(it.rink) && best(it.rink);
   const [creatures, journey] = [best(it.creatures), best(it.journey)];
   return {
     version: VERSION,
@@ -146,9 +161,13 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
     freed: names(it.freed, lands),
     bests,
     found: names(it.found, charms),
+    // Whoever is free has been met, also in a save from before there were meetings.
+    met: names([...names(it.met, lands), ...names(it.freed, lands)], lands),
+    opened: it.opened === true,
     ...(ongoing && { trip: ongoing }),
     ...(creatures && { creatures }),
     ...(journey && { journey }),
+    ...(rink && { rink: { ...rink, round: Math.floor(amount((it.rink as Loose).round)) } }),
   };
 }
 
@@ -175,8 +194,9 @@ export class Book {
 
   /** Its creature is free. Says what was your best before, if there was one. */
   free(land: string, kind: Kind, { points, time }: Best): Best | undefined {
-    const { freed, bests } = this.saved;
+    const { freed, met, bests } = this.saved;
     if (!freed.includes(land)) freed.push(land);
+    if (!met.includes(land)) met.push(land);
     const theirs = (bests[land] ??= {});
     const before = theirs[kind];
     theirs[kind] = better(before, { points, time });
@@ -187,6 +207,17 @@ export class Book {
   finish(what: 'creatures' | 'journey', result: Best): Best | undefined {
     const before = this.saved[what];
     this.saved[what] = better(before, result);
+    return before;
+  }
+
+  /** A ride on the Carousel is over. Most rounds and most points, even from two rides. */
+  ride({ points, time }: Best, round: number): Best | undefined {
+    const before = this.saved.rink;
+    this.saved.rink = {
+      points: Math.max(points, before?.points ?? 0),
+      time: Math.max(time, before?.time ?? 0),
+      round: Math.max(round, before?.round ?? 0),
+    };
     return before;
   }
 
@@ -226,5 +257,6 @@ function fromBefore(store: Store, lands: readonly string[]): Saved {
     if (!saved.reached.includes(land)) saved.reached.push(land);
     if (!saved.freed.includes(land)) saved.freed.push(land);
   });
+  saved.met = [...saved.freed];
   return saved;
 }

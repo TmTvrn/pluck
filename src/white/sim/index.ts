@@ -5,7 +5,16 @@ export type { Memento, Setup } from './game.ts';
 export { charmOf, charms, paceOf } from './hooks.ts';
 export type { Charm } from './hooks.ts';
 export { draw, raiseGifts } from './gifts.ts';
-export { allTrails, medalShare, rankFor, tally, timesFor, updateScore, worth } from './score.ts';
+export {
+  allTrails,
+  medalShare,
+  rankFor,
+  rankForRound,
+  tally,
+  timesFor,
+  updateScore,
+  worth,
+} from './score.ts';
 export type { Tally } from './score.ts';
 export { hasClearLine, ringsWanted } from './rings.ts';
 export * from './tuning.ts';
@@ -14,8 +23,21 @@ export type { Born, Country, Creature, Kind } from './country.ts';
 export { WHITE } from './white.ts';
 // The steps by themselves, for the lands that come after this one.
 export { updateFight } from './fight.ts';
-export { become, charge, daze, hitFoe, pullTo, reel, roll, slow, updateFoes, warn } from './foes.ts';
-export { hasTurn, hollowOf } from './hollows.ts';
+export {
+  become,
+  charge,
+  daze,
+  hitFoe,
+  isRooted,
+  pullTo,
+  reel,
+  roll,
+  slow,
+  updateFoes,
+  warn,
+} from './foes.ts';
+export { hasTurn, hollowOf, takeTurn } from './hollows.ts';
+export { makeFoe } from './thieves.ts';
 export { hurtTop } from './hurt.ts';
 export { paintAt, splash, spread, updatePaint } from './paint.ts';
 export { addToChain, chance, fire, tell } from './shared.ts';
