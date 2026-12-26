@@ -21,7 +21,9 @@ const CELL = 32;
 /** Colour climbs this far up the banks. */
 const BANK = 420;
 /** Seconds for the last wave of colour to cross the land. */
-const FLOOD = 5;
+export const FLOOD = 5;
+/** How far that wave has come. It starts slowly, so that you can see it coming, and then nothing holds it. */
+export const reachOf = (since: number): number => (since / FLOOD) ** 1.8 * (BOUNDS.y1 + BANK);
 
 /** 1 for squares you can stand on, which are the ones that count, and how many there are. */
 const floorHere = perLand(() => {
@@ -100,7 +102,7 @@ export function splash(world: World, x: number, y: number, r: number, tint?: num
 export function updatePaint(world: World, dt: number): void {
   const { top, boss, foes, paint } = world;
   if (boss.mood === 'freed') {
-    const reach = (boss.since / FLOOD) * (BOUNDS.y1 + BANK);
+    const reach = reachOf(boss.since);
     if (boss.since < FLOOD) spread(world, boss.x, boss.y, reach + BANK, 1.6 * dt * (1 + reach / 500));
     return;
   }

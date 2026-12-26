@@ -1,5 +1,5 @@
-// It is free. Time nearly stops on the last blow; then the camera goes once all the way round it, while the colour runs out
-// over the land to the end of what you can see, and comes to rest where the two of you can be seen together.
+// It is free. Time nearly stops on the last blow; then the camera flies off before the wave of colour, until
+// the wave overtakes it, sees the whole of the land in bloom, and comes to rest where the two of you can be seen together.
 import type { Intent } from '../../white/model/index.ts';
 import { NO_INTENT } from '../../white/model/index.ts';
 import type { Game } from '../../white/sim/index.ts';
@@ -8,15 +8,16 @@ import { along, during } from './theatre.ts';
 import type { Wave } from './wave.ts';
 
 export const FREES = 8.2;
-const ROUND = Math.PI * 2;
 
 const PATH: readonly Mark[] = [
   [0, 0.12, 900, 330, 0, 90, 0],
-  [1.5, 0.5, 700, 210, 0, 110, 0],
-  [3.4, Math.PI - 0.12, 1050, 640, 0, 60, 420],
-  [4.9, Math.PI + 0.2, 1150, 980, 0, 40, 900],
-  [6.9, ROUND - 0.1, 900, 330, 0, 110, 60],
-  [FREES, ROUND, 860, 290, 0, 115, 60],
+  [1.3, 0.42, 740, 230, 0, 115, 0],
+  [2.2, 0.16, 1500, 330, 0, 90, 380],
+  [3.1, 0, 2350, 520, 0, 40, 1000],
+  [3.9, -0.1, 2500, 900, 0, 0, 1000],
+  [5.3, -0.45, 1650, 640, 0, 60, 300],
+  [6.9, -0.12, 960, 330, 0, 150, 60],
+  [FREES, 0, 900, 280, 0, 165, 60],
 ];
 /** For those who like it calm: up, and down again, and never round. */
 const CALM: readonly Mark[] = [
@@ -59,6 +60,7 @@ export function freeing({ world }: Game, wave: Wave): Scene {
     // The thieves it meets are swept up, and that is the last of them.
     pose() {
       const { boss, foes } = world;
+      world.shots.length = 0;
       const swept = foes.filter((foe) => wave.takes(foe, boss.since));
       for (const foe of swept) wave.blow(foe);
       if (swept.length) world.foes = foes.filter((foe) => !swept.includes(foe));

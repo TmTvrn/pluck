@@ -42,7 +42,7 @@ export { hurtTop } from './hurt.ts';
 export { DUEL, RIVALS, challenge, duelOf, settle, updateDuel } from './duel.ts';
 export type { Duel, Rival, Second } from './duel.ts';
 export { DOLL, doll, dollLife, dollOf } from './doll.ts';
-export { paintAt, splash, spread, updatePaint } from './paint.ts';
+export { FLOOD, paintAt, reachOf, splash, spread, updatePaint } from './paint.ts';
 export { addToChain, chance, fire, tell } from './shared.ts';
 export { updateShots } from './shots.ts';
 export { drill, makeTop, ramDamage, rebound, updateTop } from './top.ts';

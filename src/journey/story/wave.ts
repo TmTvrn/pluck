@@ -4,12 +4,10 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
 import type { Foe } from '../../white/model/index.ts';
 import { BOUNDS, TINTS, heightAt } from '../../white/model/index.ts';
+import { FLOOD, reachOf } from '../../white/sim/index.ts';
 import type { Frame, Part } from '../../white/view/index.ts';
 import { INK, TINT_COLORS, awake } from '../../white/view/index.ts';
 
-/** The same pace as the paint: seconds for all of the land, and how far past its end. */
-const FLOOD = 5;
-const PAST = 420;
 const ROUND = 260;
 const BEADS = 150;
 const BLOWN = 24;
@@ -33,9 +31,6 @@ const OUTLINE: readonly (readonly [number, number, string])[] = [
   [84, -6, '#fff1c9'],
 ];
 const ACROSS = OUTLINE.length;
-
-/** How far it has come, when the creature has been free for so long. */
-export const reachOf = (since: number): number => (since / FLOOD) * (BOUNDS.y1 + PAST);
 
 interface Blown {
   since: number;
@@ -70,7 +65,7 @@ export class Wave implements Part {
     for (let i = 0; i < ROUND; i++)
       for (let k = 0; k < ACROSS - 1; k++) {
         const a = i * ACROSS + k;
-        index.push(a, a + 1, a + ACROSS, a + 1, a + ACROSS + 1, a + ACROSS);
+        index.push(a, a + ACROSS, a + 1, a + 1, a + ACROSS, a + ACROSS + 1);
       }
     for (const name of ['position', 'normal'])
       geometry.setAttribute(

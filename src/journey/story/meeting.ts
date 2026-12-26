@@ -40,9 +40,9 @@ const says = (tells: GameEvent[], type: GameEvent['type'], more: Partial<GameEve
 const GREETINGS: Record<string, Greeting> = {
   // It opens one eye, shuts it again, and opens it wide. The eye itself knows how: see Still.
   white: {
-    far: 860,
-    high: 300,
-    at: 105,
+    far: 1050,
+    high: 330,
+    at: 130,
     pose(_creature, moment, tells) {
       if (passes(moment, 0.5)) says(tells, 'puff');
       if (passes(moment, 1.25)) says(tells, 'chime', { n: 3, size: 0.4 });
@@ -51,9 +51,9 @@ const GREETINGS: Record<string, Greeting> = {
   },
   // It peeps out between its petals, and is gone.
   garden: {
-    far: 700,
-    high: 330,
-    at: 90,
+    far: 640,
+    high: 300,
+    at: 62,
     pose(creature, moment, tells) {
       const { flower } = creature as Bud;
       const { t, world } = moment;
@@ -70,9 +70,9 @@ const GREETINGS: Record<string, Greeting> = {
   },
   // Company, and nothing nice on! Two of its eight slippers go up before its face.
   loom: {
-    far: 900,
-    high: 330,
-    at: 115,
+    far: 840,
+    high: 280,
+    at: 95,
     pose(creature, moment, tells) {
       const weaver = creature as Weaver;
       const { t, world } = moment;
@@ -88,9 +88,9 @@ const GREETINGS: Record<string, Greeting> = {
   },
   // It shakes the clay off like a wet dog.
   wheel: {
-    far: 760,
-    high: 300,
-    at: 110,
+    far: 740,
+    high: 270,
+    at: 92,
     pose(creature, moment, tells) {
       const { t, world } = moment;
       const shakes = t > 0.75 && t < 1.55;
@@ -111,9 +111,9 @@ const GREETINGS: Record<string, Greeting> = {
   },
   // Too much moon. It hiccups, and is as surprised as you are.
   pool: {
-    far: 780,
-    high: 290,
-    at: 85,
+    far: 660,
+    high: 250,
+    at: 58,
     pose(creature, moment, tells) {
       const { t, world } = moment;
       let isHic = false;
@@ -133,9 +133,9 @@ const GREETINGS: Record<string, Greeting> = {
   },
   // Visitors: first the left half of the moustache, then the right.
   box: {
-    far: 800,
-    high: 320,
-    at: 120,
+    far: 680,
+    high: 270,
+    at: 92,
     pose(creature, moment, tells) {
       const { t, world } = moment;
       for (const [at, n] of [

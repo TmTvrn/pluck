@@ -433,6 +433,7 @@ export class Shell {
   /** The name of the land, large, while you fly over it. */
   greet(): void {
     const { name } = landOf(this.journey.land);
+    this.arrival.classList.remove('meets');
     this.arrival.innerHTML = `<i>${this.where()}</i><b>${name}</b>`;
   }
 
@@ -772,6 +773,7 @@ export class Shell {
     } else if (!theatre.scene && isMeeting(game.world) && journey.meets()) {
       const { creature, name } = landOf(journey.land);
       arrival.innerHTML = `<i>${name}</i><b>${creature}</b>`;
+      arrival.classList.add('meets');
       this.isNaming = true;
       stage.release();
       theatre.play(meeting(game, () => (this.isNaming = false)));

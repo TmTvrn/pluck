@@ -338,6 +338,10 @@ body[data-page~='sheet'] .place {
   border-radius: 24px;
   font-size: clamp(20px, 2.4vw, 32px);
 }
+.games button:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
 .choose .tiles button:disabled {
   color: #c9b7d3;
   background: #f3e9ea;
@@ -464,6 +468,10 @@ body[data-page~='sheet'] .place {
   inset: 15% 0 auto;
   text-align: center;
   pointer-events: none;
+}
+/* A creature's name leaves its face alone. */
+#ui > .arrival.meets {
+  inset: auto 0 7%;
 }
 .arrival i,
 .arrival b {
@@ -596,8 +604,8 @@ body.pad .page .legend {
 
 /* At home there is nothing to learn, nothing to count and nothing to warn of. In a scene there is only the picture. */
 body.home #ui > :is(.hints, .place, .drop, .danger, .points, .tag, .banner),
-body[data-scene='meeting'] #ui > :is(.hints, .touch-pad, .place, .danger, .tag),
-body[data-scene='freeing'] #ui > :is(.hints, .touch-pad, .place, .danger, .tag),
+body[data-scene='meeting'] #ui > :not(.arrival, .page),
+body[data-scene='freeing'] #ui > :not(.arrival, .ending, .page),
 body[data-scene='opening'] #ui > *,
 body[data-scene='dance'] #ui > :not(.credits),
 body[data-scene='through'] #ui > * {
