@@ -139,9 +139,16 @@ export const WEAVER = {
   /** What a hit is worth then, and what one is worth through a hole in the coat. */
   soft: { bolt: 1, thrown: 3, ram: 1.6 },
   shut: { bolt: 0.34, thrown: 1.5, ram: 1 },
-  /** An unloaded arrow, or a dash, through a hole in the coat. A loaded one does as much as it is fast. */
-  poke: 5,
-  pokeAt: 700,
+  /** An arrow from a thread, not fully wound, through a hole in the coat: this much at the deepest draw. A dash of your
+   *  own only bounces off its belly. */
+  poke: 8,
+  /** Drawn this far, an arrow stops it in the middle of winding up, and down slides the coat. */
+  stops: 0.45,
+  /** Bolts from further out than this are too tired for wool, and hardly felt under it. */
+  boltReach: 430,
+  tired: 0.35,
+  /** While a round is being knitted it shoves you clear of it, this fast. */
+  shoves: 880,
   /** The pins its threads are tied to stand on this circle. */
   pins: 640,
   many: 8,

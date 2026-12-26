@@ -11,6 +11,7 @@ import type { Boss, BossAct, Intent, Shot, World } from '../../white/model/index
 import type { Creature } from '../../white/sim/index.ts';
 import {
   BOSS,
+  FIGHT,
   MOVE,
   RAM,
   addToChain,
@@ -24,7 +25,7 @@ import {
   tell,
 } from '../../white/sim/index.ts';
 import type { Thread } from './threads.ts';
-import { snap, spin } from './threads.ts';
+import { silkOf, snap, spin } from './threads.ts';
 import type { WeaverAct } from './tuning.ts';
 import { WEAVER } from './tuning.ts';
 
@@ -324,6 +325,14 @@ export class Weaver implements Creature {
     if (top.down >= 0) return;
     for (const coat of [...this.coats].reverse()) {
       const away = Math.hypot(top.x, top.y) || 1;
+      if (coat.grown < 1 && top.ram <= 0 && away < coat.r + WEAVER.half + MOVE.r) {
+        // It wants the room for itself: nobody is left inside.
+        const [nx, ny] = [top.x / away, top.y / away];
+        const lacks = WEAVER.shoves - (top.vx * nx + top.vy * ny);
+        if (lacks > 0) [top.vx, top.vy] = [top.vx + nx * lacks, top.vy + ny * lacks];
+        [top.dashing, top.safe] = [0, Math.max(top.safe, 0.5)];
+        continue;
+      }
       const edge = coat.r * coat.grown + WEAVER.half + MOVE.r;
       if (away > edge || away < coat.r - WEAVER.half) continue;
       const angle = Math.atan2(top.y, top.x);
@@ -344,7 +353,8 @@ export class Weaver implements Creature {
       top.vx += nx * speedIn * 1.45;
       top.vy += ny * speedIn * 1.45;
       if (speedIn > 260) {
-        if (top.dashing > 0) this.loosen(coat, WEAVER.thrown * 0.5, true);
+        const { arrow } = silkOf(world);
+        if (arrow > 0) this.loosen(coat, WEAVER.thrown * arrow, true);
         tell(world, 'wall', top.x, top.y, { size: Math.min(0.6, speedIn / 1400) });
       }
       return;
@@ -368,10 +378,19 @@ export class Weaver implements Creature {
       if (top.dashing > 0) this.hit(3, 'ram');
       [top.vx, top.vy] = [(top.x / away) * 620, (top.y / away) * 620];
       top.dashing = 0;
-    } else if (isInward && (top.dashing > 0 || Math.hypot(top.vx, top.vy) > WEAVER.pokeAt)) {
+    } else if (isInward && silkOf(world).arrow > 0) {
       // In through the hole you made: an arrow to its belly, and out again.
-      rebound(world, WEAVER.poke);
-      this.hit(WEAVER.poke, 'ram');
+      const { arrow } = silkOf(world);
+      const damage = Math.max(2, Math.round(WEAVER.poke * arrow));
+      rebound(world, damage);
+      this.hit(damage, 'ram', arrow >= WEAVER.stops);
+    } else if (top.dashing > 0) {
+      // Only your own legs behind it: all plush, and out you go.
+      [top.vx, top.vy] = [(top.x / away) * 760, (top.y / away) * 760];
+      top.dashing = 0;
+      top.safe = Math.max(top.safe, 0.3);
+      this.giggle = 1;
+      tell(world, 'wall', top.x, top.y, { size: 0.5 });
     } else hurtTop(world, 0, 0);
   }
 
@@ -394,6 +413,7 @@ export class Weaver implements Creature {
       }
       if (away > 420) continue;
       const angle = Math.atan2(shot.y, shot.x);
+      const isTired = !isThrown && shot.age * FIGHT.boltSpeed > WEAVER.boltReach;
       const isInward = shot.x * shot.vx + shot.y * shot.vy < 0;
       const coat = isInward
         ? [...this.coats]
@@ -403,13 +423,13 @@ export class Weaver implements Creature {
       if (coat) {
         spent.add(shot);
         const { idle } = coat;
-        this.loosen(coat, isThrown ? WEAVER.thrown : WEAVER.bolt, isThrown);
+        if (!isTired) this.loosen(coat, isThrown ? WEAVER.thrown : WEAVER.bolt, isThrown);
         // Pecking at it does not keep it from knitting.
         if (!isThrown) coat.idle = idle;
         if (!isThrown) tell(world, 'foe-block', shot.x, shot.y, { angle });
       } else if (away < boss.r + shot.r + 14) {
         spent.add(shot);
-        this.hit(isThrown ? 3 : 1, shot.kind);
+        this.hit(isThrown ? 3 : isTired ? WEAVER.tired : 1, shot.kind);
       }
       // It can be over with any of them.
       if ((boss.mood as string) === 'freed') return;
@@ -417,14 +437,14 @@ export class Weaver implements Creature {
     if (spent.size) world.shots = world.shots.filter((shot) => !spent.has(shot));
   }
 
-  private hit(damage: number, by: 'bolt' | 'thrown' | 'ram'): void {
+  private hit(damage: number, by: 'bolt' | 'thrown' | 'ram', isStrong = by !== 'bolt'): void {
     const { world } = this;
     const { boss } = world;
     if (boss.mood === 'asleep' || boss.mood === 'drinking' || boss.mood === 'freed') return;
     // While it still sees stars from the last time, nothing counts.
     if (boss.mood === 'reeling' && this.bare <= 0) return;
     // Its own shot, or you, down its throat while it winds up.
-    const isCounter = boss.mood === 'warning' && by !== 'bolt';
+    const isCounter = boss.mood === 'warning' && isStrong;
     const isSoft = this.bare > 0 || isCounter;
     const felt = damage * (isSoft ? WEAVER.soft : WEAVER.shut)[by];
     boss.life -= felt;

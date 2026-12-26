@@ -89,6 +89,7 @@ export class Bot {
   private shake = 0;
   private detour: Vec = { x: 0, y: 0 };
   private detourFor = 0;
+  private into = 0;
 
   constructor(skill = 1, seed = 1) {
     this.skill = skill;
@@ -192,7 +193,14 @@ export class Bot {
     }
     if (boss.mood === 'warning' && boss.act === 'blast' && boss.since > 0.5 + late) {
       const across = top.y * Math.cos(boss.gaze) - top.x * Math.sin(boss.gaze);
-      if (Math.abs(across) < 110 && !weaver.tail?.held) {
+      // It takes aim through the hole you made. Wound up on its own loose end? Then down its throat.
+      const held = weaver.tail?.held;
+      if (this.skill > 0.8 && held && !held.isLoose && boss.since < 1.1) {
+        if (held.load < 1) return undefined;
+        const far = Math.hypot(top.x, top.y) || 1;
+        return { x: -top.x / far, y: -top.y / far, dash: true };
+      }
+      if (Math.abs(across) < 110) {
         const side = across > 0 ? 1 : -1;
         return { x: -Math.sin(boss.gaze) * side, y: Math.cos(boss.gaze) * side, dash: boss.isLocked };
       }
@@ -423,7 +431,9 @@ export class Bot {
     const tailAt = Math.atan2(tail.b.y, tail.b.x);
     const off = shortestTurn(at, tailAt);
     const want = clamp((490 - away) / 110, -1, 1);
-    return this.note('toTail', { ...intent, ...round(Math.sign(off) || 1, want), shoot: true });
+    // Close to it, make up your mind: straight on through, not to and fro.
+    if (Math.abs(off) > 0.16 || !this.into) this.into = Math.sign(off) || 1;
+    return this.note('toTail', { ...intent, ...round(this.into, want), shoot: true });
   }
 }
 
