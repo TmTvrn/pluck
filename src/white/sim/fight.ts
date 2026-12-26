@@ -2,6 +2,7 @@
 import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Intent, World } from '../model/index.ts';
+import { HERE } from './country.ts';
 import { addToChain, fire, isTheirs, tell } from './shared.ts';
 import { BOSS, FIGHT, MOVE } from './tuning.ts';
 
@@ -71,9 +72,10 @@ function aim(world: World, intent: Intent, dt: number): void {
   top.aim += clamp(shortestTurn(top.aim, best), -16 * dt, 16 * dt);
 }
 
-function* targets({ boss, foes, shots, top }: World): Generator<Vec> {
+function* targets(world: World): Generator<Vec> {
+  const { boss, foes, shots, top } = world;
   if (boss.mood !== 'freed' && boss.mood !== 'asleep') yield boss;
-  for (const foe of foes) yield foe;
+  for (const foe of foes) if (HERE.kinds?.[foe.kind]?.canAim?.(world, foe) !== false) yield foe;
   for (const shot of shots)
     if ((shot.kind === 'comet' || shot.kind === 'mote') && Math.hypot(shot.x - top.x, shot.y - top.y) < 480)
       yield shot;

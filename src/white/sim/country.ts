@@ -25,6 +25,10 @@ export interface Kind {
   update(world: World, foe: Foe, dt: number): void;
   /** One of your shots meets it. True: that was all, the shot is spent. False: it flies on. Undefined: a plain hit. */
   struck?(world: World, foe: Foe, shot: Shot, damage: number): boolean | undefined;
+  /** Whether your bolts may find it by themselves now. Without this they always may. */
+  canAim?(world: World, foe: Foe): boolean;
+  /** You and it meet, on the ground or in the air. True: it has been dealt with. */
+  touched?(world: World, foe: Foe): boolean;
 }
 
 /** What lives at 0, 0. world.boss is its body, so that camera, sound, aim and warnings understand it. */

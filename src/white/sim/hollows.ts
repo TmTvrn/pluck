@@ -107,7 +107,7 @@ export function clearHollow(world: World, burst: Foe): void {
 /** The spring in the middle of a hollow that is yours: roll onto it and off you go. */
 export function updateSprings(world: World): void {
   const { top } = world;
-  if (top.down >= 0 || world.phase !== 'play') return;
+  if (top.down >= 0 || top.lift > 0 || world.phase !== 'play') return;
   HOLLOWS.forEach(({ x, y, to }, i) => {
     const at = world.clearedAt[i]!;
     if (at < 0 || world.time - at < HOLLOW.rises || Math.hypot(top.x - x, top.y - y) > HOLLOW.pad) return;

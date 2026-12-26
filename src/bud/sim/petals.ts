@@ -127,13 +127,13 @@ function slam(world: World, layer: Layer): void {
   const { top, boss } = world;
   if (boss.mood === 'freed') return;
   tell(world, 'wall', 0, 0, { size: 1 });
-  if (petalOver(layer, top.x, top.y, MOVE.r * 0.5) >= 0) hurtTop(world, 0, 0);
+  if (!top.lift && petalOver(layer, top.x, top.y, MOVE.r * 0.5) >= 0) hurtTop(world, 0, 0);
 }
 
 /** A petal that folds under you flips you outward. It never hurts. */
 function fling(world: World, layer: Layer): void {
   const { top } = world;
-  if (top.down >= 0 || petalOver(layer, top.x, top.y, MOVE.r) < 0) return;
+  if (top.down >= 0 || top.lift || petalOver(layer, top.x, top.y, MOVE.r) < 0) return;
   const away = Math.hypot(top.x, top.y) || 1;
   const fast = Math.max(860, (top.vx * top.x + top.vy * top.y) / away);
   [top.vx, top.vy] = [(top.x / away) * fast, (top.y / away) * fast];
@@ -143,7 +143,7 @@ function fling(world: World, layer: Layer): void {
 /** You against the petals: bounced off the outside of a wall, always let out from the inside, and through an open one with a dash. */
 export function touchPetals(world: World, layers: readonly Layer[], dt: number): void {
   const { top } = world;
-  if (top.down >= 0) return;
+  if (top.down >= 0 || top.lift) return;
   const away = Math.hypot(top.x, top.y) || 1;
   const [nx, ny] = [top.x / away, top.y / away];
   for (const layer of layers) {
