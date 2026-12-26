@@ -37,7 +37,7 @@ export function arriving(
       const x = x0 + ((i % paint.columns) + 0.5) * paint.cell;
       const y = y0 + (Math.floor(i / paint.columns) + 0.5) * paint.cell;
       const k = which.indexOf(sliceOf(x, y));
-      if (k < 0) continue;
+      if (k < 0 || Math.hypot(x, y) < 150) continue;
       const seat = SEATS[which[k]!]!;
       const reach = Math.max(0, t - k * NEXT - DOWN) * 900;
       paint.amount[i] = Math.hypot(x - seat.x, y - seat.y) < reach ? full[i]! : 0;

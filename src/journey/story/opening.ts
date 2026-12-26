@@ -182,7 +182,7 @@ export function opening(
           const gone = slice < 0 ? rest : goes(slice);
           // Drawn in from outside. What is left at the end is a small round about the top.
           const edge = 1250 - gone * 1300 + ragged;
-          let amount = far < edge && (far > 232 || gone < 0.02) ? 1 : 0;
+          let amount = far < edge ? 1 : 0;
           const near = Math.hypot(px, py - 120);
           amount = Math.max(
             amount,

@@ -99,7 +99,8 @@ export const homeCountry = (guests: Guests): Country => ({
   update: (world, intent, dt) => updateHome(world, homeOf(world), intent, dt),
 });
 
-/** Every freed creature brings the colour of its slice. The beach in the south has none of its own. */
+/** Every freed creature brings the colour of its slice. The beach in the south has none of its own. In the middle there is
+ * always the little that you have with you, and with all six of them there is no white left anywhere. */
 export function paintFor(world: World, freed: readonly string[], strength = 1): void {
   const { paint } = world;
   const { x0, y0 } = HOME_LAND.bounds;
@@ -109,7 +110,9 @@ export function paintFor(world: World, freed: readonly string[], strength = 1): 
     const y = y0 + (Math.floor(i / paint.columns) + 0.5) * paint.cell;
     const slice = sliceOf(x, y);
     const isAwake = slice >= 0 ? freed.includes(SEATS[slice]!.land) : freed.length > 2;
-    paint.amount[i] = isAwake && Math.hypot(x, y) > 232 ? strength : 0;
+    const away = Math.hypot(x, y);
+    const isMine = away < 150 || (away < 232 && freed.length === SEATS.length);
+    paint.amount[i] = isMine || (isAwake && away >= 232) ? strength : 0;
     sum += paint.amount[i]!;
   }
   paint.share = clamp(sum / 1400, 0, 1);
