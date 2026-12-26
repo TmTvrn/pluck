@@ -1,7 +1,7 @@
 // Sound made from nothing. Pre-renders porcelain voice variants in small batches so live play never stalls.
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { GameEvent, Paint, World } from '../model/index.ts';
-import { BOUNDS, LAND, outside, perLand } from '../model/index.ts';
+import { BOUNDS, LAND, PLACE, outside, perLand } from '../model/index.ts';
 import { Music } from './music.ts';
 import type { VoiceKind } from './synth.ts';
 import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
@@ -14,8 +14,9 @@ const BROOK_TRY = [-1.12, -2.2, -0.42, -2.75, -1.62, 0.12, 3.05, -0.05, 2.8, -2.
 
 /** Brook foot & floor-wake spots matching view/water.ts, derived purely from model/land.ts. */
 const brookSpots = perLand<readonly { x: number; y: number; fx: number; fy: number }[]>(() =>
-  LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380).flatMap(
-    ({ ax, ay, r }, hollow) => {
+  (PLACE.isDry ? [] : LAND)
+    .filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380)
+    .flatMap(({ ax, ay, r }, hollow) => {
       const random = seededRandom(300 + hollow);
       const found: { x: number; y: number; fx: number; fy: number }[] = [];
       for (const angle of BROOK_TRY) {
@@ -48,8 +49,7 @@ const brookSpots = perLand<readonly { x: number; y: number; fx: number; fy: numb
         });
       }
       return found;
-    },
-  ),
+    }),
 );
 
 function paintSample(paint: Paint, x: number, y: number): number {
@@ -193,9 +193,16 @@ export class Sound {
       const chain =
         event.type === 'arc-shed'
           ? 3 - (event.ring ?? 0)
-          : event.type === 'catch' || event.type === 'drop' || event.type === 'coin'
+          : event.type === 'thread-hum' ||
+              event.type === 'thread-snap' ||
+              event.type === 'catch' ||
+              event.type === 'drop' ||
+              event.type === 'coin'
             ? (event.n ?? 1)
-            : world.chain;
+            : // Up and up, until the last stitch is off.
+              event.type === 'unravel'
+              ? 13 - (event.n ?? 1)
+              : world.chain;
       // The heart answers a ram as loudly as you struck it.
       const level =
         gainForEvent(event) * (event.type === 'ram' ? 0.55 + 0.45 * Math.min(1, (event.n ?? 12) / 12) : 1);
@@ -268,6 +275,9 @@ export class Sound {
     const pitched =
       kind === 'ding' ||
       kind === 'catch' ||
+      kind === 'silk' ||
+      kind === 'silkSnap' ||
+      kind === 'unpick' ||
       kind === 'glazeTap' ||
       kind === 'glazeCrack' ||
       kind === 'glazeBurst' ||

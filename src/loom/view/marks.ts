@@ -18,7 +18,7 @@ void main() {
   vAt = position.xz * size;
   float c = cos(aKind.z), s = sin(aKind.z);
   vec2 at = vec2(vAt.x * c - vAt.y * s, vAt.x * s + vAt.y * c) + aMark.xy;
-  gl_Position = projectionMatrix * viewMatrix * vec4(at.x, 12., at.y, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(at.x, 13., at.y, 1.);
 }`;
 
 /** Kind 0: a circle. 1: a lane. 2: the doors of a hoop. */
@@ -106,7 +106,6 @@ export class Marks implements Part {
         uniforms: { uTime: { value: 0 } },
         transparent: true,
         depthWrite: false,
-        depthTest: false,
       }),
     );
     this.mesh.frustumCulled = false;

@@ -106,7 +106,10 @@ export class Workshop implements Part {
         ballTints.push(tintHere(x, y, i % 4 === 0 ? 3 : 0));
       } else {
         const size = 0.7 + roll() * 0.7;
-        buttons.push(at(x, y, 5, size, turn, 0.25 * roll(), 0.2 * roll()));
+        // Flat on the slope, wherever that leans.
+        const slope = (dx: number, dy: number): number =>
+          Math.atan((heightAt(x + dx, y + dy) - heightAt(x - dx, y - dy)) / 60);
+        buttons.push(at(x, y, 6, size, 0, -slope(0, 30), slope(30, 0)));
         buttonTints.push(tintHere(x, y, 1 + (i % 3)));
       }
     });

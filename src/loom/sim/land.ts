@@ -53,6 +53,7 @@ export const LOOM_LAND: Land = {
   ],
   bounds: { x0: -1504, x1: 1504, y0: -1024, y1: 9472 },
   start: START,
+  isDry: true,
   overlook: { x: 900, y: 2080 },
   hollows: [
     {

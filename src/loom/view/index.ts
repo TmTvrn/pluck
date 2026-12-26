@@ -1,6 +1,7 @@
 import type { Scenery } from '../../white/view/index.ts';
 import { Foes } from '../../white/view/index.ts';
 import type { Weaver } from '../sim/index.ts';
+import { Lint } from './lint.ts';
 import { DUSK } from './look.ts';
 import { Marks } from './marks.ts';
 import { Silk } from './silk.ts';
@@ -21,6 +22,7 @@ export const loomScenery = (weaver: Weaver): Scenery => ({
       silk,
       new Foes(scene),
       new Marks(scene, weaver),
+      new Lint(scene),
     ];
   },
 });

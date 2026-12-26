@@ -88,7 +88,7 @@ for (const name of names.filter((each) => each !== 'run')) {
   const stats = await page.evaluate(`(() => {
     const w = window.__white, c = w.game.creature;
     if ('${name}' !== 'title') w.world.phase = 'play';
-    const calm = (world) => { world.top.safe = Math.max(world.top.safe, 0.05); return {}; };
+    const calm = (world) => { world.boss.bored = 0; world.top.safe = Math.max(world.top.safe, 0.05); return {}; };
     const settle = (x, y) => { const hold = (world) => { Object.assign(world.top, { x, y, vx: 0, vy: 0, safe: 0.1 }); if (world.boss.mood !== 'asleep') world.boss.rest = 9; return {}; }; w.step(1.3, hold); Object.assign(w.world.top, { x, y, vx: 0, vy: 0, safe: 0 }); };
     const paint = (x, y, r) => { const p = w.world.paint; for (let i = 0; i < p.amount.length; i++) { const dx = -1504 + (i % p.columns + .5) * p.cell - x, dy = -1024 + (Math.floor(i / p.columns) + .5) * p.cell - y; p.amount[i] = Math.max(p.amount[i], Math.min(1, Math.max(0, (1 - Math.hypot(dx, dy) / r) * 2.2))); } };
     const fight = (wounds) => { w.world.foes.length = 0; Object.assign(w.world.top, { x: 0, y: 640 }); w.world.boss.wounds = wounds; w.world.boss.full = 1 - wounds / 3; w.step(1.75, calm); c.toKnit = wounds + 1; w.step(2.6, (world) => { Object.assign(world.top, { x: 0, y: 640, vx: 0, vy: 0, safe: 0.1 }); world.boss.rest = 9; return {}; }); };

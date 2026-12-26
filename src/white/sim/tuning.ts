@@ -297,6 +297,8 @@ export const SCORE = {
     'drops-all': [200, 3],
     near: [50, 3],
     catch: [30, 1],
+    'thread-snap': [40, 0.8],
+    unravel: [20, 0.35],
   } as Partial<Record<EventType, readonly [number, number]>>,
   /** A catch at the last moment. */
   brave: [100, 3],

@@ -206,6 +206,9 @@ export class CameraRig {
         this.shake = Math.max(this.shake, 3.5 * size);
         this.kickX += Math.cos(angle) * 6 * size;
         this.kickY += Math.sin(angle) * 6 * size;
+      } else if (type === 'thread-snap') {
+        this.shake = Math.max(this.shake, 5 * size);
+        kickAway(x, y, 6 * size);
       } else if (type === 'stalk') {
         this.shake = Math.max(this.shake, 3 * size);
         this.kickX += Math.cos(angle) * 5 * size;
