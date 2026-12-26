@@ -1,0 +1,86 @@
+/* Points. The badge rides along with you, its rim runs down as the combo does. */
+.points {
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50%;
+  font-size: clamp(22px, 2.6vw, 38px);
+  line-height: 1.1;
+}
+.points.counting {
+  color: var(--mint);
+  scale: 1.12;
+}
+#ui .pot,
+#ui .pops {
+  inset: 0 auto auto 0;
+  transition: opacity 0.12s;
+}
+.pot {
+  display: flex;
+  align-items: center;
+  transform-origin: 0 50%;
+  filter: drop-shadow(0 3px #3a235033);
+}
+.pot b {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 18px;
+  font-weight: 400;
+  color: #fff;
+  background:
+    radial-gradient(closest-side, var(--fill) 80%, transparent 82%),
+    conic-gradient(var(--rim) calc(var(--left) * 360deg), var(--ink) 0);
+}
+.pot i {
+  margin-left: -12px;
+  padding: 2px 12px 3px 18px;
+  border-radius: 0 20px 20px 0;
+  background: var(--rim);
+  font-size: 15px;
+  font-style: normal;
+}
+.pops {
+  z-index: 1;
+}
+.pops span {
+  position: absolute;
+  font-size: 15px;
+}
+.pops .cheer {
+  font-size: 20px;
+  color: var(--mint);
+}
+.pops .paid {
+  font-size: 26px;
+  color: var(--mint);
+}
+.pops .lost {
+  font-size: 26px;
+  color: #d4213a;
+}
+.banner {
+  inset: max(64px, 10%) 0 auto;
+  text-align: center;
+  font-size: clamp(20px, 2.4vw, 34px);
+  line-height: 1.1;
+  color: var(--fill);
+}
+#ui .banner {
+  transition: opacity 0.18s;
+}
+.banner b {
+  display: block;
+  font-weight: 400;
+  font-size: clamp(44px, 6.4vw, 92px);
+  -webkit-text-stroke: 0.13em var(--rim);
+  color: var(--ink);
+}
+.banner.fall b {
+  color: #d4213a;
+  font-size: clamp(30px, 4vw, 56px);
+}
