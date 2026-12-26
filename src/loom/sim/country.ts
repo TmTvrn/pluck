@@ -100,7 +100,7 @@ export const LOOM: Country = {
   kinds: { ...LOOM_KINDS, doll },
   update(world, intent, dt) {
     updateThreads(world, intent, dt);
-    // On the Carousel there is silk, and no Weaver.
+    // The Carousel has our threads without our Weaver: nothing to learn there.
     const weaver = weavers.get(world);
     if (weaver) learn(world, weaver);
   },
