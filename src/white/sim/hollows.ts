@@ -108,11 +108,11 @@ export function clearHollow(world: World, burst: Foe): void {
 export function updateSprings(world: World): void {
   const { top } = world;
   if (top.down >= 0 || top.lift > 0 || world.phase !== 'play') return;
-  HOLLOWS.forEach(({ x, y, to }, i) => {
+  HOLLOWS.forEach(({ x, y, to, rolls }, i) => {
     const at = world.clearedAt[i]!;
     if (at < 0 || world.time - at < HOLLOW.rises || Math.hypot(top.x - x, top.y - y) > HOLLOW.pad) return;
     world.thrown = 0;
-    world.flight = { from: { x, y }, to, lasts: HOLLOW.flight };
+    world.flight = { from: { x, y }, to, lasts: HOLLOW.flight, ...(rolls && { rolls }) };
     Object.assign(top, { x, y, vx: 0, vy: 0, groove: -1, dashing: 0, ram: 0, charge: 0, isOpen: false });
     tell(world, 'spring', x, y, { n: i, size: 1, angle: Math.atan2(to.y - y, to.x - x) });
   });

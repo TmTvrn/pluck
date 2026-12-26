@@ -251,7 +251,7 @@ export interface World {
   /** Seconds since you were flung into the air, from the title or by a spring, or -1. Nobody can do anything meanwhile. */
   thrown: number;
   /** From where to where you are being flung, and how long it takes. */
-  flight: { from: Vec; to: Vec; lasts: number };
+  flight: { from: Vec; to: Vec; lasts: number; rolls?: Vec };
   /** For each of the HOLLOWS: when its last thief burst, or -1. */
   clearedAt: number[];
   /** For each of the HOLLOWS: when its second wave popped up, or -1. */

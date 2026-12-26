@@ -84,7 +84,9 @@ export const GARDEN_LAND: Land = {
       entrance: 7120,
       ...BELLS,
       groove: 3,
-      to: { x: ROUND.x + 640, y: ROUND.y },
+      // Onto the lower terrace, rolling at its flower: nobody misses the first gardener and the first kite.
+      to: { x: 205, y: 5776 },
+      rolls: { x: -1, y: 0 },
       gap: 1.15,
       atOnce: 1,
       charge: 560,
@@ -135,8 +137,8 @@ export const GARDEN_LAND: Land = {
     // Into the first flower, over the hedge and down on the other side: the land's new thing, said in drops.
     [-950, 8170, -835, 7230, 0],
     // Along the wind through the glade, then up into the bells.
-    [-420, 7400, 420, 7545, 26],
-    [640, 7480, 960, 7120, -30],
+    [-420, 7255, 565, 7365, 26],
+    [700, 7360, 955, 7090, -30],
     [560, 7640, 1330, 7960, 40], // the pocket
     [330, 5790, -200, 5770, 50],
     [-60, 5310, 430, 5240, -30], // against the wind, to the pocket on the terrace
@@ -197,6 +199,8 @@ export const GARDEN_LAND: Land = {
 export const CUPS: readonly (Vec & { to?: Vec; isRim?: boolean })[] = [
   // Over the hedge into the first groove, already on your way round.
   { x: -935, y: 7950, to: { x: -838, y: 7230 } },
+  // In the middle of the first wind: it carries you in, and the flower throws you onto the first puffball.
+  { x: 565, y: 7352, to: { x: 930, y: 6960 } },
   { x: 1385, y: 8060, to: { x: 960, y: 7330 } },
   // Tumble Bells.
   { x: BELLS.x + 545, y: BELLS.y + 290 },
@@ -231,11 +235,11 @@ export const COURSES: readonly Course[] = [
   {
     half: 92,
     through: [
-      [-480, 7370],
-      [-60, 7500],
-      [420, 7550],
-      [800, 7400],
-      [960, 7100],
+      [-450, 7245],
+      [-60, 7325],
+      [420, 7372],
+      [790, 7335],
+      [955, 7090],
       [905, 6780],
     ],
   },

@@ -9,6 +9,7 @@ import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Foe, World } from '../../white/model/index.ts';
 import type { Kind } from '../../white/sim/index.ts';
 import {
+  FIGHT,
   FOES,
   MOVE,
   addToChain,
@@ -64,8 +65,12 @@ const sneezer: Kind = {
   },
   struck(world, foe, shot) {
     if (shot.kind === 'chip') return false;
-    if (foe.mood === 'dizzy') return undefined;
     const mind = mindOf(toysOf(world), foe.id);
+    if (foe.mood === 'dizzy') {
+      // Flat, a bolt counts, but no more than that: it is all down.
+      hitFoe(world, foe, shot.kind === 'thrown' ? FIGHT.thrownHit : FIGHT.boltHit);
+      return true;
+    }
     if (shot.kind === 'thrown') {
       addToChain(world);
       // Something up its nose as it breathes in: it bursts. Otherwise it has to sneeze that very moment.
@@ -81,10 +86,12 @@ const sneezer: Kind = {
     tell(world, 'foe-block', shot.x, shot.y, { angle: Math.atan2(shot.y - foe.y, shot.x - foe.x) });
     return true;
   },
-  /** On the ground you only bounce off its down, and that tickles too. */
+  /** On the ground you only bounce off its down, the faster the farther, and that tickles too. Flat, a dash does go home. */
   touched(world, foe) {
     const { top } = world;
-    if (top.lift > 0 || top.ram > 0 || top.dashing > 0 || foe.mood === 'dizzy') return false;
+    if (top.lift > 0 || top.ram > 0) return false;
+    if (foe.mood === 'rising') return true;
+    const isDash = top.dashing > 0;
     const [dx, dy] = [top.x - foe.x, top.y - foe.y];
     const away = Math.hypot(dx, dy) || 1;
     const over = foe.r + MOVE.r - away;
@@ -94,7 +101,10 @@ const sneezer: Kind = {
     const mine = Math.max(0, -(top.vx * nx + top.vy * ny));
     top.vx += nx * (mine * 1.6 + 200);
     top.vy += ny * (mine * 1.6 + 200);
-    mindOf(toysOf(world), foe.id).tickled += 2;
+    top.dashing = 0;
+    if (foe.mood === 'dizzy') {
+      if (isDash) hitFoe(world, foe, SNEEZER.dashed);
+    } else mindOf(toysOf(world), foe.id).tickled += 2;
     tell(world, 'clash', foe.x + nx * foe.r, foe.y + ny * foe.r, {
       angle: Math.atan2(ny, nx),
       size: Math.min(0.6, (mine + 200) / 900),
@@ -211,6 +221,7 @@ const gardener: Kind = {
   touched(world, foe) {
     const { top } = world;
     if (top.lift > 0 || top.ram > 0 || foe.mood === 'dizzy' || top.down >= 0) return false;
+    if (foe.mood === 'rising') return true;
     const [dx, dy] = [foe.x - top.x, foe.y - top.y];
     const away = Math.hypot(dx, dy) || 1;
     const over = foe.r + MOVE.r - away;
@@ -335,6 +346,7 @@ const kite: Kind = {
   touched(world, foe) {
     const { top } = world;
     const toys = toysOf(world);
+    if (foe.mood === 'rising') return true;
     const isUp =
       top.lift > 0 || top.ram > 0 || (toys.inside >= 0 && toys.inside === mindOf(toys, foe.id).wind);
     if (!isUp || top.down >= 0) return true;

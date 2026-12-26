@@ -99,7 +99,8 @@ export const CUP = {
   dive: 0.12,
   diveFinds: 210,
   diveSplash: 195,
-  diveHit: 9,
+  /** Enough to burst any of the old friends. */
+  diveHit: 10,
   /** How hard the splash throws thieves off, and how long you are safe after it. */
   bowls: 620,
   safe: 0.4,
@@ -114,6 +115,8 @@ export const WIND = {
   gain: 3000,
   centre: 5,
   settle: 9,
+  /** Pushing along it must not hold you at its edge: it draws you in by this share of the way a second. */
+  draws: 3.5,
   /** Pushing this squarely against it, it does nothing to you at all. */
   against: -0.25,
   spin: 0.12,
@@ -134,7 +137,7 @@ export const WIND = {
 /** The thieves of this land. */
 export const SNEEZER = {
   r: 34,
-  /** More than bolts can do while it gasps once: whoever only shoots has to tickle it twice. */
+  /** More than bolts can do while it gasps once: whoever only shoots has to tickle it again and again. */
   life: 26,
   sees: 560,
   every: 2.6,
@@ -151,6 +154,8 @@ export const SNEEZER = {
   /** Flat and gasping afterwards. */
   flat: 1.8,
   shortFlat: 1.1,
+  /** What a dash into it does while it is flat. */
+  dashed: 6,
 };
 export const GARDENER = {
   r: 30,
