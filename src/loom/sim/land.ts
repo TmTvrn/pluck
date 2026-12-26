@@ -140,7 +140,7 @@ export const LOOM_LAND: Land = {
 /** The threads that are always there: from post to post, and their colour. */
 export const THREADS: readonly (readonly [number, number, number, number, number])[] = [
   // One across the way out. Run into it; or go round, lean back, and let it shoot you down the road.
-  [-890, 8240, -480, 8240, 1],
+  [-905, 8240, -535, 8240, 1],
   // The yard: a pinwheel of three, each with a bobbin on it.
   [200, 7560, 640, 7560, 3],
   [735, 7380, 515, 6999, 0],
