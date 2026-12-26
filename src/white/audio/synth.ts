@@ -1,4 +1,6 @@
 // Pure offline porcelain & Star Castle synthesis. Deterministic, zero clicks, zero clipping, testable in Node.
+import type { LandVoice } from './land-voices.ts';
+import { LAND_EVENTS, LAND_LASTS, LAND_VOICES, landSound } from './land-voices.ts';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { BossAct, GameEvent } from '../model/index.ts';
 
@@ -6,6 +8,7 @@ import type { BossAct, GameEvent } from '../model/index.ts';
 export const LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28] as const;
 
 export type VoiceKind =
+  | LandVoice
   | 'ding'
   | 'glazeTap'
   | 'glazeCrack'
@@ -52,11 +55,16 @@ export type VoiceKind =
   | 'payout'
   | 'jackpot'
   | 'spill'
+  | 'toss'
+  | 'plop'
+  | 'puffIn'
+  | 'sneeze'
   | 'silk'
   | 'silkSnap'
   | 'unpick';
 
 export const ALL_VOICES: readonly VoiceKind[] = [
+  ...LAND_VOICES,
   'ding',
   'glazeTap',
   'glazeCrack',
@@ -103,6 +111,10 @@ export const ALL_VOICES: readonly VoiceKind[] = [
   'payout',
   'jackpot',
   'spill',
+  'toss',
+  'plop',
+  'puffIn',
+  'sneeze',
   'silk',
   'silkSnap',
   'unpick',
@@ -129,8 +141,9 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
   const chain = opts.chain ?? 1;
   const step = LADDER[Math.min(LADDER.length - 1, Math.max(0, chain - 1))]!;
   const baseHz = opts.hz ?? 392 * 2 ** (step / 12);
+  if (kind in LAND_LASTS) return landSound(kind as LandVoice, rate, rng, size, chain);
 
-  const dur = durationOf(kind);
+  const dur = durationOf(kind as Exclude<VoiceKind, LandVoice>);
   const len = Math.max(16, Math.ceil(rate * dur));
   const out = new Float32Array(len);
 
@@ -465,6 +478,41 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
       s =
         (Math.sin(TAU * 311 * t) * 0.6 + Math.sin(TAU * 503 * t) * 0.35) * env(t, 0.11, 0.001) +
         noise * env(t, 0.012, 0.0005) * 0.5;
+    } else if (kind === 'toss') {
+      // A stem let go: up in a bound, with a wobble, and petals fluttering after it.
+      const bound = 1 - Math.exp(-t * 11);
+      const wobble = 1 + 0.07 * Math.sin(TAU * 13 * t) * Math.exp(-t * 5);
+      phase1 += (TAU * (190 + 430 * bound * (0.6 + 0.5 * size)) * wobble) / rate;
+      const flutter = (0.5 + 0.5 * Math.sin(TAU * 27 * t)) * Math.exp(-Math.max(0, t - 0.06) * 9);
+      lp += (noise - lp) * 0.3;
+      s = (Math.sin(phase1) + 0.28 * Math.sin(phase1 * 2)) * env(t, dur, 0.004) * 0.72 + lp * flutter * 0.34;
+    } else if (kind === 'plop') {
+      // Down on something soft: a round low thump and a little glass in it.
+      phase1 += (TAU * (92 + 150 * Math.exp(-t * 26))) / rate;
+      lp += (noise - lp) * 0.22;
+      s =
+        Math.sin(phase1) * env(t, dur, 0.003) * (0.6 + 0.3 * size) +
+        lp * Math.exp(-t * 20) * 0.5 +
+        Math.sin(TAU * baseHz * 2 * t) * Math.exp(-t * 13) * 0.16;
+    } else if (kind === 'puffIn') {
+      // Ah, ah: two breaths in, each higher than the last.
+      const breath = t < 0.34 ? t / 0.34 : (t - 0.34) / (dur - 0.34);
+      const second = t < 0.34 ? 0 : 1;
+      const swell = Math.sin(Math.PI * Math.min(1, breath)) ** 0.7;
+      phase1 += (TAU * (300 + 130 * second + 170 * breath)) / rate;
+      lp += (noise - lp) * (0.2 + 0.3 * breath);
+      s =
+        (Math.sin(phase1) * 0.34 + lp * 0.52) * swell * (0.7 + 0.3 * second) * clamp((dur - t) / 0.03, 0, 1);
+    } else if (kind === 'sneeze') {
+      // Tchoo: a sharp breath through the teeth, then a round hoot that falls.
+      const sharp = Math.exp(-t * 24);
+      phase1 += (TAU * (240 + 420 * Math.exp(-t * 9))) / rate;
+      lp += (noise - lp) * (0.75 * sharp + 0.12);
+      const hoot = t > 0.035 ? env(t - 0.035, dur - 0.035, 0.012) : 0;
+      s =
+        lp * (0.75 * sharp + 0.5 * Math.exp(-t * 6)) +
+        (Math.sin(phase1) + 0.3 * Math.sin(2 * phase1)) * hoot * 0.55;
+      s *= clamp((dur - t) / 0.03, 0, 1) * (0.7 + 0.25 * size);
     } else if (kind === 'whiff') {
       const pass = Math.sin(Math.PI * u) ** 2;
       lp += (noise - lp) * (0.12 + 0.45 * pass);
@@ -526,7 +574,7 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
   return out;
 }
 
-export function durationOf(kind: VoiceKind): number {
+export function durationOf(kind: Exclude<VoiceKind, LandVoice>): number {
   switch (kind) {
     case 'shoot':
     case 'ricochet':
@@ -547,7 +595,13 @@ export function durationOf(kind: VoiceKind): number {
     case 'catch':
       return 0.34;
     case 'courierFlee':
+    case 'toss':
+    case 'plop':
       return 0.38;
+    case 'sneeze':
+      return 0.5;
+    case 'puffIn':
+      return 0.85;
     case 'fernCall':
       return 0.4;
     case 'unpick':
@@ -692,13 +746,32 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'foe-block':
       return 'block';
     case 'near':
+    case 'cup':
       return 'whiff';
+    case 'toss':
+      return 'toss';
+    case 'land':
+      return 'plop';
+    case 'puff':
+      return 'puffIn';
+    case 'sneeze':
+      return 'sneeze';
     case 'thread-hum':
       return 'silk';
     case 'thread-snap':
       return 'silkSnap';
     case 'unravel':
       return 'unpick';
+    case 'charm-rise':
+      return 'popUp';
+    case 'charm':
+      return 'payout';
+    case 'seventh':
+      return event.n ? 'charged' : 'block';
+    case 'freeze':
+      return 'glazeCrack';
+    case 'charm-act':
+      return voiceForCharm(event.charm);
     case 'payout':
       return 'payout';
     case 'jackpot':
@@ -724,6 +797,31 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'ring-grow':
     case 'rings-turn':
       return 'throw';
+    default:
+      return LAND_EVENTS[event.type]?.[0];
+  }
+}
+
+/** What a charm sounds like when it does its thing: borrowed from what it is most like. */
+function voiceForCharm(charm: string | undefined): VoiceKind | undefined {
+  switch (charm) {
+    case 'drum':
+      return 'cupLand';
+    case 'domino':
+      return 'block';
+    case 'hourglass':
+      return 'lock';
+    case 'ladle':
+    case 'yoyo':
+      return 'catch';
+    case 'cherries':
+    case 'pebbles':
+      return 'ricochet';
+    case 'needle':
+    case 'ribbon':
+      return 'whiff';
+    case 'house':
+      return 'ding';
     default:
       return undefined;
   }
@@ -757,7 +855,12 @@ export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
     case 'throw':
     case 'slingshot':
     case 'stalk':
+    case 'sneeze':
       return 0.68;
+    case 'toss':
+      return (event.size ?? 0) < 0.6 ? 0.4 : 0.66;
+    case 'puff':
+      return 0.42;
     case 'ram':
       return 0.95;
     case 'charged':
@@ -765,7 +868,10 @@ export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
     case 'payout':
       return 0.4;
     case 'coin':
-      return 0.2;
+    case 'charm-act':
+      return 0.24;
+    case 'charm':
+      return 0.74;
     case 'boss-open':
       return 0.8;
     case 'jackpot':
@@ -781,7 +887,7 @@ export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
     case 'hurt':
       return 0.88;
     default:
-      return 0.52;
+      return LAND_EVENTS[event.type]?.[1] ?? 0.52;
   }
 }
 

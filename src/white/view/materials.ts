@@ -37,6 +37,8 @@ export interface Look {
   pattern?: { glsl: string; wash: string; line: string };
   /** How much of the studio's windows shines back from everything: 1 unless it is dim there. */
   shine?: number;
+  /** The colour of those windows, if they are not a warm evening's. */
+  windows?: string;
   /** What floats in its air, if not everything. */
   floats?: 'specks';
 }
@@ -58,6 +60,8 @@ export const INK = '#241638';
 
 /** Seconds, shared by every shader that moves by itself. */
 export const TIME = { value: 0 };
+/** How many of the screen's pixels the picture has, along each side. Points are measured in them. */
+export const FILM = { value: 1 };
 
 /** World-space unit vector toward the sun, kept in step by Light so translucency follows it. */
 export const SUN_DIR = { value: new THREE.Vector3(-760, 420, -480).normalize() };

@@ -5,6 +5,7 @@ import { BOUNDS, LAND, PLACE, outside, perLand } from '../model/index.ts';
 import { Music } from './music.ts';
 import type { VoiceKind } from './synth.ts';
 import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
+import { LAND_TUNED } from './land-voices.ts';
 
 const MASTER_GAIN = 0.34;
 const MAX_VOICES = 24;
@@ -62,6 +63,7 @@ function paintSample(paint: Paint, x: number, y: number): number {
 export class Sound {
   isMuted = false;
   private volume = 1;
+  private musicVolume = 1;
   private context?: BaseAudioContext;
   private out?: GainNode;
   private duck?: GainNode;
@@ -149,12 +151,19 @@ export class Sound {
     brookSrc.start(context.currentTime);
 
     this.music = new Music(context, this.duck);
+    this.music.loud = this.musicVolume;
   }
 
   /** Sets 0–1 master volume; safe to call before or after unlock(). */
   setVolume(level: number): void {
     this.volume = Number.isFinite(level) ? clamp(level, 0, 1) : 1;
     this.applyMasterGain();
+  }
+
+  /** The music on its own, 0 to 1. */
+  setMusic(level: number): void {
+    this.musicVolume = Number.isFinite(level) ? clamp(level, 0, 1) : 1;
+    if (this.music) this.music.loud = this.musicVolume;
   }
 
   toggle(): void {
@@ -198,6 +207,8 @@ export class Sound {
               event.type === 'thread-snap' ||
               event.type === 'catch' ||
               event.type === 'drop' ||
+              event.type === 'chime' ||
+              event.type === 'hum-turns' ||
               event.type === 'coin'
             ? (event.n ?? 1)
             : // Up and up, until the last stitch is off.
@@ -282,7 +293,8 @@ export class Sound {
       kind === 'glazeTap' ||
       kind === 'glazeCrack' ||
       kind === 'glazeBurst' ||
-      kind === 'shedCollapse';
+      kind === 'shedCollapse' ||
+      LAND_TUNED.includes(kind);
     const step = pitched ? Math.min(12, Math.max(1, chain)) : 1;
     const key = pitched ? `${kind}:${step}` : kind;
     const list = this.ensureCached(key, kind, step, size ?? 0.7);

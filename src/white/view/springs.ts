@@ -106,9 +106,9 @@ export class Springs implements Part {
       .set(1 - 0.18 * this.squash, 1, 1 - 0.18 * this.squash)
       .multiplyScalar(Math.max(0.01, rise));
     this.cap.rotation.y = calm ? 0 : world.time * 0.7;
-    this.cap.material.color.set(CAPS[near]!);
+    this.cap.material.color.set(CAPS[near % CAPS.length]!);
     (this.beads.material as THREE.MeshBasicMaterial).color.set(near === 1 ? '#fff6c8' : '#ffe14a');
-    (this.rings.material as THREE.MeshBasicMaterial).color.set(CAPS[near]!);
+    (this.rings.material as THREE.MeshBasicMaterial).color.set(CAPS[near % CAPS.length]!);
 
     const { place } = this;
     place.rotation.set(0, 0, 0);

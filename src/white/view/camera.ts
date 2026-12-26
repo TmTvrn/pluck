@@ -18,6 +18,8 @@ const smooth = (edge0: number, edge1: number, x: number): number => {
 export class CameraRig {
   readonly lens = new THREE.PerspectiveCamera(30, 1, 60, 4900);
   readonly focus = { x: 0, y: 0 };
+  /** How much of the shaking you want to see, 0 to 1. */
+  shaking = 1;
   private elevation = TRAVEL;
   private distance = NEAR;
   private leadX = 0;
@@ -27,6 +29,7 @@ export class CameraRig {
   private kickY = 0;
   private zoom = 0;
   private dip = 0;
+  private tossed = 0;
   private speedBreath = 0;
   private isPlaced = false;
 
@@ -157,7 +160,7 @@ export class CameraRig {
       this.kickY += (dy / len) * amount;
     };
 
-    for (const { type, x, y, angle = 0, size = 0.5, n = 1 } of events) {
+    for (const { type, x, y, angle = 0, size = 0.5, n = 1, charm } of events) {
       if (type === 'shoot') {
         this.kickX -= Math.cos(angle) * 1.6;
         this.kickY -= Math.sin(angle) * 1.6;
@@ -188,6 +191,9 @@ export class CameraRig {
         this.kickX += Math.cos(angle) * 16;
         this.kickY += Math.sin(angle) * 16;
         this.zoom = Math.max(this.zoom, 0.85);
+      } else if (type === 'whirl' || type === 'slam' || type === 'chord') {
+        this.shake = Math.max(this.shake, type === 'slam' ? 18 : 12);
+        this.zoom = Math.max(this.zoom, 0.6);
       } else if (type === 'boss-counter') {
         this.shake = Math.max(this.shake, 10);
         kickAway(x, y, 14);
@@ -206,7 +212,11 @@ export class CameraRig {
         this.shake = Math.max(this.shake, 3.5 * size);
         this.kickX += Math.cos(angle) * 6 * size;
         this.kickY += Math.sin(angle) * 6 * size;
-      } else if (type === 'thread-snap') {
+      } else if (type === 'charm-act' && charm === 'drum') {
+        this.shake = Math.max(this.shake, 11);
+        this.zoom = Math.max(this.zoom, 0.6);
+      } else if (type === 'charm-act' && charm === 'domino') this.shake = Math.max(this.shake, 5);
+      else if (type === 'thread-snap') {
         this.shake = Math.max(this.shake, 5 * size);
         kickAway(x, y, 6 * size);
       } else if (type === 'stalk') {
@@ -228,9 +238,10 @@ export class CameraRig {
     this.dip = Math.max(0, this.dip - dt / 0.26);
     this.shake *= Math.exp(-7 * dt);
 
-    const shaken = calm ? 0 : this.shake;
-    const kx = calm ? 0 : this.kickX;
-    const ky = calm ? 0 : this.kickY;
+    const felt = calm ? 0 : this.shaking;
+    const shaken = felt * this.shake;
+    const kx = felt * this.kickX;
+    const ky = felt * this.kickY;
     const zoomScale = calm ? 1 : 1 - 0.045 * Math.sin(Math.PI * (1 - this.zoom)) * this.zoom;
     const dipDrop = calm ? 0 : 28 * Math.sin(Math.PI * (1 - this.dip)) * this.dip;
     const dist = this.distance * zoomScale - dipDrop;
@@ -242,9 +253,11 @@ export class CameraRig {
     // the skyline to stack the distant ear, jewel and point below it.
     const blend = title ? 1 : flying ? 1 - liftOff : 0;
     const airborne = 300 * flight;
+    // Up with you, a little, when the land tosses you.
+    this.tossed += ((calm ? 0 : 0.3 * top.lift) - this.tossed) * (1 - Math.exp(-6 * dt));
     // At takeoff keep the jewel in the close-up. Once overhead, let it rise
     // above the centre so there is space to see its shadow far below it.
-    this.lens.position.y += airborne * 0.36;
+    this.lens.position.y += airborne * 0.36 + this.tossed;
     const tall = smooth(1.2, 0.5, this.lens.aspect);
     const span = 417 - 48 * tall;
     const lift = 55 + 53 * tall;

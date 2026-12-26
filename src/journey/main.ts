@@ -1,119 +1,128 @@
 // The whole journey, land after land: open white.html.
 //   ?land=garden  begins in that land
-//   ?qa=1         nothing moves by itself; window.__white moves it, for tests and pictures.
+//   ?qa=1         nothing moves by itself; window.__white moves it, for tests and pictures. Nothing is kept.
+//   ?qa=live      plays as always, with window.__white beside it.
+import './shell.css';
 import { Sound } from '../white/audio/index.ts';
-import { SLOWEST, SLOWS, STOPS, pulseRumble } from '../white/index.ts';
 import type { Intent, World } from '../white/model/index.ts';
 import { NO_INTENT } from '../white/model/index.ts';
-import { Game, TICK } from '../white/sim/index.ts';
-import { COUNTED, Hands, Words, placeFor, preferences, save, saved } from '../white/ui/index.ts';
-import { View } from '../white/view/index.ts';
-import { PLACES } from './places.ts';
+import type { Game, Setup } from '../white/sim/index.ts';
+import { charms } from '../white/sim/index.ts';
+import { Hands, Words } from '../white/ui/index.ts';
+import type { View } from '../white/view/index.ts';
+import { Cover } from './cover.ts';
+import { Journey } from './journey.ts';
+import { Pages } from './pages.ts';
+import { frameTime } from './pace.ts';
+import { FAIRGROUND, PLACES } from './places.ts';
+import { Book, anyStore } from './save.ts';
+import { Settings } from './settings.ts';
+import { Shell } from './shell.ts';
+import { Stage } from './stage.ts';
 
-const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
 const asked = new URLSearchParams(location.search);
-const indexOf = (id: string | null): number => PLACES.findIndex(({ country }) => country.land.id === id);
-/** Which land you are in, and the furthest you have come. */
-let here = Math.max(0, indexOf(asked.get('land') ?? saved('reached')));
-let game = new Game(undefined, PLACES[here]!.country);
-let view = new View(canvas, game.world, PLACES[here]!.scenery(game));
-const words = new Words(document.querySelector('#ui')!);
-words.next = PLACES[here + 1]?.country.land.name;
+const qa = asked.get('qa');
+const LANDS = PLACES.map(({ country }) => country.land.id);
+const root = document.querySelector<HTMLElement>('#ui')!;
+const cover = new Cover();
+const pages = new Pages(root);
+const words = new Words(root);
 const sound = new Sound();
 const hands = new Hands();
-let unspent = 0;
-/** Seconds left of standing still after a heavy blow. */
-let stopped = 0;
-/** Seconds left of slow motion, and how long it was. */
-let slowed = 0;
-let slowedFor = 1;
-const settings = preferences(document.querySelector('#ui')!, sound, () => hands.release(), again);
+const settings = new Settings(root, sound);
+root.addEventListener('input', ({ target }) => target instanceof HTMLInputElement && settings.hear(target));
+root.addEventListener('change', ({ target }) => target instanceof HTMLInputElement && settings.hear(target));
 
-function advance(dt: number, intent: Intent, isDrawn = true): void {
-  stopped -= dt;
-  slowed = Math.max(0, slowed - dt);
-  const pace = SLOWEST + (1 - SLOWEST) * (1 - slowed / slowedFor) ** 2;
-  if (stopped <= 0) unspent += dt * pace;
-  let next = intent;
-  while (unspent >= TICK) {
-    game.tick(next);
-    unspent -= TICK;
-    hands.spent();
-    if (next.dash) next = { ...next, dash: false };
-  }
-  const events = game.takeEvents();
-  for (const { type } of events) {
-    stopped = Math.max(stopped, STOPS[type] ?? 0);
-    if ((SLOWS[type] ?? 0) > slowed) slowed = slowedFor = SLOWS[type]!;
-  }
-  view.update(game.world, events, dt, settings.calm.checked);
-  if (isDrawn) view.draw();
-  sound.update(game.world, events);
-  pulseRumble(events);
-  words.update(game.world, events, placeFor(view.rig.lens));
-}
+const store = qa === '1' ? { getItem: () => null, setItem: () => {} } : anyStore();
+const journey = new Journey(
+  new Book(
+    store,
+    LANDS,
+    charms().map(({ id }) => id),
+  ),
+  LANDS,
+);
+const land = asked.get('land');
+if (land && LANDS.includes(land)) journey.visit(land);
+else if (land === FAIRGROUND.country.land.id) journey.ride(land, 1 + (Date.now() % 9973));
+else if (journey.canContinue) journey.resume();
 
-/** On to the next land: flung there from the middle of this one. */
-function travel(): void {
-  const next = PLACES[here + 1];
-  if (!next) return again();
-  here++;
-  save('reached', next.country.land.id);
-  renew(new Game(undefined, next.country));
-  game.launch();
-  hands.release();
-}
+const stage = new Stage(
+  document.querySelector<HTMLCanvasElement>('#stage')!,
+  words,
+  sound,
+  hands,
+  settings,
+  journey.land,
+  Shell.seedOf(journey),
+  journey.setup(),
+);
+const shell = new Shell(root, stage, journey, pages, cover, settings, (isQuiet) => {
+  if (sound.isMuted !== isQuiet) sound.toggle();
+});
+words.judge = (result) => shell.judge(result);
+stage.onEvents = (events) => shell.watch(events);
 
-/** The same land fresh, and straight to the shore: no title, no loading. */
-function again(): void {
-  renew(new Game(undefined, PLACES[here]!.country));
-  game.again();
-  hands.release();
-}
-
-function renew(next: Game): void {
-  view.renderer.dispose();
-  game = next;
-  view = new View(canvas, game.world, PLACES[here]!.scenery(game));
-  words.again();
-  words.next = PLACES[here + 1]?.country.land.name;
-  unspent = stopped = slowed = 0;
-}
+const pause = document.createElement('button');
+pause.className = 'pause';
+pause.ariaLabel = 'Pause';
+pause.onclick = () => shell.pause();
+root.append(pause);
 
 hands.onPress = () => {
   sound.unlock();
-  if (settings.panel.open) return;
-  const { phase, phaseTime } = game.world;
-  if (phase === 'title') game.launch();
-  else if (phase === 'won' && phaseTime > COUNTED) travel();
+  // Anywhere on the picture will do for what you most likely want.
+  if (pages.open && !pages.open.name.includes('sheet')) pages.press(pages.find('.main') ?? undefined);
 };
 hands.onPad = (button) => {
-  if (settings.panel.open) settings.steer(button);
-  else if (button === 9 && game.world.phase === 'play') settings.toggle();
-  else if (button < 4 || button === 9) hands.onPress();
+  sound.unlock();
+  if (pages.open) pages.pad(button);
+  else if (button === 9) shell.pause();
 };
 hands.onKey = (code) => {
   if (code === 'KeyM') settings.mute();
-  if (code === 'KeyR' && game.world.phase === 'won') again();
-  if (code === 'KeyP' || code === 'Escape') settings.toggle();
+  if (code === 'KeyP' || code === 'Escape') shell.pause();
 };
-addEventListener('resize', () => {
-  view.resize();
-  view.draw();
+addEventListener('keydown', () => sound.unlock(), true);
+addEventListener('pointerdown', () => sound.unlock(), true);
+addEventListener('resize', () => stage.resize());
+addEventListener('pagehide', () => {
+  shell.keep();
+  stage.remember();
+});
+settings.onPicture = (picture) => stage.ask(picture);
+addEventListener('gamepaddisconnected', () => {
+  if (document.body.classList.contains('pad')) wantsPause = true;
+});
+addEventListener('blur', () => (wantsPause = true));
+addEventListener('focus', () => (wantsPause = false));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) shell.pause();
 });
 
-if (asked.get('qa') === '1') installHook();
-else {
+/** Asked for while nothing could be paused, in the air for one: it is, as soon as it can be. */
+let wantsPause = false;
+
+if (qa !== null) installHook();
+if (qa === '1') {
+  stage.advance(0, NO_INTENT);
+  document.querySelector('#cover')!.classList.replace('on', 'gone');
+} else {
   let last = performance.now();
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const dt = frameTime((now - last) / 1000);
     last = now;
+    if (wantsPause && shell.pause()) wantsPause = false;
     const intent = hands.read();
-    if (!settings.panel.open) advance(dt, intent);
+    if (!shell.isPaused && !shell.isBusy) stage.advance(dt, pages.open ? NO_INTENT : intent);
   };
-  requestAnimationFrame(frame);
+  void stage.settle().then(() => {
+    void cover.lift();
+    requestAnimationFrame(frame);
+  });
 }
+shell.title();
 
 type Player = Partial<Intent> | ((world: World) => Partial<Intent>);
 declare global {
@@ -122,7 +131,8 @@ declare global {
       readonly world: World;
       readonly game: Game;
       readonly view: View;
-      start(seed?: number, land?: string): void;
+      readonly shell: Shell;
+      start(seed?: number, land?: string, setup?: Setup): void;
       travel(): void;
       launch(): void;
       again(): void;
@@ -136,30 +146,47 @@ declare global {
 function installHook(): void {
   window.__white = {
     get world() {
-      return game.world;
+      return stage.game.world;
     },
     get game() {
-      return game;
+      return stage.game;
     },
     get view() {
-      return view;
+      return stage.view;
     },
-    travel,
-    start(seed, land) {
-      if (land) here = indexOf(land);
-      renew(new Game(seed, PLACES[here]!.country));
-      game.start();
+    shell,
+    travel() {
+      journey.goOn();
+      stage.renew(journey.land, Shell.seedOf(journey), journey.setup());
+      stage.game.launch();
+      shell.greet();
+      pages.close();
     },
-    launch: () => game.launch(),
-    again,
+    start(seed = 7, land = stage.game.country.land.id, setup = {}) {
+      journey.offer(1);
+      journey.run.at = Math.max(0, LANDS.indexOf(land));
+      stage.renew(land, seed, setup);
+      stage.game.start();
+      pages.close();
+    },
+    launch() {
+      stage.game.launch();
+      shell.greet();
+      pages.close();
+    },
+    again() {
+      journey.again();
+      stage.renew(journey.land, Shell.seedOf(journey), journey.setup());
+      stage.game.again();
+      pages.close();
+    },
     step(seconds, player = {}, isDrawn = false) {
       for (let t = 0; t < seconds; t += 1 / 60) {
-        const intent = typeof player === 'function' ? player(game.world) : player;
-        advance(1 / 60, { ...NO_INTENT, ...intent }, isDrawn);
+        const intent = typeof player === 'function' ? player(stage.game.world) : player;
+        stage.advance(1 / 60, { ...NO_INTENT, ...intent }, isDrawn);
       }
     },
     read: () => hands.read(),
-    draw: () => view.draw(),
+    draw: () => stage.view.draw(),
   };
-  advance(0, NO_INTENT);
 }

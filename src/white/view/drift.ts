@@ -7,7 +7,7 @@ import { BOUNDS, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import type { Look } from './materials.ts';
-import { INK, TINT_COLORS, awake } from './materials.ts';
+import { FILM, INK, TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
 const PETALS = 2000;
@@ -150,6 +150,7 @@ float fallen;`,
   });
 
   const mesh = new THREE.InstancedMesh(geometry, material, PETALS);
+  mesh.userData.reach = 420;
   const pale = new THREE.Color('#fff4e6');
   for (let i = 0; i < PETALS; i++) {
     const home = somewhere(random, -260, 260);
@@ -271,6 +272,7 @@ vec3 wander(float t) {
   });
 
   const mesh = new THREE.InstancedMesh(geometry, material, WINGS);
+  mesh.userData.reach = 420;
   for (let i = 0; i < WINGS; i++) {
     const home = somewhere(random, 25, 190);
     mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(home));
@@ -300,12 +302,14 @@ function specks(uniforms: Uniforms): THREE.Object3D {
   });
   patchShader(material, {
     name: 'white-specks',
-    uniforms,
+    uniforms: { ...uniforms, uFilm: FILM },
     vertex: {
       after: {
+        logdepthbuf_vertex: 'gl_PointSize *= uFilm;',
         common: `${DRIFT_GLSL}
 attribute vec4 aPhase;
-varying float vShine;`,
+varying float vShine;
+uniform float uFilm;`,
         begin_vertex: `
   float rise = fract(uClock * .06 * (.6 + aPhase.x) + aPhase.y);
   vec3 lift = vec3(sin(uClock * .5 + aPhase.w) * 40., 12. + rise * 190., cos(uClock * .4 + aPhase.w * 2.) * 34.);

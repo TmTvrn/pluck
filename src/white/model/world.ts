@@ -1,5 +1,6 @@
 // The whole state of play, as plain data. Only the simulation writes to it.
 import type { Vec } from '../../math/index.ts';
+import type { Gift, Toys, Way } from './charms.ts';
 import type { BossAct, GameEvent } from './events.ts';
 
 /** What the hands want. */
@@ -39,6 +40,9 @@ export interface Top extends Vec {
   ram: number;
   dashRest: number;
   safe: number;
+  /** How high up in the air you are, or 0. Up there only the land moves you, and nothing touches you.
+   * Hardly more than 0 is under water: you do not show. */
+  lift: number;
   shootRest: number;
   /** Seconds since you toppled, or -1 while up. */
   down: number;
@@ -58,6 +62,10 @@ export interface Shot extends Vec {
   age: number;
   /** It has already been counted as a near miss. */
   isDodged?: boolean;
+  /** It came out of another of yours: a charm has already had its way with it. */
+  isChild?: boolean;
+  /** A throw on its way back to you. */
+  isBack?: boolean;
 }
 
 /** A blade knocked off, waiting to be picked up. */
@@ -67,6 +75,8 @@ export interface LooseBlade extends Vec {
   vy: number;
   turn: number;
   age: number;
+  /** Flying home by itself, and whom it has cut on the way. */
+  cuts?: number[];
 }
 
 export interface Arc {
@@ -184,6 +194,10 @@ export interface Foe extends Vec {
   isDrinking: boolean;
   /** This charge has already been counted as a near miss. */
   isDodged?: boolean;
+  /** Seconds left of being frozen stiff. */
+  frozen?: number;
+  /** world.time from which a charm may touch it again. */
+  cutAt?: number;
 }
 
 /** What good play has earned. */
@@ -265,5 +279,12 @@ export interface World {
   chain: number;
   chainLeft: number;
   score: Score;
+  /** What you carry, in the order you found it. */
+  charms: string[];
+  /** Decides which charms are offered. Its own number, so that it changes nothing else. */
+  luck: number;
+  gifts: Gift[];
+  toys: Toys;
+  way: Way;
   events: GameEvent[];
 }

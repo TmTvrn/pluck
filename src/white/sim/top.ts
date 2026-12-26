@@ -3,6 +3,7 @@ import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Intent, Top, World } from '../model/index.ts';
 import { GROOVES, GROOVE_HALF, RESTS, outside } from '../model/index.ts';
+import { winds } from './hooks.ts';
 import { paintAt } from './paint.ts';
 import { isTheirs, tell } from './shared.ts';
 import { FIGHT, GROOVE, MOVE, RAM, RISE } from './tuning.ts';
@@ -25,6 +26,7 @@ export function makeTop({ x, y }: Vec): Top {
     ram: 0,
     dashRest: 0,
     safe: 0,
+    lift: 0,
     shootRest: 0,
     down: -1,
     rest: 0,
@@ -40,6 +42,8 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
     if (top.down > RISE.after) rise(world);
     return;
   }
+  // Thrown into the air by something of this land, which also brings you down.
+  if (top.lift > 0) return updateSpin(world, dt);
   const length = Math.hypot(intent.x, intent.y);
   const isPushing = length > 0.15;
   const push = isPushing ? { x: intent.x / length, y: intent.y / length } : { x: 0, y: 0 };
@@ -76,12 +80,14 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
 /** Whirling loads you. It holds for a moment after you leave the groove, so that turning inward first costs nothing. */
 function windUp(world: World, dt: number): void {
   const { top } = world;
-  if (top.groove < 0) {
+  // A charm may wind you up without one.
+  const elsewhere = top.groove < 0 && top.ram <= 0 ? winds(world) : 0;
+  if (top.groove < 0 && !elsewhere) {
     top.charge = top.charge > 1 ? top.charge - dt / RAM.keep : Math.max(0, top.charge - 3 * dt);
     return;
   }
   const isLoaded = top.charge > 1;
-  top.charge += dt / RAM.wind;
+  top.charge += ((elsewhere || 1) * dt) / RAM.wind;
   if (top.charge < 1 && !isLoaded) return;
   top.charge = 2;
   if (!isLoaded) tell(world, 'charged', top.x, top.y);

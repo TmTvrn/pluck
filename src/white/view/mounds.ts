@@ -43,8 +43,9 @@ const familiesHere = perLand<readonly (readonly Family[])[]>(() =>
 export class Mounds implements Part {
   private readonly calm = { value: 0 };
 
-  constructor(scene: THREE.Scene, paint: PaintTexture) {
-    const [shape, moss] = [dome(), mossy(paint, this.calm)];
+  /** `asleep`: what they are like before the colour comes. */
+  constructor(scene: THREE.Scene, paint: PaintTexture, asleep = '#fbf8f3') {
+    const [shape, moss] = [dome(), mossy(paint, this.calm, asleep)];
     const random = seededRandom(77);
     for (const families of familiesHere()) scene.add(raise(shape, moss, families, random));
   }
@@ -69,13 +70,13 @@ function dome(): THREE.BufferGeometry {
   return geometry;
 }
 
-function mossy(paint: PaintTexture, uCalm: { value: number }): THREE.MeshPhysicalMaterial {
+function mossy(paint: PaintTexture, uCalm: { value: number }, asleep: string): THREE.MeshPhysicalMaterial {
   const material = porcelain('#ffffff');
   // A clear coat takes light away at the rim and must give a reflection back. Unglazed hills have none.
   material.clearcoat = 0;
   return patchShader(material, {
     name: 'white-mounds',
-    uniforms: { ...paint.uniforms, uTime: TIME, uCalm },
+    uniforms: { ...paint.uniforms, uTime: TIME, uCalm, uAsleep: { value: new THREE.Color(asleep) } },
     vertex: {
       after: {
         common: `${PAINT_GLSL}
@@ -104,6 +105,7 @@ varying vec3 vSpot;`,
 varying float vWake;
 varying float vUp;
 varying vec3 vSpot;
+uniform vec3 uAsleep;
 float moundHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float moundNoise(vec3 p) {
   vec3 i = floor(p), f = fract(p);
@@ -116,7 +118,7 @@ float moundNoise(vec3 p) {
   // Colour rises from the foot, its edge as ragged as moss.
   float climb = smoothstep(-0.08, 0.1, vWake * 1.35 - vUp - 0.2 + tuft * 0.2) * smoothstep(0.0, 0.12, vWake);
   vec3 moss = diffuseColor.rgb * mix(0.6, 1.24, smoothstep(0.2, 0.8, tuft)) * mix(0.72, 1.12, smoothstep(-0.1, 0.9, vUp));
-  diffuseColor.rgb = mix(vec3(0.96, 0.94, 0.905), moss, climb);`,
+  diffuseColor.rgb = mix(uAsleep, moss, climb);`,
         roughnessmap_fragment: `
   // Asleep it is unglazed, like flour: nothing that shines like a balloon.
   roughnessFactor = mix(0.8, 0.92, climb);

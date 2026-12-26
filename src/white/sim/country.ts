@@ -27,6 +27,10 @@ export interface Kind {
   isSolid?(world: World, foe: Foe): boolean;
   /** One of your shots meets it. True: that was all, the shot is spent. False: it flies on. Undefined: a plain hit. */
   struck?(world: World, foe: Foe, shot: Shot, damage: number): boolean | undefined;
+  /** Whether your bolts may find it by themselves now. Without this they always may. */
+  canAim?(world: World, foe: Foe): boolean;
+  /** You and it meet, on the ground or in the air. True: it has been dealt with. */
+  touched?(world: World, foe: Foe): boolean;
 }
 
 /** What lives at 0, 0. world.boss is its body, so that camera, sound, aim and warnings understand it. */
@@ -44,6 +48,19 @@ export interface Country {
   creature(world: World): Creature;
   /** Whatever else goes on in this land, once a tick after you have moved. */
   update?(world: World, intent: Intent, dt: number): void;
+
+  // For a land that has rounds instead of a way through it.
+  /** Who waits under the ground of a hollow right now, instead of `second`. */
+  waiting?(world: World, which: number): readonly Born[];
+  /** How hard they are at you, instead of what the hollow says; how fast they live, and how few must be left standing
+   * before the next wave comes, and what a blow of theirs costs in blades. */
+  heat?(
+    world: World,
+  ): { atOnce: number; gap: number; charge: number; pace: number; nearly: number; blow: number } | undefined;
+  /** Which hollow it is all about, what to call it, and what to call out when it is yours. */
+  sign?(world: World): { which: number; name: string; won: string } | undefined;
+  /** What stands over the ending, instead of a creature that is free. */
+  verdict?(world: World): { title: string; round: number };
 }
 
 /** The country everybody is in. */

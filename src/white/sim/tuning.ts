@@ -328,3 +328,40 @@ export const SCORE = {
     ['Rainbow', 150000],
   ] as readonly (readonly [string, number])[],
 };
+
+/** What each charm does, in numbers. The rules are in charms.ts. */
+export const CHARM = {
+  /** Beside the spring: how far to each side, seconds before it can be taken, and how near you must roll. */
+  aside: 175,
+  /** Seconds after the hollow is won: first the cheer, then the choice. */
+  waits: 1,
+  rises: 0.75,
+  reach: 56,
+  sinks: 0.8,
+  carousel: { r: 66, wide: 20, every: 0.3, hit: 1, more: 3 },
+  cherries: { apart: 0.75, reach: 640 },
+  ribbon: { step: 24, wide: 46, lasts: 2.6, speed: 900, push: 1500, rest: 1.7, flies: 560 },
+  house: { waits: 1.3, reach: 640, speed: 780, hit: 3, most: 2 },
+  drum: { r: 310, hit: 2, push: 520, shots: 10, early: 0.12 },
+  hourglass: { lasts: 0.55, rest: 1.7, pace: 0.28 },
+  pinwheel: { every: 0.42, reach: 430, speed: 820, early: 0.26 },
+  star: { from: 4, shards: 7, safe: 0.9 },
+  pebbles: { reach: 470 },
+  globe: { lasts: 1.9, reach: 950, wide: 0.6, hit: 2, chill: 1.1, rest: 4, pace: 0.12 },
+  needle: { rest: 0.4 },
+  domino: { r: 275, hit: 2, push: 380, after: 0.13 },
+  /** Seconds of whirling that a second of running over colour is worth, how fast you must run, and how much colour. */
+  brush: { rate: 0.42, speed: 380, colour: 0.5 },
+  yoyo: { after: 0.4, turn: 10, speed: 1050, reach: 48 },
+};
+
+/** A freed land again, but restless. Nothing else in the game knows these numbers. */
+export const RESTLESS = {
+  /** How much faster thieves, the creature and all they throw live. You do not. */
+  pace: 1.2,
+  /** Both waves of a hollow at once, and this many more of them at you at a time. */
+  bothWaves: true,
+  atOnce: 1,
+  /** The Still begins with the attacks of this many wounds later. */
+  ahead: 1,
+};

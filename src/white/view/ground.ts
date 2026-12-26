@@ -176,7 +176,7 @@ export class Ground implements Part {
 function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
   // Where a land begins red, its shore is a deep pool of ruby glaze.
   const isRuby = tintAt(START.x, START.y) < 0.5;
-  const { old } = PLACE;
+  const old = PLACE.old && tintAt(PLACE.old.x, PLACE.old.y) < 0.5 ? PLACE.old : undefined;
   const grooveVecs = GROOVES.map((g) => new THREE.Vector3(g.x, g.y, g.r));
   return patchShader(porcelain(look.clay), {
     name: 'white-ground',
@@ -318,7 +318,7 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   float cool = 1. - smoothstep(.0, .135, abs(across - .24));
   float thread = 1. - smoothstep(.0, .012, abs(across + .10));
   float polish = smoothstep(.06, .44, skyRay.y) * (1. - smoothstep(.68, .94, skyRay.y));
-  reflectedLight.indirectSpecular += (vec3(1., .84, .56) * (.31 * warm + .21 * thread)
+  reflectedLight.indirectSpecular += (${look.windows ? 'vec3(.3, .74, 1.)' : 'vec3(1., .84, .56)'} * (.31 * warm + .21 * thread)
       + vec3(.60, .70, 1.) * .22 * cool) * polish * (1. - .82 * gColour)${look.shine === undefined ? '' : ` * ${look.shine.toFixed(2)}`};`,
       },
     },

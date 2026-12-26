@@ -1,6 +1,7 @@
 // Honest bots: a skilled player and a curious newcomer, navigating room-to-room over LAND with 8-way hands.
 import type { Intent, World } from '../../../src/white/model/index.ts';
 import { GROOVES, LAND, NO_INTENT, outside } from '../../../src/white/model/index.ts';
+import type { Setup } from '../../../src/white/sim/index.ts';
 import { Game, hasClearLine } from '../../../src/white/sim/index.ts';
 
 export type Skill = 'skilled' | 'newcomer';
@@ -238,6 +239,7 @@ export function playThrough(
   seconds: number,
   seed = 7,
   skill: Skill = 'skilled',
+  setup?: Setup,
 ): {
   game: Game;
   hurts: number;
@@ -246,7 +248,7 @@ export function playThrough(
   hurtSpots: { x: number; y: number }[];
   countries: Record<Country, number>;
 } {
-  const game = new Game(seed);
+  const game = new Game(seed, undefined, setup);
   const bot = new Bot(skill);
   let hurts = 0;
   let topples = 0;

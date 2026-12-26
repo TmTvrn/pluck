@@ -4,6 +4,7 @@
 import type { EventType, GameEvent, Score, World } from '../model/index.ts';
 import { HOLLOWS } from '../model/index.ts';
 import { dropTrails } from './drops.ts';
+import { HERE } from './country.ts';
 import { addToChain, isTheirs, tell } from './shared.ts';
 import { MOVE, SCORE } from './tuning.ts';
 
@@ -42,7 +43,6 @@ export function updateScore(world: World, from: number, dt: number): void {
     return;
   }
   if (world.boss.mood !== 'freed') score.time += dt;
-  findNearMisses(world);
   for (const event of world.events.slice(from)) {
     const [points, drive] = worth(event);
     score.pot += points;
@@ -103,8 +103,9 @@ function count(world: World, dt: number): void {
 }
 
 /** Something that could have hurt you is going away again, and it was close. */
-function findNearMisses(world: World): void {
-  const { top, shots, foes } = world;
+export function findNearMisses(world: World): void {
+  const { top, shots, foes, phase } = world;
+  if (phase === 'won') return;
   for (const foe of foes) if (foe.mood !== 'charging') foe.isDodged = false;
   if (top.down >= 0 || world.thrown >= 0 || (top.safe > 0 && top.dashing <= 0)) return;
   const passes = (it: { x: number; y: number; vx: number; vy: number; r: number }): boolean => {
@@ -128,11 +129,20 @@ export interface Tally {
   /** Points for the time, the blades, the trails and the hollows, in that order. */
   bonus: readonly [number, number, number, number];
   total: number;
+  /** Where there are rounds: how far you came. */
+  round?: number;
 }
 
 /** What it all comes to at the end. */
 export function tally(world: World): Tally {
   const { score, top, drops, clearedAt } = world;
+  const verdict = HERE.verdict?.(world);
+  if (verdict) {
+    const { time, best, points, owed } = score;
+    const none = [0, 0, 0, 0] as const;
+    const { round } = verdict;
+    return { time, blades: 0, trails: 0, hollows: 0, best, bonus: none, total: points + owed, round };
+  }
   const seen = new Set(drops.map(({ trail }) => trail));
   for (const { trail, takenAt } of drops) if (takenAt < 0) seen.delete(trail);
   const blades = top.blades.filter(Boolean).length;
@@ -151,3 +161,6 @@ export const allTrails = (): number => dropTrails() + HOLLOWS.length;
 
 /** Which medal, counted from 0. */
 export const rankFor = (total: number): number => SCORE.ranks.filter(([, asks]) => total >= asks).length - 1;
+/** The same for rounds: one more for every turn of the whole Carousel. */
+export const rankForRound = (round: number): number =>
+  Math.min(SCORE.ranks.length - 1, Math.floor(round / 7));

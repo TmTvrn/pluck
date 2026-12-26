@@ -73,7 +73,7 @@ uniform float uTime;`,
   vec3 stolen = pow(uFoeTint, vec3(1.35)) * 0.72;
   diffuseColor.rgb = mix(diffuseColor.rgb, stolen, fillMask * 0.96);
   // A dark foot draws a line between it and the floor.
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.02, 0.1), 1.0 - smoothstep(0.13, 0.17, vFoeLocal.y));`,
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.03, 0.26), 1.0 - smoothstep(0.12, 0.16, vFoeLocal.y));`,
         roughnessmap_fragment: `
   // Glassy wet polish where full of stolen colour so you want to pop it.
   roughnessFactor = mix(roughnessFactor, 0.14, uFoeFull * 0.85);`,
@@ -92,12 +92,14 @@ export type FoeBuilder = (tint: THREE.Color) => FoeVisual;
 const rivalGeo = (() => {
   const profile = [
     [0, 2],
-    [8, 9],
-    [27, 18],
-    [28, 26],
-    [13, 35],
-    [6, 43],
-    [0, 44],
+    [9, 6],
+    [23, 13],
+    [29, 22],
+    [28.5, 30],
+    [22, 38],
+    [12, 43],
+    [9, 47],
+    [0, 47],
   ].map(([x, y]) => new THREE.Vector2(x, y));
   return new THREE.LatheGeometry(profile, 36);
 })();
@@ -212,7 +214,7 @@ function shieldGlaze(): THREE.MeshPhysicalMaterial {
 }
 
 /** What every thief has besides its body, unseen until it is needed. */
-function extras(): Pick<FoeVisual, 'mark' | 'stars' | 'jolt'> {
+export function extras(): Pick<FoeVisual, 'mark' | 'stars' | 'jolt'> {
   const mark = new THREE.Mesh(markGeo, markGlaze.clone());
   const stars = new THREE.Mesh(starsGeo, starsGlaze);
   mark.visible = stars.visible = false;
@@ -253,7 +255,8 @@ export const FOE_BUILDERS: Record<string, FoeBuilder> = {
     spinning.add(belly, chip);
 
     const hot = new THREE.Mesh(hotGeo, glow('#ff6a28', 2.0));
-    hot.position.set(0, 47, 0);
+    // The spark over its cork as it winds up.
+    hot.position.set(0, 76, 0);
     const slurp = makeSlurp(tint);
     const group = new THREE.Group();
     const more = extras();
@@ -285,7 +288,7 @@ export const FOE_BUILDERS: Record<string, FoeBuilder> = {
     const shield = new THREE.Mesh(shieldGeo, shieldGlaze());
     for (const part of [belly, shield]) part.castShadow = part.receiveShadow = true;
     const hot = new THREE.Mesh(hotGeo, glow('#ff6a28', 2.0));
-    hot.position.set(0, 72, 0);
+    hot.position.set(0, 97, 0);
     const slurp = makeSlurp(tint);
     const more = extras();
     const group = new THREE.Group();
@@ -302,10 +305,32 @@ const MAX_SPIKES = MAX_THIEVES * 4;
 const HARES = [-109, -130, -131];
 /** How far out the eyes sit, how high, and how far to either side. */
 const EYES: Record<string, { ring: number; high: number; apart: number }> = {
-  rival: { ring: 17, high: 33, apart: 0.58 },
-  pod: { ring: 21, high: 22, apart: 0.7 },
-  bearer: { ring: 18, high: 57, apart: 0.55 },
+  rival: { ring: 17, high: 37, apart: 0.6 },
+  pod: { ring: 17, high: 27, apart: 0.72 },
+  bearer: { ring: 14, high: 58, apart: 0.66 },
 };
+/** Corks that fly at once. */
+const POPPED = 10;
+/** They are bottles for what they steal: how high the cork sits. When one bursts, it pops. */
+const CORKS: Record<string, number> = { rival: 53, pod: 35, bearer: 73 };
+const corkGeo = new THREE.LatheGeometry(
+  [
+    [0, -8],
+    [7, -8],
+    [9.6, 9],
+    [9.4, 11],
+    [8, 12],
+    [0, 12.4],
+  ].map(([x, y]) => new THREE.Vector2(x, y)),
+  20,
+);
+/** Dry and warm among all the glaze. */
+function corkStuff(): THREE.MeshPhysicalMaterial {
+  const stuff = awake('#eba55c');
+  stuff.normalMap = null;
+  Object.assign(stuff, { roughness: 0.9, clearcoat: 0 });
+  return stuff;
+}
 const leaf = new THREE.OctahedronGeometry(1);
 function sprout(group: THREE.Group): void {
   const glaze = awake('#97d627');
@@ -387,6 +412,14 @@ export class Foes implements Part {
   private readonly live = new Set<number>();
   private readonly shown = new Map<number, FoeVisual>();
   private readonly eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), awake(INK), MAX_EYES);
+  private readonly whites = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 16, 12),
+    awake('#fffaf0'),
+    MAX_EYES,
+  );
+  private readonly corks = new THREE.InstancedMesh(corkGeo, corkStuff(), MAX_THIEVES + POPPED);
+  /** Corks in the air: where, how fast, and for how long. */
+  private readonly popped: { at: THREE.Vector3; speed: THREE.Vector3; age: number }[] = [];
   private readonly spikes: THREE.InstancedMesh;
   private readonly scene: THREE.Scene;
   private readonly matrix = new THREE.Matrix4();
@@ -405,7 +438,12 @@ export class Foes implements Part {
     this.spikes.count = 0;
     this.eyes.frustumCulled = false;
     this.eyes.count = 0;
-    scene.add(this.spikes, this.eyes);
+    for (const mesh of [this.whites, this.corks]) {
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+    }
+    this.corks.castShadow = true;
+    scene.add(this.spikes, this.eyes, this.whites, this.corks);
   }
 
   update({ world, events, time, dt, lens }: Frame): void {
@@ -422,6 +460,7 @@ export class Foes implements Part {
           }
     let spikeCount = 0;
     let eyeCount = 0;
+    let corkCount = 0;
     for (const foe of world.foes) {
       // A land draws its own kinds itself.
       if (HERE.kinds?.[foe.kind]) continue;
@@ -434,7 +473,9 @@ export class Foes implements Part {
       }
       if (!vis) {
         const tint = tintColor(foe.home.x, foe.home.y);
-        const build = FOE_BUILDERS[foe.kind]!;
+        const build = FOE_BUILDERS[foe.kind];
+        // A kind of one land only: that land draws it.
+        if (!build) continue;
         vis = build(tint);
         dress(vis, foe);
         this.shown.set(foe.id, vis);
@@ -446,7 +487,8 @@ export class Foes implements Part {
 
       // The eyes ride above the liquid and pinch shut with each long gulp.
       vis.group.updateMatrixWorld(true);
-      const { ring, high, apart } = EYES[foe.kind]!;
+      const eye = EYES[foe.kind]!;
+      const { ring, apart } = eye;
       const isDizzy = foe.mood === 'dizzy';
       const isWide = foe.fright > 0 || foe.mood === 'stuffed' || (foe.alert >= 0 && foe.alert < 0.6);
       const blink = isWide ? 0 : Math.max(0, Math.cos(time * 3 + foe.id)) ** 38;
@@ -454,20 +496,40 @@ export class Foes implements Part {
       const watches = Math.atan2(world.top.y - foe.y, world.top.x - foe.x);
       const aim = isDizzy ? time * 9 : foe.kind === 'rival' ? watches : 0;
       const { x: puff, y: tall } = vis.belly.scale;
+      // An angry brow pulls the whites down to a slit from above; fright opens them wide.
+      const isAngry = foe.mood === 'warning' || foe.mood === 'charging';
+      const open = isWide ? 1.25 : (1 - 0.9 * blink) * (isAngry ? 0.72 : isDizzy ? 0.85 : 1);
       for (let side = -1; side <= 1 && eyeCount < MAX_EYES; side += 2) {
         const angle = aim + side * apart;
-        this.pos.set(
-          Math.cos(angle) * ring * puff,
-          vis.belly.position.y + high * tall,
-          Math.sin(angle) * ring * puff,
-        );
-        this.euler.set(0, -aim, side * (foe.mood === 'warning' ? 0.55 : 0), 'YXZ');
+        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+        const high = vis.belly.position.y + eye.high * tall;
+        this.euler.set(0, -aim, side * (isAngry ? 0.55 : 0), 'YXZ');
         this.quat.setFromEuler(this.euler);
-        if (isWide) this.scale.set(6, 11, 8);
-        else this.scale.set(5, (isDizzy ? 4 : 8) * (1 - 0.85 * blink), 5);
+        this.pos.set(cos * ring * puff, high, sin * ring * puff);
+        this.scale.set(9.5, 11 * open, 10);
         this.local.compose(this.pos, this.quat, this.scale);
-        this.matrix.multiplyMatrices(vis.group.matrixWorld, this.local);
-        this.eyes.setMatrixAt(eyeCount++, this.matrix);
+        this.whites.setMatrixAt(eyeCount, this.matrix.multiplyMatrices(vis.group.matrixWorld, this.local));
+        // The dark of it looks where the thief looks, a little cross-eyed. A dizzy one's roll.
+        const look = isDizzy ? time * 11 + side : aim + side * 0.12;
+        this.pos.x += Math.cos(look) * 5.6;
+        this.pos.z += Math.sin(look) * 5.6;
+        this.pos.y += isDizzy ? 3 * Math.sin(time * 11 + side) : 1.5;
+        this.scale.set(5.2, (isWide ? 4.4 : 6.6) * Math.min(1, open), isWide ? 4.4 : 5.4);
+        this.local.compose(this.pos, this.quat, this.scale);
+        this.eyes.setMatrixAt(eyeCount++, this.matrix.multiplyMatrices(vis.group.matrixWorld, this.local));
+      }
+      if (corkCount < MAX_THIEVES) {
+        // It rattles as the pressure rises.
+        const press = foe.mood === 'stuffed' ? 1 : foe.isDrinking ? 0.25 : 0;
+        this.pos.set(
+          0,
+          vis.belly.position.y + CORKS[foe.kind]! * tall + press * 4 * Math.abs(Math.sin(time * 31 + foe.id)),
+          0,
+        );
+        this.euler.set(0.14 + press * 0.2 * Math.sin(time * 27), foe.id, 0.1);
+        this.quat.setFromEuler(this.euler);
+        this.local.compose(this.pos, this.quat, this.scale.setScalar(1));
+        this.corks.setMatrixAt(corkCount++, this.matrix.multiplyMatrices(vis.group.matrixWorld, this.local));
       }
       if (foe.kind === 'rival' && vis.spinRoot && spikeCount + 4 <= MAX_SPIKES) {
         this.scale.setScalar(1);
@@ -482,6 +544,28 @@ export class Foes implements Part {
         }
       }
     }
+    for (const { type, x, y } of events) {
+      if (type !== 'foe-burst') continue;
+      // Straight up with a pop, and a little away from you.
+      const away = Math.atan2(y - world.top.y, x - world.top.x) + Math.sin(time * 91) * 0.6;
+      const speed = new THREE.Vector3(Math.cos(away) * 130, 620, Math.sin(away) * 130);
+      this.popped.unshift({ at: new THREE.Vector3(x, 50, y), speed, age: 0 });
+      this.popped.length = Math.min(this.popped.length, POPPED);
+    }
+    for (const cork of this.popped) {
+      cork.age += dt;
+      cork.speed.y -= 1450 * dt;
+      cork.at.addScaledVector(cork.speed, dt);
+      if (cork.at.y < 10 && cork.speed.y < 0) {
+        cork.at.y = 10;
+        cork.speed.multiplyScalar(0.55).setY(cork.speed.y * -0.8);
+      }
+      if (cork.age > 1.9) continue;
+      const small = clamp((1.9 - cork.age) / 0.25, 0, 1) * 1.25;
+      this.euler.set(cork.age * 13, cork.age * 5, cork.age * 9);
+      this.local.compose(cork.at, this.quat.setFromEuler(this.euler), this.scale.setScalar(small));
+      this.corks.setMatrixAt(corkCount++, this.local);
+    }
     for (const [id, vis] of this.shown) {
       if (this.live.has(id)) continue;
       this.scene.remove(vis.group);
@@ -489,6 +573,10 @@ export class Foes implements Part {
     }
     this.eyes.count = eyeCount;
     this.eyes.instanceMatrix.needsUpdate = true;
+    this.whites.count = eyeCount;
+    this.whites.instanceMatrix.needsUpdate = true;
+    this.corks.count = corkCount;
+    this.corks.instanceMatrix.needsUpdate = true;
     this.spikes.count = spikeCount;
     this.spikes.instanceMatrix.needsUpdate = true;
   }
@@ -584,7 +672,7 @@ export class Foes implements Part {
         crest.scale.x = side;
       }
     }
-    hot.visible = !isStuffed;
+    hot.visible = isRooted ? !isStuffed : wind > 0;
     hot.scale.setScalar(1 + 0.9 * wind + foe.full * 0.2);
   }
 }

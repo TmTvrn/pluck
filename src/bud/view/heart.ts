@@ -4,6 +4,7 @@ import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Frame, Part } from '../../white/view/index.ts';
 import { INK, MINT, awake, porcelain } from '../../white/view/index.ts';
 import type { Flower } from '../sim/index.ts';
+import { BUD } from '../sim/index.ts';
 
 const R = 84;
 /** The bed it sits in ends where the innermost petals are hinged. */
@@ -18,6 +19,7 @@ export class Heart implements Part {
   private facing = Math.PI / 2;
   private squeeze = 0;
   private lids = 0;
+  private chest = 0;
   private height = 0;
 
   constructor(scene: THREE.Scene, flower: Flower) {
@@ -101,8 +103,20 @@ export class Heart implements Part {
     this.mouth.scale.set(isFree ? 1.8 : 1, isFree ? 1.7 : boss.mood === 'warning' ? 0.4 : 0.8, 1);
     const rise = isFree ? 60 + 34 * Math.abs(Math.sin(time * 3.4)) * (calm ? 0.3 : 1) : isHiding ? -26 : 0;
     this.height += (rise - this.height) * (1 - Math.exp(-(isFree ? 14 : 8) * dt));
+    // Before its great sigh it fills up till it nearly bursts; then all of it goes out at once.
+    const { sigh } = this.flower;
+    const chest =
+      sigh < 0
+        ? 0
+        : sigh < BUD.sighWarn
+          ? 0.3 * (sigh / BUD.sighWarn) ** 0.6
+          : -0.16 * Math.exp(-3 * (sigh - BUD.sighWarn));
+    this.chest += (chest - this.chest) * (1 - Math.exp(-14 * dt));
     const puff =
-      1 + 0.02 * Math.sin(time * 2.1) + (boss.mood === 'warning' ? 0.05 * Math.min(1, boss.since) : 0);
+      1 +
+      this.chest +
+      0.02 * Math.sin(time * 2.1) +
+      (boss.mood === 'warning' ? 0.05 * Math.min(1, boss.since) : 0);
     this.whole.scale.set(puff + this.squeeze * 0.13, puff - this.squeeze * 0.2, puff + this.squeeze * 0.13);
     this.whole.position.y = R * 0.78 + this.height;
     this.sprout.rotation.z = 0.16 * Math.sin(time * 2.3) + this.squeeze * 0.9 * Math.sin(time * 34);
