@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Measures what each land costs to draw, shadows included, in every place that matters, and says where the triangles go.
-//   node scripts/measure.mjs [--out=DIR] [--top=8] [--size=1280x720] [white garden ... ] [--only=title,shore,hollow0,bowl,fight,freed]
+//   node scripts/measure.mjs [--out=DIR] [--top=8] [--size=1280x720] [white garden ... ] [--quality=low] [--only=title,shore,hollow0,bowl,fight,freed]
 // Pictures go to --out, so that two states of the game can be laid side by side. Exits with 1 when a land is over budget.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -58,6 +58,16 @@ async function play(page, land) {
     const before = renderer.info.memory.geometries;
     const textures = renderer.info.memory.textures;
     const late = [];
+    // Who uses it: what it is made of, and what it hangs on.
+    const whose = (program) => {
+      let found = '?';
+      w.view.scene.traverse((it) => {
+        for (const material of [it.material ?? []].flat())
+          if (renderer.properties.get(material).programs?.has(program.cacheKey))
+            found = `${window.__owners?.get(it.id) ?? ''} ${it.name || it.type} ${it.geometry.type} ${material.color?.getHexString() ?? ''}`;
+      });
+      return found;
+    };
     let n = 0;
     const run = (what, seconds, near) => {
       for (let t = 0; t < seconds; t += 0.1) {
@@ -87,7 +97,7 @@ async function play(page, land) {
         for (const program of renderer.info.programs) {
           if (known.has(program)) continue;
           known.add(program);
-          late.push(`${what}: ${program.name} ${program.cacheKey.slice(0, 90).replace(/\s+/g, ' ')}`);
+          late.push(`${what}: ${whose(program)} ${program.name || program.cacheKey.slice(0, 40)}`);
         }
       }
     };
@@ -125,7 +135,7 @@ for (const land of lands) {
     (line) => line.type() === 'error' && (failures++, console.error(`${land}: ${line.text().slice(0, 600)}`)),
   );
   await page.goto(
-    `http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1&quality=high&land=${land}`,
+    `http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1&quality=${option('quality') ?? 'high'}&land=${land}`,
     { timeout: 180_000 },
   );
   await page.waitForFunction(() => window.__white);
@@ -136,7 +146,7 @@ for (const land of lands) {
     const { hollows, start } = w.game.country.land;
     // Everything of a frame, shadows included, goes through here.
     let tally;
-    const owners = new Map();
+    const owners = (window.__owners = new Map());
     // Who put it there: the file and line that first added it to anything.
     const thing = Object.getPrototypeOf(Object.getPrototypeOf(w.view.scene));
     const { add } = thing;
