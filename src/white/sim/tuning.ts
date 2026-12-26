@@ -250,6 +250,8 @@ export const HOLLOW = {
   /** Its thieves see you all at once this near its middle, and lose interest this far off. */
   sees: 690,
   forgets: 1050,
+  /** Whoever is knocked this far from its middle is out of the ring, and bursts. */
+  out: 950,
   /** From seeing you to the first attack, and between the first of each of them. */
   first: 0.7,
   /** With this many left standing, the second wave pops up. */
@@ -283,6 +285,7 @@ export const SCORE = {
   worth: {
     'foe-hit': [10, 0.25],
     'foe-burst': [150, 2],
+    'ring-out': [300, 4],
     'arc-hit': [10, 0.1],
     'arc-crack': [10, 0.1],
     'arc-burst': [30, 0.4],

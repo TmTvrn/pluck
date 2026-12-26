@@ -10,7 +10,7 @@ import { goesThrough } from './hooks.ts';
 import { hurtTop } from './hurt.ts';
 import { HERE } from './country.ts';
 import { COURIER, GUARD } from './white.ts';
-import { CHARM, FOES, MOVE, RAM } from './tuning.ts';
+import { CHARM, FOES, HOLLOW, MOVE, RAM } from './tuning.ts';
 
 export { makeFoes } from './thieves.ts';
 
@@ -48,6 +48,7 @@ export function updateFoes(world: World, dt: number): void {
     if (foe.life > 0) touch(world, foe);
   }
   bowl(world);
+  ringOut(world);
   world.foes = world.foes.filter((foe) => foe.life > 0);
 }
 
@@ -439,7 +440,25 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
   foe.life -= foe.frozen && foe.frozen > 0 ? damage * CHARM.globe.hit : damage;
   addToChain(world);
   tell(world, 'foe-hit', foe.x, foe.y, { n: Math.max(0, foe.life) });
-  if (foe.life > 0) return;
+  if (foe.life <= 0) burst(world, foe);
+}
+
+/** Knocked clean out of its hollow: it bursts, however much was left of it. */
+function ringOut(world: World): void {
+  for (const foe of world.foes) {
+    if (foe.life <= 0 || foe.does === 'run' || foe.id === COURIER || isRooted(foe)) continue;
+    const hall = HOLLOWS[hollowOf(foe)];
+    if (!hall) continue;
+    const [dx, dy] = [foe.x - hall.x, foe.y - hall.y];
+    if (Math.hypot(dx, dy) < HOLLOW.out) continue;
+    foe.life = 0;
+    addToChain(world);
+    tell(world, 'ring-out', foe.x, foe.y, { angle: Math.atan2(dy, dx) });
+    burst(world, foe);
+  }
+}
+
+function burst(world: World, foe: Foe): void {
   // The courier and the runners are caches of colour. Their larger splash wakes both banks of the pass.
   const isRunner = foe.does === 'run';
   const release = foe.id === COURIER || isRunner ? FOES.release * 1.45 : FOES.release;

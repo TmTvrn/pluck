@@ -47,6 +47,7 @@ export type EventType =
   | 'foe-spit'
   | 'clash'
   | 'foe-hit'
+  | 'ring-out' // a thief knocked out of its hollow. It bursts right after. angle: which way it flew
   | 'foe-burst'
   | 'foe-notice' // the thieves of a hollow, or a runner, have seen you. n: how many
   | 'foe-rise' // one of a second wave pops up out of the ground

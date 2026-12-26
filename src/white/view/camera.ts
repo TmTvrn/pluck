@@ -220,6 +220,10 @@ export class CameraRig {
       } else if (type === 'arc-burst' || type === 'foe-burst') {
         this.shake = Math.max(this.shake, 6);
         kickAway(x, y, 5);
+      } else if (type === 'ring-out') {
+        this.shake = Math.max(this.shake, 14);
+        this.zoom = Math.max(this.zoom, 0.5);
+        kickAway(x, y, 12);
       } else if (type === 'clash') {
         this.shake = Math.max(this.shake, 9 * size);
         kickAway(x, y, 10 * size);

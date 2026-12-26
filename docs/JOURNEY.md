@@ -49,6 +49,10 @@ Between hollows you choose. When a hollow is yours, two charms rise beside its s
 - A land without hollows offers none: raise them yourself with `raiseGifts` when something is won.
 - Without charms the game plays exactly as it does without this system. Tests hold every pair together.
 
+## Ring out!
+
+A thief knocked `HOLLOW.out` or farther from the middle of its hollow bursts, however much was left of it ("Ring out!", `ring-out`, 300 in the pot). It is the best answer to somebody with a shield, and it means that nobody ever has to go and look for the last one. Nobody walks out by itself: `test/white/ring-out.test.ts` watches every land for that. Runners, pods and those along the road are not counted.
+
 ## Nesting dolls
 
 `src/white/sim/doll.ts` and `src/white/view/dolls.ts`, for any land: put `doll` in its `kinds`, `new Dolls(scene)` in its
