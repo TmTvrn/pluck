@@ -112,6 +112,20 @@ test('Push back out of a flower and you stay on the ground', () => {
   assert.ok(world.top.vy > 0);
 });
 
+test('Refuse a flower and roll back into its middle: it takes you again, without your leaving it first', () => {
+  const { game, world, toys } = alone();
+  const [cup] = toys.cups as [Cup];
+  place(world, cup.x, cup.y);
+  Object.assign(cup, { rest: 0.2, isLeft: false });
+  let farthest = 0;
+  const events = run(game, 1.5, () => {
+    farthest = Math.max(farthest, toys.flight ? 0 : Math.hypot(world.top.x - cup.x, world.top.y - cup.y));
+    return cup.isLeft || cup.held >= 0 ? { y: -1 } : { y: 0.3 };
+  });
+  assert.ok(events.some(({ type }) => type === 'toss'));
+  assert.ok(farthest < CUP.r + 26, `rolled ${farthest} away`);
+});
+
 test('In the air nothing touches you, and a dash is a dive onto the thief below', () => {
   const { game, world, toys, foe } = alone('rival');
   const cup = toys.cups[2]!;
