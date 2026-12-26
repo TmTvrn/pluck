@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
 import type { Foe, World } from '../../white/model/index.ts';
+import { heightAt } from '../../white/model/index.ts';
 import { FOES } from '../../white/sim/index.ts';
 import type { Frame, Part } from '../../white/view/index.ts';
 import { INK, awake, glow, thiefExtras } from '../../white/view/index.ts';
@@ -157,9 +158,13 @@ interface Look3 {
 }
 
 /** What a sneeze will do, on the floor: how far it blows, and the lanes its seeds will take. */
-function reachMark(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+function reachMark(x: number, y: number): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  // It never leaves its spot, so the mark can follow the ground there, up the banks as well: all of it always shows.
+  const floor = new THREE.RingGeometry(0.01, SNEEZER.blows, 72, 14).rotateX(-Math.PI / 2);
+  const place = floor.getAttribute('position');
+  for (let i = 0; i < place.count; i++) place.setY(i, heightAt(x + place.getX(i), y + place.getZ(i)) + 7);
   return new THREE.Mesh(
-    new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2).scale(SNEEZER.blows, 1, SNEEZER.blows),
+    floor,
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -258,6 +263,7 @@ export class GardenThieves implements Part {
       if (live.has(id)) continue;
       this.scene.remove(look.group);
       look.reach?.material.dispose();
+      look.reach?.geometry.dispose();
       this.shown.delete(id);
     }
     for (const mesh of [this.eyes, this.whites, this.shades]) mesh.instanceMatrix.needsUpdate = true;
@@ -280,8 +286,7 @@ export class GardenThieves implements Part {
       body.add(look.belly);
     }
     if (kind === 'sneezer') {
-      look.reach = reachMark();
-      look.reach.position.y = 6;
+      look.reach = reachMark(foe.home.x, foe.home.y);
       group.add(look.reach);
     }
     this.scene.add(group);
