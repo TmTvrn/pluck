@@ -87,7 +87,7 @@ test('blade trails follow travel speed and remaining blades, with no streaks in 
   assert.equal(trails.geometry.drawRange.count, 0);
 });
 
-test('the long land draws only nearby thieves and restores every eye and spike on return', () => {
+test('the long land draws only nearby thieves and restores every eye, spike and cork on return', () => {
   const { frame } = setup();
   const scene = new THREE.Scene();
   const foes = new Foes(scene);
@@ -104,26 +104,26 @@ test('the long land draws only nearby thieves and restores every eye and spike o
   }));
   const counts = () => scene.children.filter((o) => o instanceof THREE.InstancedMesh).map((o) => o.count);
   foes.update(frame);
-  assert.deepEqual(counts(), [0, 0]);
-  assert.equal(scene.children.length, 2);
+  assert.deepEqual(counts(), [0, 0, 0, 0]);
+  assert.equal(scene.children.length, 4);
   for (const foe of world.foes) foe.y = 0;
   foes.update(frame);
-  assert.deepEqual(counts(), [56, 56]);
+  assert.deepEqual(counts(), [56, 56, 56, 28]);
   const groups = scene.children.filter((o) => o instanceof THREE.Group);
   assert.equal(groups.length, 28);
   lens.position.z += 8000;
   lens.updateMatrixWorld();
   foes.update(frame);
-  assert.deepEqual(counts(), [0, 0]);
+  assert.deepEqual(counts(), [0, 0, 0, 0]);
   assert.ok(groups.every((group) => !group.visible));
   lens.position.z -= 8000;
   lens.updateMatrixWorld();
   foes.update(frame);
   assert.ok(groups.every((group) => group.visible));
-  assert.deepEqual(counts(), [56, 56]);
+  assert.deepEqual(counts(), [56, 56, 56, 28]);
   world.foes = [];
   foes.update(frame);
-  assert.equal(scene.children.length, 2);
+  assert.equal(scene.children.length, 4);
 });
 
 test('launch rolls around the belt, shrinks the ground shadow and springs back from the landing', () => {
