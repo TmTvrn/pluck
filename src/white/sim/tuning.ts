@@ -333,6 +333,8 @@ export const SCORE = {
 export const CHARM = {
   /** Beside the spring: how far to each side, seconds before it can be taken, and how near you must roll. */
   aside: 175,
+  /** Seconds after the hollow is won: first the cheer, then the choice. */
+  waits: 1,
   rises: 0.75,
   reach: 56,
   sinks: 0.8,
