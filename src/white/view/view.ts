@@ -6,6 +6,7 @@ import { Drift } from './drift.ts';
 import { Drops } from './drops.ts';
 import { Coins } from './coins.ts';
 import { Effects } from './effects.ts';
+import { Fountain } from './fountain.ts';
 import { Ground, PaintTexture } from './ground.ts';
 import { Hero } from './hero.ts';
 import { FinalLens } from './lens/index.ts';
@@ -51,6 +52,7 @@ export class View {
       new Streams(scene),
       new Effects(scene),
       new Coins(scene),
+      new Fountain(scene),
     ];
     this.resize();
   }
