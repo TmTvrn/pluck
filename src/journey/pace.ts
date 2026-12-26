@@ -9,7 +9,7 @@ import { TICK } from '../white/sim/index.ts';
 /** A frame may be this long. A slower machine plays slower, instead of falling further and further behind. */
 const LONGEST = 0.05;
 /** Longer than this was no frame but a pause: a hidden window, a dialog. The game goes on as if nothing had been. */
-const AWAY = 0.25;
+const AWAY = 2;
 
 /** How much time a frame counts for, from how long it took. */
 export function frameTime(took: number): number {
