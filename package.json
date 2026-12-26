@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "test": "node --test \"test/*.test.ts\" \"test/white/*.test.ts\" \"test/bud/*.test.ts\"",
+    "test": "node --test \"test/*.test.ts\" \"test/{white,bud,wheel,loom,journey}/*.test.ts\"",
     "build": "npm run check && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "balance": "node scripts/balance.ts",

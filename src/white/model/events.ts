@@ -73,7 +73,11 @@ export type EventType =
   | 'toss' // it throws you, or a thief. angle: where to, n: how many flowers in a row, size: how far. Below 0.6 a thief
   | 'land' // you come down in a splash of petals. size: 1 for a dive
   | 'sneeze' // a puffball blows everything away. size: 1 if you made it burst
-  | 'puff'; // it breathes in
+  | 'puff' // it breathes in
+  // The Wheelhouse
+  | 'whirl' // a wheel turned so fast that everything on it lost its hold. size: how wide it is, n: how many flew, angle: which way round
+  | 'carve' // your blades shave the clay. size: how deep, 0..1. ring, tint
+  | 'slam'; // Lump comes down, and a ring runs out over the ground
 
 export interface GameEvent {
   type: EventType;

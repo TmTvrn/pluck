@@ -473,7 +473,9 @@ export class Foes implements Part {
       }
       if (!vis) {
         const tint = tintColor(foe.home.x, foe.home.y);
-        const build = FOE_BUILDERS[foe.kind]!;
+        const build = FOE_BUILDERS[foe.kind];
+        // A kind of one land only: that land draws it.
+        if (!build) continue;
         vis = build(tint);
         dress(vis, foe.id);
         this.shown.set(foe.id, vis);
