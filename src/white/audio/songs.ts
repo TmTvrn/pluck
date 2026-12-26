@@ -163,9 +163,50 @@ const LOOM_SONG: Song = {
   },
 };
 
+/** The wheelhouse: a lazy swing for clay pots, with a round bass that comes in late. In the fight the wheel picks up. */
+const WHEEL_SONG: Song = {
+  steps: 12,
+  pace: { wander: 84, fight: 132 },
+  chords: {
+    wander: [
+      [-5, 2, 7, 9, 14],
+      [-7, 4, 9, 12, 16],
+      [-5, 2, 7, 14, 19],
+      [-3, 4, 7, 12, 16],
+    ],
+    fight: [
+      [-3, 4, 7, 12, 16],
+      [-7, 4, 9, 12, 16],
+      [-5, 2, 7, 9, 14],
+      [-3, 4, 9, 14, 19],
+    ],
+  },
+  phrase: [
+    [2, -1, 3, -1, -1, 4, 3, -1, -1, 2, -1, 3],
+    [1, -1, -1, -1, -1, 2, 1, -1, -1, -1, -1, -1],
+    [2, -1, 3, -1, -1, 4, 4, -1, 3, 2, -1, 1],
+    [3, -1, -1, 2, -1, -1, 1, -1, -1, -1, -1, -1],
+  ],
+  drive: [0, 1, 2, 0, 2, 3, 0, 1, 2, 4, 3, 1],
+  driver: 'marimba',
+  lead: 'flute',
+  pad: 'glass',
+  roll: [0, -1, 2, 1, -1, 2, 0, -1, 2, 1, -1, 3],
+  beat: {
+    bass: [5, 6, 11],
+    kick: [0, 6],
+    push: [5, 11],
+    shaker: [2, 3, 5, 8, 9, 11],
+    clack: [3, 9],
+    strong: [0, 3, 6, 9],
+    more: [3, 8, 11],
+  },
+};
+
 /** By the land they belong to. */
 export const SONGS: Readonly<Record<string, Song>> = {
   white: WHITE_SONG,
   garden: GARDEN_SONG,
   loom: LOOM_SONG,
+  wheel: WHEEL_SONG,
 };

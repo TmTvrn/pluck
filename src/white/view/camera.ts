@@ -188,6 +188,9 @@ export class CameraRig {
         this.kickX += Math.cos(angle) * 16;
         this.kickY += Math.sin(angle) * 16;
         this.zoom = Math.max(this.zoom, 0.85);
+      } else if (type === 'whirl' || type === 'slam') {
+        this.shake = Math.max(this.shake, type === 'slam' ? 18 : 12);
+        this.zoom = Math.max(this.zoom, 0.6);
       } else if (type === 'boss-counter') {
         this.shake = Math.max(this.shake, 10);
         kickAway(x, y, 14);

@@ -394,6 +394,17 @@ export class Effects implements Part {
     else if (type === 'slingshot' || type === 'groove-in')
       this.burst(x, y, Math.round(4 * scale), 4.4, new THREE.Color(MINT), angle);
 
+    // The lands' own: petals fly from flowers, and what lands heavily throws up its ground.
+    if (type === 'toss') this.burst(x, y, Math.round(7 * scale), 6, tint, angle);
+    else if (type === 'land') this.burst(x, y, Math.round((size >= 1 ? 9 : 5) * scale), 6, tint);
+    else if (type === 'whirl')
+      for (let i = 0; i < 6 * scale; i++) {
+        const at = (i / 6 / scale) * Math.PI * 2;
+        const [rx, ry] = [x + Math.cos(at) * size, y + Math.sin(at) * size];
+        this.burst(rx, ry, 3, 9, pureGlazeAt(rx, ry), at + (angle ?? 1) * 0.9);
+      }
+    else if (type === 'slam') this.burst(x, y, Math.round(14 * scale), 14, tint);
+
     if (type.startsWith('charm') || type === 'seventh' || type === 'freeze')
       this.charmed(type, x, y, size, n, charm, scale);
 
@@ -405,7 +416,13 @@ export class Effects implements Part {
       } else {
         this.wave(x, y, size * 1.15, 0.82, tint, true);
       }
-    } else if (type === 'drop') {
+    } else if (type === 'whirl') {
+      this.wave(x, y, size * 1.5, 0.5, new THREE.Color('#ffd23e'), true);
+      this.wave(x, y, size * 1.25, 0.6, new THREE.Color(MINT), false, false, -0.05);
+    } else if (type === 'land' || type === 'toss') this.wave(x, y, 90 + 70 * size, 0.34, tint);
+    else if (type === 'sneeze') this.wave(x, y, 330, 0.45, new THREE.Color('#fff3c8'), true);
+    else if (type === 'thread-snap') this.wave(x, y, 170, 0.3, tint);
+    else if (type === 'drop') {
       // Crisp wet pop ring that grows livelier as trail count `n` climbs.
       const step = clamp((n ?? 1) - 1, 0, 8);
       this.wave(x, y, 42 + step * 9, 0.24 + step * 0.02, tint);

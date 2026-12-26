@@ -2,6 +2,7 @@
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { GameEvent, Paint, World } from '../model/index.ts';
 import { BOUNDS, LAND, outside, perLand } from '../model/index.ts';
+import { isLandPitched } from './land-voices.ts';
 import { Music } from './music.ts';
 import type { VoiceKind } from './synth.ts';
 import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
@@ -190,10 +191,11 @@ export class Sound {
       }
       const kind = voiceForEvent(event);
       if (!kind) continue;
+      const kindHasNote = isLandPitched(kind);
       const chain =
         event.type === 'arc-shed'
           ? 3 - (event.ring ?? 0)
-          : event.type === 'catch' || event.type === 'drop' || event.type === 'coin'
+          : event.type === 'catch' || event.type === 'drop' || event.type === 'coin' || kindHasNote
             ? (event.n ?? 1)
             : world.chain;
       // The heart answers a ram as loudly as you struck it.
@@ -271,7 +273,8 @@ export class Sound {
       kind === 'glazeTap' ||
       kind === 'glazeCrack' ||
       kind === 'glazeBurst' ||
-      kind === 'shedCollapse';
+      kind === 'shedCollapse' ||
+      isLandPitched(kind);
     const step = pitched ? Math.min(12, Math.max(1, chain)) : 1;
     const key = pitched ? `${kind}:${step}` : kind;
     const list = this.ensureCached(key, kind, step, size ?? 0.7);

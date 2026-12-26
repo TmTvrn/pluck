@@ -1,4 +1,6 @@
 // Pure offline porcelain & Star Castle synthesis. Deterministic, zero clicks, zero clipping, testable in Node.
+import type { LandVoice } from './land-voices.ts';
+import { LAND_EVENTS, LAND_LASTS, LAND_VOICES, landSound } from './land-voices.ts';
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { BossAct, GameEvent } from '../model/index.ts';
 
@@ -6,6 +8,7 @@ import type { BossAct, GameEvent } from '../model/index.ts';
 export const LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28] as const;
 
 export type VoiceKind =
+  | LandVoice
   | 'ding'
   | 'glazeTap'
   | 'glazeCrack'
@@ -54,6 +57,7 @@ export type VoiceKind =
   | 'spill';
 
 export const ALL_VOICES: readonly VoiceKind[] = [
+  ...LAND_VOICES,
   'ding',
   'glazeTap',
   'glazeCrack',
@@ -123,8 +127,9 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
   const chain = opts.chain ?? 1;
   const step = LADDER[Math.min(LADDER.length - 1, Math.max(0, chain - 1))]!;
   const baseHz = opts.hz ?? 392 * 2 ** (step / 12);
+  if (kind in LAND_LASTS) return landSound(kind as LandVoice, rate, rng, size, chain);
 
-  const dur = durationOf(kind);
+  const dur = durationOf(kind as Exclude<VoiceKind, LandVoice>);
   const len = Math.max(16, Math.ceil(rate * dur));
   const out = new Float32Array(len);
 
@@ -498,7 +503,7 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
   return out;
 }
 
-export function durationOf(kind: VoiceKind): number {
+export function durationOf(kind: Exclude<VoiceKind, LandVoice>): number {
   switch (kind) {
     case 'shoot':
     case 'ricochet':
@@ -685,7 +690,7 @@ export function voiceForEvent(event: GameEvent): VoiceKind | undefined {
     case 'rings-turn':
       return 'throw';
     default:
-      return undefined;
+      return LAND_EVENTS[event.type]?.[0];
   }
 }
 
@@ -737,7 +742,7 @@ export function gainForEvent(event: Pick<GameEvent, 'type' | 'size'>): number {
     case 'hurt':
       return 0.88;
     default:
-      return 0.52;
+      return LAND_EVENTS[event.type]?.[1] ?? 0.52;
   }
 }
 
