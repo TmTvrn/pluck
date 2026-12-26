@@ -154,6 +154,8 @@ export class Shield implements Part {
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       mesh.count = 0;
+      // Coloured from the start: with the first colour it would need another shader.
+      mesh.setColorAt(0, this.tempColor);
       scene.add(mesh);
       return mesh;
     });
