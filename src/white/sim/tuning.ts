@@ -318,7 +318,8 @@ export const SCORE = {
   blade: 400,
   trail: 250,
   allHollows: 5000,
-  /** What the medals ask for. */
+  /** What the medals ask for, and the share of it where there is only a creature. */
+  alone: 0.8,
   ranks: [
     ['Bud', 0],
     ['Bloom', 40000],

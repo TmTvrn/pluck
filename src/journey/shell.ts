@@ -1,7 +1,7 @@
 // Everything round the playing: the title, the lands you have reached, choosing charms, pause, the ending, and the way from
 // one to the other. What is allowed and what is kept is decided in journey.ts.
 import type { GameEvent } from '../white/model/index.ts';
-import { charmOf, charms, rankFor } from '../white/sim/index.ts';
+import { charmOf, charms, medalShare, rankFor, tally } from '../white/sim/index.ts';
 import type { Tally } from '../white/sim/index.ts';
 import { COUNTED, amount, clock } from '../white/ui/index.ts';
 import { charmPictures } from '../white/view/index.ts';
@@ -145,7 +145,7 @@ export class Shell {
       const isFreed = freed.includes(id);
       const line = (kind: Kind, best?: Best): string =>
         best
-          ? `<p><i class="medal" data-rank="${rankFor(best.points)}" data-way="${kind}"></i><b>${amount(best.points)}</b><span>${best.time ? clock(best.time) : ''}${kind === 'restless' ? ' · Restless' : ''}</span></p>`
+          ? `<p><i class="medal" data-rank="${rankFor(best.points, medalShare(landOf(id), kind))}" data-way="${kind}"></i><b>${amount(best.points)}</b><span>${best.time ? clock(best.time) : ''}${kind === 'restless' ? ' · Restless' : ''}</span></p>`
           : '';
       const own = line('plain', bests[id]?.plain) + line('restless', bests[id]?.restless);
       pages.show(
@@ -332,6 +332,13 @@ export class Shell {
     return this.verdict.before;
   }
 
+  /** The page goes away for good. A creature freed a moment ago stays free, even if nobody waited for the points. */
+  leave(): void {
+    const { world } = this.stage.game;
+    if (world.phase === 'play' && world.boss.mood === 'freed') this.judge(tally(world));
+    else this.keep();
+  }
+
   private ending(): void {
     const { verdict = {}, pages, journey } = this;
     const { next, whole } = verdict;
@@ -397,7 +404,7 @@ export class Shell {
         <ol>${run.done
           .map(
             (stage, i) =>
-              `<li style="--i:${i}"><i class="medal" data-rank="${rankFor(stage.points)}"></i><span>${isJourney ? landOf(stage.land).name : landOf(stage.land).creature}</span><b>${amount(stage.points)}</b><u>${clock(stage.time)}</u></li>`,
+              `<li style="--i:${i}"><i class="medal" data-rank="${rankFor(stage.points, medalShare(landOf(stage.land), isJourney ? 'plain' : 'creature'))}"></i><span>${isJourney ? landOf(stage.land).name : landOf(stage.land).creature}</span><b>${amount(stage.points)}</b><u>${clock(stage.time)}</u></li>`,
           )
           .join('')}</ol>
         <p class="total" style="--i:${run.done.length}"><b>${amount(points)}</b><span>${clock(time)} · ${isBest ? 'your best yet' : `best ${amount(whole.before!.points)}`}</span></p>

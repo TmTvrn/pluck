@@ -94,6 +94,10 @@ const SCENES = {
   seventh: `carry('star', 'needle'); foesOff(); awake(1, 2); put(0, 500, 500, 0); Object.assign(w.world.score, { pot: 900, drive: 25, times: 4 }); w.world.chain = 12; w.world.chainLeft = 2; w.step(0.8, { shoot: true })`,
   frozen: `carry('globe'); paint(465, 5430, 700); put(465, 5700, 0, 0); for (const foe of w.world.foes) if (Math.hypot(foe.x - 465, foe.y - 5500) < 460) foe.frozen = 2; w.step(0.3, { y: -1 })`,
   hush: `carry('hourglass'); foesOff(); awake(2, 3); put(0, 520, 100, 0); warn('fan', 1.1); w.world.toys.breath = 0.7; w.step(0.1, { x: 1 })`,
+  // What they do to the Still.
+  threaded: `carry('needle'); foesOff(); awake(1, 2); put(0, 400, 0, 0); w.world.boss.rest = 9; w.step(0.02, { y: -1, dash: true }); w.step(0.12, { y: -1 })`,
+  toppling: `carry('domino', 'pebbles'); foesOff(); awake(1, 2); put(0, 520, 0, 0); w.world.boss.rest = 9; w.step(0.55, { shoot: true, y: -0.2 })`,
+  snagged: `carry('ribbon'); foesOff(); awake(2, 3); put(-260, 470, 0, 0); w.world.boss.rest = 9; w.step(0.02, { x: 1, dash: true }); w.step(0.4, { x: 1 }); warn('fan', 0.95); w.step(0.75, { x: 1 })`,
   boom: `carry('drum'); paint(465, 5430, 700); put(465, 5700, 0, 0); Object.assign(w.world.top, { ram: 0.03, dashing: 0.03, vx: 0, vy: -700 }); w.step(0.13, { y: -1 })`,
 };
 const options = process.argv.slice(2).filter((word) => word.startsWith('--'));

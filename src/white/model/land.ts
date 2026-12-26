@@ -60,6 +60,8 @@ export interface Land {
   stalks: readonly (readonly [number, number])[];
   /** A place on the way that has kept its colour. */
   old?: Groove;
+  /** How much more, or less, than the first land its medals ask for. Without it, a land without hollows asks for less. */
+  medals?: number;
   /** Which colour sleeps under a point: 0 to 4 along TINTS. Fractions lie between. */
   tintAt(x: number, y: number): number;
 }

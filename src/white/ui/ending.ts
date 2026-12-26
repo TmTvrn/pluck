@@ -1,7 +1,7 @@
 // The end of a run: each result drops in and adds its points, then the medal, and what the next one asks for.
 import type { World } from '../model/index.ts';
-import { HOLLOWS } from '../model/index.ts';
-import { SCORE, allTrails, rankFor, tally } from '../sim/index.ts';
+import { HOLLOWS, PLACE } from '../model/index.ts';
+import { SCORE, allTrails, medalShare, rankFor, tally } from '../sim/index.ts';
 import type { Tally } from '../sim/index.ts';
 import { amount } from './purse.ts';
 
@@ -16,7 +16,8 @@ export const clock = (seconds: number): string =>
 
 /** What to try for next, in one line. */
 export function nextGoal({ total, hollows, trails, blades }: Tally, way: World['way'] = 'plain'): string {
-  const next = SCORE.ranks[rankFor(total) + 1];
+  const share = medalShare(PLACE, way);
+  const next = SCORE.ranks[rankFor(total, share) + 1];
   // With only the creature there, nothing else can be asked for.
   const isAlone = way === 'creature';
   const tip =
@@ -27,7 +28,7 @@ export function nextGoal({ total, hollows, trails, blades }: Tally, way: World['
         : !isAlone && trails < allTrails()
           ? 'Follow more trails'
           : 'Never drop your combo';
-  return next ? `Next: ${next[0]} at ${amount(next[1])} · ${tip}` : `Top medal! · ${tip}`;
+  return next ? `Next: ${next[0]} at ${amount(next[1] * share)} · ${tip}` : `Top medal! · ${tip}`;
 }
 
 export class Ending {
@@ -95,7 +96,7 @@ export class Ending {
       .map(([value, name, points]) => `<div><b>${value}</b><i>${name}</i><u>${points}</u></div>`)
       .join('');
     this.chips = [...this.box.querySelectorAll<HTMLElement>('.tally div')];
-    const rank = rankFor(total);
+    const rank = rankFor(total, medalShare(PLACE, world.way));
     this.box.querySelector<HTMLElement>('.medal')!.dataset.rank = String(rank);
     this.box.querySelector('.sum span')!.textContent = SCORE.ranks[rank]![0];
     this.box.querySelector('.goal')!.textContent = nextGoal(result, world.way);

@@ -226,7 +226,9 @@ await page.goto(url);
 await onPage('home');
 await shot('first');
 check('Begin and Settings only', (await page.locator('.page button').count()) === 2);
+await page.evaluate(() => (window.first = window.__white.view));
 await press('Enter');
+check('nobody waits twice', await page.evaluate(() => window.first === window.__white.view));
 await until('the name of the land', () =>
   document.querySelector('.arrival.on')?.textContent.includes('White World'),
 );
@@ -279,6 +281,32 @@ await press('Escape');
 await onPage('paused');
 await press('Escape');
 await landed('white');
+
+console.log('Another key for the dash, another window, and a key held down all the while');
+await press('KeyP');
+await onPage('paused');
+await choose('Settings', 'ArrowDown');
+await onPage('settings');
+await page.click('[data-code=KeyZ]');
+await press('KeyV');
+check('dash is on V', (await page.locator('[data-code=KeyZ]').textContent()).includes('V'));
+await page.click('[name=isBig]');
+await shot('bigger');
+await page.click('[name=isBig]');
+await page.click('[data-code=KeyZ]');
+await press('KeyZ', 'Escape');
+await onPage('paused');
+await press('Escape');
+await landed('white');
+await page.evaluate(() => dispatchEvent(new Event('blur')));
+await onPage('paused');
+await page.evaluate(() => dispatchEvent(new Event('focus')));
+await page.keyboard.down('ArrowUp');
+await page.keyboard.press('Escape');
+await landed('white');
+await page.keyboard.down('ArrowUp');
+check('still held', await page.evaluate(() => window.__white.read().y < -0.9));
+await page.keyboard.up('ArrowUp');
 
 console.log('Shut in the middle of a land, and back');
 await page.reload();
@@ -419,6 +447,12 @@ check('asks once more', (await page.locator('.page .at').textContent()).startsWi
 await shot('sure');
 await press('Enter');
 await landed('white');
+
+console.log('Shut the moment the creature is free');
+await page.evaluate(() => (window.__white.world.boss.mood = 'freed'));
+await page.reload();
+await onPage('home');
+check('it stays free', (await saved()).trip.land === 'garden');
 
 console.log('A broken save, and no storage at all');
 await page.evaluate(() => {

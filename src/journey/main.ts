@@ -87,7 +87,7 @@ hands.onKey = (code) => {
 addEventListener('keydown', () => sound.unlock(), true);
 addEventListener('pointerdown', () => sound.unlock(), true);
 addEventListener('resize', () => stage.resize());
-addEventListener('pagehide', () => shell.keep());
+addEventListener('pagehide', () => shell.leave());
 if (qa !== '1') addEventListener('blur', () => shell.goAway());
 addEventListener('focus', () => (shell.isAway = false));
 document.addEventListener('visibilitychange', () => {
