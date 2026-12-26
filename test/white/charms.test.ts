@@ -286,7 +286,7 @@ test('a hollow won offers two charms you do not have; one is taken, the other si
     }
     world.foes.length = world.stalks.length = 0;
     Object.assign(world.top, { x: one!.x, y: one!.y + 130, vx: 0, vy: 0, ram: 0, dashing: 0 });
-    for (let t = 0; t < 1; t += TICK) game.tick(NO_INTENT);
+    for (let t = 0; t < 2; t += TICK) game.tick(NO_INTENT);
     for (let t = 0; t < 0.6; t += TICK) game.tick({ ...NO_INTENT, y: -1 });
     assert.deepEqual(world.charms, ['drum', 'needle', one!.charm]);
     assert.ok(two!.sunk > 0);

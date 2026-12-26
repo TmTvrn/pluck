@@ -128,6 +128,9 @@ export class Pages {
     }
     const all = this.all();
     if (!at || !all.includes(at)) return this.to(all[0]);
+    // Left and right move a slider, so up and down go through all of them, wherever they stand.
+    if (!isAcross && at.closest('.sliders'))
+      return this.to(all[(all.indexOf(at) + step + all.length) % all.length]);
     const from = middle(at);
     let best: HTMLElement | undefined;
     let least = Infinity;

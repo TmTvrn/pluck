@@ -44,7 +44,8 @@ export class Tags {
       const isLeft = !!other && gift.x < other.x;
       const middle = other ? (at.x + place(other.x, other.y + BELOW).x) / 2 : space;
       const least = half + 6;
-      let x = at.x;
+      // A little to the outside, so that you and the spring stay in view between them.
+      let x = other ? at.x + (isLeft ? -0.45 : 0.45) * half : at.x;
       if (!isAlone && other) x = isLeft ? Math.min(x, middle - least) : Math.max(x, middle + least);
       x = Math.min(innerWidth - least, Math.max(least, x));
       const y = Math.min(innerHeight - tag.offsetHeight - 70, Math.max(70, at.y));

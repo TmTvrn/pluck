@@ -36,10 +36,17 @@ export function raiseGifts(world: World, which: number): void {
     return { x: middle.x + side * 90, y: middle.y + 60 };
   };
   found.forEach((charm, i) => {
-    const gift: Gift = { charm, which, ...spot(i ? 1 : -1), age: 0, isReady: false, taken: -1, sunk: -1 };
+    const gift: Gift = {
+      charm,
+      which,
+      ...spot(i ? 1 : -1),
+      age: -CHARM.waits,
+      isReady: false,
+      taken: -1,
+      sunk: -1,
+    };
     world.gifts.push(gift);
   });
-  tell(world, 'charm-rise', middle.x, middle.y, { n: which });
 }
 
 export function updateGifts(world: World, dt: number): void {
@@ -47,7 +54,13 @@ export function updateGifts(world: World, dt: number): void {
   for (const gift of gifts) {
     if (gift.taken >= 0) gift.taken += dt;
     else if (gift.sunk >= 0) gift.sunk += dt;
-    else gift.age += dt;
+    else {
+      const isFirst = gifts.find(({ which }) => which === gift.which) === gift;
+      const middle = HOLLOWS[gift.which]!;
+      if (isFirst && gift.age < 0 && gift.age + dt >= 0)
+        tell(world, 'charm-rise', middle.x, middle.y, { n: gift.which });
+      gift.age += dt;
+    }
     if (gift.taken >= 0 || gift.sunk >= 0 || top.down >= 0 || world.thrown >= 0) continue;
     const isOnIt = Math.hypot(top.x - gift.x, top.y - gift.y) < CHARM.reach;
     // Still under you from the fight? Then it waits until you have rolled off once.

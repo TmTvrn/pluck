@@ -98,7 +98,12 @@ const landed = (land) =>
     },
     land,
   );
-const free = () => page.evaluate(() => Object.assign(window.__white.world.boss, { mood: 'freed', since: 5 }));
+const free = () =>
+  page.evaluate(() => {
+    const { world } = window.__white;
+    world.boss.mood = 'freed';
+    Object.assign(world, { phase: 'won', phaseTime: 1.5 });
+  });
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('pluck.journey')));
 
 console.log('The first time');
