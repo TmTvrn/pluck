@@ -5,8 +5,16 @@ import { TAU, seededRandom } from '../../../math/index.ts';
 import { patchShader } from '../../../shaders/index.ts';
 import { BOUNDS, heightAt, outside } from '../../../engine/model/index.ts';
 import type { World } from '../../../engine/model/index.ts';
-import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
-import { PAINT_GLSL, WAKES, WAKES_NEEDS, awake, porcelain, tintColor } from '../../../engine/view/index.ts';
+import type { Frame, Outline, PaintTexture, Part } from '../../../engine/view/index.ts';
+import {
+  PAINT_GLSL,
+  WAKES,
+  WAKES_NEEDS,
+  awake,
+  porcelain,
+  tintColor,
+  turned,
+} from '../../../engine/view/index.ts';
 import { FLOOR_R, RINK_LAND, roundsOf } from '../sim/index.ts';
 
 const POSTS = 14;
@@ -137,7 +145,7 @@ export class Fair implements Part {
 }
 
 function postShape(): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(
+  return turned(
     [
       [9, 0],
       [9, 8],
@@ -147,7 +155,7 @@ function postShape(): THREE.BufferGeometry {
       [11, 106],
       [9, 114],
       [0.1, 118],
-    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    ],
     12,
   );
 }
@@ -192,7 +200,7 @@ function haloMap(): THREE.DataTexture {
 
 /** A round wall, a roof that swings up to a point, a scalloped valance and a ball on top. */
 function tentShape(): THREE.BufferGeometry {
-  const outline = [
+  const outline: Outline = [
     [78, 0],
     [78, 62],
     [92, 60],
@@ -205,8 +213,8 @@ function tentShape(): THREE.BufferGeometry {
     [13, 194],
     [13, 206],
     [0.1, 214],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const shape = new THREE.LatheGeometry(outline, 48);
+  ];
+  const shape = turned(outline, 48);
   const at = shape.getAttribute('position');
   for (let i = 0; i < at.count; i++) {
     const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];

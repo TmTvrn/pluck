@@ -200,35 +200,6 @@ function yarn(): THREE.Material {
   });
 }
 
-/** Puts painted shapes together into one, so that they are drawn at once. */
-export function together(
-  parts: readonly (readonly [THREE.BufferGeometry, THREE.ColorRepresentation | undefined])[],
-): THREE.BufferGeometry {
-  const [at, normals, colors]: number[][] = [[], [], []];
-  for (const [part, paint] of parts) {
-    const flat = part.index ? part.toNonIndexed() : part;
-    const place = flat.getAttribute('position');
-    const color = paint === undefined ? undefined : new THREE.Color(paint).toArray();
-    const own = flat.getAttribute('color');
-    const normal = flat.getAttribute('normal');
-    for (let i = 0; i < place.count; i++) {
-      at!.push(place.getX(i), place.getY(i), place.getZ(i));
-      normals!.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-      colors!.push(...(color ?? [own.getX(i), own.getY(i), own.getZ(i)]));
-    }
-  }
-  return new THREE.BufferGeometry()
-    .setAttribute('position', new THREE.Float32BufferAttribute(at!, 3))
-    .setAttribute('normal', new THREE.Float32BufferAttribute(normals!, 3))
-    .setAttribute('color', new THREE.Float32BufferAttribute(colors!, 3));
-}
-
-export const lathe = (profile: readonly (readonly [number, number])[], round = 28): THREE.BufferGeometry =>
-  new THREE.LatheGeometry(
-    profile.map(([x, y]) => new THREE.Vector2(x, y)),
-    round,
-  );
-
 /** A ball of tufts: `many` soft points standing out of it, from one colour at the root to another at the tip. */
 export function fluff(
   r: number,
@@ -288,54 +259,4 @@ export function fluff(
     .setAttribute('position', new THREE.Float32BufferAttribute(at!, 3))
     .setAttribute('normal', new THREE.Float32BufferAttribute(normals!, 3))
     .setAttribute('color', new THREE.Float32BufferAttribute(colors!, 3));
-}
-
-/** Many of one shape, placed anew for every picture. */
-export class Many {
-  readonly mesh: THREE.InstancedMesh;
-  private readonly matrix = new THREE.Matrix4();
-  private readonly spot = new THREE.Vector3();
-  private readonly quat = new THREE.Quaternion();
-  private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
-  private readonly size = new THREE.Vector3();
-
-  constructor(
-    scene: THREE.Scene,
-    shape: THREE.BufferGeometry,
-    material: THREE.Material,
-    most: number,
-    casts = true,
-  ) {
-    this.mesh = new THREE.InstancedMesh(shape, material, most);
-    this.mesh.count = 0;
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = casts;
-    this.mesh.receiveShadow = true;
-    scene.add(this.mesh);
-  }
-
-  begin(): void {
-    this.mesh.count = 0;
-  }
-
-  /** Turned round y first, then nodded and rolled. */
-  put(
-    [x, y, z]: readonly [number, number, number],
-    [turn, nod, tip]: readonly [number, number, number],
-    [sx, sy, sz]: readonly [number, number, number],
-    color?: THREE.Color,
-  ): void {
-    const { mesh } = this;
-    if (mesh.count >= mesh.instanceMatrix.count) return;
-    this.quat.setFromEuler(this.euler.set(nod, turn, tip));
-    this.matrix.compose(this.spot.set(x, y, z), this.quat, this.size.set(sx, sy, sz));
-    if (color) mesh.setColorAt(mesh.count, color);
-    mesh.setMatrixAt(mesh.count++, this.matrix);
-  }
-
-  end(): void {
-    this.mesh.visible = this.mesh.count > 0;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-  }
 }

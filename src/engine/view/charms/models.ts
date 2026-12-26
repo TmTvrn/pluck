@@ -2,8 +2,9 @@
 // that however many you collect, each costs a single draw.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { INK, awake } from '../materials.ts';
+import type { Outline } from '../shapes/index.ts';
+import { together, turnedSoft } from '../shapes/index.ts';
 
 const [CREAM, GOLD, RED, PINK, BLUE, GREEN, VIOLET, MINT, WOOD] = [
   '#fff3dc',
@@ -52,12 +53,9 @@ const rod = (r: number, high: number, top = r): THREE.BufferGeometry =>
   new THREE.CapsuleGeometry(r, high, 6, 14).scale(top / r, 1, top / r);
 const hoop = (r: number, thick: number): THREE.BufferGeometry =>
   new THREE.TorusGeometry(r, thick, 12, 36).rotateX(Math.PI / 2);
-/** Turned on a lathe. The outline may run up or down. */
-function turned(outline: readonly (readonly [number, number])[]): THREE.BufferGeometry {
-  const points = outline.map(([x, y]) => new THREE.Vector2(x, y));
-  if (points[0]!.y > points.at(-1)!.y) points.reverse();
-  return new THREE.LatheGeometry(new THREE.SplineCurve(points).getPoints(points.length * 6), 36);
-}
+/** Turned along a soft line. The outline may run up or down. */
+const pot = (outline: Outline): THREE.BufferGeometry =>
+  turnedSoft(outline[0]![1] > outline.at(-1)![1] ? [...outline].reverse() : outline, outline.length * 6, 36);
 const string = (points: readonly (readonly [number, number, number])[], r: number): THREE.BufferGeometry =>
   new THREE.TubeGeometry(
     new THREE.CatmullRomCurve3(points.map((each) => new THREE.Vector3(...each))),
@@ -106,7 +104,7 @@ const MADE: Record<string, () => THREE.BufferGeometry[]> = {
     part(hoop(22.4, 2.2), GOLD, { at: [0, 7, 0] }),
     part(ball(3.6), RED, { at: [0, 23, 0] }),
     part(rod(2.6, 24), GOLD, { at: [0, -4, 0] }),
-    part(turned([[0, 3], [18, 3], [22, 0], [20, -4], [0, -4]]), '#e2392f', { at: [0, -17, 0] }), // prettier-ignore
+    part(pot([[0, 3], [18, 3], [22, 0], [20, -4], [0, -4]]), '#e2392f', { at: [0, -17, 0] }), // prettier-ignore
     ...[0, 1, 2, 3].flatMap((i) => {
       const angle = (i / 4) * Math.PI * 2 + 0.4;
       const [x, z] = [Math.cos(angle) * 15, Math.sin(angle) * 15];
@@ -153,7 +151,7 @@ const MADE: Record<string, () => THREE.BufferGeometry[]> = {
     ];
   },
   drum: () => [
-    part(turned([[17, 11], [18.5, 0], [17, -11]]), (x, y, z) => (Math.abs(((Math.atan2(z, x) / Math.PI + 1) * 8) % 2 - 1) < 0.5 + y / 26 ? RED : '#ff5a3c'), { at: [0, -4, 0] }), // prettier-ignore
+    part(pot([[17, 11], [18.5, 0], [17, -11]]), (x, y, z) => (Math.abs(((Math.atan2(z, x) / Math.PI + 1) * 8) % 2 - 1) < 0.5 + y / 26 ? RED : '#ff5a3c'), { at: [0, -4, 0] }), // prettier-ignore
     part(new THREE.CylinderGeometry(17, 17, 2, 40), CREAM, { at: [0, 7.4, 0] }),
     part(hoop(17.6, 2.3), GOLD, { at: [0, 7, 0] }),
     part(hoop(17.6, 2.3), GOLD, { at: [0, -15, 0] }),
@@ -168,7 +166,7 @@ const MADE: Record<string, () => THREE.BufferGeometry[]> = {
     ),
     ...[1, -1].map((side) => part(hoop(14.6, 2), '#ffcf5c', { at: [0, side * 17.4, 0] })),
     part(
-      turned([[11.5, 17], [12.5, 10], [7, 3.4], [2.6, 0], [7, -3.4], [12.5, -10], [11.5, -17]]), // prettier-ignore
+      pot([[11.5, 17], [12.5, 10], [7, 3.4], [2.6, 0], [7, -3.4], [12.5, -10], [11.5, -17]]), // prettier-ignore
       (_, y) => (y > 0 ? (y < 9 ? '#ff9a2e' : '#d8f0ff') : y < -8 ? '#ff9a2e' : '#d8f0ff'),
     ),
     ...[0, 1, 2].map((i) => {
@@ -197,7 +195,7 @@ const MADE: Record<string, () => THREE.BufferGeometry[]> = {
     part(ball(6), '#ff9fb0', { at: [1, 16, 0], size: [1.1, 0.6, 1] }),
   ],
   globe: () => [
-    part(turned([[0, 4], [13, 4], [16, 0], [18, -6], [0, -6]]), BLUE, { at: [0, -15, 0] }), // prettier-ignore
+    part(pot([[0, 4], [13, 4], [16, 0], [18, -6], [0, -6]]), BLUE, { at: [0, -15, 0] }), // prettier-ignore
     part(ball(14), '#ffffff', { at: [0, -9, 0], size: [1, 0.36, 1] }),
     ...[0, 1, 2].map((i) =>
       part(new THREE.ConeGeometry(8 - i * 1.9, 9, 24), i % 2 ? '#25c267' : GREEN, { at: [2, -2 + i * 5, 0] }),
@@ -238,7 +236,7 @@ const MADE: Record<string, () => THREE.BufferGeometry[]> = {
     }),
   ],
   ladle: () => [
-    part(turned([[0, -11], [8, -9.4], [13, -3], [14, 2], [12.4, 2.4], [11, -2], [6.5, -6.6], [0, -8]]), '#19b877', { at: [-7, -8, 0], size: 1.12 }), // prettier-ignore
+    part(pot([[0, -11], [8, -9.4], [13, -3], [14, 2], [12.4, 2.4], [11, -2], [6.5, -6.6], [0, -8]]), '#19b877', { at: [-7, -8, 0], size: 1.12 }), // prettier-ignore
     part(ball(6.4), '#ff8a1f', { at: [-9, -7, 2] }),
     part(ball(4.6), GOLD, { at: [-1.5, -8, 5] }),
     part(string([[7, -6, 0], [13, 3, 0], [15, 16, 0], [12, 23, 0], [7, 20, 0]], 2.2), '#19b877'), // prettier-ignore
@@ -250,13 +248,13 @@ const MADE: Record<string, () => THREE.BufferGeometry[]> = {
       part(rod(3.4, 26, 3.4), WOOD, { at: lean(13), turn }),
       part(ball(4), RED, { at: lean(29), turn, size: [0.9, 1.3, 0.9] }),
       part(new THREE.CylinderGeometry(4.8, 5.4, 8, 24), GOLD, { at: lean(-6), turn }),
-      part(turned([[0, -13], [3.4, -9], [6.8, -2], [5.8, 5], [0, 6]]), (_, y) => (y < -3 ? VIOLET : y < 0 ? '#c18bff' : '#f6dfb8'), { at: lean(-14), turn }), // prettier-ignore
+      part(pot([[0, -13], [3.4, -9], [6.8, -2], [5.8, 5], [0, 6]]), (_, y) => (y < -3 ? VIOLET : y < 0 ? '#c18bff' : '#f6dfb8'), { at: lean(-14), turn }), // prettier-ignore
       part(ball(4.6), VIOLET, { at: [-17, -21, 3], size: [1.3, 0.6, 1.1] }),
     ];
   },
   yoyo: () => [
     ...[-1, 1].flatMap((side) => [
-      part(turned([[0, 5.4], [10, 5], [16.5, 1.4], [16.5, -1.6], [6, -3.4], [0, -3.4]]), GREEN, { at: [-3, -5, side * 4.4], turn: [side * Math.PI / 2, 0, 0] }), // prettier-ignore
+      part(pot([[0, 5.4], [10, 5], [16.5, 1.4], [16.5, -1.6], [6, -3.4], [0, -3.4]]), GREEN, { at: [-3, -5, side * 4.4], turn: [side * Math.PI / 2, 0, 0] }), // prettier-ignore
       part(cut(starShape(5, 8.4, 4), 1, 1), CREAM, { at: [-3, -5, side * 9.6] }),
     ]),
     part(string([[-3, 9, 0], [8, 17, 0], [16, 12, 0], [19, 20, 0]], 1.2), CREAM), // prettier-ignore
@@ -275,7 +273,7 @@ export function charmToy(id: string): THREE.Mesh {
   }
   let shape = shapes.get(id);
   if (!shape) {
-    shape = mergeGeometries((MADE[id] ?? MADE.star)!());
+    shape = together((MADE[id] ?? MADE.star)!());
     shapes.set(id, shape);
   }
   const toy = new THREE.Mesh(shape, glaze);

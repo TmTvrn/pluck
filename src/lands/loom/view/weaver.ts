@@ -3,13 +3,13 @@
 import * as THREE from 'three';
 import { TAU, clamp, shortestTurn } from '../../../math/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK } from '../../../engine/view/index.ts';
+import { INK, Many, joined } from '../../../engine/view/index.ts';
 import type { Coat, Weaver } from '../sim/index.ts';
 import { WEAVER } from '../sim/index.ts';
 import type { Silk } from './silk.ts';
 import { HIGH } from './silk.ts';
 import type { Ropes } from './wool.ts';
-import { CREAM, Many, SILKS, fluff, together, wool } from './wool.ts';
+import { CREAM, SILKS, fluff, wool } from './wool.ts';
 
 const R = 84;
 const FUR = '#ff62b4';
@@ -45,7 +45,7 @@ export class Creature implements Part {
     const tuft = new THREE.Mesh(fluff(13, 60, 16, '#ff62b4', '#ffe3f4'), wool());
     tuft.position.set(-4, R * 1.02, 0);
     const bow = new THREE.Mesh(
-      together([
+      joined([
         [new THREE.SphereGeometry(13, 16, 12).scale(0.55, 0.8, 1.15).translate(0, 0, 13), SILKS[3]],
         [new THREE.SphereGeometry(13, 16, 12).scale(0.55, 0.8, 1.15).translate(0, 0, -13), SILKS[3]],
         [new THREE.SphereGeometry(7, 14, 10), SILKS[1]],

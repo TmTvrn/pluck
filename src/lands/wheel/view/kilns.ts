@@ -4,8 +4,18 @@ import * as THREE from 'three';
 import { TAU, seededRandom } from '../../../math/index.ts';
 import { patchShader } from '../../../shaders/index.ts';
 import { BOUNDS, LAND, heightAt, outside } from '../../../engine/model/index.ts';
-import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
-import { PAINT_GLSL, TIME, WAKES, broken, glow, porcelain, tintColor } from '../../../engine/view/index.ts';
+import type { Frame, PaintTexture, Part, Placed } from '../../../engine/view/index.ts';
+import {
+  PAINT_GLSL,
+  TIME,
+  WAKES,
+  broken,
+  glow,
+  plantAll,
+  porcelain,
+  tintColor,
+  turnedSoft,
+} from '../../../engine/view/index.ts';
 
 const POTS = 420;
 const PUFFS = 5;
@@ -106,22 +116,21 @@ export class Kilns implements Part {
         spots.push({ x, y, size: size * Math.min(1.25, 0.6 + r / 1300) });
       }
     }
-    const shape = new THREE.LatheGeometry(
-      new THREE.SplineCurve(
-        [
-          [104, -30],
-          [106, 10],
-          [112, 62],
-          [100, 118],
-          [70, 176],
-          [44, 236],
-          [36, 290],
-          [42, 304],
-          [38, 312],
-          [28, 306],
-          [26, 270],
-        ].map(([x, y]) => new THREE.Vector2(x, y)),
-      ).getPoints(40),
+    const shape = turnedSoft(
+      [
+        [104, -30],
+        [106, 10],
+        [112, 62],
+        [100, 118],
+        [70, 176],
+        [44, 236],
+        [36, 290],
+        [42, 304],
+        [38, 312],
+        [28, 306],
+        [26, 270],
+      ],
+      40,
       48,
     );
     const bricks = new THREE.InstancedMesh(shape, brick(paint), spots.length);
@@ -154,7 +163,7 @@ export class Kilns implements Part {
     const stuff = glazed(paint);
     // Cut into stretches of the way, so that only the near ones are drawn.
     const deep = (BOUNDS.y1 - BOUNDS.y0) / 6;
-    const lists = new Map<string, { matrix: THREE.Matrix4; tint: THREE.Color }[]>();
+    const lists = new Map<string, Placed[]>();
     let left = POTS;
     for (let tries = 0; tries < 9000 && left > 0; tries++) {
       const x = BOUNDS.x0 - 100 + random() * (BOUNDS.x1 - BOUNDS.x0 + 200);
@@ -180,23 +189,8 @@ export class Kilns implements Part {
       lists.set(key, list);
       left--;
     }
-    const shapes = SHAPES.map(
-      (points) =>
-        new THREE.LatheGeometry(
-          new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(20),
-          24,
-        ),
-    );
-    for (const [key, list] of lists) {
-      const mesh = new THREE.InstancedMesh(shapes[Number(key[0])]!, stuff, list.length);
-      list.forEach(({ matrix, tint }, i) => {
-        mesh.setMatrixAt(i, matrix);
-        mesh.setColorAt(i, tint);
-      });
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      scene.add(mesh);
-    }
+    const shapes = SHAPES.map((points) => turnedSoft(points, 20, 24));
+    for (const [key, list] of lists) plantAll(scene, shapes[Number(key[0])]!, stuff, list);
   }
 }
 

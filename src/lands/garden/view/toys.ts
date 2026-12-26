@@ -5,10 +5,10 @@ import { patchShader } from '../../../shaders/index.ts';
 import { heightAt } from '../../../engine/model/index.ts';
 import type { World } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { awake } from '../../../engine/view/index.ts';
+import { awake, dyed, together } from '../../../engine/view/index.ts';
 import type { Cup, Toys } from '../sim/index.ts';
 import { CUP, toysOf } from '../sim/index.ts';
-import { ball, dyed, skin, stem, together } from './forms.ts';
+import { ball, skin, stem } from './forms.ts';
 
 const PETALS = 6;
 /** A wide cup of six overlapping petals: hot pink outside, cream in the throat, with a soft cushion to land on. */

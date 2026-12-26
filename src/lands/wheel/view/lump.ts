@@ -2,8 +2,8 @@
 // idea why everybody is so excited. Dizzy, its eyes go round. Free, it is glazed at last, and a flower stands in it.
 import * as THREE from 'three';
 import { TAU, clamp, shortestTurn } from '../../../math/index.ts';
-import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, TINT_COLORS, awake } from '../../../engine/view/index.ts';
+import type { Frame, Outline, Part } from '../../../engine/view/index.ts';
+import { INK, TINT_COLORS, awake, turnedSoft } from '../../../engine/view/index.ts';
 import type { Lump, Works } from '../sim/index.ts';
 import { LUMP, lumpsWheel } from '../sim/index.ts';
 import { DISC } from './discs.ts';
@@ -223,7 +223,7 @@ export class LumpBody implements Part {
 
 /** A pot that gave up half way: a wide sunken belly, a narrow neck, and dents where thumbs have been. */
 function heap(): THREE.BufferGeometry {
-  const outline = [
+  const outline: Outline = [
     [0.1, 0],
     [84, 0],
     [99, 12],
@@ -237,9 +237,8 @@ function heap(): THREE.BufferGeometry {
     [36, 140],
     [32, 120],
     [0.1, 112],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const smooth = new THREE.SplineCurve(outline).getPoints(46);
-  const geometry = new THREE.LatheGeometry(smooth, 72);
+  ];
+  const geometry = turnedSoft(outline, 46, 72);
   const at = geometry.getAttribute('position');
   for (let i = 0; i < at.count; i++) {
     const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];

@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { heightAt } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
 import type { Weaver } from '../sim/index.ts';
-import { CREAM, SILKS, lathe, together, wool } from './wool.ts';
+import { CREAM, SILKS, wool } from './wool.ts';
+import { joined, turned } from '../../../engine/view/index.ts';
 
 const WIDE = 760;
 const TALL = 470;
@@ -59,7 +60,7 @@ export class GreatLoom implements Part {
     };
     // The bar that beats each new row home.
     this.bar = new THREE.Mesh(
-      together([
+      joined([
         [new THREE.CapsuleGeometry(11, WIDE - 30, 8, 16).rotateZ(Math.PI / 2), '#ffe6c2'],
         [new THREE.SphereGeometry(20, 20, 14).translate(-WIDE / 2 + 8, 0, 0), SILKS[1]],
         [new THREE.SphereGeometry(20, 20, 14).translate(WIDE / 2 - 8, 0, 0), SILKS[1]],
@@ -103,7 +104,7 @@ export class GreatLoom implements Part {
 /** Two turned posts, a beam above and a roller below. */
 function frameOf(): THREE.BufferGeometry {
   const post = (): THREE.BufferGeometry =>
-    lathe(
+    turned(
       [
         [0, 0],
         [58, 0],
@@ -129,7 +130,7 @@ function frameOf(): THREE.BufferGeometry {
   const across = (r: number, y: number): THREE.BufferGeometry =>
     new THREE.CylinderGeometry(r, r, WIDE, 24).rotateZ(Math.PI / 2).translate(0, y, 0);
   const wood = '#f3c08c';
-  return together([
+  return joined([
     [post().translate(-WIDE / 2 - 20, 0, 0), wood],
     [post().translate(WIDE / 2 + 20, 0, 0), wood],
     [across(24, TALL), '#ff8f6b'],
@@ -149,7 +150,7 @@ const warpAt = (i: number): number => ((i + 0.5) / WARPS - 0.5) * (WIDE - 110);
 
 /** Few and thick: yarn, not wire. */
 function warpOf(): THREE.BufferGeometry {
-  return together(
+  return joined(
     Array.from({ length: WARPS }, (_, i): readonly [THREE.BufferGeometry, THREE.ColorRepresentation] => [
       new THREE.CylinderGeometry(7, 7, TALL - 56, 8, 1, true).translate(warpAt(i), (TALL + 56) / 2, 20),
       i % 4 === 1 ? SILKS[(i >> 2) % 5]! : CREAM,

@@ -7,6 +7,8 @@ import { FOES, HERE } from '../../sim/index.ts';
 import { INK, TIME, awake, broken, glow, porcelain } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
 import { tintColor } from '../plants/plants.ts';
+import { turned } from '../shapes/index.ts';
+import type { Outline } from '../shapes/index.ts';
 
 interface FoeVisual {
   group: THREE.Group;
@@ -90,7 +92,7 @@ uniform float uTime;`,
 export type FoeBuilder = (tint: THREE.Color) => FoeVisual;
 
 const rivalGeo = (() => {
-  const profile = [
+  const profile: Outline = [
     [0, 2],
     [9, 6],
     [23, 13],
@@ -100,8 +102,8 @@ const rivalGeo = (() => {
     [12, 43],
     [9, 47],
     [0, 47],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.LatheGeometry(profile, 36);
+  ];
+  return turned(profile, 36);
 })();
 const podGeo = new THREE.SphereGeometry(30, 32, 22);
 const mouthGeo = new THREE.TorusGeometry(12.5, 4.8, 12, 24);
@@ -109,7 +111,7 @@ const spikeGeo = new THREE.ConeGeometry(6.8, 24, 5);
 const chipGeo = new THREE.DodecahedronGeometry(6.5, 0);
 const hotGeo = new THREE.SphereGeometry(7.2, 16, 12);
 /** A plump pear, tall enough to peep over its shield. */
-const bearerGeo = new THREE.LatheGeometry(
+const bearerGeo = turned(
   [
     [0, 2],
     [17, 4],
@@ -119,7 +121,7 @@ const bearerGeo = new THREE.LatheGeometry(
     [17, 58],
     [9, 67],
     [0, 69],
-  ].map(([x, y]) => new THREE.Vector2(x, y)),
+  ],
   32,
 );
 /** Paints a shape in rings: which colour goes with how far from its middle a corner lies. */
@@ -139,7 +141,7 @@ function painted(shape: THREE.BufferGeometry, pick: (away: number) => string): T
 }
 /** One thick domed cell, facing +x: a violet rim, a cream face and a violet boss in the middle. */
 const shieldGeo = painted(
-  new THREE.LatheGeometry(
+  turned(
     [
       [0, -4],
       [34, -6],
@@ -152,7 +154,7 @@ const shieldGeo = painted(
       [13, 13],
       [11, 19],
       [0, 21],
-    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    ],
     6,
   ),
   (away) => (away > 25.5 || away < 12 ? '#7b3ff2' : '#fff3dc'),
@@ -313,7 +315,7 @@ const EYES: Record<string, { ring: number; high: number; apart: number }> = {
 const POPPED = 10;
 /** They are bottles for what they steal: how high the cork sits. When one bursts, it pops. */
 const CORKS: Record<string, number> = { rival: 53, pod: 35, bearer: 73 };
-const corkGeo = new THREE.LatheGeometry(
+const corkGeo = turned(
   [
     [0, -8],
     [7, -8],
@@ -321,7 +323,7 @@ const corkGeo = new THREE.LatheGeometry(
     [9.4, 11],
     [8, 12],
     [0, 12.4],
-  ].map(([x, y]) => new THREE.Vector2(x, y)),
+  ],
   20,
 );
 /** Dry and warm among all the glaze. */
@@ -353,7 +355,7 @@ function dress(vis: FoeVisual, { id, does }: Foe): void {
   if (HARES.includes(id) || does === 'run') sprout(vis.group);
   if (id === PULLER) {
     // A rolled trumpet lip, open all the way to the hot pellet in the throat.
-    const profile = [
+    const profile: Outline = [
       [14, 0],
       [15, 10],
       [21, 18],
@@ -364,14 +366,14 @@ function dress(vis: FoeVisual, { id, does }: Foe): void {
       [15, 20],
       [10, 11],
       [10, 0],
-    ].map(([r, h]) => new THREE.Vector2(r, h));
-    const bell = new THREE.Mesh(new THREE.LatheGeometry(profile, 24), awake('#df174c'));
+    ];
+    const bell = new THREE.Mesh(turned(profile, 24), awake('#df174c'));
     bell.position.set(26, 30, 0);
     bell.rotation.z = -Math.PI / 2;
     vis.crest = bell;
   } else if (id === GUARD) {
     // One heavy cell of the honeycomb wraps the lower belly, leaving the face clear.
-    const rim = [
+    const rim: Outline = [
       [27, 0],
       [40, 1],
       [49, 10],
@@ -380,8 +382,8 @@ function dress(vis: FoeVisual, { id, does }: Foe): void {
       [35, 18],
       [27, 13],
       [27, 0],
-    ].map(([r, h]) => new THREE.Vector2(r, h));
-    const shield = new THREE.Mesh(new THREE.LatheGeometry(rim, 6), awake('#ed9709'));
+    ];
+    const shield = new THREE.Mesh(turned(rim, 6), awake('#ed9709'));
     shield.position.y = 3;
     vis.crest = shield;
   } else if (id === SKATER || id === CALLER) {

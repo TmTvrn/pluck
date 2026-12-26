@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../../math/index.ts';
 import type { Foe } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, Stock, awake, tintColor } from '../../../engine/view/index.ts';
+import { INK, Stock, awake, tintColor, turnedSoft } from '../../../engine/view/index.ts';
 import { DRUMMER, SPINNER } from '../sim/index.ts';
 
 interface Shown {
@@ -216,24 +216,21 @@ export class BoxThieves implements Part {
     const group = new THREE.Group();
     const glaze = awake(tint);
     const body = new THREE.Mesh(
-      this.stock.shape(
-        '15',
-        () =>
-          new THREE.LatheGeometry(
-            new THREE.SplineCurve(
-              [
-                [0.1, 0],
-                [4, 5],
-                [20, 21],
-                [SPINNER.r - 2, 33],
-                [21, 47],
-                [8, 55],
-                [5, 64],
-                [0.1, 66],
-              ].map(([x, y]) => new THREE.Vector2(x, y)),
-            ).getPoints(26),
-            36,
-          ),
+      this.stock.shape('15', () =>
+        turnedSoft(
+          [
+            [0.1, 0],
+            [4, 5],
+            [20, 21],
+            [SPINNER.r - 2, 33],
+            [21, 47],
+            [8, 55],
+            [5, 64],
+            [0.1, 66],
+          ],
+          26,
+          36,
+        ),
       ),
       this.cream,
     );

@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { TAU, clamp, shortestTurn } from '../../../math/index.ts';
 import { TINTS } from '../../../engine/model/index.ts';
-import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, TIME, TINT_COLORS, awake, broken } from '../../../engine/view/index.ts';
+import type { Frame, Outline, Part } from '../../../engine/view/index.ts';
+import { INK, TIME, TINT_COLORS, awake, broken, turnedSoft } from '../../../engine/view/index.ts';
 import type { Hum } from '../sim/index.ts';
 import { HUM } from '../sim/index.ts';
 
@@ -218,7 +218,7 @@ const WHITE = new THREE.Color('#ffffff');
 
 function bodyShape(): THREE.BufferGeometry {
   // From its steel point up to the neck of the knob.
-  const outline = [
+  const outline: Outline = [
     [0.1, -12],
     [6, -4],
     [10, 8],
@@ -232,8 +232,8 @@ function bodyShape(): THREE.BufferGeometry {
     [13, 186],
     [11, 200],
     [0.1, 201],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.LatheGeometry(new THREE.SplineCurve(outline).getPoints(64), 80);
+  ];
+  return turnedSoft(outline, 64, 80);
 }
 
 function knobShape(): THREE.Group {

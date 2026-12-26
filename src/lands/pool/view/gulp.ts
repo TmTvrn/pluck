@@ -2,8 +2,8 @@
 // Breathing in, it opens as wide as it is. Free, it blows everything it has drunk out again, as a fountain.
 import * as THREE from 'three';
 import { TAU, clamp, shortestTurn } from '../../../math/index.ts';
-import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, TIME, TINT_COLORS, awake } from '../../../engine/view/index.ts';
+import type { Frame, Outline, Part } from '../../../engine/view/index.ts';
+import { INK, TIME, TINT_COLORS, awake, turnedSoft } from '../../../engine/view/index.ts';
 import type { Gulp } from '../sim/index.ts';
 import { GULP } from '../sim/index.ts';
 
@@ -193,7 +193,7 @@ export class GulpBody implements Part {
 
 /** Wider than high, flat underneath, with a full belly. */
 function blob(): THREE.BufferGeometry {
-  const outline = [
+  const outline: Outline = [
     [0.1, 0],
     [78, 0],
     [97, 14],
@@ -202,8 +202,8 @@ function blob(): THREE.BufferGeometry {
     [72, 104],
     [38, 119],
     [0.1, 122],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.LatheGeometry(new THREE.SplineCurve(outline).getPoints(40), 72);
+  ];
+  return turnedSoft(outline, 40, 72);
 }
 
 function finShape(): THREE.BufferGeometry {

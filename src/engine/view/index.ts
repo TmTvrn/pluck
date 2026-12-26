@@ -17,6 +17,6 @@ export { Foes, extras as thiefExtras } from './foes/foes.ts';
 export { Lake } from './lake.ts';
 export { Mounds } from './mounds.ts';
 export { Plants, tintColor } from './plants/plants.ts';
-export { Stock } from './shapes/stock.ts';
+export * from './shapes/index.ts';
 export { isInTitle } from './open.ts';
 export { Water, isInBrook } from './water.ts';

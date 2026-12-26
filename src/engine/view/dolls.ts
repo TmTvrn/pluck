@@ -7,6 +7,8 @@ import { DOLL, dollOf } from '../sim/index.ts';
 import { INK, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 import { tintColor } from './plants/plants.ts';
+import { turnedSoft } from './shapes/index.ts';
+import type { Outline } from './shapes/index.ts';
 
 interface Shown {
   group: THREE.Group;
@@ -247,24 +249,20 @@ export class Dolls implements Part {
 
 /** Shared by all of them. Modelled for a body 40 wide. */
 function partsOf() {
-  const lathe = (points: number[][]): THREE.LatheGeometry =>
-    new THREE.LatheGeometry(
-      new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(22),
-      40,
-    );
+  const soft = (outline: Outline): THREE.BufferGeometry => turnedSoft(outline, 22, 40);
   const cream = awake('#fff0d6');
   const rosy = awake('#ff6f74');
   const gold = awake('#ffc24a');
   gold.metalness = 0.35;
   return {
-    below: lathe([
+    below: soft([
       [0.1, 0],
       [24, 1],
       [35, 10],
       [40, 26],
       [38, 43],
     ]),
-    above: lathe([
+    above: soft([
       [38, 43],
       [31, 52],
       [30, 62],

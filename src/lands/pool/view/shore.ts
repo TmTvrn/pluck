@@ -4,13 +4,18 @@ import * as THREE from 'three';
 import { TAU, seededRandom } from '../../../math/index.ts';
 import { patchShader } from '../../../shaders/index.ts';
 import { BOUNDS, heightAt, outside } from '../../../engine/model/index.ts';
-import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
-import { PAINT_GLSL, TIME, WAKES, WAKES_NEEDS, porcelain, tintColor } from '../../../engine/view/index.ts';
+import type { Frame, PaintTexture, Part, Placed } from '../../../engine/view/index.ts';
+import {
+  PAINT_GLSL,
+  TIME,
+  WAKES,
+  WAKES_NEEDS,
+  plantAll,
+  porcelain,
+  tintColor,
+  turnedSoft,
+} from '../../../engine/view/index.ts';
 
-interface Placed {
-  matrix: THREE.Matrix4;
-  tint: THREE.Color;
-}
 const STRETCHES = 6;
 
 export class Shore implements Part {
@@ -71,7 +76,7 @@ export class Shore implements Part {
       });
       left--;
     }
-    for (const list of lists) add(scene, shape, stuff, list);
+    for (const list of lists) plantAll(scene, shape, stuff, list);
   }
 
   /** Worn smooth, half sunk, in heaps. */
@@ -95,38 +100,25 @@ export class Shore implements Part {
         tint: new THREE.Color('#ffffff').lerp(tintColor(x, y), 0.25 + 0.3 * random()),
       });
     }
-    add(scene, ball, stuff, list);
+    plantAll(scene, ball, stuff, list);
   }
-}
-
-function add(scene: THREE.Scene, shape: THREE.BufferGeometry, stuff: THREE.Material, list: Placed[]): void {
-  if (!list.length) return;
-  const mesh = new THREE.InstancedMesh(shape, stuff, list.length);
-  list.forEach(({ matrix, tint }, i) => {
-    mesh.setMatrixAt(i, matrix);
-    mesh.setColorAt(i, tint);
-  });
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.computeBoundingSphere();
-  scene.add(mesh);
 }
 
 /** A round cap on a stem that swells at the foot. Above 40 it is lamp, below it stem. */
 function caps(): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(
-    new THREE.SplineCurve(
-      [
-        [9, 0],
-        [5, 12],
-        [4.5, 34],
-        [7, 42],
-        [27, 40],
-        [31, 45],
-        [27, 57],
-        [15, 67],
-        [0.1, 71],
-      ].map(([x, y]) => new THREE.Vector2(x, y)),
-    ).getPoints(15),
+  return turnedSoft(
+    [
+      [9, 0],
+      [5, 12],
+      [4.5, 34],
+      [7, 42],
+      [27, 40],
+      [31, 45],
+      [27, 57],
+      [15, 67],
+      [0.1, 71],
+    ],
+    15,
     16,
   );
 }

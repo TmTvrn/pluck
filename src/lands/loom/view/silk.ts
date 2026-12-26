@@ -5,7 +5,8 @@ import { heightAt } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
 import type { Thread } from '../sim/index.ts';
 import { drawnOf, lengthOf, silkOf } from '../sim/index.ts';
-import { CREAM, Many, Ropes, SILKS, lathe, together } from './wool.ts';
+import { CREAM, Ropes, SILKS } from './wool.ts';
+import { Many, joined, turned } from '../../../engine/view/index.ts';
 
 /** How high it runs. */
 export const HIGH = 30;
@@ -24,31 +25,37 @@ export class Silk implements Part {
   constructor(scene: THREE.Scene) {
     this.ropes = new Ropes(scene, 1700);
     // A turned spindle: glazed cream foot and knob, a waist for the yarn.
-    const post = together([
+    const post = joined([
       [
-        lathe([
-          [0, 0],
-          [23, 0],
-          [24, 5],
-          [17, 9],
-          [11, 14],
-          [9, 18],
-          [9, 44],
-          [12, 47],
-        ]),
+        turned(
+          [
+            [0, 0],
+            [23, 0],
+            [24, 5],
+            [17, 9],
+            [11, 14],
+            [9, 18],
+            [9, 44],
+            [12, 47],
+          ],
+          28,
+        ),
         '#ffe6c4',
       ],
       [
-        lathe([
-          [12, 47],
-          [17, 49],
-          [17, 53],
-          [10, 56],
-          [13, 62],
-          [14, 69],
-          [9, 76],
-          [0, 78],
-        ]),
+        turned(
+          [
+            [12, 47],
+            [17, 49],
+            [17, 53],
+            [10, 56],
+            [13, 62],
+            [14, 69],
+            [9, 76],
+            [0, 78],
+          ],
+          28,
+        ),
         '#ff7d4d',
       ],
     ]);
@@ -59,9 +66,9 @@ export class Silk implements Part {
       clearcoatRoughness: 0.1,
     });
     this.posts = new Many(scene, post, glaze, 70);
-    const wrap = together([
+    const wrap = joined([
       [
-        lathe(
+        turned(
           [
             [9, 18],
             [15, 20],

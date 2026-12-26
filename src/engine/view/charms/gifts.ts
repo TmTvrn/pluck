@@ -8,6 +8,8 @@ import { charmOf } from '../../sim/index.ts';
 import { INK, awake, porcelain } from '../materials.ts';
 import type { Frame, Part } from '../part.ts';
 import { charmToy } from './models.ts';
+import type { Outline } from '../shapes/index.ts';
+import { turnedSoft } from '../shapes/index.ts';
 
 /** How big a toy is while it waits for you. */
 const SIZE = 1.95;
@@ -30,17 +32,17 @@ export class Gifts implements Part {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
-    const outline = [
-      [0, 34],
-      [22, 34],
-      [31, 31],
-      [27, 24],
-      [13, 16],
-      [11, 8],
-      [22, 0],
+    const outline: Outline = [
       [0, -2],
-    ].map(([x, y]) => new THREE.Vector2(x, y));
-    this.foot = new THREE.LatheGeometry(new THREE.SplineCurve(outline.reverse()).getPoints(36), 40);
+      [22, 0],
+      [11, 8],
+      [13, 16],
+      [27, 24],
+      [31, 31],
+      [22, 34],
+      [0, 34],
+    ];
+    this.foot = turnedSoft(outline, 36, 40);
   }
 
   update(frame: Frame): void {

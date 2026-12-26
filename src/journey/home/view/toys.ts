@@ -1,17 +1,15 @@
 // What moves when you play with it at home: bells that nod, cushions that give, marbles that roll, the charms turning on
 // their shelf, and the light in the doorways.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp } from '../../../math/index.ts';
 import { patchShader } from '../../../shaders/index.ts';
 import { heightAt } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, TIME, awake, charmToy } from '../../../engine/view/index.ts';
-import { joined } from '../../story/wave.ts';
+import { INK, TIME, awake, charmToy, joined, together } from '../../../engine/view/index.ts';
 import type { Home } from '../home.ts';
 import { SEATS, SHELF } from '../land.ts';
 import { PALE, PALE_GLSL, pales } from './pale.ts';
-import { ball, glazed, tintOf, turned } from './shapes.ts';
+import { ball, glazed, tintOf, thrown } from './shapes.ts';
 import { facing } from './stands.ts';
 
 const POST = 26;
@@ -35,7 +33,7 @@ export class Toys implements Part {
     const posts = new THREE.InstancedMesh(
       joined([
         [
-          turned([
+          thrown([
             [21, -10],
             [21, 1],
             [15, 5],
@@ -52,7 +50,7 @@ export class Toys implements Part {
     this.caps = new THREE.InstancedMesh(
       joined([
         [
-          turned(
+          thrown(
             [
               [25, -4],
               [27, -2],
@@ -67,7 +65,7 @@ export class Toys implements Part {
           '#ffffff',
         ],
         [
-          turned(
+          thrown(
             [
               [23, -3],
               [18, 8],
@@ -168,7 +166,7 @@ export class Toys implements Part {
         },
       },
     });
-    return new THREE.Mesh(mergeGeometries(discs), light);
+    return new THREE.Mesh(together(discs), light);
   }
 
   update({ time, calm }: Frame): void {
@@ -239,7 +237,7 @@ export class Toys implements Part {
 
 /** Plump, with piping round its middle, a button, and four stitched tucks. */
 function cushion(): THREE.BufferGeometry {
-  const body = turned(
+  const body = thrown(
     [
       [34, -6],
       [42, 2],
@@ -315,7 +313,7 @@ mat2 spun() { float a = .55 * sin(uTime * .7 + aSpot.w * 1.3); return mat2(cos(a
       },
     },
   });
-  const mesh = new THREE.Mesh(mergeGeometries(all), glaze);
+  const mesh = new THREE.Mesh(together(all), glaze);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   return mesh;

@@ -5,10 +5,10 @@ import type { Foe, World } from '../../../engine/model/index.ts';
 import { heightAt } from '../../../engine/model/index.ts';
 import { FOES } from '../../../engine/sim/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, awake, glow, thiefExtras } from '../../../engine/view/index.ts';
+import { INK, awake, dyed, glow, thiefExtras, together } from '../../../engine/view/index.ts';
 import type { Mind } from '../sim/index.ts';
 import { GARDENER, KITE, SNEEZER, laneOf, mindOf, toysOf } from '../sim/index.ts';
-import { ball, dyed, skin, stem, together } from './forms.ts';
+import { ball, skin, stem } from './forms.ts';
 
 const CREAM = '#fff4e2';
 

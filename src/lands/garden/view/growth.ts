@@ -18,9 +18,9 @@ import {
   outside,
 } from '../../../engine/model/index.ts';
 import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
-import { PAINT_GLSL, TIME, awake, tintColor } from '../../../engine/view/index.ts';
+import { PAINT_GLSL, TIME, awake, tintColor, together } from '../../../engine/view/index.ts';
 import { toysOf } from '../sim/index.ts';
-import { ball, skin, stem, together } from './forms.ts';
+import { ball, skin, stem } from './forms.ts';
 
 /** What a corner of a plant becomes when it wakes: leaf green, the colour of the place, or cream. */
 type Soul = 0 | 1 | 2;

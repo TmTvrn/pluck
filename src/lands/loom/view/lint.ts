@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { TAU } from '../../../math/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { Many, SILKS, fluff, wool } from './wool.ts';
+import { SILKS, fluff, wool } from './wool.ts';
+import { Many } from '../../../engine/view/index.ts';
 
 const MOST = 150;
 

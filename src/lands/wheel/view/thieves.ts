@@ -4,7 +4,16 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../../math/index.ts';
 import type { Foe } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, Stock, TIME, awake, porcelain, tintColor } from '../../../engine/view/index.ts';
+import {
+  INK,
+  Stock,
+  TIME,
+  awake,
+  porcelain,
+  tintColor,
+  turned,
+  turnedSoft,
+} from '../../../engine/view/index.ts';
 import type { Works } from '../sim/index.ts';
 import { SPOUT, isOn } from '../sim/index.ts';
 import { DISC } from './discs.ts';
@@ -137,24 +146,21 @@ export class WheelThieves implements Part {
     const group = new THREE.Group();
     const glaze = awake(tint);
     const body = new THREE.Mesh(
-      this.stock.shape(
-        '3',
-        () =>
-          new THREE.LatheGeometry(
-            new THREE.SplineCurve(
-              [
-                [0.1, 0],
-                [22, 0],
-                [26, 4],
-                [38, 20],
-                [39, 34],
-                [30, 48],
-                [21, 54],
-                [20, 57],
-              ].map(([x, y]) => new THREE.Vector2(x, y)),
-            ).getPoints(28),
-            40,
-          ),
+      this.stock.shape('3', () =>
+        turnedSoft(
+          [
+            [0.1, 0],
+            [22, 0],
+            [26, 4],
+            [38, 20],
+            [39, 34],
+            [30, 48],
+            [21, 54],
+            [20, 57],
+          ],
+          28,
+          40,
+        ),
       ),
       this.shell,
     );
@@ -198,22 +204,20 @@ export class WheelThieves implements Part {
     handle.rotation.z = Math.PI / 2 - 0.2;
     const lid = new THREE.Group();
     const cap = new THREE.Mesh(
-      this.stock.shape(
-        '8',
-        () =>
-          new THREE.LatheGeometry(
-            [
-              [24, -3],
-              [25, 0],
-              [18, 7],
-              [6, 11],
-              [5, 13],
-              [9, 18],
-              [7, 23],
-              [0.1, 25],
-            ].map(([x, y]) => new THREE.Vector2(x, y)),
-            32,
-          ),
+      this.stock.shape('8', () =>
+        turned(
+          [
+            [24, -3],
+            [25, 0],
+            [18, 7],
+            [6, 11],
+            [5, 13],
+            [9, 18],
+            [7, 23],
+            [0.1, 25],
+          ],
+          32,
+        ),
       ),
       glaze,
     );
@@ -265,17 +269,16 @@ export class WheelThieves implements Part {
 }
 
 function limpetShape(): THREE.BufferGeometry {
-  const shape = new THREE.LatheGeometry(
-    new THREE.SplineCurve(
-      [
-        [33, 0],
-        [34, 5],
-        [27, 15],
-        [17, 29],
-        [8, 37],
-        [0.1, 39],
-      ].map(([x, y]) => new THREE.Vector2(x, y)),
-    ).getPoints(22),
+  const shape = turnedSoft(
+    [
+      [33, 0],
+      [34, 5],
+      [27, 15],
+      [17, 29],
+      [8, 37],
+      [0.1, 39],
+    ],
+    22,
     36,
   );
   const at = shape.getAttribute('position');

@@ -7,6 +7,8 @@ import { GROOVE, MOVE } from '../sim/index.ts';
 import { INK, MINT, awake, broken, glow, porcelain } from './materials.ts';
 import { Charge } from './charge.ts';
 import type { Frame, Part } from './part.ts';
+import type { Outline } from './shapes/index.ts';
+import { turnedSoft } from './shapes/index.ts';
 
 export function bladeGeometry(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
@@ -110,7 +112,7 @@ export class Hero implements Part {
 
   constructor(scene: THREE.Scene) {
     this.charge = new Charge(scene);
-    const profile = [
+    const profile: Outline = [
       [0, 1],
       [4.5, 5],
       [9.5, 12],
@@ -123,12 +125,9 @@ export class Hero implements Part {
       [9.5, 48.5],
       [7, 52.5],
       [0, 54],
-    ].map(([x, y]) => new THREE.Vector2(x, y));
+    ];
 
-    const ivory = new THREE.Mesh(
-      new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(56), 56),
-      porcelain('#fff4e2'),
-    );
+    const ivory = new THREE.Mesh(turnedSoft(profile, 56, 56), porcelain('#fff4e2'));
     this.ivory = ivory;
     ivory.castShadow = true;
     ivory.receiveShadow = true;

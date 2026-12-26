@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../../math/index.ts';
 import type { Foe } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, Stock, TIME, awake, porcelain, tintColor } from '../../../engine/view/index.ts';
+import { INK, Stock, TIME, awake, porcelain, tintColor, turnedSoft } from '../../../engine/view/index.ts';
 import { CLAM, JELLY } from '../sim/index.ts';
 
 interface Shown {
@@ -214,17 +214,16 @@ export class PoolThieves implements Part {
 }
 
 function bellShape(): THREE.BufferGeometry {
-  const shape = new THREE.LatheGeometry(
-    new THREE.SplineCurve(
-      [
-        [24, -6],
-        [31, -3],
-        [32, 6],
-        [27, 21],
-        [14, 32],
-        [0.1, 35],
-      ].map(([x, y]) => new THREE.Vector2(x, y)),
-    ).getPoints(24),
+  const shape = turnedSoft(
+    [
+      [24, -6],
+      [31, -3],
+      [32, 6],
+      [27, 21],
+      [14, 32],
+      [0.1, 35],
+    ],
+    24,
     36,
   );
   const at = shape.getAttribute('position');
