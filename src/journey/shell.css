@@ -1,0 +1,496 @@
+/* The pages round the playing. Porcelain pills; the one you are on is filled with ink and stands up a little. */
+#ui > .page {
+  inset: 0;
+  z-index: 3;
+  visibility: hidden;
+  transition: none;
+}
+#ui > .page.on {
+  visibility: visible;
+}
+.page button,
+.page input {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.page button {
+  appearance: none;
+  margin: 0;
+  padding: 0.55em 1.15em 0.65em;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  line-height: 1.15;
+  color: #3a2350;
+  background: #fffcf5;
+  box-shadow:
+    0 4px #d9c3dd,
+    0 8px 18px #30214822;
+  transition:
+    transform 0.16s cubic-bezier(0.2, 2.2, 0.4, 1),
+    background 0.1s;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.page button i {
+  display: block;
+  font-style: normal;
+  font-size: 0.68em;
+  color: #6b5480;
+}
+.page button.at {
+  color: #fffcf5;
+  background: #3a2350;
+  box-shadow:
+    0 4px #08785f,
+    0 10px 22px #30214833;
+  transform: translateY(-3px) scale(1.06);
+}
+.page button.at i {
+  color: #b9f5dd;
+}
+.page button:active {
+  transform: translateY(2px) scale(0.98);
+}
+.page button:focus,
+.page input:focus {
+  outline: none;
+}
+.page nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 14px;
+}
+.page h2 {
+  margin: 0;
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.page.home nav,
+.page.lands nav,
+.page.won nav {
+  position: absolute;
+  inset: auto 12px max(3.4dvh, calc(12px + env(safe-area-inset-bottom)));
+}
+.page.home .main {
+  font-size: 1.25em;
+}
+.page.won {
+  animation: page-up 0.3s ease-out both;
+}
+@keyframes page-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+/* A land you have reached, with its own title view behind. */
+body[data-page='lands'] .title,
+body[data-page~='choose'] .title,
+body[data-page~='settings'] .title {
+  opacity: 0 !important;
+}
+.page.lands header {
+  position: absolute;
+  inset: 7dvh 10px auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(10px, 3vw, 44px);
+}
+.page.lands h2,
+.arrival b,
+.page.finale h2 {
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  font-size: clamp(38px, min(8.4vw, 15vh), 124px);
+  -webkit-text-stroke: 0.1em #fffaf2;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0.04em #deb5dc) drop-shadow(0 0.06em 0.09em #41234944);
+}
+.page .turn {
+  width: 2.1em;
+  height: 2.1em;
+  padding: 0 0 0.16em;
+  font-size: clamp(20px, 2.4vw, 32px);
+}
+.page .turn[hidden] {
+  display: none;
+}
+.page .bests {
+  position: absolute;
+  inset: auto 0 calc(max(3.4dvh, 12px) + clamp(56px, 5.6vw, 84px));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+}
+.page .bests p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 7px 16px 8px;
+  border-radius: 24px;
+  background: #fffaf5f0;
+  box-shadow: 0 4px #d9c3dd;
+}
+.page .bests span {
+  color: #6b5480;
+  font-size: 0.85em;
+}
+.page .medal {
+  display: block;
+  flex: none;
+  width: 1.5em;
+  scale: 1;
+}
+/* Room to look while a land is made behind the words. */
+body.turning #cover {
+  z-index: 0;
+}
+body.turning #cover p {
+  visibility: hidden;
+}
+#ui {
+  z-index: 1;
+}
+
+/* Pages that lie on top of the game. */
+#ui > .page.sheet {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  background: #28193066;
+}
+.sheet section {
+  box-sizing: border-box;
+  margin: 14px;
+  width: min(94vw, 560px);
+  padding: clamp(14px, 2.4vh, 26px) clamp(14px, 2.4vw, 30px);
+  border-radius: 34px;
+  text-align: center;
+  background: #fff8ec;
+  box-shadow:
+    0 6px #d9c3dd,
+    0 20px 50px #28193044;
+  animation: sheet-in 0.24s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(30px) scale(0.94);
+  }
+}
+.sheet h2 {
+  margin-bottom: 0.35em;
+  font-size: clamp(26px, min(3.4vw, 6vh), 44px);
+}
+.paused nav {
+  flex-direction: column;
+  align-items: stretch;
+  max-width: 330px;
+  margin: 0 auto;
+}
+.paused ul {
+  display: grid;
+  gap: 6px;
+  margin: 18px 0 0;
+  padding: 0;
+  max-height: 34dvh;
+  overflow: auto;
+  list-style: none;
+  text-align: left;
+}
+.paused li {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  column-gap: 12px;
+  align-items: center;
+  line-height: 1.2;
+}
+.paused li img {
+  grid-row: 1 / 3;
+  width: 52px;
+}
+.paused li b {
+  align-self: end;
+  font-weight: 400;
+}
+.paused li span {
+  align-self: start;
+  font-size: 0.74em;
+  color: #6b5480;
+}
+
+.settings .sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 26px;
+  text-align: left;
+}
+.settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  font-size: 0.86em;
+}
+.settings input[type='range'] {
+  width: 46%;
+  accent-color: #08785f;
+  border-radius: 20px;
+}
+.settings input[type='checkbox'] {
+  width: 26px;
+  height: 26px;
+  accent-color: #08785f;
+}
+.settings input.at {
+  outline: 4px solid #3a2350;
+  outline-offset: 4px;
+}
+.settings label button {
+  padding: 0.3em 1em 0.4em;
+}
+.settings .keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.settings .keys button {
+  padding: 5px 4px 8px;
+  border-radius: 18px;
+}
+
+.choose section {
+  width: min(95vw, 640px);
+}
+.choose .line {
+  margin: 0 0 12px;
+}
+.choose .tiles {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: clamp(6px, 1vw, 11px);
+}
+.choose .tiles button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.12;
+  padding: 0;
+  border-radius: 24px;
+  font-size: clamp(20px, 2.4vw, 32px);
+}
+.choose .tiles button:disabled {
+  color: #c9b7d3;
+  background: #f3e9ea;
+  box-shadow: none;
+  cursor: default;
+}
+.choose .tiles img {
+  width: 84%;
+  pointer-events: none;
+}
+.choose .tiles .chosen {
+  background: #a5f3d3;
+  box-shadow: 0 5px #08785f;
+}
+.choose .tiles .at {
+  outline: 4px solid #3a2350;
+  outline-offset: 2px;
+}
+.choose .tiles .at:not(.chosen) {
+  background: #fffcf5;
+}
+.choose .tiles .chosen::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 15px;
+  height: 15px;
+  border: 3px solid #fffaf2;
+  border-radius: 50%;
+  background: #08785f;
+}
+.choose .about {
+  min-height: 2.7em;
+  margin: 14px 0 10px;
+  line-height: 1.35;
+  font-size: 0.86em;
+  color: #6b5480;
+}
+.choose .about b {
+  display: block;
+  font-weight: 400;
+  font-size: 1.2em;
+  color: #3a2350;
+}
+
+/* The end of the whole journey. */
+#ui > .page.finale {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(#fff8ecd9, #fff8ec66 60%, #fff8eccc);
+}
+#ui:has(.finale) .ending {
+  opacity: 0;
+}
+.finale section {
+  text-align: center;
+}
+.finale ol {
+  display: inline-grid;
+  gap: 8px;
+  margin: 2vh 0 1vh;
+  padding: 0;
+  list-style: none;
+}
+.finale li {
+  display: grid;
+  grid-template-columns: 2em 1fr auto 3.4em;
+  align-items: center;
+  gap: 12px;
+  min-width: min(86vw, 460px);
+  padding: 7px 18px 8px 12px;
+  border-radius: 24px;
+  background: #fffcf5;
+  box-shadow: 0 4px #d9c3dd;
+  text-align: left;
+}
+.finale li b,
+.finale .total b {
+  font-weight: 400;
+}
+.finale li u {
+  text-decoration: none;
+  text-align: right;
+  font-size: 0.8em;
+  color: #6b5480;
+}
+.finale li,
+.finale .total {
+  animation: finale-in 0.4s cubic-bezier(0.2, 1.9, 0.4, 1) both;
+  animation-delay: calc(0.25s + var(--i) * 0.28s);
+}
+@keyframes finale-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.8);
+  }
+}
+.finale p {
+  margin: 0;
+}
+.finale .total b {
+  display: block;
+  font-size: clamp(32px, min(5vw, 8vh), 62px);
+  line-height: 1.1;
+  color: #08785f;
+}
+.finale .row {
+  min-height: 12px;
+}
+.finale .row img {
+  width: clamp(40px, 5.4vw, 72px);
+}
+.finale .thanks {
+  max-width: 30em;
+  margin: 0 auto 2.2vh;
+}
+
+/* Where you are going, while you fly there. */
+#ui > .arrival {
+  inset: 15% 0 auto;
+  text-align: center;
+  pointer-events: none;
+}
+.arrival i,
+.arrival b {
+  display: block;
+  font-style: normal;
+}
+.arrival b {
+  line-height: 1.05;
+  scale: 0.8;
+  transition: scale 0.6s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+.arrival.on b {
+  scale: 1;
+}
+.arrival i {
+  font-size: 1.3em;
+  -webkit-text-stroke: 0.2em #fffaf2;
+  paint-order: stroke fill;
+}
+
+/* Bigger words. */
+#ui.big .hints,
+#ui.big .place,
+#ui.big .tag p,
+#ui.big .page nav,
+#ui.big .page section,
+#ui.big .bests {
+  zoom: 1.25;
+}
+
+@media (max-width: 560px) {
+  .page.home nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .page.home .main {
+    grid-column: 1 / -1;
+  }
+  .settings .sliders {
+    grid-template-columns: 1fr;
+  }
+  .choose .tiles {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+/* A phone on its side. */
+@media (max-height: 480px) {
+  .paused section {
+    width: min(94vw, 760px);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 22px;
+  }
+  .paused h2 {
+    grid-column: 1 / -1;
+  }
+  .paused ul {
+    margin: 0;
+    max-height: 60dvh;
+  }
+  .paused nav {
+    gap: 6px;
+  }
+  .settings section,
+  .choose section {
+    width: min(95vw, 760px);
+  }
+  .settings label {
+    min-height: 32px;
+  }
+  .choose .tiles {
+    grid-template-columns: repeat(8, 1fr);
+  }
+  .choose .about {
+    margin: 6px 0;
+  }
+  .finale .thanks {
+    display: none;
+  }
+}

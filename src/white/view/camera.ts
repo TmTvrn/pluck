@@ -18,6 +18,8 @@ const smooth = (edge0: number, edge1: number, x: number): number => {
 export class CameraRig {
   readonly lens = new THREE.PerspectiveCamera(30, 1, 60, 4900);
   readonly focus = { x: 0, y: 0 };
+  /** How much of the shaking you want to see, 0 to 1. */
+  shaking = 1;
   private elevation = TRAVEL;
   private distance = NEAR;
   private leadX = 0;
@@ -236,9 +238,10 @@ export class CameraRig {
     this.dip = Math.max(0, this.dip - dt / 0.26);
     this.shake *= Math.exp(-7 * dt);
 
-    const shaken = calm ? 0 : this.shake;
-    const kx = calm ? 0 : this.kickX;
-    const ky = calm ? 0 : this.kickY;
+    const felt = calm ? 0 : this.shaking;
+    const shaken = felt * this.shake;
+    const kx = felt * this.kickX;
+    const ky = felt * this.kickY;
     const zoomScale = calm ? 1 : 1 - 0.045 * Math.sin(Math.PI * (1 - this.zoom)) * this.zoom;
     const dipDrop = calm ? 0 : 28 * Math.sin(Math.PI * (1 - this.dip)) * this.dip;
     const dist = this.distance * zoomScale - dipDrop;

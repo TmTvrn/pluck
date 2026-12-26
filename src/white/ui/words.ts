@@ -5,6 +5,7 @@ import { HOLLOWS, PLACE, tintAt, type Hollow, type World, type GameEvent } from 
 import { thievesIn } from '../sim/index.ts';
 import { computeDanger } from './danger.ts';
 import { Ending } from './ending.ts';
+import { Tags } from './tags.ts';
 import { Purse, type Place } from './purse.ts';
 import { Teacher, type Lesson } from './teach.ts';
 
@@ -15,6 +16,7 @@ const SAME: Partial<Record<Lesson, string>> = {
   fetch: 'Fetch your blade: six keep you up',
   spring: 'Roll onto the spring',
   strike: 'Its mouth is open: hit it now!',
+  charm: 'Roll over one charm: it is yours to keep',
 };
 const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, string>>> = {
   touch: () => ({
@@ -58,6 +60,7 @@ export class Words {
   private readonly drop: HTMLElement;
   private readonly ending: Ending;
   private readonly purse: Purse;
+  private readonly tags: Tags;
   private readonly teacher = new Teacher();
   private readonly danger: HTMLElement;
   private last = '';
@@ -78,17 +81,17 @@ export class Words {
     );
     this.danger = root.querySelector<HTMLElement>('.danger')!;
     this.title = root.querySelector<HTMLElement>('.title')!;
-    this.title.querySelector('p')!.textContent = 'Tap or press Enter';
     this.hints = root.querySelector<HTMLElement>('.hints')!;
     this.place = root.querySelector<HTMLElement>('.place')!;
     this.drop = root.querySelector<HTMLElement>('.drop')!;
+    this.tags = new Tags(root);
     this.purse = new Purse(root);
     this.ending = new Ending(root);
   }
 
-  /** Where you go from here when the land is won, if anywhere. */
-  set next(name: string | undefined) {
-    this.ending.next = name;
+  /** Asked at the ending: your best here until now. */
+  set judge(judge: Ending['judge']) {
+    this.ending.judge = judge;
   }
 
   /** A new run: the names of the places come again, but what you have learnt you keep. */
@@ -111,6 +114,7 @@ export class Words {
       if (type === 'boss-freed') this.purse.title(PLACE.creature + ' is free!', '#8f4bf0');
     }
     this.purse.update(world, events, place);
+    this.tags.update(world, place);
     this.ending.update(world);
     const lesson = this.teacher.update(world, events);
     if (phase === 'play' && world.thrown < 0) {

@@ -38,7 +38,21 @@ Being thrown and being carried. The state of both lives beside the world (`src/b
 
 ## Charms
 
-Between hollows you choose. When a hollow is yours, two charms rise beside its spring: roll over one, and it is yours for the rest of the journey. A charm changes how you play, never only a number: two different players end up with two different tops. Which ones are offered comes from the seed.
+Between hollows you choose. When a hollow is yours, two charms rise beside its spring: roll over one, and it is yours for the rest of the journey. A charm changes how you play, never only a number: two different players end up with two different tops. Which ones are offered comes from the luck of the journey.
+
+- The rule of each is one entry in `src/white/sim/charms.ts`. What a charm may answer or listen to is in `hooks.ts`, its numbers are in `CHARM` in `tuning.ts`. A new one also needs a toy in `src/white/view/charms/models.ts`.
+- They work in every land by themselves. A creature that wants to be frozen by the Snow Globe needs nothing: its time runs slower. A creature with its own thieves only has to put them in `world.foes`.
+- A land without hollows offers none: raise them yourself with `raiseGifts` when something is won.
+- Without charms the game plays exactly as it does without this system. Tests hold every pair together.
+
+## Round the lands
+
+`src/journey` holds everything round the playing. `journey.ts` decides what comes next and what is kept, `save.ts` keeps it (one versioned entry, a spare one, and whatever is broken is left out piece by piece), `shell.ts` shows the pages, `stage.ts` runs one land, `cover.ts` hides the making of one. A new land only needs its line in `places.ts`.
+
+- **Restless**: a freed land again, faster and harder, with a medal of its own. All its numbers are in `RESTLESS` in `tuning.ts`; ask `world.way`.
+- **Creatures**: `world.way === 'creature'` leaves out the thieves and starts at the last rest. A creature must be able to live without them.
+- `node scripts/journey-run.mjs` walks every way on the real page with real keys. Run it after any change here.
+- `white.html?qa=live` plays as always with `window.__white` beside it; `?qa=1` stands still and keeps nothing.
 
 ## How a land is built
 

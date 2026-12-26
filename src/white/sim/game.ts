@@ -8,7 +8,7 @@ import './charms.ts';
 import type { Country, Creature } from './country.ts';
 import { HERE, enter } from './country.ts';
 import { makeFoes, updateFoes } from './foes.ts';
-import { updateGifts } from './gifts.ts';
+import { raiseGifts, updateGifts } from './gifts.ts';
 import { hollowOf, updateSprings } from './hollows.ts';
 import { creaturePace, paceOf, tickCharms } from './hooks.ts';
 import { updateFight } from './fight.ts';
@@ -36,6 +36,8 @@ export interface Memento {
   points: number;
   time: number;
   falls: number;
+  /** Hollows where two charms were still waiting for you. */
+  waiting?: readonly number[];
 }
 
 /** What you bring along, and how you want to play. */
@@ -97,7 +99,7 @@ export class Game {
   }
 
   /** What was yours when you left still is. */
-  private goOn({ hollows, points, time, falls }: Memento): void {
+  private goOn({ hollows, points, time, falls, waiting = [] }: Memento): void {
     const { world } = this;
     Object.assign(world.score, { points, time, falls });
     hollows.forEach((isYours, i) => {
@@ -107,12 +109,21 @@ export class Game {
       world.foes = world.foes.filter((foe) => hollowOf(foe) !== i);
       splash(world, hollow.x, hollow.y, HOLLOW.r * 1.15);
     });
+    for (const which of waiting) if (world.clearedAt[which]! >= 0) raiseGifts(world, which);
   }
 
   memento(): Memento {
-    const { clearedAt, top, score } = this.world;
+    const { clearedAt, top, score, gifts } = this.world;
     const { points, owed, time, falls } = score;
-    return { hollows: clearedAt.map((at) => at >= 0), rest: top.rest, points: points + owed, time, falls };
+    const left = gifts.filter(({ taken, sunk }) => taken < 0 && sunk < 0).map(({ which }) => which);
+    return {
+      hollows: clearedAt.map((at) => at >= 0),
+      rest: top.rest,
+      points: points + owed,
+      time,
+      falls,
+      waiting: [...new Set(left)],
+    };
   }
 
   /** Straight to the shore, ready to play. */

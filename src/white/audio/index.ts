@@ -62,6 +62,7 @@ function paintSample(paint: Paint, x: number, y: number): number {
 export class Sound {
   isMuted = false;
   private volume = 1;
+  private musicVolume = 1;
   private context?: BaseAudioContext;
   private out?: GainNode;
   private duck?: GainNode;
@@ -149,12 +150,19 @@ export class Sound {
     brookSrc.start(context.currentTime);
 
     this.music = new Music(context, this.duck);
+    this.music.loud = this.musicVolume;
   }
 
   /** Sets 0–1 master volume; safe to call before or after unlock(). */
   setVolume(level: number): void {
     this.volume = Number.isFinite(level) ? clamp(level, 0, 1) : 1;
     this.applyMasterGain();
+  }
+
+  /** The music on its own, 0 to 1. */
+  setMusic(level: number): void {
+    this.musicVolume = Number.isFinite(level) ? clamp(level, 0, 1) : 1;
+    if (this.music) this.music.loud = this.musicVolume;
   }
 
   toggle(): void {
