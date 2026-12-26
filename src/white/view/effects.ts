@@ -480,6 +480,7 @@ export class Effects implements Part {
     else if (charm === 'cherries' || charm === 'carousel') this.wave(x, y, 74, 0.26, colour);
     else if (charm === 'ribbon' || charm === 'house') this.wave(x, y, 90, 0.34, colour);
     else if (charm === 'yoyo') this.wave(x, y, 86, 0.26, colour);
+    else if (charm === 'pebbles') this.wave(x, y, 48, 0.2, colour);
   }
 
   /** Explosive, short-lived backward cone of ceramic splinters for a charged ram — bigger with `n` (2..12). */

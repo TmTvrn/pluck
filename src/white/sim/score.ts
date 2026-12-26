@@ -141,7 +141,7 @@ export function tally(world: World): Tally {
     Math.max(0, Math.round((SCORE.par - score.time) / 2) * 2 * SCORE.second),
     blades * SCORE.blade,
     seen.size * SCORE.trail,
-    hollows === HOLLOWS.length ? SCORE.allHollows : 0,
+    HOLLOWS.length && hollows === HOLLOWS.length ? SCORE.allHollows : 0,
   ] as const;
   const total = bonus.reduce((sum, each) => sum + each, score.points + score.owed);
   return { time: score.time, blades, trails: seen.size, hollows, best: score.best, bonus, total };

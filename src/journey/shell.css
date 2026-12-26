@@ -283,8 +283,9 @@ body.turning #cover p {
   width: 54px;
   height: 28px;
   background:
-    radial-gradient(circle at 42% 38%, #fff 7px, #efe0ec 10.5px, #0000 11.5px) 0 0 / 28px 28px no-repeat,
-    #e6d8e4;
+    radial-gradient(circle at 48% 46%, #fff 8px, #f1e6ee 10.5px, #30214840 11.5px, #0000 13px) 0 0 / 28px 28px
+      no-repeat,
+    #cfbfd6;
   box-shadow: inset 0 2px 4px #30214833;
   transition: background-position 0.2s cubic-bezier(0.2, 1.9, 0.4, 1);
 }

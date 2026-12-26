@@ -27,6 +27,7 @@ const cover = new Cover();
 const pages = new Pages(root);
 const words = new Words(root);
 const sound = new Sound();
+pages.onTap = (isPress, step) => sound.tap(isPress, step);
 const hands = new Hands();
 const settings = new Settings(root, sound);
 root.addEventListener('input', ({ target }) => target instanceof HTMLInputElement && settings.hear(target));

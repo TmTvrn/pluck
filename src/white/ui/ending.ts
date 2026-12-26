@@ -86,7 +86,7 @@ export class Ending {
       ...(world.drops.length
         ? [
             [`${trails}/${allTrails()}`, 'Trails', plus(bonus[2])],
-            [`${hollows}/${HOLLOWS.length}`, 'Hollows', plus(bonus[3])],
+            ...(HOLLOWS.length ? [[`${hollows}/${HOLLOWS.length}`, 'Hollows', plus(bonus[3])]] : []),
           ]
         : []),
       ['×' + best, 'Best', 'combo'],
