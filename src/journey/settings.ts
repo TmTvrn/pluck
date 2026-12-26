@@ -44,7 +44,7 @@ export class Settings {
   page(back: () => void, redraw: (page: Page, start?: string) => void): Page {
     const keys = Object.keys(KEY_LABELS);
     const slider = (name: 'volume' | 'music' | 'shake' | 'rumble', label: string): string =>
-      `<label>${label}<input type="range" name="${name}" min="0" max="100" step="5" value="${this[name]}"></label>`;
+      `<label>${label}<input type="range" name="${name}" min="0" max="100" step="5" value="${this[name]}" style="--v:${this[name]}"></label>`;
     const tick = (name: 'isCalm' | 'isBig', label: string): string =>
       `<label>${label}<input type="checkbox" name="${name}" ${this[name] ? 'checked' : ''}></label>`;
     const page: Page = {
@@ -73,8 +73,8 @@ export class Settings {
                   this.choosingPad === act
                     ? '…'
                     : PAD.of(act)
-                        .map((button) => PAD.name(button))
-                        .join(' ')
+                        .map((button) => `<b>${PAD.name(button)}</b>`)
+                        .join('')
                 }</button>`,
             )
             .join('')}</div>
@@ -134,9 +134,10 @@ export class Settings {
   }
 
   /** Something on the page was moved. */
-  hear({ name, value, checked }: HTMLInputElement): void {
+  hear({ name, value, checked, style }: HTMLInputElement): void {
     if (name === 'volume' || name === 'music' || name === 'shake' || name === 'rumble') {
       this[name] = Number(value);
+      style.setProperty('--v', value);
       save(name, value);
       if (name === 'rumble') this.onRumble();
     } else if (name === 'isCalm' || name === 'isBig') {

@@ -241,9 +241,12 @@ body.turning #cover p {
   color: #6b5480;
 }
 
+.settings section {
+  width: min(94vw, 640px);
+}
 .settings .sliders {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 26px;
   text-align: left;
 }
@@ -256,15 +259,78 @@ body.turning #cover p {
   min-height: 42px;
   font-size: 0.86em;
 }
+.settings input {
+  appearance: none;
+  margin: 0;
+  background: none;
+}
+/* A groove with a glazed bead in it. */
 .settings input[type='range'] {
-  width: 46%;
-  accent-color: #08785f;
+  flex: 0 1 46%;
+  min-width: 70px;
+  height: 26px;
   border-radius: 20px;
 }
-.settings input[type='checkbox'] {
+.settings input[type='range']::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 12px;
+  background:
+    linear-gradient(#0a7a62, #3cc89a) 0 / calc(13px + (100% - 26px) * var(--v, 0) / 100) no-repeat,
+    linear-gradient(#cdbad2, #e9dce6);
+  box-shadow: inset 0 2px 3px #3a235033;
+}
+.settings input[type='range']::-moz-range-track {
+  height: 12px;
+  border-radius: 12px;
+  background:
+    linear-gradient(#0a7a62, #3cc89a) 0 / calc(13px + (100% - 26px) * var(--v, 0) / 100) no-repeat,
+    linear-gradient(#cdbad2, #e9dce6);
+  box-shadow: inset 0 2px 3px #3a235033;
+}
+.settings input[type='range']::-webkit-slider-thumb {
+  appearance: none;
   width: 26px;
   height: 26px;
-  accent-color: #08785f;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #e6fff5 0 9%, #35c796 26%, #08785f 78%);
+  box-shadow: 0 3px 5px #30214855;
+}
+.settings input[type='range']::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #e6fff5 0 9%, #35c796 26%, #08785f 78%);
+  box-shadow: 0 3px 5px #30214855;
+}
+/* The same bead, in a groove with two ends. */
+.settings input[type='checkbox'] {
+  flex: none;
+  position: relative;
+  width: 56px;
+  height: 30px;
+  border-radius: 20px;
+  background: linear-gradient(#cdbad2, #e9dce6);
+  box-shadow: inset 0 2px 3px #3a235033;
+  transition: background 0.15s;
+}
+.settings input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #fff 0 12%, #f6ecef 40%, #cdb7cf 88%);
+  box-shadow: 0 3px 5px #30214855;
+  transition: translate 0.22s cubic-bezier(0.2, 1.9, 0.4, 1);
+}
+.settings input[type='checkbox']:checked {
+  background: linear-gradient(#08785f, #2fbf90);
+}
+.settings input[type='checkbox']:checked::before {
+  translate: 26px 0;
 }
 .settings input.at {
   outline: 4px solid #3a2350;
@@ -282,6 +348,26 @@ body.turning #cover p {
 .settings .keys button {
   padding: 5px 4px 8px;
   border-radius: 18px;
+}
+.settings .keys b,
+.page .legend b {
+  display: inline-block;
+  border-radius: 999px;
+  font-weight: 400;
+  text-align: center;
+  color: #fffcf5;
+  background: #3a2350;
+  box-shadow: 0 2px #08785f;
+}
+.settings .keys b {
+  min-width: 1.1em;
+  margin: 2px 2px 0;
+  padding: 0 0.4em 0.1em;
+  font-size: 0.86em;
+}
+.settings .keys .at b {
+  color: #3a2350;
+  background: #fffcf5;
 }
 
 .choose section {
@@ -482,12 +568,6 @@ body.pad .page .legend {
   min-width: 1.5em;
   margin: 0 0.45em 0 1.1em;
   padding: 0.1em 0.4em 0.2em;
-  border-radius: 999px;
-  font-weight: 400;
-  text-align: center;
-  color: #fffcf5;
-  background: #3a2350;
-  box-shadow: 0 2px #08785f;
   text-shadow: none;
 }
 

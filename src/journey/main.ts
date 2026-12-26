@@ -59,6 +59,7 @@ const stage = new Stage(
 const shell = new Shell(root, stage, journey, pages, cover, settings, (isQuiet) => {
   if (sound.isMuted !== isQuiet) sound.toggle();
 });
+stage.onFound = () => void shell.found();
 words.judge = (result) => shell.judge(result);
 stage.onEvents = (events) => shell.watch(events);
 

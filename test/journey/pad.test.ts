@@ -26,6 +26,8 @@ test('it knows whose it is, and what is written on it', () => {
   );
   assert.equal(familyOf('Steam Deck Controller (Vendor: 28de Product: 1205)'), 'deck');
   assert.equal(familyOf('Xbox 360 Controller', true), 'deck');
+  // What Steam puts in the place of any gamepad on Linux.
+  assert.equal(familyOf('Microsoft X-Box 360 pad 0 (Vendor: 28de Product: 11ff)'), 'xbox');
   assert.equal(familyOf('Pro Controller (Vendor: 057e Product: 2009)'), 'nintendo');
   const keys = new PadKeys(null, () => {});
   assert.equal(keys.nameOf('dash'), 'A');
@@ -59,6 +61,9 @@ test('a press is told once, the held stick again and again, and the one you touc
   pads.read([pad(0)], 0.016);
   assert.equal(pads.read([pad(0), pad(1, [3])], 0.016).pad?.index, 1);
   assert.equal(pads.read([null, null], 0.016).pad, undefined);
+  // A steering wheel with a pedal that always says it is down does not take the gamepad's place.
+  const wheel = { ...pad(0, [], [-1, -1]), mapping: '' } as Gamepad;
+  assert.equal(new Pads().read([wheel, pad(1)], 0.016).pad?.index, 1);
 });
 
 test('a worn stick rests, and reaches all the way', () => {

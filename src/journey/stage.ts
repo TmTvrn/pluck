@@ -20,6 +20,10 @@ export class Stage {
   /** What the game here was made from, so that the same is never made twice. */
   madeFrom = '';
   onEvents: (events: readonly GameEvent[]) => void = () => {};
+  /** The graphics card has forgotten everything: the machine slept, or its driver began anew. Nothing can be drawn until it
+   * is back, and then all of it has to be made again. */
+  isLost = false;
+  onFound: () => void = () => {};
   /** One for all lands: what it has found out about this machine holds in every one. */
   private readonly quality: AdaptiveQuality;
   private readonly pace = new Pace();
@@ -53,6 +57,17 @@ export class Stage {
       Math.min(2, devicePixelRatio || 1),
     );
     [this.game, this.view] = this.make(land, seed, setup);
+    canvas.addEventListener('webglcontextlost', () => (this.isLost = true));
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.isLost = false;
+      this.onFound();
+    });
+  }
+
+  /** The same moment of the same game in a new picture. */
+  repaint(): void {
+    this.view.dispose();
+    this.view = this.picture(this.game);
   }
 
   /** Another land, or the same one fresh. It takes a moment. */
@@ -69,10 +84,16 @@ export class Stage {
     const place = PLACES.find(({ country }) => country.land.id === land) ?? PLACES[0]!;
     const game = new Game(seed, place.country, setup);
     this.madeFrom = recipe(land, seed, setup);
-    return [game, new View(this.canvas, game.world, place.scenery(game), this.quality)];
+    return [game, this.picture(game)];
+  }
+
+  private picture(game: Game): View {
+    const place = PLACES.find(({ country }) => country === game.country)!;
+    return new View(this.canvas, game.world, place.scenery(game), this.quality);
   }
 
   advance(dt: number, intent: Intent, isDrawn = true): void {
+    if (this.isLost) return;
     const { game, view, words, sound, hands, settings, pace, rumble } = this;
     pace.advance(game, dt, intent, hands.taken());
     const events = game.takeEvents();

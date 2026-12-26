@@ -68,6 +68,21 @@ export class Shell {
     void this.cover.lift();
   }
 
+  /** The card had lost the picture and is there again. Behind the cover everything is made anew, and you are where you were. */
+  async found(): Promise<void> {
+    const { stage, cover, pages } = this;
+    // A land that is just being made is made again once it is done.
+    while (this.isBusy) await new Promise((done) => setTimeout(done, 100));
+    if (stage.isLost) return;
+    this.pause();
+    this.isBusy = pages.isShut = true;
+    await cover.raise('', { big: landOf(stage.game.country.land.id).name });
+    stage.repaint();
+    await stage.settle();
+    this.isBusy = pages.isShut = false;
+    void cover.lift();
+  }
+
   /** The seed of the land you are in. */
   static seedOf({ run }: Journey): number {
     return 7 + (((run.luck - 1) * 13 + run.at * 5) % 9973);
