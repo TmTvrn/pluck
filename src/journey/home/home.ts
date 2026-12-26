@@ -168,7 +168,7 @@ export function updateHome(world: World, home: Home, intent: Intent, dt: number)
   visitCushions(world, home, intent, dt);
   if (top.lift > 0) return;
   ringBells(world, home);
-  visitGates(world, home);
+  visitGates(world, home, dt);
   for (const resident of home.residents) visitResident(world, home, resident, intent);
 }
 
@@ -303,12 +303,18 @@ function ringBells(world: World, home: Home): void {
   });
 }
 
-function visitGates(world: World, home: Home): void {
+function visitGates(world: World, home: Home, dt: number): void {
   const { top } = world;
   for (const gate of home.gates) {
     const { x, y } = gate.seat.gate;
     const [dx, dy] = [top.x - x, top.y - y];
-    if (Math.hypot(dx, dy) > PLAY.gate + PLAY.you) continue;
+    const away = Math.hypot(dx, dy);
+    // An open one draws you in, once you are on your way to it.
+    if (gate.isOpen && away < PLAY.draws && top.vx * dx + top.vy * dy < 0) {
+      top.vx -= (dx / away) * PLAY.drawn * dt;
+      top.vy -= (dy / away) * PLAY.drawn * dt;
+    }
+    if (away > PLAY.gate + PLAY.you) continue;
     if (!gate.isOpen) {
       // Shut. It rattles, and that is all.
       const hit = bump(world, gate.seat.gate, PLAY.gate, 0.4);
