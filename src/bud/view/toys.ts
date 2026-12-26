@@ -254,6 +254,7 @@ vec4 pathAt(float along, int w) {
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     for (let i = 0; i < count; i++) mesh.setMatrixAt(i, this.matrix.identity());
     mesh.frustumCulled = false;
+    mesh.userData.isEverywhere = true;
     return mesh;
   }
 

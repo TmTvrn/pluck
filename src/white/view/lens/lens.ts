@@ -1,7 +1,8 @@
 // The final lens: gentle bloom round bright things, soft depth at the far edge, clean grade, no heavy vignette.
 import * as THREE from 'three';
-import { TIME } from '../materials.ts';
-import { AdaptiveQuality, qualityOverride } from './quality.ts';
+import { FILM, TIME } from '../materials.ts';
+import { CardClock } from './card.ts';
+import { AdaptiveQuality } from './quality.ts';
 
 const SCREEN_VERTEX = /* glsl */ `
 varying vec2 vScreen;
@@ -46,6 +47,7 @@ uniform sampler2D tFilm;
 uniform sampler2D tBloom;
 uniform vec2 uPixel;
 uniform float uBloomStrength;
+uniform float uDepth;
 uniform float uTime;
 
 vec3 filmAt(vec2 at, float blur) {
@@ -65,7 +67,7 @@ void main() {
   // Subtle depth softness only at the very far horizon and a whisper at the bottom edge.
   float farEdge = smoothstep(0.88, 1.05, vScreen.y);
   float nearEdge = smoothstep(0.04, -0.04, vScreen.y) * 0.35;
-  vec3 color = filmAt(vScreen, farEdge + nearEdge);
+  vec3 color = filmAt(vScreen, (farEdge + nearEdge) * uDepth);
 
   if (uBloomStrength > 0.0) {
     color += texture2D(tBloom, vScreen).rgb * uBloomStrength;
@@ -110,11 +112,13 @@ export class FinalLens {
   private width = 0;
   private height = 0;
   private lastDrawMs = 0;
-  private lastTier = '';
+  private lastStep = -1;
+  private readonly card: CardClock;
 
-  constructor(renderer: THREE.WebGLRenderer, quality = new AdaptiveQuality(qualityOverride())) {
+  constructor(renderer: THREE.WebGLRenderer, quality = new AdaptiveQuality()) {
     this.renderer = renderer;
     this.quality = quality;
+    this.card = new CardClock(renderer.getContext() as WebGL2RenderingContext);
     // Count scene + lens passes together in renderer.info so draw call stats stay accurate.
     renderer.info.autoReset = false;
 
@@ -147,6 +151,7 @@ export class FinalLens {
         tBloom: { value: null },
         uPixel: { value: new THREE.Vector2() },
         uBloomStrength: { value: 0.34 },
+        uDepth: { value: 1 },
         uTime: TIME,
       },
       vertexShader: SCREEN_VERTEX,
@@ -158,39 +163,32 @@ export class FinalLens {
     this.printQuad = makeQuad(this.printMat);
   }
 
-  /** Rebuilds render targets to match the renderer backing size and current quality tier. */
+  /** The film may have fewer pixels than the screen. The screen always keeps all of its own, so that nothing blinks when
+   * the film changes, and no shader has to be made again for it. */
   resize(): void {
     const { renderer, quality } = this;
     const { settings } = quality;
-    const targetDpr = Math.min(
-      settings.maxPixelRatio,
-      (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1) || 1,
-    );
-    if (Math.abs(renderer.getPixelRatio() - targetDpr) > 0.02 && typeof innerWidth === 'number') {
-      renderer.setPixelRatio(targetDpr);
-      renderer.setSize(innerWidth, innerHeight, false);
-    }
-
-    const width = Math.max(1, renderer.domElement.width);
-    const height = Math.max(1, renderer.domElement.height);
-    if (width === this.width && height === this.height && this.lastTier === settings.tier) return;
+    const share = Math.min(1, settings.ratio / renderer.getPixelRatio());
+    const width = Math.max(1, Math.round(renderer.domElement.width * share));
+    const height = Math.max(1, Math.round(renderer.domElement.height * share));
+    if (width === this.width && height === this.height && this.lastStep === quality.step) return;
 
     this.disposeTargets();
     this.width = width;
     this.height = height;
-    this.lastTier = settings.tier;
-
-    if (!settings.useLens) return;
+    this.lastStep = quality.step;
+    FILM.value = share;
 
     const samples = width * height > MANY_PIXELS ? Math.min(2, settings.samples) : settings.samples;
     this.film = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType,
       samples,
-      generateMipmaps: true,
-      minFilter: THREE.LinearMipmapLinearFilter,
+      generateMipmaps: settings.useDepth,
+      minFilter: settings.useDepth ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
     });
     this.printMat.uniforms.tFilm!.value = this.film.texture;
+    this.printMat.uniforms.uDepth!.value = settings.useDepth ? 1 : 0;
     (this.printMat.uniforms.uPixel!.value as THREE.Vector2).set(1 / width, 1 / height);
 
     if (settings.useBloom) {
@@ -213,28 +211,27 @@ export class FinalLens {
     }
   }
 
-  /** Renders the scene through the final lens and adapts quality if the machine slows down. */
+  /** Whoever makes shaders ready beforehand has to make them for this. */
+  aim(): void {
+    this.resize();
+    this.renderer.setRenderTarget(this.film!);
+  }
+
+  /** Renders the scene through the final lens, and steps the picture down or up if the machine asks for it. */
   draw(scene: THREE.Scene, camera: THREE.Camera): void {
-    const now = typeof performance !== 'undefined' ? performance.now() : 0;
-    if (this.lastDrawMs > 0 && now > this.lastDrawMs) {
-      const elapsed = (now - this.lastDrawMs) / 1000;
-      if (elapsed < 0.25 && this.quality.watch(elapsed)) {
-        this.applyShadowBudget(scene);
-        this.resize();
-      }
-    }
+    const now = performance.now();
+    const elapsed = (now - this.lastDrawMs) / 1000;
+    const card = this.card.read();
+    if (this.lastDrawMs > 0 && elapsed < 0.25) this.quality.watch(elapsed, card);
     this.lastDrawMs = now;
+    if (this.lastStep !== this.quality.step) this.applyShadowBudget(scene);
     this.resize();
 
     const { renderer } = this;
     renderer.info.reset();
+    this.card.begin();
 
-    if (!this.film) {
-      renderer.render(scene, camera);
-      return;
-    }
-
-    renderer.setRenderTarget(this.film);
+    renderer.setRenderTarget(this.film!);
     renderer.render(scene, camera);
 
     if (this.bloomA && this.bloomB) {
@@ -258,6 +255,7 @@ export class FinalLens {
 
     renderer.setRenderTarget(null);
     renderer.render(this.printQuad.scene, this.printQuad.camera);
+    this.card.end();
   }
 
   private applyShadowBudget(scene: THREE.Scene): void {

@@ -60,6 +60,8 @@ export const INK = '#241638';
 
 /** Seconds, shared by every shader that moves by itself. */
 export const TIME = { value: 0 };
+/** How many of the screen's pixels the picture has, along each side. Points are measured in them. */
+export const FILM = { value: 1 };
 
 /** World-space unit vector toward the sun, kept in step by Light so translucency follows it. */
 export const SUN_DIR = { value: new THREE.Vector3(-760, 420, -480).normalize() };

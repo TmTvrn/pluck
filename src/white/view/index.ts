@@ -1,6 +1,8 @@
 export { View } from './view.ts';
 export type { Frame, Part } from './part.ts';
 export * from './materials.ts';
+export { AdaptiveQuality, qualityOverride } from './lens/index.ts';
+export type { Picture } from './lens/index.ts';
 export type { Scenery } from './scenery.ts';
 export { WHITE_SCENERY } from './scenery.ts';
 export { charmPictures } from './charms/index.ts';

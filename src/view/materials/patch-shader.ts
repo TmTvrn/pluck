@@ -9,7 +9,7 @@ interface Splices {
 }
 
 export interface ShaderPatch {
-  /** Names the program. Patches that produce different code need different names. */
+  /** Names the program, together with its code: the same patch may read differently from land to land. */
   name: string;
   uniforms?: Record<string, THREE.IUniform>;
   vertex?: Splices;
@@ -20,7 +20,7 @@ export interface ShaderPatch {
 export function patchShader<M extends THREE.Material>(material: M, patch: ShaderPatch): M {
   const earlierPatches = material.onBeforeCompile;
   const isPatched = Object.hasOwn(material, 'customProgramCacheKey');
-  const key = `${isPatched ? material.customProgramCacheKey() : ''}+${patch.name}`;
+  const key = `${isPatched ? material.customProgramCacheKey() : ''}+${patch.name}${hash(patch)}`;
   material.onBeforeCompile = (shader, renderer) => {
     earlierPatches.call(material, shader, renderer);
     Object.assign(shader.uniforms, patch.uniforms);
@@ -29,6 +29,13 @@ export function patchShader<M extends THREE.Material>(material: M, patch: Shader
   };
   material.customProgramCacheKey = () => key;
   return material;
+}
+
+function hash({ vertex, fragment }: ShaderPatch): string {
+  let sum = 5381;
+  for (const letter of JSON.stringify([vertex, fragment]))
+    sum = (Math.imul(sum, 33) ^ letter.charCodeAt(0)) >>> 0;
+  return sum.toString(36);
 }
 
 function splice(source: string, { before = {}, after = {}, instead = {} }: Splices = {}): string {

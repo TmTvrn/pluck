@@ -13,6 +13,7 @@ import type { View } from '../white/view/index.ts';
 import { Cover } from './cover.ts';
 import { Journey } from './journey.ts';
 import { Pages } from './pages.ts';
+import { frameTime } from './pace.ts';
 import { PLACES } from './places.ts';
 import { Book, anyStore } from './save.ts';
 import { Settings } from './settings.ts';
@@ -84,10 +85,22 @@ hands.onKey = (code) => {
 addEventListener('keydown', () => sound.unlock(), true);
 addEventListener('pointerdown', () => sound.unlock(), true);
 addEventListener('resize', () => stage.resize());
-addEventListener('pagehide', () => shell.keep());
+addEventListener('pagehide', () => {
+  shell.keep();
+  stage.remember();
+});
+settings.onPicture = (picture) => stage.ask(picture);
+addEventListener('gamepaddisconnected', () => {
+  if (document.body.classList.contains('pad')) wantsPause = true;
+});
+addEventListener('blur', () => (wantsPause = true));
+addEventListener('focus', () => (wantsPause = false));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) shell.pause();
 });
+
+/** Asked for while nothing could be paused, in the air for one: it is, as soon as it can be. */
+let wantsPause = false;
 
 if (qa !== null) installHook();
 if (qa === '1') {
@@ -97,14 +110,16 @@ if (qa === '1') {
   let last = performance.now();
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const dt = frameTime((now - last) / 1000);
     last = now;
+    if (wantsPause && shell.pause()) wantsPause = false;
     const intent = hands.read();
     if (!shell.isPaused && !shell.isBusy) stage.advance(dt, pages.open ? NO_INTENT : intent);
   };
-  stage.settle();
-  void cover.lift();
-  requestAnimationFrame(frame);
+  void stage.settle().then(() => {
+    void cover.lift();
+    requestAnimationFrame(frame);
+  });
 }
 shell.title();
 

@@ -57,6 +57,7 @@ export class Petals implements Part {
       marks.renderOrder = 2;
       for (const mesh of [petals, marks]) {
         mesh.frustumCulled = false;
+        mesh.userData.isEverywhere = true;
         scene.add(mesh);
       }
       const loose = Array.from({ length: count }, () => ({ since: -1, angle: 0, wasOn: false }));

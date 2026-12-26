@@ -262,33 +262,18 @@ interface Sprout {
   place: THREE.Matrix4;
   color: THREE.Color;
 }
-/** The land is far longer than the picture. Cut into bands across it, only the near ones are drawn. */
-const BAND = 1050;
 
-function inBands(
+function sow(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
   sprouts: readonly Sprout[],
-): THREE.Group {
-  const group = new THREE.Group();
-  const bands = new Map<number, Sprout[]>();
-  for (const sprout of sprouts) {
-    const band = Math.floor(sprout.place.elements[14]! / BAND);
-    if (!bands.has(band)) bands.set(band, []);
-    bands.get(band)!.push(sprout);
-  }
-  for (const band of bands.values()) {
-    const mesh = new THREE.InstancedMesh(geometry, material, band.length);
-    band.forEach(({ place, color }, i) => {
-      mesh.setMatrixAt(i, place);
-      mesh.setColorAt(i, color);
-    });
-    mesh.computeBoundingSphere();
-    // The wind and the top push them about.
-    mesh.boundingSphere!.radius += 40;
-    group.add(mesh);
-  }
-  return group;
+): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(geometry, material, sprouts.length);
+  sprouts.forEach(({ place, color }, i) => {
+    mesh.setMatrixAt(i, place);
+    mesh.setColorAt(i, color);
+  });
+  return mesh;
 }
 
 /** Soft curved sunlit grass tufts nestled in low velvety moss cushions that wake in drifts and part around the spinning top. */
@@ -296,7 +281,7 @@ function buildTufts(
   paint: PaintTexture,
   uTopPos: { value: THREE.Vector2 },
   canGrow: (x: number, y: number) => boolean,
-): THREE.Group {
+): THREE.InstancedMesh {
   const random = seededRandom(5);
   const clump = tuftGeometry();
   const material = patchShader(
@@ -364,7 +349,7 @@ function buildTufts(
     const color = tintColor(x, y).offsetHSL(random() * 0.04 - 0.02, 0.1, 0.02 + random() * 0.1);
     sprouts.push({ place, color });
   }
-  return inBands(clump, material, sprouts);
+  return sow(clump, material, sprouts);
 }
 
 /** Five broad cupped petals that overlap, crinkled at the rim, round a domed golden button (uv.x < 0). */
@@ -421,7 +406,7 @@ function buildBlossoms(
   paint: PaintTexture,
   uTopPos: { value: THREE.Vector2 },
   canGrow: (x: number, y: number) => boolean,
-): THREE.Group {
+): THREE.InstancedMesh {
   const random = seededRandom(23);
   const poppy = poppyGeometry();
   const baseMat = awake('#ffffff');
@@ -506,5 +491,5 @@ function buildBlossoms(
       sprouts.push({ place, color: petalCol });
     }
   }
-  return inBands(poppy, material, sprouts);
+  return sow(poppy, material, sprouts);
 }

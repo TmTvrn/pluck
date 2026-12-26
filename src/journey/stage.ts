@@ -1,13 +1,16 @@
 // One land at a time, moving: its game, its picture, its sound and its words. What to play next is decided elsewhere.
 import type { Sound } from '../white/audio/index.ts';
-import { SLOWEST, SLOWS, STOPS, pulseRumble } from '../white/index.ts';
+import { Rumble } from '../white/index.ts';
 import type { GameEvent, Intent } from '../white/model/index.ts';
 import { NO_INTENT } from '../white/model/index.ts';
 import type { Setup } from '../white/sim/index.ts';
-import { Game, TICK } from '../white/sim/index.ts';
+import { Game } from '../white/sim/index.ts';
 import type { Hands, Words } from '../white/ui/index.ts';
 import { placeFor } from '../white/ui/index.ts';
-import { View } from '../white/view/index.ts';
+import { AdaptiveQuality, View, qualityOverride } from '../white/view/index.ts';
+import type { Picture } from '../white/view/index.ts';
+import { save, saved } from '../white/ui/index.ts';
+import { Pace } from './pace.ts';
 import { PLACES } from './places.ts';
 import type { Settings } from './settings.ts';
 
@@ -17,12 +20,10 @@ export class Stage {
   /** What the game here was made from, so that the same is never made twice. */
   madeFrom = '';
   onEvents: (events: readonly GameEvent[]) => void = () => {};
-  private unspent = 0;
-  /** Seconds left of standing still after a heavy blow. */
-  private stopped = 0;
-  /** Seconds left of slow motion, and how long it was. */
-  private slowed = 0;
-  private slowedFor = 1;
+  /** One for all lands: what it has found out about this machine holds in every one. */
+  private readonly quality: AdaptiveQuality;
+  private readonly pace = new Pace();
+  private readonly rumble = new Rumble();
   private readonly canvas: HTMLCanvasElement;
   private readonly words: Words;
   private readonly sound: Sound;
@@ -46,6 +47,11 @@ export class Stage {
       hands,
       settings,
     ];
+    this.quality = new AdaptiveQuality(
+      qualityOverride() ?? settings.picture,
+      Number(saved('step') ?? NaN) || undefined,
+      Math.min(2, devicePixelRatio || 1),
+    );
     [this.game, this.view] = this.make(land, seed, setup);
   }
 
@@ -55,50 +61,53 @@ export class Stage {
     [this.game, this.view] = this.make(land, seed, setup);
     this.words.again();
     this.hands.release();
-    this.unspent = this.stopped = this.slowed = 0;
+    this.pace.again();
+    this.rumble.stop();
   }
 
   private make(land: string, seed: number, setup: Setup): [Game, View] {
     const place = PLACES.find(({ country }) => country.land.id === land) ?? PLACES[0]!;
     const game = new Game(seed, place.country, setup);
     this.madeFrom = recipe(land, seed, setup);
-    return [game, new View(this.canvas, game.world, place.scenery(game))];
+    return [game, new View(this.canvas, game.world, place.scenery(game), this.quality)];
   }
 
   advance(dt: number, intent: Intent, isDrawn = true): void {
-    const { game, view, words, sound, hands, settings } = this;
-    this.stopped -= dt;
-    this.slowed = Math.max(0, this.slowed - dt);
-    const pace = SLOWEST + (1 - SLOWEST) * (1 - this.slowed / this.slowedFor) ** 2;
-    if (this.stopped <= 0) this.unspent += dt * pace;
-    let next = intent;
-    while (this.unspent >= TICK) {
-      game.tick(next);
-      this.unspent -= TICK;
-      hands.spent();
-      if (next.dash) next = { ...next, dash: false };
-    }
+    const { game, view, words, sound, hands, settings, pace, rumble } = this;
+    pace.advance(game, dt, intent, hands.taken());
     const events = game.takeEvents();
-    for (const { type } of events) {
-      this.stopped = Math.max(this.stopped, STOPS[type] ?? 0);
-      if ((SLOWS[type] ?? 0) > this.slowed) this.slowed = this.slowedFor = SLOWS[type]!;
-    }
-    view.rig.shaking = settings.shake / 100;
-    view.update(game.world, events, dt, settings.isCalm);
-    if (isDrawn) view.draw();
-    sound.update(game.world, events);
-    pulseRumble(events);
-    words.update(game.world, events, placeFor(view.rig.lens));
+    pace.feel(events);
+    pace.show(() => {
+      view.rig.shaking = settings.shake / 100;
+      view.update(game.world, events, dt, settings.isCalm);
+      if (isDrawn) view.draw();
+      sound.update(game.world, events);
+      words.update(game.world, events, placeFor(view.rig.lens));
+    });
+    rumble.strength = settings.rumble / 100;
+    rumble.update(game.world, events, dt);
     this.onEvents(events);
+  }
+
+  /** Auto, Low or High. */
+  ask(picture: Picture): void {
+    if (!qualityOverride()) this.quality.ask(picture);
+  }
+
+  /** What the machine can do, for the next time. */
+  remember(): void {
+    if (this.settings.picture === 'auto') save('step', String(this.quality.step));
   }
 
   /** Lets go of every key. */
   release(): void {
     this.hands.release();
+    this.rumble.stop();
   }
 
   /** Draws a new land for the first time, which takes longest, while something is still in front of it. */
-  settle(): void {
+  async settle(): Promise<void> {
+    await this.view.warm();
     this.advance(0, NO_INTENT);
     this.advance(1 / 60, NO_INTENT);
   }
