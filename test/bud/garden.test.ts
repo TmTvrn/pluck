@@ -317,6 +317,21 @@ test('Skilled and new hands both walk the whole garden and free the Bud', () => 
     }
 });
 
+test('Only walking and shooting gets you there too, but it costs far more and is worth far less', () => {
+  const sum = (hands: 'skilled' | 'lazy'): { hurts: number; points: number } => {
+    const all = [1, 2, 3].map((seed) => walkThrough(hands, seed, 420));
+    for (const { wonAt } of all) assert.ok(wonAt > 0, `${hands} hands never win`);
+    return {
+      hurts: all.reduce((many, { hurts }) => many + hurts, 0),
+      points: all.reduce((many, { game }) => many + game.world.score.points, 0),
+    };
+  };
+  const [skilled, lazy] = [sum('skilled'), sum('lazy')];
+  console.log(`# skilled ${JSON.stringify(skilled)}, lazy ${JSON.stringify(lazy)}`);
+  assert.ok(lazy.hurts > skilled.hurts * 4 + 10, 'shooting alone is as safe as playing');
+  assert.ok(skilled.points > lazy.points * 1.4, 'shooting alone is worth as much as playing');
+});
+
 test('Hands that push anything at all are never stuck', () => {
   for (const seed of [1, 2, 3]) {
     const game = new Game(seed, GARDEN);

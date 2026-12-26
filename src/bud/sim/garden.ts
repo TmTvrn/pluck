@@ -83,12 +83,16 @@ const SECOND: readonly (readonly Born[])[] = [
     { id: -215, kind: 'gardener', ...at(BELLS, -2, 420) },
     { id: -216, kind: 'sneezer', x: BELLS.x, y: BELLS.y },
     { id: -217, kind: 'rival', ...at(BELLS, -0.5, 520), life: RIVAL },
+    { id: -218, kind: 'sneezer', ...at(BELLS, 3.1, 380) },
+    { id: -219, kind: 'pod', ...at(BELLS, 0.05, 640), life: POD },
   ],
   [
     { id: -235, kind: 'sneezer', ...at(ROUND, -1.57, 640) },
     { id: -236, kind: 'kite', ...at(ROUND, 0.4, 470) },
     { id: -237, kind: 'rival', ...at(ROUND, 3.1, 600), life: RIVAL },
     { id: -238, kind: 'gardener', ...at(ROUND, 1.5, 620) },
+    { id: -239, kind: 'kite', ...at(ROUND, 3.6, 470) },
+    { id: -229, kind: 'pod', ...at(ROUND, 2.3, 690), life: POD },
   ],
   [
     { id: -255, kind: 'kite', ...at(LAWN, 2, 420) },

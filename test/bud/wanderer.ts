@@ -1,12 +1,13 @@
 // Plays the whole garden honestly: it sees what you see, pushes one of eight directions and needs a moment to react.
 // The skilled one knows what flowers and winds are for. The newcomer runs at things, shoots, and finds out by accident.
+// The lazy one is a newcomer who never does anything but walk and shoot.
 import type { Foe, Intent, World } from '../../src/white/model/index.ts';
 import { NO_INTENT, outside } from '../../src/white/model/index.ts';
 import { Game, HOLLOW, TICK } from '../../src/white/sim/index.ts';
 import { CUP, GARDEN, SNEEZER, blowAt, mindOf, toysOf } from '../../src/bud/sim/index.ts';
 import type { Cup } from '../../src/bud/sim/index.ts';
 
-export type Hands = 'skilled' | 'newcomer';
+export type Hands = 'skilled' | 'newcomer' | 'lazy';
 type Vec = { x: number; y: number };
 
 const CELL = 40;
@@ -74,7 +75,10 @@ export class Wanderer {
   private bored = new Map<number, number>();
   private target?: { id: number; since: number };
 
+  private readonly isLazy: boolean;
+
   constructor(hands: Hands, seed: number) {
+    this.isLazy = hands === 'lazy';
     this.isGood = hands === 'skilled';
     this.seed = seed * 7919 + 13;
   }
@@ -90,7 +94,9 @@ export class Wanderer {
     if (world.time < this.reactAt) return { ...this.last, dash: false };
     this.reactAt = world.time + (this.isGood ? 0.1 : 0.24) + this.random() * (this.isGood ? 0.04 : 0.16);
     if (this.random() < 0.05) this.side = -this.side;
-    return (this.last = this.decide(world));
+    this.last = this.decide(world);
+    if (this.isLazy) this.last = { ...this.last, shoot: true, hold: false, dash: false };
+    return this.last;
   }
 
   private walk({ top }: World, goal: Vec): Vec {
@@ -132,6 +138,15 @@ export class Wanderer {
         ? Math.hypot(prey.x - top.x - top.vx * CUP.dive, prey.y - top.y - top.vy * CUP.dive) < 170
         : this.random() < 0.12;
       return { ...NO_INTENT, ...toward(prey.x - top.x, prey.y - top.y), dash };
+    }
+    const held = toys.cups.find((cup) => cup.held >= 0);
+    if (held && isGood) {
+      const prey = foes
+        .filter((foe) => foe.life > 0 && foe.kind !== 'kite')
+        .sort((a, b) => Math.hypot(a.x - held.x, a.y - held.y) - Math.hypot(b.x - held.x, b.y - held.y))
+        .find((foe) => Math.hypot(foe.x - held.x, foe.y - held.y) > CUP.helpNear);
+      if (prey && Math.hypot(prey.x - held.x, prey.y - held.y) < CUP.helpFar)
+        return { ...NO_INTENT, ...toward(prey.x - held.x, prey.y - held.y) };
     }
     const isComing = shots.some(
       (shot) =>
@@ -192,8 +207,6 @@ export class Wanderer {
   private useToy(world: World, target: Foe, away: number, middle?: Vec): Intent | undefined {
     const { top } = world;
     const toys = toysOf(world);
-    const held = toys.cups.find(({ held }) => held >= 0);
-    if (held) return { ...NO_INTENT, ...toward(target.x - held.x, target.y - held.y) };
     if (target.kind === 'kite') {
       const wind = toys.winds[mindOf(toys, target.id).wind];
       if (!wind) return undefined;
