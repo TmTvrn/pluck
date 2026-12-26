@@ -91,8 +91,13 @@ const skip = async (name) => {
   await until(`the ${name}`, (name) => window.__white.shell.stage.theatre.scene?.name === name, name);
   await page.waitForTimeout(1300);
   await shot(name);
-  await press('Enter');
-  await until('skipped', (name) => window.__white.shell.stage.theatre.scene?.name !== name, name);
+  // It is deaf for its first moments, and a slow machine makes those long.
+  const isOver = (name) => window.__white.shell.stage.theatre.scene?.name !== name;
+  for (let i = 0; i < 60 && !(await page.evaluate(isOver, name)); i++) {
+    await press('Enter');
+    if (!(await page.evaluate(isOver, name))) await page.waitForTimeout(500);
+  }
+  await until('skipped', isOver, name, 5000);
 };
 const landed = (land) =>
   until(
@@ -235,6 +240,9 @@ if (process.argv.includes('--touch')) {
   await hand.waitForTimeout(700);
   await see('home-again');
   await hand.tap('[data-do=games]');
+  await wait(() => document.querySelector('.page.games'));
+  await hand.waitForTimeout(500);
+  await see('games');
   await hand.tap('[data-do=creatures]');
   await at('choose');
   await see('choose');
@@ -395,11 +403,15 @@ check('nothing to continue', !(await saved()).trip);
 await shot('home');
 
 console.log('How it began, once more, and home');
-await choose('How it began');
-await skip('opening');
-await onPage('home');
+const pottering = () =>
+  until('about at home', () => window.__white.world.phase === 'play' && !document.body.dataset.page);
 await choose('Home');
-await until('about at home', () => window.__white.world.phase === 'play' && !document.body.dataset.page);
+await pottering();
+await press('KeyP');
+await onPage('paused');
+await choose('How it began', 'ArrowDown');
+await skip('opening');
+await pottering();
 await page.waitForTimeout(1500);
 await shot('at-home');
 await page.evaluate(() => Object.assign(window.__white.world.top, { x: -270, y: -420, vx: 0, vy: 0 }));
@@ -452,7 +464,45 @@ await shot('lands-restless');
 await press('Escape');
 await onPage('home');
 
+console.log('The games');
+const games = async () => {
+  await choose('Games');
+  await until('page games', () => document.querySelector('.page.games'));
+};
+const leaveIt = async () => {
+  await press('KeyP');
+  await onPage('paused');
+  await choose('Back', 'ArrowDown');
+  await onPage('home');
+};
+await games();
+await shot('games');
+await choose('Two Tops');
+await landed('two');
+await page.keyboard.down('KeyA');
+await page.keyboard.down('ArrowRight');
+await until('two at once', () => {
+  const { second } = window.__white.game.creature;
+  return second.intent.x === 1;
+});
+await page.keyboard.up('KeyA');
+await page.keyboard.up('ArrowRight');
+await shot('two');
+await leaveIt();
+await games();
+await choose('The Cup');
+await landed('cup');
+await shot('cup');
+await page.evaluate(() => Object.assign(window.__white.game.creature, { beaten: 4, falls: 3, since: 9 }));
+await onPage('won');
+await shot('cup-ending');
+await choose('Home');
+await pottering();
+await leaveIt();
+check('four beaten', (await saved()).cup?.round === 4);
+
 console.log('The creatures');
+await games();
 await choose('Creatures');
 await onPage('choose');
 await choose('Go', 'ArrowDown');
