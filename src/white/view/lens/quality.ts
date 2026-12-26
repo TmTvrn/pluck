@@ -39,6 +39,8 @@ const FASTEST = 1 / 120;
 const HITCH = 0.1;
 /** Seconds that are measured together. */
 const SPELL = 1;
+/** So many frames in a row tell how fast the screen is. */
+const ROW = 12;
 /** Late by this much on average, it is too much for the machine. By this much, far too much. */
 const LATE = 1.18;
 const FAR_LATE = 1.9;
@@ -60,17 +62,20 @@ export class AdaptiveQuality {
   private readonly density: number;
   private sum = 0;
   private many = 0;
-  private quickest = 1;
-  /** The shortest time between two pictures there has been: what the screen can do. */
+  /** The time between two pictures, over the quickest few in a row there have been: what the screen can do. One frame alone
+   * says nothing, because it wobbles by a few milliseconds even on a machine that has all the time in the world. */
   private refresh = SIXTY;
+  private readonly row: number[] = [];
   private bad = 0;
   private good = 0;
   private wasLate = false;
   private rests = 0.5;
-  /** Seconds since it last went up, and until it may again. */
+  /** Seconds since it last went up. */
   private sinceUp = Infinity;
-  private patience = WAIT;
+  /** This step was too much, for so many seconds more. Up to there it may go at any time. */
+  private tooMuch = STEPS.length;
   private blocked = 0;
+  private patience = WAIT;
   private card = 0;
 
   constructor(asked: Picture = 'auto', from = FIRST, density = 1) {
@@ -101,7 +106,7 @@ export class AdaptiveQuality {
 
   private begin(): void {
     this.sum = this.many = this.bad = this.good = 0;
-    this.quickest = 1;
+    this.row.length = 0;
     // What is made anew takes a moment, and is no reason to change again.
     this.rests = 0.5;
   }
@@ -121,13 +126,21 @@ export class AdaptiveQuality {
     if ((this.rests -= dt) > 0) return false;
     this.sum += dt;
     this.many++;
-    this.quickest = Math.min(this.quickest, dt);
+    this.time(dt);
     if (this.sum < SPELL) return false;
     const mean = this.sum / this.many;
-    this.refresh = Math.min(this.refresh, Math.max(FASTEST, this.quickest * 1.04));
     this.sum = this.many = 0;
-    this.quickest = 1;
     return this.judge(mean);
+  }
+
+  private time(dt: number): void {
+    const { row } = this;
+    row.push(dt);
+    if (row.length < ROW) return;
+    if (row.length > ROW) row.shift();
+    let sum = 0;
+    for (const each of row) sum += each;
+    this.refresh = Math.min(this.refresh, Math.max(FASTEST, sum / ROW));
   }
 
   private judge(mean: number): boolean {
@@ -137,20 +150,22 @@ export class AdaptiveQuality {
       const isFar = mean > SIXTY * FAR_LATE;
       if (++this.bad < 2 && !isFar) return false;
       // The card is idle half of the time: fewer pixels would not help.
-      if (this.card > 0 && this.card < goal * 0.45 && this.step <= COMFORT) return false;
+      if (this.card > 0 && this.card < goal * 0.45) return false;
       if (this.step === 0) return false;
-      this.go(this.step - (isFar && this.step > 2 ? 2 : 1));
-      // It has just been tried, and was too much.
-      if (this.sinceUp < 12) this.patience *= 3;
+      // It has just been tried, and was too much. The one before was not.
+      const isTry = this.sinceUp < 12;
+      if (isTry) this.patience *= 3;
+      this.tooMuch = this.step;
       this.blocked = this.patience;
       this.sinceUp = Infinity;
+      this.go(this.step - (isFar && !isTry && this.step > 2 ? 2 : 1));
       return true;
     }
     this.bad = 0;
     if (mean > goal * 1.06) this.good = 0;
     else this.good++;
-    if (this.good < GOOD || this.step >= this.most || this.blocked > 0) return false;
     const next = this.step + 1;
+    if (this.good < GOOD || next > this.most || (this.blocked > 0 && next >= this.tooMuch)) return false;
     const then = next >= COMFORT ? this.refresh : SIXTY;
     if (this.card > 0) {
       const more = weight(STEPS[next]!, this.density) / weight(this.settings, this.density);

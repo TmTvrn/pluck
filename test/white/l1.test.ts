@@ -79,6 +79,25 @@ test('a machine that is fast enough for one step and not for the next settles, a
   assert.equal(q.step, 3);
 });
 
+test('a quick machine on a plain screen gets the best picture, however much its frames wobble', () => {
+  let seed = 1;
+  const chance = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const rate of [60, 75, 120, 144])
+    for (const wobble of [0.001, 0.003]) {
+      const q = new AdaptiveQuality('auto', 5, 2);
+      let [due, last, changes] = [0, 0, 0];
+      for (let i = 0; i < rate * 200; i++) {
+        // Now and then one is missed, as on any machine.
+        due += (chance() < 0.02 ? 2 : 1) / rate;
+        const at = due + (chance() - 0.5) * wobble * 2;
+        if (q.watch(at - last)) changes++;
+        last = at;
+      }
+      assert.equal(q.settings.ratio, 2, `${rate} Hz, give or take ${wobble * 1000} ms`);
+      assert.equal(changes, 2);
+    }
+});
+
 test('a good card climbs to the best picture and stays there', () => {
   const q = new AdaptiveQuality('auto', 3, 2);
   run(q, 60, 1 / 120, 0.002);
