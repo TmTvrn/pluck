@@ -520,3 +520,7 @@ body[data-page] .pause {
   line-height: 1.3;
   color: #5a4470;
 }
+
+.ending small:empty {
+  display: none;
+}

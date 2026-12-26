@@ -16,6 +16,7 @@ import {
   hurtTop,
   paceOf,
 } from '../../src/white/sim/index.ts';
+import { playThrough } from './support/bot.ts';
 import { brawl } from './support/brawler.ts';
 
 /** The first bowl, empty, with you in the middle of it and what you carry. */
@@ -393,4 +394,15 @@ test('you can leave a land and come back to what was yours', () => {
     ),
   );
   assert.ok(Math.abs(back.world.top.y - 7410) < 5, 'where you last rested');
+});
+
+test('restless: it hurts more than the first time, and honest hands still win it', () => {
+  const hurts = { plain: 0, restless: 0 };
+  for (const way of ['plain', 'restless'] as const)
+    for (const seed of [1, 7]) {
+      const result = playThrough(300, seed, 'skilled', { way });
+      assert.ok(result.wonAt > 0, `${way} with seed ${seed}`);
+      hurts[way] += result.hurts;
+    }
+  assert.ok(hurts.restless > hurts.plain);
 });

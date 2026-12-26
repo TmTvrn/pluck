@@ -99,7 +99,9 @@ export class Ending {
     this.box.querySelector('.goal')!.textContent = nextGoal(result);
     this.box.dataset.way = world.way;
     this.box.querySelector('.again')!.textContent = !before
-      ? 'First medal here!'
+      ? { plain: 'You may play it Restless now', restless: 'Your first restless medal!', creature: '' }[
+          world.way
+        ]
       : isHighest
         ? 'New best!'
         : `Best ${amount(before.points)}`;
