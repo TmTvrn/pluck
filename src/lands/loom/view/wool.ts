@@ -24,6 +24,10 @@ export function wool(color: THREE.ColorRepresentation = '#ffffff'): THREE.MeshPh
 }
 
 const SIDES = 12;
+/** Once round, worked out beforehand: a land of wool lays ten thousand corners for every picture. */
+const ROUND = Array.from({ length: SIDES + 1 }, (_, k) => (k / SIDES) * TAU);
+const COS = Float64Array.from(ROUND, Math.cos);
+const SIN = Float64Array.from(ROUND, Math.sin);
 
 export interface Rope {
   /** x, y, z of each point of it. */
@@ -87,7 +91,7 @@ export class Ropes {
 
   lay({ points, count, thick, color, weave = 0, tall = 1, glow = 0 }: Rope): void {
     if (count < 2 || this.vertex + count * (SIDES + 1) > this.most) return;
-    const { along, side, up, at, normals, colors, weaves } = this;
+    const { along, side, up, at, normals, colors, weaves, index } = this;
     const first = this.vertex;
     let long = 0;
     for (let i = 0; i < count; i++) {
@@ -110,31 +114,39 @@ export class Ropes {
       if (i) long += Math.hypot(x - points[i * 3 - 3]!, y - points[i * 3 - 2]!, z - points[i * 3 - 1]!);
       const r = thick(share);
       color(share, long, this.color);
+      const { r: red, g: green, b: blue } = this.color;
+      const { x: sx, y: sy, z: sz } = side;
+      const { x: ux, y: uy, z: uz } = up;
       for (let k = 0; k <= SIDES; k++) {
-        const angle = (k / SIDES) * TAU;
-        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+        const cos = COS[k]!;
+        const sin = SIN[k]!;
         const v = this.vertex++;
-        const nx = side.x * cos + up.x * sin;
-        const ny = side.y * cos + up.y * sin;
-        const nz = side.z * cos + up.z * sin;
-        at[v * 3] = x + side.x * cos * r + up.x * sin * r * tall;
-        at[v * 3 + 1] = y + side.y * cos * r + up.y * sin * r * tall;
-        at[v * 3 + 2] = z + side.z * cos * r + up.z * sin * r * tall;
-        [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]] = [nx, ny, nz];
-        this.color.toArray(colors, v * 3);
-        [weaves[v * 4], weaves[v * 4 + 1], weaves[v * 4 + 2], weaves[v * 4 + 3]] = [
-          long,
-          k / SIDES,
-          weave,
-          glow,
-        ];
+        const p = v * 3;
+        const q = v * 4;
+        at[p] = x + sx * cos * r + ux * sin * r * tall;
+        at[p + 1] = y + sy * cos * r + uy * sin * r * tall;
+        at[p + 2] = z + sz * cos * r + uz * sin * r * tall;
+        normals[p] = sx * cos + ux * sin;
+        normals[p + 1] = sy * cos + uy * sin;
+        normals[p + 2] = sz * cos + uz * sin;
+        colors[p] = red;
+        colors[p + 1] = green;
+        colors[p + 2] = blue;
+        weaves[q] = long;
+        weaves[q + 1] = k / SIDES;
+        weaves[q + 2] = weave;
+        weaves[q + 3] = glow;
       }
     }
     for (let i = 0; i < count - 1; i++)
       for (let k = 0; k < SIDES; k++) {
         const a = first + i * (SIDES + 1) + k;
         const b = a + SIDES + 1;
-        this.index.set([a, a + 1, b, a + 1, b + 1, b], this.corner);
+        const c = this.corner;
+        index[c] = a;
+        index[c + 1] = index[c + 3] = a + 1;
+        index[c + 2] = index[c + 5] = b;
+        index[c + 4] = b + 1;
         this.corner += 6;
       }
   }

@@ -8,7 +8,7 @@ import { Game } from '../engine/sim/index.ts';
 import type { Hands, Words } from '../engine/ui/index.ts';
 import { placeFor } from '../engine/ui/index.ts';
 import { AdaptiveQuality, View, qualityOverride } from '../engine/view/index.ts';
-import type { Picture } from '../engine/view/index.ts';
+import type { Picture, Scenery } from '../engine/view/index.ts';
 import { save, saved } from '../engine/ui/index.ts';
 import { Pace } from './pace.ts';
 import { EVERYWHERE, PLACES } from './places.ts';
@@ -39,8 +39,14 @@ export class Stage {
   home: () => HomeSetup;
   /** What it shows there, when you are there. */
   homely?: HomeScenery | undefined;
+  /** Dresses the land that stands here, as often as it has to be painted. */
+  private scenery!: () => Scenery;
   private time = 0;
   onEvents: (events: readonly GameEvent[]) => void = () => {};
+  /** The graphics card has forgotten everything: the machine slept, or its driver began anew. Nothing can be drawn until it
+   * is back, and then all of it has to be made again. */
+  isLost = false;
+  onFound: () => void = () => {};
   /** One for all lands: what it has found out about this machine holds in every one. */
   private readonly quality: AdaptiveQuality;
   private readonly pace = new Pace();
@@ -77,6 +83,18 @@ export class Stage {
     );
     [this.game, this.view] = this.make(land, seed, setup);
     this.share();
+    canvas.addEventListener('webglcontextlost', () => (this.isLost = true));
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.isLost = false;
+      this.onFound();
+    });
+  }
+
+  /** The same moment of the same game in a new picture. */
+  repaint(): void {
+    this.theatre.stop();
+    this.view.dispose();
+    this.view = this.picture(this.game);
   }
 
   /** Another land, or the same one fresh. It takes a moment. */
@@ -104,14 +122,20 @@ export class Stage {
     const place = EVERYWHERE.find(({ country }) => country.land.id === land) ?? PLACES[0]!;
     const game = isHome ? new Game(seed, homeCountry(at)) : new Game(seed, place.country, setup);
     this.madeFrom = isHome ? recipe(land, seed, {}) + JSON.stringify(at) : recipe(land, seed, setup);
-    this.homely = isHome ? homeScenery(game, at) : undefined;
-    const view = new View(this.canvas, game.world, this.homely ?? place.scenery(game), this.quality);
+    this.scenery = () => (isHome ? (this.homely = homeScenery(game, at)) : place.scenery(game));
+    return [game, this.picture(game)];
+  }
+
+  private picture(game: Game): View {
+    this.homely = undefined;
+    const view = new View(this.canvas, game.world, this.scenery(), this.quality);
     this.wave = new Wave(view.scene);
     view.add(this.wave);
-    return [game, view];
+    return view;
   }
 
   advance(dt: number, intent: Intent, isDrawn = true): void {
+    if (this.isLost) return;
     const { game, view, words, sound, hands, settings, pace, rumble, theatre } = this;
     const scene = theatre.advance(dt);
     const moment: Moment = { t: theatre.t, dt, world: game.world, calm: settings.isCalm };

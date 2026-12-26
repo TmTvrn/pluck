@@ -49,9 +49,39 @@ uniform vec2 uPixel;
 uniform float uBloomStrength;
 uniform float uDepth;
 uniform float uTime;
+uniform float uSmooth;
+
+/** Between bright and dark there is no end to it here. Squeezed together, edges are what the eye takes for one. */
+vec3 squeezed(vec2 at) {
+  vec3 c = textureLod(tFilm, at, 0.0).rgb;
+  return c / (1.0 + max(c.r, max(c.g, c.b)));
+}
+float greyOf(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+/** The plainer pictures have no smooth edges from the card. This finds the stairs and blurs them along the edge only. */
+vec3 smoothAt(vec2 at) {
+  vec3 here = squeezed(at);
+  float middle = greyOf(here);
+  float nw = greyOf(squeezed(at + uPixel * vec2(-1.0, -1.0)));
+  float ne = greyOf(squeezed(at + uPixel * vec2(1.0, -1.0)));
+  float sw = greyOf(squeezed(at + uPixel * vec2(-1.0, 1.0)));
+  float se = greyOf(squeezed(at + uPixel));
+  float least = min(middle, min(min(nw, ne), min(sw, se)));
+  float most = max(middle, max(max(nw, ne), max(sw, se)));
+  if (most - least > max(0.02, most * 0.09)) {
+    vec2 way = vec2(sw + se - nw - ne, nw + sw - ne - se);
+    float less = max((nw + ne + sw + se) * 0.03125, 0.0078125);
+    way = clamp(way / (min(abs(way.x), abs(way.y)) + less), -8.0, 8.0) * uPixel;
+    vec3 near = 0.5 * (squeezed(at - way / 6.0) + squeezed(at + way / 6.0));
+    vec3 wide = near * 0.5 + 0.25 * (squeezed(at - way * 0.5) + squeezed(at + way * 0.5));
+    float grey = greyOf(wide);
+    here = grey < least || grey > most ? near : wide;
+  }
+  return here / max(1e-3, 1.0 - max(here.r, max(here.g, here.b)));
+}
 
 vec3 filmAt(vec2 at, float blur) {
-  if (blur < 0.01) return textureLod(tFilm, at, 0.0).rgb;
+  if (blur < 0.01) return uSmooth > 0.5 ? smoothAt(at) : textureLod(tFilm, at, 0.0).rgb;
   float level = blur * 1.15;
   vec2 ring = uPixel * exp2(level) * 0.65;
   return (
@@ -153,6 +183,7 @@ export class FinalLens {
         uBloomStrength: { value: 0.34 },
         uDepth: { value: 1 },
         uTime: TIME,
+        uSmooth: { value: 0 },
       },
       vertexShader: SCREEN_VERTEX,
       fragmentShader: PRINT_FRAGMENT,
@@ -188,6 +219,7 @@ export class FinalLens {
       magFilter: THREE.LinearFilter,
     });
     this.printMat.uniforms.tFilm!.value = this.film.texture;
+    this.printMat.uniforms.uSmooth!.value = samples ? 0 : 1;
     this.printMat.uniforms.uDepth!.value = settings.useDepth ? 1 : 0;
     (this.printMat.uniforms.uPixel!.value as THREE.Vector2).set(1 / width, 1 / height);
 

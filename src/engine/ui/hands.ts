@@ -110,6 +110,7 @@ export class Hands {
     addEventListener('pointerup', endTouch);
     addEventListener('pointercancel', endTouch);
     this.mountTouchButtons();
+    this.showMouse();
   }
 
   /** Keys and mouse: the words speak of those from now on. */
