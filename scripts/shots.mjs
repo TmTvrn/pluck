@@ -1,68 +1,89 @@
 #!/usr/bin/env node
-// Lets the honest bot play a whole run of the white world and photographs it as it goes: real play, not posed scenes.
-//   node scripts/white-run.mjs [--seed=7] [--skill=newcomer] [--every=3.5] [--out=DIR]
-// Pictures go to captures/white-run. Takes the machine's heavy lock, like white-shots.
-import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+// Photographs a land at fixed moments, so that everybody judges the same pictures, or while a bot plays it.
+//   node scripts/shots.mjs                         every scene of the White World, into captures/white
+//   node scripts/shots.mjs shore fight             only these
+//   node scripts/shots.mjs --land=garden shut      in another land. white, garden and loom have scenes, all have `title`
+//   node scripts/shots.mjs run                     the honest bot plays it, a picture every few seconds. Look at this before
+//                                                  you call something finished: posed scenes flatter. --skill=newcomer
+//                                                  --seed=3 --every=2
+//   node scripts/shots.mjs --do="w.start(); w.step(1)" mine   a scene of your own, with the tools of that land
+//   --out=DIR --size=1920x1080, and --bare leaves out the words
+import { names, openGame, option, sizeOr } from './lib/game.mjs';
 
-if (!process.env.PLUCK_LOCKED && spawnSync('which', ['flock']).status === 0) {
-  const run = spawnSync('flock', ['/tmp/pluck-heavy', process.execPath, ...process.argv.slice(1)], {
-    stdio: 'inherit',
-    env: { ...process.env, PLUCK_LOCKED: '1' },
-  });
-  process.exit(run.status ?? 1);
-}
-const option = (name, normal) =>
-  process.argv.find((word) => word.startsWith(`--${name}=`))?.split('=')[1] ?? normal;
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const out = resolve(option('out', join(root, 'captures/white-run')));
-mkdirSync(out, { recursive: true });
+/** The files in shots/ with the scenes of each land. */
+const FILES = { white: ['white'], garden: ['garden', 'bud'], loom: ['loom'] };
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-const server = await createServer({
-  root,
-  server: { port: 6500 + (process.pid % 900), host: '127.0.0.1', hmr: false, watch: null },
-  logLevel: 'error',
-});
-await server.listen();
-const browser = await chromium.launch({
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-});
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
-let failures = 0;
-page.on('pageerror', (error) => (failures++, console.error(error.message)));
-await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1`);
-await page.waitForFunction(() => window.__white);
-await page.evaluate(
-  async ({ seed, skill }) => {
-    const { Bot } = await import('/test/engine/support/bot.ts');
-    window.__white.start(seed);
-    window.__bot = new Bot(skill);
-  },
-  { seed: Number(option('seed', '7')), skill: option('skill', 'skilled') },
+const land = option('land', 'white');
+const sets = await Promise.all(
+  (FILES[land] ?? []).map(async (file) => ({ file, ...(await import(`./shots/${file}.mjs`)) })),
 );
-for (let shot = 0; shot < 40; shot++) {
-  const now = await page.evaluate(
-    (every) => {
-      const w = window.__white;
-      w.step(every, (world) => window.__bot.play(world));
-      w.draw();
-      const { time, phase, top, boss, paint } = w.world;
-      const blades = top.blades.filter(Boolean).length;
-      return { time, phase, blades, mood: boss.mood, wounds: boss.wounds, share: paint.share };
-    },
-    Number(option('every', '3.5')),
-  );
-  await page.screenshot({ path: join(out, `${String(shot).padStart(2, '0')}.png`) });
-  console.log(
-    `${String(shot).padStart(2, '0')}  ${now.time.toFixed(1)}s  ${now.mood} wounds=${now.wounds} blades=${now.blades} colour=${now.share.toFixed(2)}`,
-  );
-  if (now.phase === 'won') break;
+if (!sets.length) sets.push({ file: 'plain', ...(await import('./shots/plain.mjs')) });
+const wanted = names.length
+  ? names
+  : option('do')
+    ? ['mine']
+    : sets.flatMap(({ scenes }) => Object.keys(scenes));
+
+const game = await openGame(land);
+const viewport = sizeOr('1280x720');
+for (const name of wanted) {
+  const set = option('do') ? sets[0] : sets.find(({ scenes, runs }) => name in scenes || name in runs);
+  if (!set) {
+    game.fail(`${land} has no scene "${name}"`);
+    continue;
+  }
+  const page = await game.still(name, `land=${land}`, { viewport });
+  await (name in set.runs ? film(page, name, set) : pose(page, name, set));
+  await page.close();
 }
-await browser.close();
-await server.close();
-process.exit(failures ? 1 : 0);
+await game.close();
+
+/** What it costs to draw goes with every picture. */
+async function shoot(page, name, about = '') {
+  const { calls, triangles } = await page.evaluate(() => {
+    const { view, draw } = window.__white;
+    draw();
+    return view.renderer.info.render;
+  });
+  await page.screenshot({ path: game.file(`${name}.png`) });
+  console.log(`${name.padEnd(12)} calls=${calls} triangles=${triangles} ${about}`);
+}
+
+async function pose(page, name, { file }) {
+  await page.evaluate(
+    async ({ file, name, own }) => {
+      const { before, scenes, tools } = await import(`/scripts/shots/${file}.mjs`);
+      before?.(name);
+      if (own) new Function('w', ...Object.keys(tools), own)(window.__white, ...Object.values(tools));
+      else scenes[name]();
+    },
+    { file, name, own: option('do') },
+  );
+  await shoot(page, name);
+}
+
+async function film(page, name, { file, runs }) {
+  const every = Number(option('every', runs[name].lasts));
+  const asks = {
+    ...(option('seed') && { seed: Number(option('seed')) }),
+    ...(option('skill') && { skill: option('skill') }),
+  };
+  await page.evaluate(
+    async ({ file, name, asks }) => {
+      const { runs } = await import(`/scripts/shots/${file}.mjs`);
+      window.__play = await runs[name].begin(asks);
+    },
+    { file, name, asks },
+  );
+  for (let shot = 0; shot < runs[name].many; shot++) {
+    const now = await page.evaluate((every) => {
+      const w = window.__white;
+      w.step(every, () => window.__play());
+      const { time, phase, top, boss, paint } = w.world;
+      const about = `${time.toFixed(1)} s ${boss.mood} wounds=${boss.wounds} blades=${top.blades.filter(Boolean).length} colour=${paint.share.toFixed(2)}`;
+      return { about, isWon: phase === 'won' };
+    }, every);
+    await shoot(page, `${name}-${String(shot).padStart(2, '0')}`, now.about);
+    if (now.isWon) break;
+  }
+}

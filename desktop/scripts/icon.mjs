@@ -1,30 +1,11 @@
 // Draws icon.png: the top itself, out of the real game, in front of its own evening sky.
 //   node desktop/scripts/icon.mjs
 import { writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { openGame } from '../../scripts/lib/game.mjs';
 
-const here = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const root = resolve(here, '..');
-const find = createRequire(root + '/');
-const { createServer } = await import(pathToFileURL(find.resolve('vite')).href);
-const { chromium } = find('playwright');
-const server = await createServer({
-  root,
-  server: { port: 7100 + (process.pid % 300), host: '127.0.0.1', hmr: false, watch: null },
-  logLevel: 'error',
-});
-await server.listen();
-const browser = await chromium.launch({
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-});
-const page = await browser.newPage({ viewport: { width: 1024, height: 1024 } });
-page.on('pageerror', (error) => console.error(error.message));
-await page.goto(
-  `http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1&quality=high&land=white`,
-);
-await page.waitForFunction(() => window.__white);
+const game = await openGame('icon');
+const page = await game.still('icon', 'quality=high&land=white', { viewport: { width: 1024, height: 1024 } });
 const url = await page.evaluate(async () => {
   const w = window.__white;
   w.start(7, 'white');
@@ -123,7 +104,9 @@ const url = await page.evaluate(async () => {
   pen.restore();
   return all.toDataURL('image/png');
 });
-writeFileSync(resolve(here, 'icon.png'), Buffer.from(url.split(',')[1], 'base64'));
-await browser.close();
-await server.close();
+writeFileSync(
+  fileURLToPath(new URL('../icon.png', import.meta.url)),
+  Buffer.from(url.split(',')[1], 'base64'),
+);
 console.log('desktop/icon.png');
+await game.close();
