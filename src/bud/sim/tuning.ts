@@ -124,7 +124,8 @@ export const WIND = {
 /** The thieves of this land. */
 export const SNEEZER = {
   r: 34,
-  life: 14,
+  /** More than bolts can do while it gasps once: whoever only shoots has to tickle it twice. */
+  life: 26,
   sees: 560,
   every: 2.6,
   /** Breathing in; for the last part of it the seeds no longer turn. Tickled, it is quicker. */
@@ -138,11 +139,12 @@ export const SNEEZER = {
   /** Bolts tickle it: this many and it cannot hold it in. */
   tickles: 6,
   /** Flat and gasping afterwards. */
-  flat: 1.9,
+  flat: 1.8,
+  shortFlat: 1.1,
 };
 export const GARDENER = {
   r: 30,
-  life: 9,
+  life: 15,
   walk: 150,
   sees: 480,
   warn: 0.85,

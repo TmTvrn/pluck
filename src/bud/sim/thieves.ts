@@ -81,6 +81,26 @@ const sneezer: Kind = {
     tell(world, 'foe-block', shot.x, shot.y, { angle: Math.atan2(shot.y - foe.y, shot.x - foe.x) });
     return true;
   },
+  /** On the ground you only bounce off its down, and that tickles too. */
+  touched(world, foe) {
+    const { top } = world;
+    if (top.lift > 0 || top.ram > 0 || top.dashing > 0 || foe.mood === 'dizzy') return false;
+    const [dx, dy] = [top.x - foe.x, top.y - foe.y];
+    const away = Math.hypot(dx, dy) || 1;
+    const over = foe.r + MOVE.r - away;
+    const [nx, ny] = [dx / away, dy / away];
+    top.x += nx * over;
+    top.y += ny * over;
+    const mine = Math.max(0, -(top.vx * nx + top.vy * ny));
+    top.vx += nx * (mine * 1.6 + 200);
+    top.vy += ny * (mine * 1.6 + 200);
+    mindOf(toysOf(world), foe.id).tickled += 2;
+    tell(world, 'clash', foe.x + nx * foe.r, foe.y + ny * foe.r, {
+      angle: Math.atan2(ny, nx),
+      size: Math.min(0.6, (mine + 200) / 900),
+    });
+    return true;
+  },
 };
 
 /** Out it comes: everyone is blown back, and seeds fly along the lanes it showed. */
@@ -116,8 +136,10 @@ function sneeze(world: World, foe: Foe): void {
     const out = foe.r + 14;
     fire(world, 'pellet', foe.x + Math.cos(at) * out, foe.y + Math.sin(at) * out, at, SNEEZER.seedSpeed);
   }
-  mindOf(toysOf(world), foe.id).tickled = 0;
-  daze(foe, SNEEZER.flat);
+  // A sneeze it was tickled into takes less out of it than a whole one.
+  const mind = mindOf(toysOf(world), foe.id);
+  daze(foe, mind.tickled >= SNEEZER.tickles ? SNEEZER.shortFlat : SNEEZER.flat);
+  mind.tickled = 0;
 }
 /** Which way its seeds will fly. */
 export const laneOf = (foe: Foe, i: number): number => foe.angle + ((i + 0.5) / SNEEZER.seeds) * Math.PI * 2;

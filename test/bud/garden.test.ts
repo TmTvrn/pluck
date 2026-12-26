@@ -112,6 +112,20 @@ test('Push back out of a flower and you stay on the ground', () => {
   assert.ok(world.top.vy > 0);
 });
 
+test('Refuse a flower and roll back into its middle: it takes you again, without your leaving it first', () => {
+  const { game, world, toys } = alone();
+  const [cup] = toys.cups as [Cup];
+  place(world, cup.x, cup.y);
+  Object.assign(cup, { rest: 0.2, isLeft: false });
+  let farthest = 0;
+  const events = run(game, 1.5, () => {
+    farthest = Math.max(farthest, toys.flight ? 0 : Math.hypot(world.top.x - cup.x, world.top.y - cup.y));
+    return cup.isLeft || cup.held >= 0 ? { y: -1 } : { y: 0.3 };
+  });
+  assert.ok(events.some(({ type }) => type === 'toss'));
+  assert.ok(farthest < CUP.r + 26, `rolled ${farthest} away`);
+});
+
 test('In the air nothing touches you, and a dash is a dive onto the thief below', () => {
   const { game, world, toys, foe } = alone('rival');
   const cup = toys.cups[2]!;
@@ -315,6 +329,21 @@ test('Skilled and new hands both walk the whole garden and free the Bud', () => 
       assert.equal(hollows.length, 3);
       assert.ok(stuck < 6);
     }
+});
+
+test('Only walking and shooting gets you there too, but it costs far more and is worth far less', () => {
+  const sum = (hands: 'skilled' | 'lazy'): { hurts: number; points: number } => {
+    const all = [1, 2, 3].map((seed) => walkThrough(hands, seed, 420));
+    for (const { wonAt } of all) assert.ok(wonAt > 0, `${hands} hands never win`);
+    return {
+      hurts: all.reduce((many, { hurts }) => many + hurts, 0),
+      points: all.reduce((many, { game }) => many + game.world.score.points, 0),
+    };
+  };
+  const [skilled, lazy] = [sum('skilled'), sum('lazy')];
+  console.log(`# skilled ${JSON.stringify(skilled)}, lazy ${JSON.stringify(lazy)}`);
+  assert.ok(lazy.hurts > skilled.hurts * 4 + 10, 'shooting alone is as safe as playing');
+  assert.ok(skilled.points > lazy.points * 1.4, 'shooting alone is worth as much as playing');
 });
 
 test('Hands that push anything at all are never stuck', () => {

@@ -176,7 +176,7 @@ export class Ground implements Part {
 function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
   // Where a land begins red, its shore is a deep pool of ruby glaze.
   const isRuby = tintAt(START.x, START.y) < 0.5;
-  const { old } = PLACE;
+  const old = PLACE.old && tintAt(PLACE.old.x, PLACE.old.y) < 0.5 ? PLACE.old : undefined;
   const grooveVecs = GROOVES.map((g) => new THREE.Vector3(g.x, g.y, g.r));
   return patchShader(porcelain(look.clay), {
     name: 'white-ground',

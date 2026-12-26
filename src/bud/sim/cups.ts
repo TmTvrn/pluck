@@ -28,7 +28,8 @@ export function updateCups(world: World, toys: Toys, intent: Intent, dt: number)
     }
     const away = Math.hypot(top.x - cup.x, top.y - cup.y);
     if (cup.held >= 0) hold(world, toys, cup, intent, dt);
-    else if (away > CUP.r + MOVE.r) cup.isLeft = true;
+    // It wants to be rolled into anew, but out of its middle is enough.
+    else if (away > CUP.takes + (cup.rest > 0 ? 48 : 12)) cup.isLeft = true;
     else if (away < CUP.takes && cup.isLeft && cup.rest <= 0 && top.ram <= 0) {
       const isFast = Math.hypot(top.vx, top.vy) > CUP.fast || top.dashing > 0;
       Object.assign(cup, { held: 0, isLeft: false, isFast });
