@@ -77,7 +77,11 @@ export type EventType =
   // The Wheelhouse
   | 'whirl' // a wheel turned so fast that everything on it lost its hold. size: how wide it is, n: how many flew, angle: which way round
   | 'carve' // your blades shave the clay. size: how deep, 0..1. ring, tint
-  | 'slam'; // Lump comes down, and a ring runs out over the ground
+  | 'slam' // Lump comes down, and a ring runs out over the ground
+  // The Loom
+  | 'thread-hum' // a thread was touched, plucked or let go. n: its note, 1 low to 12 high, size: how hard
+  | 'thread-snap' // it parted. n: its note, size: how long it was, tint: its colour
+  | 'unravel'; // stitches pulled off a coat. n: how many are left of it, size: how hard, tint: its colour
 
 export interface GameEvent {
   type: EventType;

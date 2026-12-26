@@ -35,6 +35,10 @@ export interface Look {
   high: string;
   /** Painted under the glaze of the bare floor: GLSL for `vec2 patternAt(vec2 p)`, wash and line, and their colours. */
   pattern?: { glsl: string; wash: string; line: string };
+  /** How much of the studio's windows shines back from everything: 1 unless it is dim there. */
+  shine?: number;
+  /** What floats in its air, if not everything. */
+  floats?: 'specks';
 }
 export const WHITE_LOOK: Look = {
   clay: PORCELAIN,

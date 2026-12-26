@@ -42,7 +42,7 @@ export class View {
       new Light(scene, this.renderer, scenery.look),
       paint,
       new Ground(scene, paint, scenery.look),
-      new Drift(scene, paint),
+      new Drift(scene, paint, scenery.look.floats),
       new Drops(scene),
       new Springs(scene),
       ...scenery.parts(scene, paint, world),

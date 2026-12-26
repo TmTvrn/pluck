@@ -6,6 +6,7 @@ import { patchShader } from '../../view/materials/index.ts';
 import { BOUNDS, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
+import type { Look } from './materials.ts';
 import { INK, TINT_COLORS, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
 
@@ -55,9 +56,10 @@ export class Drift implements Part {
     uTop: { value: new THREE.Vector3() },
   };
 
-  constructor(scene: THREE.Scene, paint: PaintTexture) {
+  constructor(scene: THREE.Scene, paint: PaintTexture, floats?: Look['floats']) {
     const uniforms = { ...paint.uniforms, ...this.uniforms };
-    for (const part of [petals(uniforms), wings(uniforms), specks(uniforms)]) {
+    const more = floats === 'specks' ? [] : [petals(uniforms), wings(uniforms)];
+    for (const part of [...more, specks(uniforms)]) {
       // They are placed in the shader, so three.js cannot tell where they are.
       part.frustumCulled = false;
       scene.add(part);

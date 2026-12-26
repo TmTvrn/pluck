@@ -319,7 +319,7 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   float thread = 1. - smoothstep(.0, .012, abs(across + .10));
   float polish = smoothstep(.06, .44, skyRay.y) * (1. - smoothstep(.68, .94, skyRay.y));
   reflectedLight.indirectSpecular += (vec3(1., .84, .56) * (.31 * warm + .21 * thread)
-      + vec3(.60, .70, 1.) * .22 * cool) * polish * (1. - .82 * gColour);`,
+      + vec3(.60, .70, 1.) * .22 * cool) * polish * (1. - .82 * gColour)${look.shine === undefined ? '' : ` * ${look.shine.toFixed(2)}`};`,
       },
     },
   });

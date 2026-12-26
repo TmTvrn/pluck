@@ -1,0 +1,10 @@
+export { LOOM } from './country.ts';
+export { LOOM_LAND } from './land.ts';
+export { BOBBIN, POMPON, SILK, TAILOR, WEAVER } from './tuning.ts';
+export type { WeaverAct } from './tuning.ts';
+export { deepestOf, drawnOf, lengthOf, noteOf, pointOn, silkOf, snap, spin } from './threads.ts';
+export type { Bead, Held, Silk, Thread } from './threads.ts';
+export { riderOf } from './thieves.ts';
+export type { Rider } from './thieves.ts';
+export { Weaver, coatEnd, footOf } from './weaver.ts';
+export type { Coat, Foot, Hoop } from './weaver.ts';
