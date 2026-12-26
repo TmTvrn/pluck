@@ -3,21 +3,17 @@
 //   Honeycomb   thieves stand together like skittles. Knock one into the next, or whirl and go right through them
 //   Fern Lake   skaters race round the water. You are faster on it: cut across and run into them
 // Along the road between them there is never more than one or two, and you can always run past.
-import { WHITE_LAND } from '../model/index.ts';
-import { updateBoss } from './boss.ts';
-import type { Born, Country } from './country.ts';
-import { updateRings } from './rings.ts';
-import { FOES } from './tuning.ts';
 
-export const COURIER = -109;
-/** Honeycomb's gatekeeper holds the gold bend. */
-export const GUARD = -116;
+import type { Born, Country } from '../../../engine/sim/index.ts';
+import { FOES, updateBoss, updateRings } from '../../../engine/sim/index.ts';
+import { ambush, HABITS, inhale } from './habits.ts';
+import { WHITE_LAND } from './land.ts';
 
 const POD = FOES.hollowPod;
 const RIVAL = FOES.rivalLife + FOES.hollowLife;
 
 const FIRST: readonly Born[] = [
-  { id: -100, kind: 'pod', x: 180, y: 1760 },
+  { id: -100, kind: 'pod', role: 'gentle', x: 180, y: 1760 },
   { id: -101, kind: 'rival', x: 560, y: 1500 },
   { id: -102, kind: 'rival', x: 900, y: 1330 },
   { id: -103, kind: 'pod', x: 1060, y: 1240 },
@@ -26,16 +22,16 @@ const FIRST: readonly Born[] = [
   { id: -106, kind: 'rival', x: -1100, y: 960 },
   { id: -107, kind: 'pod', x: -760, y: 1000 },
   { id: -108, kind: 'pod', x: 180, y: 830 },
-  { id: COURIER, kind: 'rival', x: -1080, y: 1940 },
+  { id: -109, kind: 'rival', role: 'courier', x: -1080, y: 1940 },
   // Poppy Cup, and two on its outer lip.
-  { id: -110, kind: 'pod', x: -60, y: 7970, life: POD },
+  { id: -110, kind: 'pod', role: 'puller', x: -60, y: 7970, life: POD },
   { id: -111, kind: 'pod', x: -760, y: 7720, life: POD },
   { id: -112, kind: 'rival', x: -320, y: 7420, life: RIVAL },
   { id: -113, kind: 'pod', x: -850, y: 7150, life: POD },
   { id: -114, kind: 'pod', x: 1000, y: 7520 },
   { id: -115, kind: 'rival', x: 850, y: 7000 },
   // Honeycomb: three on the cells in the middle. The guard keeps clear of the groove, so that you can whirl.
-  { id: GUARD, kind: 'pod', x: 770, y: 5990, life: POD },
+  { id: -116, kind: 'pod', role: 'guard', x: 770, y: 5990, life: POD },
   { id: -117, kind: 'rival', x: 530, y: 5542, does: 'hold', life: RIVAL },
   { id: -118, kind: 'rival', x: 400, y: 5542, does: 'hold', life: RIVAL },
   { id: -128, kind: 'rival', x: 465, y: 5430, does: 'hold', life: RIVAL },
@@ -45,10 +41,10 @@ const FIRST: readonly Born[] = [
   { id: -121, kind: 'rival', x: -890, y: 5120 },
   // Fern Lake: three skaters and the two that spit across the water; then the sentries on the outside paths.
   { id: -122, kind: 'rival', x: -490, y: 3930, does: 'skate', life: RIVAL },
-  { id: -123, kind: 'rival', x: -690, y: 3290, does: 'skate', life: RIVAL },
+  { id: -123, kind: 'rival', role: 'skater', x: -690, y: 3290, does: 'skate', life: RIVAL },
   { id: -129, kind: 'rival', x: 30, y: 3450, does: 'skate', life: RIVAL },
   { id: -124, kind: 'pod', x: -950, y: 3590, life: POD },
-  { id: -125, kind: 'pod', x: -130, y: 3010, life: POD },
+  { id: -125, kind: 'pod', role: 'caller', x: -130, y: 3010, life: POD },
   { id: -126, kind: 'rival', x: 1010, y: 3730 },
   { id: -127, kind: 'pod', x: -960, y: 2480 },
   // The road. Two runners, each with something worth chasing, and somebody on every way round.
@@ -107,6 +103,9 @@ export const WHITE: Country = {
   land: WHITE_LAND,
   first: FIRST,
   second: SECOND,
+  habits: HABITS,
+  pull: inhale,
+  update: (world, _intent, dt) => ambush(world, dt),
   creature: () => ({
     update(world, _intent, dt) {
       updateRings(world, dt);

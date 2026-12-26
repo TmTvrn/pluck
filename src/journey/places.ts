@@ -19,7 +19,7 @@ import { CUP_SCENERY } from './cup/view.ts';
 import { CAROUSEL } from '../games/carousel/sim/index.ts';
 import { rinkScenery } from '../games/carousel/view/index.ts';
 import type { Country, Game } from '../engine/sim/index.ts';
-import { WHITE } from '../engine/sim/index.ts';
+import { WHITE } from '../lands/white/sim/index.ts';
 import type { Scenery } from '../engine/view/index.ts';
 import { WHITE_SCENERY } from '../engine/view/index.ts';
 

@@ -1,4 +1,4 @@
-// How thieves are born. Who lives where is told by each country: white.ts is the first.
+// How thieves are born. Who lives where is told by each country: lands/white is the first.
 import type { Foe } from '../model/index.ts';
 import type { Born } from './country.ts';
 import { HERE } from './country.ts';
@@ -10,7 +10,7 @@ const LIVES: Record<string, number> = {
   bearer: FOES.bearerLife,
 };
 
-export const makeFoe = ({ id, kind, x, y, life, does, way }: Born): Foe => ({
+export const makeFoe = ({ id, kind, x, y, life, does, way, role }: Born): Foe => ({
   id,
   kind,
   x,
@@ -18,6 +18,7 @@ export const makeFoe = ({ id, kind, x, y, life, does, way }: Born): Foe => ({
   home: { x, y },
   ...(does && { does }),
   ...(way && { way }),
+  ...(role && { role }),
   vx: 0,
   vy: 0,
   r: 28,

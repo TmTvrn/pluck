@@ -3,6 +3,7 @@ import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
 import type { Intent, Top, World } from '../model/index.ts';
 import { GROOVES, GROOVE_HALF, RESTS, outside } from '../model/index.ts';
+import { HERE } from './country.ts';
 import { winds } from './hooks.ts';
 import { paintAt } from './paint.ts';
 import { isTheirs, tell } from './shared.ts';
@@ -69,7 +70,7 @@ export function updateTop(world: World, intent: Intent, dt: number): void {
   limit(top);
   top.x += top.vx * dt;
   top.y += top.vy * dt;
-  if (top.dashing <= 0 && top.groove < 0 && !intent.hold) poppyDraw(world, push, dt);
+  if (top.dashing <= 0 && top.groove < 0 && !intent.hold) HERE.pull?.(world, push, dt);
   stayOnLand(world);
   updateSpin(world, dt);
   RESTS.forEach((rest, i) => {
@@ -322,19 +323,4 @@ function rise(world: World): void {
   }
   tell(world, 'rise', at.x, at.y);
   tell(world, 'bloom', at.x, at.y, { size: 300 });
-}
-
-/** The first pod inhales before it spits. Opening the catch field or riding the lip resists it.
- * Only cross the player's line, never oppose a push or steal the momentum of a sling. */
-function poppyDraw({ top, foes }: World, push: Vec, dt: number): void {
-  const pod = foes.find((f) => f.id === -110);
-  if (!pod || pod.mood !== 'warning') return;
-  const dx = pod.x - top.x,
-    dy = pod.y - top.y;
-  const away = Math.hypot(dx, dy);
-  if (away < 100 || away > 650) return;
-  const along = dx * push.x + dy * push.y;
-  const draw = (145 * Math.sin((Math.PI * pod.since) / 0.65) * dt) / away;
-  top.x += (dx - push.x * along) * draw;
-  top.y += (dy - push.y * along) * draw;
 }

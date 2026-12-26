@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Foe, GameEvent, Intent, Shot } from '../../src/engine/model/index.ts';
 import { HOLLOWS, NO_INTENT, START, outside } from '../../src/engine/model/index.ts';
-import { FOES, Game, HOLLOW, TICK, WHITE, thievesIn } from '../../src/engine/sim/index.ts';
+import { enter, FOES, Game, HOLLOW, TICK, thievesIn } from '../../src/engine/sim/index.ts';
 import { brawl } from './support/brawler.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
+
+enter(WHITE);
 
 const SECOND = WHITE.second;
 
 function stage(...ids: number[]) {
-  const game = new Game(3);
+  const game = new Game(3, WHITE);
   game.start();
   const { world } = game;
   if (ids.length) world.foes = world.foes.filter(({ id }) => ids.includes(id));

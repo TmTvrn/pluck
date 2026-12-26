@@ -39,8 +39,11 @@ for (const place of EVERYWHERE)
       game.tick(next());
       for (const event of game.takeEvents()) code.update(JSON.stringify(event));
       if (tick % 60) continue;
+      // What a thief is called is not how it plays.
       const { top, foes, shots, boss, score } = game.world;
-      code.update(JSON.stringify([top, foes, shots, boss, score]));
+      code.update(
+        JSON.stringify([top, foes, shots, boss, score], (key, value) => (key === 'role' ? undefined : value)),
+      );
     }
     console.log(country.land.id.padEnd(10), way.padEnd(9), code.digest('hex').slice(0, 16));
   }

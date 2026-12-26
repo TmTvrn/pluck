@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { heightAt, outside } from '../../src/engine/model/index.ts';
-import { Game } from '../../src/engine/sim/index.ts';
-import { PaintTexture } from '../../src/engine/view/ground.ts';
-import { Mounds } from '../../src/engine/view/mounds.ts';
-import { Relics } from '../../src/engine/view/relics.ts';
-import { Water } from '../../src/engine/view/water.ts';
-import { Drift } from '../../src/engine/view/drift.ts';
+import { heightAt, outside } from '../../../src/engine/model/index.ts';
+import { Game } from '../../../src/engine/sim/index.ts';
+import { PaintTexture } from '../../../src/engine/view/ground.ts';
+import { Mounds } from '../../../src/engine/view/mounds.ts';
+import { Relics } from '../../../src/engine/view/relics.ts';
+import { Water } from '../../../src/engine/view/water.ts';
+import { Drift } from '../../../src/engine/view/drift.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
 
 const scene = new THREE.Scene();
-new Relics(scene, new PaintTexture(new Game().world));
+new Relics(scene, new PaintTexture(new Game(7, WHITE).world));
 
 test('Stone and crystal never stand on the play floor', () => {
   const at = new THREE.Matrix4();
@@ -44,7 +45,7 @@ test('Stone faces outward: its tops look up', () => {
 
 test('A puffball at its fullest stays off the play floor', () => {
   const hills = new THREE.Scene();
-  new Mounds(hills, new PaintTexture(new Game().world));
+  new Mounds(hills, new PaintTexture(new Game(7, WHITE).world));
   const at = new THREE.Matrix4();
   let count = 0;
   for (const mesh of hills.children as THREE.InstancedMesh[])
@@ -58,7 +59,7 @@ test('A puffball at its fullest stays off the play floor', () => {
 
 test('Every hollow by itself has running water beside it, never on the floor and never through a stone', () => {
   const banks = new THREE.Scene();
-  new Water(banks, new PaintTexture(new Game().world));
+  new Water(banks, new PaintTexture(new Game(7, WHITE).world));
   assert.ok(banks.children.length >= 3, `${banks.children.length} hollows with water`);
   for (const mesh of banks.children as THREE.Mesh<THREE.BufferGeometry>[]) {
     const place = mesh.geometry.getAttribute('position');
@@ -71,7 +72,7 @@ test('Every hollow by itself has running water beside it, never on the floor and
 });
 
 test('The air holds still over the arena until the Still is free, and stirs nothing while the top is thrown', () => {
-  const { world } = new Game();
+  const { world } = new Game(7, WHITE);
   const scene = new THREE.Scene();
   const air = new Drift(scene, new PaintTexture(world));
   assert.equal(scene.children.length, 3);

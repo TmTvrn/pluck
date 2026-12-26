@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import { NO_INTENT, outside } from '../../src/engine/model/index.ts';
 import { Game, MOVE, TICK } from '../../src/engine/sim/index.ts';
 import { hurtTop } from '../../src/engine/sim/hurt.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 const started = (): Game => {
-  const game = new Game(19);
+  const game = new Game(19, WHITE);
   game.start();
   return game;
 };

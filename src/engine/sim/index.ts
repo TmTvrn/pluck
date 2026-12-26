@@ -19,8 +19,7 @@ export type { Tally } from './score.ts';
 export { hasClearLine, ringsWanted } from './rings.ts';
 export * from './tuning.ts';
 export { HERE, enter } from './country.ts';
-export type { Born, Country, Creature, Kind, Verdict } from './country.ts';
-export { WHITE } from './white.ts';
+export type { Born, Country, Creature, Habits, Kind, Verdict } from './country.ts';
 // The steps by themselves, for the lands that come after this one.
 export { updateFight } from './fight.ts';
 export {
@@ -44,5 +43,7 @@ export type { Duel, Rival, Second } from './duel.ts';
 export { DOLL, doll, dollLife, dollOf } from './doll.ts';
 export { FLOOD, paintAt, reachOf, splash, spread, updatePaint } from './paint.ts';
 export { addToChain, chance, fire, tell } from './shared.ts';
+export { updateBoss } from './boss.ts';
+export { updateRings } from './rings.ts';
 export { updateShots } from './shots.ts';
 export { drill, makeTop, ramDamage, rebound, updateTop } from './top.ts';

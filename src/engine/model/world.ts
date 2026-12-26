@@ -170,6 +170,8 @@ export interface Foe extends Vec {
   kind: 'rival' | 'pod' | 'bearer' | (string & {});
   /** What it does while it is not fighting. Without one it strolls round its home, or stays put if it is rooted. */
   does?: 'hold' | 'skate' | 'run';
+  /** What it alone does in its land, if anything. */
+  role?: string;
   /** Where a runner runs. */
   way?: readonly Vec[];
   home: Vec;

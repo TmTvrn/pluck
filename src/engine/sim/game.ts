@@ -21,7 +21,6 @@ import { updateShots } from './shots.ts';
 import { makeStalks, updateStalks } from './stalks.ts';
 import { makeTop, updateTop } from './top.ts';
 import { FIGHT, GROOVE, HOLLOW } from './tuning.ts';
-import { WHITE } from './white.ts';
 
 export const TICK = 1 / 120;
 
@@ -64,7 +63,7 @@ export class Game {
   /** Where you set foot in the land. */
   readonly door: Vec;
 
-  constructor(seed = 7, country = WHITE, { charms = [], luck = seed, way = 'plain', from }: Setup = {}) {
+  constructor(seed: number, country: Country, { charms = [], luck = seed, way = 'plain', from }: Setup = {}) {
     this.country = country;
     enter(country);
     this.world = {

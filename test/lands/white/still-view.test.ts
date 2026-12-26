@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { Game } from '../../src/engine/sim/index.ts';
-import { Still } from '../../src/engine/view/still.ts';
+import { Game } from '../../../src/engine/sim/index.ts';
+import { Still } from '../../../src/engine/view/still.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
 
 test('Still keeps its eye in view while the mouth follows the locked lane all the way round', () => {
   const scene = new THREE.Scene();
   const still = new Still(scene);
-  const game = new Game(2);
+  const game = new Game(2, WHITE);
   const { world } = game;
   const { boss } = world;
   boss.mood = 'warning';
@@ -40,7 +41,7 @@ test('Still keeps its eye in view while the mouth follows the locked lane all th
 test('the Still flicks the top away, then falls asleep by 0.4 seconds', () => {
   const scene = new THREE.Scene();
   const still = new Still(scene);
-  const game = new Game(2);
+  const game = new Game(2, WHITE);
   const { world } = game;
   const frame = {
     world,

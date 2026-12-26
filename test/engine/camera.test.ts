@@ -6,9 +6,10 @@ import { WHITE_LOOK } from '../../src/engine/view/materials.ts';
 import { Ground, PaintTexture } from '../../src/engine/view/ground.ts';
 import { Game } from '../../src/engine/sim/index.ts';
 import { CameraRig } from '../../src/engine/view/camera.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 test('title clears the lettering, then the camera rises to read the shield and settles for the smile', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   const { world } = game;
   const rig = new CameraRig();
   rig.resize(16 / 9);
@@ -38,7 +39,7 @@ test('title clears the lettering, then the camera rises to read the shield and s
 });
 
 test('the player and the heart share the combat frame from all sides on phone and desktop', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { world } = game;
   world.boss.mood = 'awake';
@@ -58,7 +59,7 @@ test('the player and the heart share the combat frame from all sides on phone an
 });
 
 test('the tall ear clears the upper edge on reveal, release and the final smile', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { world } = game;
   const rig = new CameraRig();
@@ -78,7 +79,7 @@ test('the tall ear clears the upper edge on reveal, release and the final smile'
 });
 
 test('a single contiguous strip covers the top at every groove and on the shore', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   const { world } = game;
   const scene = new THREE.Scene();
   const ground = new Ground(scene, new PaintTexture(world), WHITE_LOOK);
@@ -115,7 +116,7 @@ test('a single contiguous strip covers the top at every groove and on the shore'
 test('the camera follows the full launch arc, relaxing into play without overshoot', () => {
   for (const calm of [true, false])
     for (const aspect of [16 / 9, 9 / 19.5]) {
-      const game = new Game();
+      const game = new Game(7, WHITE);
       const { world } = game;
       const rig = new CameraRig();
       rig.resize(aspect);
@@ -145,7 +146,7 @@ test('the camera follows the full launch arc, relaxing into play without oversho
 });
 
 test('combat eases in at the shield and opens for a fan without pulsing in calm mode', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { world } = game;
   Object.assign(world.top, { x: 0, y: 390 });

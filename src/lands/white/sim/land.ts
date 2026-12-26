@@ -1,5 +1,5 @@
 // The white world: a blank porcelain land from the shore, through three hollows, up to the bowl of the Still.
-import type { Land } from './land.ts';
+import type { Land } from '../../../engine/model/index.ts';
 
 const START = { x: 180, y: 8800 };
 

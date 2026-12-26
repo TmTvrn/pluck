@@ -2,7 +2,10 @@
 import type { Intent, World } from '../../../src/engine/model/index.ts';
 import { GROOVES, LAND, NO_INTENT, outside } from '../../../src/engine/model/index.ts';
 import type { Setup } from '../../../src/engine/sim/index.ts';
-import { Game, hasClearLine } from '../../../src/engine/sim/index.ts';
+import { enter, Game, hasClearLine } from '../../../src/engine/sim/index.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
+
+enter(WHITE);
 
 export type Skill = 'skilled' | 'newcomer';
 
@@ -248,7 +251,7 @@ export function playThrough(
   hurtSpots: { x: number; y: number }[];
   countries: Record<Country, number>;
 } {
-  const game = new Game(seed, undefined, setup);
+  const game = new Game(seed, WHITE, setup);
   const bot = new Bot(skill);
   let hurts = 0;
   let topples = 0;

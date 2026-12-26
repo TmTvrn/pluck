@@ -5,9 +5,10 @@ import { Game } from '../../src/engine/sim/index.ts';
 import { WHITE_LOOK } from '../../src/engine/view/materials.ts';
 import { Ground, PaintTexture } from '../../src/engine/view/ground.ts';
 import { Plants } from '../../src/engine/view/plants.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
-test('Ground and Plants stay well within L4 draw-call budget using instanced stems and flora', () => {
-  const game = new Game(4);
+test('Ground and Plants stay well within their draw-call budget using instanced stems and flora', () => {
+  const game = new Game(4, WHITE);
   const scene = new THREE.Scene();
   const paint = new PaintTexture(game.world);
   new Ground(scene, paint, WHITE_LOOK);

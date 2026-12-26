@@ -21,10 +21,11 @@ import { playThrough } from './support/bot.ts';
 import { brawl } from './support/brawler.ts';
 import { Pilgrim, pilgrimage } from './support/pilgrim.ts';
 import { Teacher } from '../../src/engine/ui/teach.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 /** The first bowl, empty, with you in the middle of it and what you carry. */
 function bowl(...ids: string[]) {
-  const game = new Game(5, undefined, { charms: ids });
+  const game = new Game(5, WHITE, { charms: ids });
   game.start();
   const { world } = game;
   world.foes.length = world.drops.length = world.stalks.length = 0;
@@ -40,7 +41,7 @@ function bowl(...ids: string[]) {
   };
   let id = -1;
   const thief = (x: number, y: number, more: Partial<Foe> = {}): Foe => {
-    const [foe] = new Game().world.foes.filter((each) => each.id === -112);
+    const [foe] = new Game(7, WHITE).world.foes.filter((each) => each.id === -112);
     Object.assign(foe!, { id: id--, x, y, home: { x, y }, life: 12, rest: 99, ...more });
     world.foes.push(foe!);
     return foe!;
@@ -268,7 +269,7 @@ test('yo-yo: a throw that misses comes back to your hands', () => {
 
 test('a hollow won offers two charms you do not have; one is taken, the other sinks', () => {
   for (const [which, hollow] of HOLLOWS.entries()) {
-    const game = new Game(3, undefined, { charms: ['drum', 'needle'], luck: 40 + which });
+    const game = new Game(3, WHITE, { charms: ['drum', 'needle'], luck: 40 + which });
     game.start();
     const { world } = game;
     world.secondAt[which] = 0;
@@ -300,7 +301,7 @@ test('a hollow won offers two charms you do not have; one is taken, the other si
 });
 
 test('a quiet moment: the charms are named before the spring, and never again once they are taken', () => {
-  const game = new Game(4);
+  const game = new Game(4, WHITE);
   const [bot, teacher] = [new Pilgrim(true, 4), new Teacher()];
   game.start();
   const lines: string[] = [];
@@ -320,7 +321,7 @@ test('a quiet moment: the charms are named before the spring, and never again on
 
 test('what is offered comes from the luck of the journey, and runs dry in peace', () => {
   const offer = (luck: number, setup: Setup = {}): string =>
-    draw(new Game(7, undefined, { luck, ...setup }).world, 0).join();
+    draw(new Game(7, WHITE, { luck, ...setup }).world, 0).join();
   assert.equal(offer(3), offer(3));
   assert.ok(new Set([1, 2, 3, 4, 5, 6, 7, 8].map((luck) => offer(luck))).size > 4);
   const all = charms().map(({ id }) => id);
@@ -340,7 +341,7 @@ test('every pair of charms can live together', () => {
 
 /** The Still awake behind one ring, and you above it with a clear view. */
 function atTheStill(...ids: string[]) {
-  const game = new Game(5, undefined, { charms: ids, way: 'creature' });
+  const game = new Game(5, WHITE, { charms: ids, way: 'creature' });
   game.start();
   const { world } = game;
   Object.assign(world.top, { x: 0, y: 520 });
@@ -415,7 +416,7 @@ test('open hands are no hiding place: once they are full, the next shot gets you
 });
 
 test('all of them at once, hammered at random: nothing breaks and nobody is stuck', () => {
-  const game = new Game(9, undefined, { charms: charms().map(({ id }) => id) });
+  const game = new Game(9, WHITE, { charms: charms().map(({ id }) => id) });
   game.start();
   const { world } = game;
   let seed = 77;
@@ -451,8 +452,8 @@ test('all of them at once, hammered at random: nothing breaks and nobody is stuc
 });
 
 test('restless: everybody but you is quicker, both waves are there at once, and nothing else has changed', () => {
-  const calm = new Game(3);
-  const wild = new Game(3, undefined, { way: 'restless' });
+  const calm = new Game(3, WHITE);
+  const wild = new Game(3, WHITE, { way: 'restless' });
   for (const game of [calm, wild]) {
     game.start();
     const { x, y } = HOLLOWS[0]!;
@@ -466,7 +467,7 @@ test('restless: everybody but you is quicker, both waves are there at once, and 
 });
 
 test('creature: nobody is there but the creature, and you stand at the edge of its bowl', () => {
-  const game = new Game(3, undefined, { way: 'creature', charms: ['drum'] });
+  const game = new Game(3, WHITE, { way: 'creature', charms: ['drum'] });
   assert.equal(game.world.foes.length, 0);
   game.launch();
   for (let t = 0; t < 3; t += TICK) game.tick(NO_INTENT);
@@ -476,7 +477,7 @@ test('creature: nobody is there but the creature, and you stand at the edge of i
 });
 
 test('you can leave a land and come back to what was yours', () => {
-  const game = new Game(3);
+  const game = new Game(3, WHITE);
   game.start();
   const { world } = game;
   world.clearedAt[0] = 4;
@@ -484,7 +485,7 @@ test('you can leave a land and come back to what was yours', () => {
   world.drops.find(({ trail }) => trail === 2)!.takenAt = 3;
   Object.assign(world.top, { rest: 4 });
   Object.assign(world.score, { points: 900, owed: 100, time: 33, falls: 2 });
-  const back = new Game(3, undefined, { from: game.memento() });
+  const back = new Game(3, WHITE, { from: game.memento() });
   back.start();
   assert.ok(back.world.clearedAt[0]! >= 0 && back.world.clearedAt[1]! < 0);
   assert.equal(back.world.score.points, 1000);

@@ -5,9 +5,10 @@ import { GROOVES, HOLLOWS, NO_INTENT } from '../../src/engine/model/index.ts';
 import { FIGHT, Game, RISE, SCORE, TICK, rankFor, tally, timesFor } from '../../src/engine/sim/index.ts';
 import { Teacher, type Lesson } from '../../src/engine/ui/teach.ts';
 import { Bot, playThrough } from './support/bot.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 const quiet = (): Game => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   game.world.foes.length = game.world.drops.length = 0;
   Object.assign(game.world.top, { x: 760, y: 1290 });
@@ -54,7 +55,7 @@ test('a blow spills the pot but leaves what is already yours', () => {
 test('a hollow is a jackpot: the prize and the pot, times the combo, at once', () => {
   const game = quiet();
   earn(game);
-  const [thief] = new Game().world.foes.filter(({ id }) => id === -112);
+  const [thief] = new Game(7, WHITE).world.foes.filter(({ id }) => id === -112);
   const { x, y } = HOLLOWS[0]!;
   Object.assign(game.world.top, { x: x + 200, y });
   // Its second wave has been and gone: this is the last one.
@@ -166,7 +167,7 @@ class Reader {
 
 test('who only reads the hints has rammed before the Still wakes', () => {
   for (const slow of [0.3, 0.5, 0.8, 1.2]) {
-    const game = new Game();
+    const game = new Game(7, WHITE);
     const reader = new Reader(slow);
     game.start();
     let rammedAt = -1;

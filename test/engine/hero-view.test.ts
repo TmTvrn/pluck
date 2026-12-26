@@ -5,12 +5,13 @@ import { Game } from '../../src/engine/sim/index.ts';
 import { Foes } from '../../src/engine/view/foes.ts';
 import { Hero } from '../../src/engine/view/hero.ts';
 import type { Frame } from '../../src/engine/view/part.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 function setup() {
   const scene = new THREE.Scene();
   const hero = new Hero(scene);
   const frame: Frame = {
-    world: new Game().world,
+    world: new Game(7, WHITE).world,
     events: [],
     time: 0,
     dt: 1 / 60,

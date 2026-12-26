@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { GameEvent, Intent } from '../../src/engine/model/index.ts';
 import { NO_INTENT } from '../../src/engine/model/index.ts';
 import { Game, RAM, TICK } from '../../src/engine/sim/index.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 /** Whirling round the inner groove of an awake Still that is too tired to throw anything. */
 function whirling(seconds: number): {
@@ -10,7 +11,7 @@ function whirling(seconds: number): {
   events: GameEvent[];
   run: (s: number, i?: Partial<Intent>) => void;
 } {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { world } = game;
   world.foes.length = world.stalks.length = world.drops.length = 0;

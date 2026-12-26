@@ -1,14 +1,15 @@
 // The battle with the Still as a whole: its rhythm, that it is fair, and that courage pays.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BossAct, GameEvent, Intent, World } from '../../src/engine/model/index.ts';
-import { NO_INTENT } from '../../src/engine/model/index.ts';
-import { BOSS, Game, RAM, TICK } from '../../src/engine/sim/index.ts';
-import { Bot } from './support/bot.ts';
+import type { BossAct, GameEvent, Intent, World } from '../../../src/engine/model/index.ts';
+import { NO_INTENT } from '../../../src/engine/model/index.ts';
+import { BOSS, Game, RAM, TICK } from '../../../src/engine/sim/index.ts';
+import { Bot } from '../../engine/support/bot.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
 
 /** You in the inner groove, going round, and the Still awake with a whole shield. */
 function duel(wounds: number, angle = Math.PI / 2, way = 1, seed = 7): Game {
-  const game = new Game(seed);
+  const game = new Game(seed, WHITE);
   game.start();
   const { world } = game;
   world.foes.length = world.stalks.length = world.drops.length = 0;
@@ -35,7 +36,7 @@ const circle = ({ top }: World, r: number): Intent => {
 };
 
 function battle(seed: number, hands: (world: World) => Intent) {
-  const game = new Game(seed);
+  const game = new Game(seed, WHITE);
   game.start();
   const { world } = game;
   world.foes.length = 0;

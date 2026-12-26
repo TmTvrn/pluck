@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BossAct } from '../../src/engine/model/index.ts';
-import { NO_INTENT } from '../../src/engine/model/index.ts';
-import { BOSS, Game, TICK } from '../../src/engine/sim/index.ts';
+import type { BossAct } from '../../../src/engine/model/index.ts';
+import { NO_INTENT } from '../../../src/engine/model/index.ts';
+import { BOSS, Game, TICK } from '../../../src/engine/sim/index.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
 
 const started = (): Game => {
-  const game = new Game(13);
+  const game = new Game(13, WHITE);
   game.start();
   return game;
 };

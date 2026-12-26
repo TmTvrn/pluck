@@ -3,7 +3,6 @@
 // x runs right, y runs down the screen (toward the player), one unit is about a pixel at 1080p. The creature of a land
 // always lives at 0, 0, and you always arrive from the south.
 import type { Vec } from '../../math/index.ts';
-import { WHITE_LAND } from './white.ts';
 
 /** A rounded stretch of floor from a to b. */
 export interface Stretch {
@@ -105,7 +104,6 @@ export function visit(land: Land): void {
   BOUNDS = land.bounds;
   GROOVES = land.grooves;
 }
-visit(WHITE_LAND);
 
 /** Something worked out from the land once, and again only when you are in another. */
 export function perLand<T>(work: () => T): () => T {

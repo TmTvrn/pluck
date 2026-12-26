@@ -4,6 +4,7 @@ import type { GameEvent } from '../../src/engine/model/index.ts';
 import { Sound } from '../../src/engine/audio/index.ts';
 import { ALL_VOICES, gainForEvent, mixEventsOffline, renderVoice } from '../../src/engine/audio/synth.ts';
 import { Game } from '../../src/engine/sim/index.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 test('every white-world voice renders offline without clipping, silence, or end clicks', () => {
   for (const kind of ALL_VOICES) {
@@ -91,7 +92,7 @@ test('Sound coalesces 36 simultaneous arc-shed events into one collapse voice', 
   const sound = new Sound();
   sound.attach(ctx as unknown as BaseAudioContext);
   bufferSources = 0;
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const sheds: GameEvent[] = Array.from({ length: 36 }, (_, i) => ({
     type: 'arc-shed',
@@ -261,7 +262,7 @@ test('Sound voices A5 orchard courier (-109) with a flee trill on startle and a 
     },
   } as unknown as BaseAudioContext;
 
-  const game = new Game(1);
+  const game = new Game(1, WHITE);
   game.start();
   const sound = new Sound();
   sound.attach(mockCtx);
@@ -340,7 +341,7 @@ test('Sound voices title snore, 2.6 s launch flight, cup-on-table landing, brook
     },
   } as unknown as BaseAudioContext;
 
-  const game = new Game(1);
+  const game = new Game(1, WHITE);
   const sound = new Sound();
   sound.attach(mockCtx);
   const snoreGain = gains[3]!; // 0=duck, 1=out, 2=hum, 3=snore

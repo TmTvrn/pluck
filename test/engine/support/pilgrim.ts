@@ -6,6 +6,7 @@ import type { Setup } from '../../../src/engine/sim/index.ts';
 import { Game, HOLLOW } from '../../../src/engine/sim/index.ts';
 import { Bot } from './bot.ts';
 import { Brawler } from './brawler.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
 
 export class Pilgrim {
   private readonly bot: Bot;
@@ -54,7 +55,7 @@ export interface Pilgrimage {
 }
 
 export function pilgrimage(seed: number, isSkilled = true, setup?: Setup, most = 400): Pilgrimage {
-  const game = new Game(seed, undefined, setup);
+  const game = new Game(seed, WHITE, setup);
   const bot = new Pilgrim(isSkilled, seed);
   const result: Pilgrimage = { game, wonAt: -1, hurts: 0, topples: 0, hollows: [], waits: [], acts: {} };
   game.start();

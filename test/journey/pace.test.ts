@@ -6,10 +6,11 @@ import { PLACES } from '../../src/journey/places.ts';
 import type { Intent } from '../../src/engine/model/index.ts';
 import { NO_INTENT } from '../../src/engine/model/index.ts';
 import { Game, MOVE, TICK } from '../../src/engine/sim/index.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 const right: Intent = { ...NO_INTENT, x: 1 };
 function empty(): Game {
-  const game = new Game(5);
+  const game = new Game(5, WHITE);
   game.start();
   game.world.foes.length = game.world.stalks.length = game.world.drops.length = 0;
   return game;

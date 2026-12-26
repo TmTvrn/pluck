@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GROOVES, START, outside, tintAt } from '../../src/engine/model/index.ts';
-import { Game, TICK } from '../../src/engine/sim/index.ts';
-import { hitFoe, updateFoes } from '../../src/engine/sim/foes.ts';
-import { paintAt, updatePaint } from '../../src/engine/sim/paint.ts';
+import { GROOVES, START, outside, tintAt } from '../../../src/engine/model/index.ts';
+import { enter, Game, TICK } from '../../../src/engine/sim/index.ts';
+import { hitFoe, updateFoes } from '../../../src/engine/sim/foes.ts';
+import { paintAt, updatePaint } from '../../../src/engine/sim/paint.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
+
+enter(WHITE);
 
 test('the orchard takes a top from the old fork to meadow with room to steer', () => {
   const points = [
@@ -22,7 +25,7 @@ test('the orchard takes a top from the old fork to meadow with room to steer', (
 });
 
 test('the courier runs through the pass and repays pursuit with a full bank of colour', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const w = game.world;
   const courier = w.foes.find((f) => f.id === -109)!;
@@ -40,7 +43,7 @@ test('the courier runs through the pass and repays pursuit with a full bank of c
 });
 
 test('green draws a distant blade back after the skid while red never grants gold spin', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const w = game.world;
   w.foes.length = w.stalks.length = 0;
@@ -59,7 +62,7 @@ test('green draws a distant blade back after the skid while red never grants gol
 
 test('break the courier beside the twin ribs to recover blades, but not back at its home', () => {
   for (const nearRibs of [true, false]) {
-    const game = new Game();
+    const game = new Game(7, WHITE);
     game.start();
     const w = game.world;
     const courier = w.foes.find((f) => f.id === -109)!;
@@ -76,7 +79,7 @@ test('break the courier beside the twin ribs to recover blades, but not back at 
 });
 
 test('three open hollows have distinct countries, defended grooves and a winding route from the new shore', () => {
-  const { world } = new Game();
+  const { world } = new Game(7, WHITE);
   const hollows = GROOVES.filter((g) => g.y > 3000);
   assert.deepEqual(
     hollows.map((g) => Math.round(tintAt(g.x, g.y))),

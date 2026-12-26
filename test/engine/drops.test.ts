@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { outside } from '../../src/engine/model/index.ts';
 import { DROPS, Game } from '../../src/engine/sim/index.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 test('Every drop lies where you can get it, and clear of the springy stems', () => {
-  const { world } = new Game();
+  const { world } = new Game(7, WHITE);
   assert.ok(world.drops.length > 60 && world.drops.length <= 128);
   for (const { x, y, trail } of world.drops) {
     assert.ok(
@@ -20,7 +21,7 @@ test('Every drop lies where you can get it, and clear of the springy stems', () 
 });
 
 test('Following a trail rings one note higher each time, and the last gives a blade back and frees its colour', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   const { world } = game;
   game.start();
   world.foes.length = 0;
@@ -46,7 +47,7 @@ test('Following a trail rings one note higher each time, and the last gives a bl
 });
 
 test('A drop close by comes to you, one far off stays', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   const { world } = game;
   game.start();
   world.foes.length = 0;

@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameEvent, Intent } from '../../src/engine/model/index.ts';
 import { GROOVES, HOLLOWS, NO_INTENT, outside } from '../../src/engine/model/index.ts';
-import { dropTrails, Game, HOLLOW, TICK, paintAt } from '../../src/engine/sim/index.ts';
+import { enter, dropTrails, Game, HOLLOW, TICK, paintAt } from '../../src/engine/sim/index.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
+
+enter(WHITE);
 
 function start(): { game: Game; events: GameEvent[]; run: (s: number, i?: Partial<Intent>) => void } {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const events: GameEvent[] = [];
   return {
@@ -74,7 +77,7 @@ test('before a hollow is yours, its middle is only floor', () => {
 });
 
 test('a hollow whose last thief has gone some other way is yours all the same', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { world } = game;
   world.secondAt[0] = world.time;

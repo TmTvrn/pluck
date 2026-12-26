@@ -1,7 +1,7 @@
 // The scenes: once only, any button ends them, and nothing can happen to you in one.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { WHITE, Game, TICK } from '../../src/engine/sim/index.ts';
+import { Game, TICK } from '../../src/engine/sim/index.ts';
 import type { GameEvent, World } from '../../src/engine/model/index.ts';
 import { NO_INTENT } from '../../src/engine/model/index.ts';
 import { furnish, isNew } from '../../src/journey/furnish.ts';
@@ -23,6 +23,7 @@ import {
 } from '../../src/journey/story/index.ts';
 import { along, dress, during } from '../../src/journey/story/theatre.ts';
 import type { Wave } from '../../src/journey/story/wave.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 const LANDS = PLACES.map(({ country }) => country.land.id);
 const book = (kept: Record<string, string> = {}): Book =>

@@ -5,6 +5,7 @@ import { NO_INTENT } from '../../src/engine/model/index.ts';
 import { DUEL, Game, duelOf } from '../../src/engine/sim/index.ts';
 import { PLACES } from '../../src/journey/places.ts';
 import { duelIn } from './support/duellist.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 for (const { country } of PLACES)
   test(`${country.land.name}: good hands and new ones beat its rival, and nobody loses a blade`, () => {
@@ -19,7 +20,7 @@ for (const { country } of PLACES)
   });
 
 test('it waits until the room is quiet, and lets you go if you lean on the rim', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { world } = game;
   const duel = duelOf(world)!;

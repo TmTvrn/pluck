@@ -4,6 +4,7 @@ import type { Foe, Intent, World } from '../../../src/engine/model/index.ts';
 import { HOLLOWS, NO_INTENT } from '../../../src/engine/model/index.ts';
 import type { Setup } from '../../../src/engine/sim/index.ts';
 import { Game, HOLLOW, TICK } from '../../../src/engine/sim/index.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
 
 export type Hands = 'good' | 'clumsy';
 
@@ -95,7 +96,7 @@ export interface Brawl {
 }
 
 export function brawl(which: number, hands: Hands, seed: number, most = 90, setup?: Setup): Brawl {
-  const game = new Game(seed, undefined, setup);
+  const game = new Game(seed, WHITE, setup);
   game.start();
   const { world } = game;
   const door = DOORS[which]!;

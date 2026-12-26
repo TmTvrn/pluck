@@ -9,7 +9,7 @@ import { clearHollow, hasTurn, heatOf, hollowOf, noticeYou, takeTurn } from './h
 import { goesThrough } from './hooks.ts';
 import { hurtTop } from './hurt.ts';
 import { HERE } from './country.ts';
-import { COURIER, GUARD } from './white.ts';
+import type { Habits } from './country.ts';
 import { CHARM, FOES, HOLLOW, MOVE, RAM } from './tuning.ts';
 
 export { makeFoes } from './thieves.ts';
@@ -52,6 +52,9 @@ export function updateFoes(world: World, dt: number): void {
   world.foes = world.foes.filter((foe) => foe.life > 0);
 }
 
+/** What this one does besides. */
+const habitsOf = ({ role }: Foe): Habits | undefined => (role ? HERE.habits?.[role] : undefined);
+
 export const isRooted = ({ kind }: Foe): boolean => kind === 'pod' || !!HERE.kinds?.[kind]?.isRooted;
 
 export const become = (foe: Foe, mood: Foe['mood']): void => {
@@ -79,7 +82,7 @@ function updateRival(world: World, foe: Foe, dt: number): void {
   if (foe.mood === 'idle') {
     if (foe.fright > 0) slow(foe, 4, dt);
     else if (habit === 'run') return run(world, foe, away, dt);
-    else if (foe.id === COURIER) return lug(world, foe, away, weight, dt);
+    else if (habitsOf(foe)?.idle?.(world, foe, dt)) return;
     else if (habit === 'hold') {
       const sway = Math.sin(world.time * 5 + foe.id) * 7;
       pullTo(foe, foe.home.x + sway, foe.home.y, 300, dt);
@@ -122,16 +125,6 @@ export function daze(foe: Foe, seconds = FOES.dizzy): void {
 export function reel(foe: Foe, dt: number): void {
   slow(foe, 2.4, dt);
   if (foe.since > FOES.dizzy) become(foe, 'idle');
-}
-
-/** The courier avoids a fight. Chase it through the orchard, or cut it off from the meadow. */
-function lug({ top }: World, foe: Foe, away: number, weight: number, dt: number): void {
-  // Commit to the run once startled. A hit from another rival still leaves it dizzy.
-  if (away < 390 && top.down < 0 && foe.y > 1370) foe.angle = -Math.PI / 2;
-  const fleeing = foe.angle < 0;
-  const weave = Math.sin(foe.since * 4) * 66;
-  pullTo(foe, foe.home.x + weave, fleeing ? 1280 : foe.home.y, 415 * weight, dt);
-  if (foe.y < 1310 && away > 520) foe.angle = Math.PI / 2;
 }
 
 /** A runner bolts along the road ahead of you, weaving, and looks back for you if you are slow. Out of breath at the end. */
@@ -285,11 +278,11 @@ export function pullTo(foe: Foe, x: number, y: number, most: number, dt: number)
   foe.vy += ((dy / away) * want - foe.vy) * share;
 }
 
-/** First pod on the slope spits one slow pellet to teach catching safely; later pods spit a pair. */
+/** Spits a pair, or a gentle one a single slow pellet. */
 function updatePod(world: World, foe: Foe): void {
   const { top } = world;
   const [dx, dy] = [top.x - foe.x, top.y - foe.y];
-  const isFirst = foe.id === -100;
+  const isFirst = !!habitsOf(foe)?.isGentle;
   const every = isFirst ? FOES.podEvery * 1.25 : FOES.podEvery;
   if (foe.mood === 'idle') {
     if (foe.since < every || Math.hypot(dx, dy) > FOES.podSees || !hasTurn(world, foe)) return;
@@ -407,13 +400,7 @@ export function strikeFoe(world: World, foe: Foe, shot: Shot, damage: number): b
     if (isThrown) passOn(world, foe, shot);
     return false;
   }
-  if (isThrown && foe.id === GUARD) {
-    // A return breaks the entire pot.
-    hitFoe(world, foe, foe.life);
-    world.top.spin = 1;
-    world.top.dashRest = 0;
-    return true;
-  }
+  if (habitsOf(foe)?.struck?.(world, foe, shot)) return true;
   if (isThrown && foe.kind === 'pod') {
     become(foe, 'stuffed');
     addToChain(world);
@@ -446,7 +433,7 @@ export function hitFoe(world: World, foe: Foe, damage: number): void {
 /** Knocked clean out of its hollow: it bursts, however much was left of it. */
 function ringOut(world: World): void {
   for (const foe of world.foes) {
-    if (foe.life <= 0 || foe.does === 'run' || foe.id === COURIER || isRooted(foe)) continue;
+    if (foe.life <= 0 || foe.does === 'run' || habitsOf(foe)?.isLaden || isRooted(foe)) continue;
     const hall = HOLLOWS[hollowOf(foe)];
     if (!hall) continue;
     const [dx, dy] = [foe.x - hall.x, foe.y - hall.y];
@@ -459,32 +446,16 @@ function ringOut(world: World): void {
 }
 
 function burst(world: World, foe: Foe): void {
-  // The courier and the runners are caches of colour. Their larger splash wakes both banks of the pass.
+  // Runners and other laden ones are caches of colour. Their larger splash wakes both banks of the pass.
   const isRunner = foe.does === 'run';
-  const release = foe.id === COURIER || isRunner ? FOES.release * 1.45 : FOES.release;
+  const release = habitsOf(foe)?.isLaden || isRunner ? FOES.release * 1.45 : FOES.release;
   splash(world, foe.x, foe.y, release * (0.65 + 0.55 * foe.full));
   world.top.spin = Math.min(1, world.top.spin + 0.1);
   tell(world, 'foe-burst', foe.x, foe.y);
   frighten(world, foe);
   clearHollow(world, foe);
   if (isRunner) giveBlade(world);
-  // The sentry's last cell splits open and releases the honey stored inside the comb.
-  if (foe.id === GUARD) {
-    splash(world, 465, 5430, 590);
-    world.top.dashRest = 0;
-  }
-  // Catch the courier as it passes the twin stone ribs. Its hoard makes the top whole again.
-  if (foe.id === COURIER && Math.hypot(foe.x + 1080, foe.y - 1730) < 143 && world.top.down < 0) {
-    const { top } = world;
-    top.spin = 1;
-    if (top.blades.includes(false)) {
-      top.blades.fill(true);
-      world.loose.length = 0;
-      tell(world, 'blade-back', top.x, top.y, { n: top.blades.length });
-    }
-    // A second burst runs up the bank, waking the flowers and the little spectators.
-    splash(world, -1340, 1750, 380);
-  }
+  habitsOf(foe)?.burst?.(world, foe);
 }
 
 /** What a runner was carrying. */
@@ -506,7 +477,7 @@ function frighten({ foes }: World, burst: Foe): void {
     if (foe.mood === 'warning') become(foe, 'idle');
     foe.fright = FOES.fright;
     foe.rest = Math.max(foe.rest, FOES.fright);
-    if (isRooted(foe) || foe.kind === 'bearer' || foe.id === COURIER) continue;
+    if (isRooted(foe) || foe.kind === 'bearer' || habitsOf(foe)?.isLaden) continue;
     foe.vx += (dx / away) * 300;
     foe.vy += (dy / away) * 300;
   }

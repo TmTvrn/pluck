@@ -4,6 +4,7 @@ import { BOUNDS, NO_INTENT, outside } from '../../src/engine/model/index.ts';
 import { Game, MOVE, TICK } from '../../src/engine/sim/index.ts';
 import { splash, spread } from '../../src/engine/sim/paint.ts';
 import { playThrough } from './support/bot.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 function exactShare(game: Game): number {
   const { paint } = game.world;
@@ -22,7 +23,7 @@ function exactShare(game: Game): number {
 }
 
 test('paint.share always agrees with paint.amount across splashes, drinking, and the ending flood', () => {
-  const game = new Game(7);
+  const game = new Game(7, WHITE);
   game.start();
   assert.ok(Math.abs(game.world.paint.share - exactShare(game)) < 1e-4, 'initial share mismatch');
 
@@ -42,7 +43,7 @@ test('paint.share always agrees with paint.amount across splashes, drinking, and
 
 test('reclaimed colours gently bless the player on awake ground and stay quiet on blank porcelain', () => {
   const measureSpinOnGold = (painted: boolean): number => {
-    const game = new Game(5);
+    const game = new Game(5, WHITE);
     game.start();
     game.world.foes.length = game.world.stalks.length = game.world.drops.length = 0;
     game.world.paint.amount.fill(painted ? 1 : 0);
@@ -57,7 +58,7 @@ test('reclaimed colours gently bless the player on awake ground and stay quiet o
   );
 
   const measureDashRestOnGreen = (painted: boolean): number => {
-    const game = new Game(5);
+    const game = new Game(5, WHITE);
     game.start();
     game.world.foes.length = game.world.stalks.length = game.world.drops.length = 0;
     game.world.paint.amount.fill(painted ? 1 : 0);
@@ -72,7 +73,7 @@ test('reclaimed colours gently bless the player on awake ground and stay quiet o
   );
 
   // Red shore hurries moving top without blocking clean stops.
-  const redGame = new Game(5);
+  const redGame = new Game(5, WHITE);
   redGame.start();
   redGame.world.foes.length = redGame.world.stalks.length = 0;
   Object.assign(redGame.world.top, { x: -200, y: 2250, vx: MOVE.cruise, vy: 0 });

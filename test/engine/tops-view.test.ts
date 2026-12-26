@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
 import { Foes } from '../../src/engine/view/foes.ts';
 import { Hero } from '../../src/engine/view/hero.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 test('Hero uses instanced blades, torn sockets, held orbs, and reacts to groove-in and lost blades', () => {
   const scene = new THREE.Scene();
   const hero = new Hero(scene);
-  const game = new Game(5);
+  const game = new Game(5, WHITE);
   const lens = new THREE.PerspectiveCamera();
 
   game.world.top.blades[0] = false;
@@ -33,7 +34,7 @@ test('Hero uses instanced blades, torn sockets, held orbs, and reacts to groove-
 test('Foes instances rival spikes and updates sloshing bellies cleanly', () => {
   const scene = new THREE.Scene();
   const foes = new Foes(scene);
-  const game = new Game(6);
+  const game = new Game(6, WHITE);
   const lens = new THREE.PerspectiveCamera();
 
   foes.update({

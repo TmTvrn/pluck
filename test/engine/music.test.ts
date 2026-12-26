@@ -4,6 +4,7 @@ import { barOf, energyOf, paceOf, renderScore, renderTone } from '../../src/engi
 import type { Mode } from '../../src/engine/audio/music.ts';
 import { SONGS } from '../../src/engine/audio/songs.ts';
 import { Game } from '../../src/engine/sim/index.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 const MODES: readonly Mode[] = ['wander', 'fight'];
 
@@ -30,9 +31,9 @@ test('more is played the more there is going on, and the same bar is always the 
 });
 
 test('it follows the game: silent on the title, sparse on the shore, driving against the Still, hushed at its first breath', () => {
-  const { world } = new Game();
+  const { world } = new Game(7, WHITE);
   assert.ok(energyOf(world).energy < 0);
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const calm = energyOf(game.world);
   assert.ok(calm.energy > 0 && calm.energy < 0.5 && calm.mode === 'wander');

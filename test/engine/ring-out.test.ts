@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import { HOLLOWS, NO_INTENT, PLACE } from '../../src/engine/model/index.ts';
 import { Game, HOLLOW } from '../../src/engine/sim/index.ts';
 import { PLACES } from '../../src/journey/places.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 const isHome = (home: { x: number; y: number }): boolean =>
   HOLLOWS.some((hall) => Math.hypot(hall.x - home.x, hall.y - home.y) < HOLLOW.r);
 
 test('knocked out of its hollow it bursts, whatever was left of it, and it pays', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { world } = game;
   const hall = HOLLOWS[0]!;
@@ -34,5 +35,5 @@ test('left alone, nobody goes out by itself, in any land', () => {
     }
     assert.ok(world.foes.length);
   }
-  new Game();
+  new Game(7, WHITE);
 });

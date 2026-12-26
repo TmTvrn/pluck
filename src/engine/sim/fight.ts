@@ -14,7 +14,6 @@ export function updateFight(world: World, intent: Intent, dt: number): void {
   if (world.chainLeft <= 0) world.chain = 0;
   updateLoose(world, dt);
   if (top.down >= 0 || world.phase !== 'play') return;
-  fernAmbush(world, dt);
   aim(world, intent, dt);
 
   const wasOpen = top.isOpen;
@@ -172,21 +171,4 @@ function updateLoose(world: World, dt: number): void {
     tell(world, 'blade-gone', blade.x, blade.y);
     return false;
   });
-}
-
-/** Fern Lake: the rooted twin calls the skater in on the second beat. Dodge across the
- * locked pellets, then dash against the closing rival. Breaking either leaves a solo foe. */
-function fernAmbush(world: World, dt: number): void {
-  const { top, foes } = world;
-  const pod = foes.find((f) => f.id === -125);
-  if (!pod || pod.mood !== 'warning' || pod.since < 0.32 || pod.since >= 0.32 + dt) return;
-  const skater = foes.find((f) => f.id === -123);
-  if (!skater || skater.mood !== 'idle' || skater.since < 0.8) return;
-  const dx = top.x - skater.x,
-    dy = top.y - skater.y;
-  if (Math.hypot(dx, dy) > 780) return;
-  skater.mood = 'warning';
-  skater.since = 0;
-  skater.angle = Math.atan2(dy, dx);
-  tell(world, 'foe-warn', skater.x, skater.y, { angle: skater.angle });
 }

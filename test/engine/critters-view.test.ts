@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { Game } from '../../src/engine/sim/index.ts';
+import { enter, Game } from '../../src/engine/sim/index.ts';
 import { Critters } from '../../src/engine/view/critters.ts';
 import { Far } from '../../src/engine/view/far/index.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
-test('Critters and Far stay well within L5 draw-call budget using InstancedMesh', () => {
+enter(WHITE);
+
+test('Critters and Far stay well within their draw-call budget using InstancedMesh', () => {
   const scene = new THREE.Scene();
   const critters = new Critters(scene);
   new Far(scene);
@@ -19,7 +22,7 @@ test('Critters and Far stay well within L5 draw-call budget using InstancedMesh'
     `expected <= 10 total meshes for critters + far, got ${scene.children.length}`,
   );
 
-  const game = new Game(3);
+  const game = new Game(3, WHITE);
   const lens = new THREE.PerspectiveCamera();
   critters.update({
     world: game.world,

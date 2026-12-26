@@ -5,13 +5,14 @@ import { Game } from '../../src/engine/sim/index.ts';
 import { Effects } from '../../src/engine/view/effects.ts';
 import { Shots } from '../../src/engine/view/shots.ts';
 import { Streams } from '../../src/engine/view/streams.ts';
+import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 test('Effects, Streams, and Shots handle 600+ pieces and blast/bloom events quickly', () => {
   const scene = new THREE.Scene();
   const effects = new Effects(scene);
   const streams = new Streams(scene);
   const shots = new Shots(scene);
-  const game = new Game(7);
+  const game = new Game(7, WHITE);
   const lens = new THREE.PerspectiveCamera();
 
   const events = Array.from({ length: 22 }, (_, i) => ({
@@ -47,7 +48,7 @@ test('ram burst throws splinters backward along angle + PI, scales with n, and e
   const runRam = (n: number, angle: number) => {
     const scene = new THREE.Scene();
     const effects = new Effects(scene);
-    const game = new Game(11);
+    const game = new Game(11, WHITE);
     game.world.top.x = 600;
     game.world.top.y = 600;
     const lens = new THREE.PerspectiveCamera();

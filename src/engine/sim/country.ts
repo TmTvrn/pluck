@@ -12,6 +12,8 @@ export interface Born extends Vec {
   /** Where a runner runs: always the way you are going, so that the chase takes you on. */
   way?: readonly Vec[];
   life?: number;
+  /** What it is in its land, for one that does something nobody else does: see `habits`. */
+  role?: string;
 }
 
 /** A kind of thief that lives in one land only. Moods, turns, bowling over and bursting work as for the others. */
@@ -47,16 +49,33 @@ export interface Verdict {
   goal?: (round: number) => string;
 }
 
+/** What single thieves of a land do besides, each told by its `role`. */
+export interface Habits {
+  /** Going about its business. True: that was all for this tick. */
+  idle?(world: World, foe: Foe, dt: number): boolean;
+  /** One of your shots meets it. True: that was all, the shot is spent. */
+  struck?(world: World, foe: Foe, shot: Shot): boolean;
+  /** It has just burst. */
+  burst?(world: World, foe: Foe): void;
+  /** It spits a single slow one, for whoever has never caught any. */
+  isGentle?: boolean;
+  /** It carries a hoard, and nothing scares it or puts it out of the ring. */
+  isLaden?: boolean;
+}
+
 export interface Country {
   land: Land;
   /** Who is there from the start, and who waits under the ground of each hollow. */
   first: readonly Born[];
   second: readonly (readonly Born[])[];
   kinds?: Readonly<Record<string, Kind>>;
+  habits?: Readonly<Record<string, Habits>>;
   /** Makes it ready, right after the world is made. */
   creature(world: World): Creature;
   /** Whatever else goes on in this land, once a tick after you have moved. */
   update?(world: World, intent: Intent, dt: number): void;
+  /** Something draws you while you move the way of `push`. */
+  pull?(world: World, push: Vec, dt: number): void;
   /** A line of its own for this very moment, where its own new thing is the answer. The land knows what you have learnt of
    * it. A land that has these no longer offers its grooves by itself. */
   hint?(world: World): string | undefined;

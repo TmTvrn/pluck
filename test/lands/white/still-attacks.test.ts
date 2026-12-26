@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NO_INTENT } from '../../src/engine/model/index.ts';
-import { BOSS, Game, TICK } from '../../src/engine/sim/index.ts';
+import { NO_INTENT } from '../../../src/engine/model/index.ts';
+import { BOSS, Game, TICK } from '../../../src/engine/sim/index.ts';
+import { WHITE } from '../../../src/lands/white/sim/index.ts';
 
 function duel(wounds = 2) {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { boss, top, foes, stalks } = game.world;
   foes.length = stalks.length = 0;
@@ -68,7 +69,7 @@ test('only marked surviving buds launch, and a player reacting after 300ms can d
 });
 
 test('the first lane sends one slow pellet into a hands-off orbit, ready to return', () => {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const { top, boss, foes, stalks } = game.world;
   foes.length = stalks.length = 0;
@@ -92,7 +93,7 @@ test('the first lane sends one slow pellet into a hands-off orbit, ready to retu
 });
 
 function encounter(...ids: number[]) {
-  const game = new Game();
+  const game = new Game(7, WHITE);
   game.start();
   const w = game.world;
   w.foes = w.foes.filter((f) => ids.includes(f.id));
