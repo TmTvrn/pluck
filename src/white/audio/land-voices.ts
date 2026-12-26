@@ -49,6 +49,10 @@ export const LAND_EVENTS: Partial<Record<EventType, readonly [voice: LandVoice, 
   'note-down': ['noteDown', 0.5],
   'hum-falls': ['humFalls', 0.9],
   'hum-turns': ['humTurns', 0.75],
+  round: ['chord', 0.6],
+  clean: ['whirl', 0.6],
+  spared: ['gush', 0.7],
+  over: ['humFalls', 0.9],
 };
 
 /** Seconds. */

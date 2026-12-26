@@ -23,6 +23,8 @@ const CHEERS: Partial<Record<GameEvent['type'], string>> = {
   'comet-burst': '',
   'foe-burst': '',
   'ring-gone': 'Ring!',
+  clean: 'Not a scratch!',
+  spared: 'One more fall!',
 };
 const POP_LASTS = 0.9;
 const BANNER_LASTS = 2.6;
@@ -172,7 +174,8 @@ export class Purse {
       const cheer = isBrave ? 'Brave!' : CHEERS[type];
       if (cheer === undefined) return;
       const at = place(x, y);
-      this.pop(`${cheer} +${worth(event)[0]}`.trim(), cheer ? 'cheer' : '', at.x, at.y - 30, 'up');
+      const [points] = worth(event);
+      this.pop(`${cheer} ${points ? '+' + points : ''}`.trim(), cheer ? 'cheer' : '', at.x, at.y - 30, 'up');
     }
   }
 

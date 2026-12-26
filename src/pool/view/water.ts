@@ -15,7 +15,7 @@ export class Whirlpools implements Part {
   private readonly great: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly wake: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
-  constructor(scene: THREE.Scene, pool: Pool) {
+  constructor(scene: THREE.Scene, pool: Pool, hasGulp = true) {
     this.pool = pool;
     const disc = bowl(WIDE, 26);
     this.eyes = pool.wells.map(({ x, y, tint }, i) => {
@@ -31,7 +31,7 @@ export class Whirlpools implements Part {
     this.great = new THREE.Mesh(bowl(505, 34), waterStuff('#36d6e8', 505, 0.12, 1, 0.62));
     this.great.position.y = 5;
     this.great.renderOrder = 1;
-    scene.add(this.great);
+    if (hasGulp) scene.add(this.great);
     // Where you are while nobody sees you.
     this.wake = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), wakeStuff());
     this.wake.visible = this.wake.frustumCulled = false;

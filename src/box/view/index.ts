@@ -41,3 +41,7 @@ export const boxScenery = (hum: Hum): Scenery => ({
     new Critters(scene),
   ],
 });
+// For the Carousel, which borrows them.
+export { Chimes } from './chimes.ts';
+export { Marks as BoxMarks } from './marks.ts';
+export { BoxThieves } from './thieves.ts';

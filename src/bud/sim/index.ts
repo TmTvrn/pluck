@@ -5,7 +5,7 @@ export { GARDEN } from './garden.ts';
 export { BELLS, LAWN, ROUND } from './land.ts';
 export { isShut, middleOf, petalOver, petalWidth } from './petals.ts';
 export type { Layer, Petal } from './petals.ts';
-export { mindOf, toysOf } from './state.ts';
+export { lay as layWind, mindOf, toysOf } from './state.ts';
 export type { Cup, Flight, Mind, Toys, Wind } from './state.ts';
 export { laneOf } from './thieves.ts';
 export { BUD, CUP, GARDENER, KITE, SNEEZER, WIND } from './tuning.ts';

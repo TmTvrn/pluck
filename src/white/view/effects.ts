@@ -406,6 +406,7 @@ export class Effects implements Part {
         this.burst(rx, ry, 3, 9, pureGlazeAt(rx, ry), at + (angle ?? 1) * 0.9);
       }
     else if (type === 'slam') this.burst(x, y, Math.round(14 * scale), 14, tint);
+    else if (type === 'round') this.burst(x, y, Math.round(20 * scale), 14, tint);
     else if (type === 'chord') this.burst(x, y, Math.round(12 * scale), 11, tint);
     else if (type === 'note-down') this.burst(x, y, Math.round(5 * scale), 8, tint);
     else if (type === 'hum-falls' || type === 'hum-turns') this.burst(x, y, Math.round(12 * scale), 12, tint);
@@ -429,6 +430,7 @@ export class Effects implements Part {
     } else if (type === 'gush') this.wave(x, y, n ? 130 : 210, 0.42, tint, !n);
     else if (type === 'tingle') this.wave(x, y, size, 0.26, new THREE.Color('#bff6ff'), true);
     else if (type === 'chime') this.wave(x, y, 58 + 9 * Math.min(8, n ?? 1), 0.26, tint, true);
+    else if (type === 'round') this.wave(x, y, size, 0.8, tint, true, true);
     else if (type === 'chord') this.wave(x, y, size * 1.1, 0.5, new THREE.Color('#fff3c4'), true, true);
     else if (type === 'note-down') this.wave(x, y, size * 1.3, 0.26, tint, true);
     else if (type === 'hum-turns') this.wave(x, y, 300 + 90 * (n ?? 1), 0.7, tint, true, true);

@@ -43,6 +43,8 @@ export interface Saved {
   /** The creatures one after the other, and the whole journey from end to end. */
   creatures?: Best;
   journey?: Best;
+  /** The Carousel: your most points, and how many rounds. */
+  rink?: Best & { round: number };
   /** Every charm you have ever carried. */
   found: string[];
 }
@@ -136,6 +138,7 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
       if (plain || restless) bests[land] = { ...(plain && { plain }), ...(restless && { restless }) };
     }
   const ongoing = trip(it.trip, lands, charms);
+  const rink = isThing(it.rink) && best(it.rink);
   const [creatures, journey] = [best(it.creatures), best(it.journey)];
   return {
     version: VERSION,
@@ -146,6 +149,7 @@ export function mend(it: unknown, lands: readonly string[], charms: readonly str
     ...(ongoing && { trip: ongoing }),
     ...(creatures && { creatures }),
     ...(journey && { journey }),
+    ...(rink && { rink: { ...rink, round: Math.floor(amount((it.rink as Loose).round)) } }),
   };
 }
 
@@ -184,6 +188,17 @@ export class Book {
   finish(what: 'creatures' | 'journey', result: Best): Best | undefined {
     const before = this.saved[what];
     this.saved[what] = better(before, result);
+    return before;
+  }
+
+  /** A ride on the Carousel is over. Most rounds and most points, even from two rides. */
+  ride({ points, time }: Best, round: number): Best | undefined {
+    const before = this.saved.rink;
+    this.saved.rink = {
+      points: Math.max(points, before?.points ?? 0),
+      time: Math.max(time, before?.time ?? 0),
+      round: Math.max(round, before?.round ?? 0),
+    };
     return before;
   }
 

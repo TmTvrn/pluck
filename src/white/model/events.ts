@@ -99,7 +99,12 @@ export type EventType =
   | 'drum' // a drummer's beat. size: how far it runs
   | 'note-down' // a note comes down on the floor. size: how wide, tint
   | 'hum-falls' // Old Hum lies there. Now it has to be spun
-  | 'hum-turns'; // and it turns a little faster. n: eighths
+  | 'hum-turns' // and it turns a little faster. n: eighths
+  // The Carousel
+  | 'round' // a new round begins on this floor. n: which, size: how wide the floor is
+  | 'clean' // a round without a scratch
+  | 'spared' // once all the way round: a fall is given back. n: how many you have again
+  | 'over'; // the last fall. n: the round it was
 
 export interface GameEvent {
   type: EventType;

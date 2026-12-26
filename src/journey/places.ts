@@ -14,6 +14,8 @@ import { poolScenery } from '../pool/view/index.ts';
 import { WHEELHOUSE } from '../wheel/sim/index.ts';
 import type { Lump } from '../wheel/sim/index.ts';
 import { wheelScenery } from '../wheel/view/index.ts';
+import { CAROUSEL } from '../rink/sim/index.ts';
+import { rinkScenery } from '../rink/view/index.ts';
 import type { Country, Game } from '../white/sim/index.ts';
 import { WHITE } from '../white/sim/index.ts';
 import type { Scenery } from '../white/view/index.ts';
@@ -32,3 +34,8 @@ export const PLACES: readonly Place[] = [
   { country: MOONPOOL, scenery: ({ creature }) => poolScenery(creature as Gulp) },
   { country: MUSICBOX, scenery: ({ creature }) => boxScenery(creature as Hum) },
 ];
+
+/** Not on the way anywhere: round and round it goes, once you have freed somebody. */
+export const FAIRGROUND: Place = { country: CAROUSEL, scenery: () => rinkScenery() };
+/** Every place there is. */
+export const EVERYWHERE: readonly Place[] = [...PLACES, FAIRGROUND];

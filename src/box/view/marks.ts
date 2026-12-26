@@ -12,7 +12,7 @@ const NOTES = 14;
 const STEPS = 48;
 
 export class Marks implements Part {
-  private readonly hum: Hum;
+  private readonly hum: Pick<Hum, 'box' | 'mood' | 'act'>;
   private readonly rings: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[];
   private readonly spots: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[];
   private readonly notes: THREE.Group[];
@@ -20,7 +20,7 @@ export class Marks implements Part {
   private readonly paths: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[];
   private readonly track: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
-  constructor(scene: THREE.Scene, hum: Hum) {
+  constructor(scene: THREE.Scene, hum: Pick<Hum, 'box' | 'mood' | 'act'>) {
     this.hum = hum;
     const flat = (r: number): THREE.BufferGeometry => new THREE.CircleGeometry(r, 72).rotateX(-Math.PI / 2);
     this.rings = Array.from(

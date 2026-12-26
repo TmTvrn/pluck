@@ -1,10 +1,11 @@
 // The three hollows on the way. Break the last thief of one and it is yours: all its colour comes back, a ring of drops
 // lands in its groove for a lap of honour, and a spring rises in the middle that throws you on to the next.
 import type { Vec } from '../../math/index.ts';
-import type { Foe, World } from '../model/index.ts';
+import type { Foe, Hollow, World } from '../model/index.ts';
 import { GROOVES, HOLLOWS, START } from '../model/index.ts';
 import { dropTrails } from './drops.ts';
 import { HERE } from './country.ts';
+import type { Born } from './country.ts';
 import { raiseGifts } from './gifts.ts';
 import { makeFoe } from './thieves.ts';
 import { splash } from './paint.ts';
@@ -19,7 +20,13 @@ export const hollowOf = (foe: Foe): number => HOLLOWS.findIndex((middle) => isNe
 
 /** How many thieves a hollow still has, the ones waiting under the ground included. */
 export const thievesIn = (world: World, which: number): number =>
-  standingIn(world, which).length + (world.secondAt[which]! < 0 ? HERE.second[which]!.length : 0);
+  standingIn(world, which).length + (world.secondAt[which]! < 0 ? waitingIn(world, which).length : 0);
+
+const waitingIn = (world: World, which: number): readonly Born[] =>
+  HERE.waiting?.(world, which) ?? HERE.second[which]!;
+/** Seconds between two attacks in it, how many may be at it at once, and how fast they charge. */
+export const heatOf = (world: World, which: number): Pick<Hollow, 'gap' | 'atOnce' | 'charge'> =>
+  HERE.heat?.(world) ?? HOLLOWS[which]!;
 
 const standingIn = (world: World, which: number): Foe[] =>
   world.foes.filter((foe) => foe.life > 0 && isNear(foe, HOLLOWS[which]!));
@@ -40,7 +47,7 @@ export function noticeYou(world: World): void {
       if (!isHere) foe.alert = -1;
       else if (foe.alert < 0) {
         foe.alert = 0;
-        foe.rest = Math.max(foe.rest, HOLLOW.first + turn++ * middle.gap);
+        foe.rest = Math.max(foe.rest, HOLLOW.first + turn++ * heatOf(world, i).gap);
       }
     }
     if (turn) tell(world, 'foe-notice', middle.x, middle.y, { n: turn });
@@ -56,7 +63,7 @@ export function hasTurn(world: World, foe: Foe): boolean {
   if (which < 0) return true;
   if (foe.alert < 0 || top.safe > 0.6) return false;
   const busy = standingIn(world, which).filter(({ mood }) => mood === 'warning' || mood === 'charging');
-  return busy.length < HOLLOWS[which]!.atOnce + (world.way === 'restless' ? RESTLESS.atOnce : 0);
+  return busy.length < heatOf(world, which).atOnce + (world.way === 'restless' ? RESTLESS.atOnce : 0);
 }
 
 /** It has begun: the others hold back for a moment. */
@@ -64,7 +71,7 @@ export function takeTurn(world: World, foe: Foe): void {
   const which = hollowOf(foe);
   if (which < 0) return;
   for (const other of standingIn(world, which))
-    if (other !== foe) other.rest = Math.max(other.rest, HOLLOWS[which]!.gap);
+    if (other !== foe) other.rest = Math.max(other.rest, heatOf(world, which).gap);
 }
 
 /** The first wave is nearly gone: the rest pop up out of the ground, never right under you. */
@@ -72,12 +79,17 @@ function raiseSecond(world: World, which: number): void {
   const { top } = world;
   const middle = HOLLOWS[which]!;
   world.secondAt[which] = world.time;
-  HERE.second[which]!.forEach((born, i) => {
+  waitingIn(world, which).forEach((born, i) => {
     const isClose = Math.hypot(born.x - top.x, born.y - top.y) < 190;
     const at = isClose ? { x: 2 * middle.x - born.x, y: 2 * middle.y - born.y } : born;
     const foe = makeFoe({ ...born, x: at.x, y: at.y });
     // One after the other, like popcorn.
-    Object.assign(foe, { mood: 'rising', since: -0.13 * i, alert: 0, rest: 1 + i * HOLLOWS[which]!.gap });
+    Object.assign(foe, {
+      mood: 'rising',
+      since: -0.13 * i,
+      alert: 0,
+      rest: 1 + i * heatOf(world, which).gap,
+    });
     world.foes.push(foe);
     tell(world, 'foe-rise', foe.x, foe.y);
   });
@@ -87,7 +99,11 @@ function raiseSecond(world: World, which: number): void {
 export function clearHollow(world: World, burst: Foe): void {
   HOLLOWS.forEach((hollow, i) => {
     if (world.clearedAt[i]! >= 0 || !isNear(burst, hollow)) return;
-    if (world.secondAt[i]! < 0 && standingIn(world, i).length <= HOLLOW.nearly) raiseSecond(world, i);
+    if (
+      world.secondAt[i]! < 0 &&
+      standingIn(world, i).length <= (HERE.heat?.(world)?.nearly ?? HOLLOW.nearly)
+    )
+      raiseSecond(world, i);
     if (thievesIn(world, i)) return;
     world.clearedAt[i] = world.time;
     splash(world, hollow.x, hollow.y, HOLLOW.r * 1.15);

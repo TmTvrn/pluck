@@ -28,3 +28,7 @@ export const loomScenery = (weaver: Weaver): Scenery => ({
     ];
   },
 });
+// For the Carousel, which borrows them.
+export { Marks as SilkMarks } from './marks.ts';
+export { Silk } from './silk.ts';
+export { Thieves as SilkThieves } from './thieves.ts';

@@ -9,13 +9,13 @@ import type { Cover } from './cover.ts';
 import type { Journey, Verdict } from './journey.ts';
 import { sum } from './journey.ts';
 import type { Pages } from './pages.ts';
-import { PLACES } from './places.ts';
+import { EVERYWHERE, FAIRGROUND } from './places.ts';
 import type { Best, Kind } from './save.ts';
 import type { Settings } from './settings.ts';
 import type { Stage } from './stage.ts';
 import { recipe } from './stage.ts';
 
-const landOf = (id: string) => PLACES.find(({ country }) => country.land.id === id)!.country.land;
+const landOf = (id: string) => EVERYWHERE.find(({ country }) => country.land.id === id)!.country.land;
 /** Charms you bring into a restless land, and to the creatures. */
 const BRING = { restless: 1, creatures: 3 };
 /** A picture page waits this long after the last turn before it makes the land. */
@@ -82,7 +82,7 @@ export class Shell {
   title(): void {
     this.isPaused = false;
     const { journey, pages } = this;
-    const { reached, freed, trip } = journey.book.saved;
+    const { reached, freed, trip, rink } = journey.book.saved;
     const pill = (what: string, words: string, note = '', main = false): string =>
       `<button data-do="${what}"${main ? ' class="main"' : ''}>${words}${note && `<i>${note}</i>`}</button>`;
     const many = trip ? trip.charms.length : 0;
@@ -93,9 +93,11 @@ export class Shell {
         ${pill('begin', trip || freed.length ? 'New journey' : 'Begin', '', !trip)}
         ${freed.length || reached.length > 1 ? pill('lands', 'Lands') : ''}
         ${freed.length ? pill('creatures', 'Creatures') : ''}
+        ${freed.length ? pill('rink', 'Carousel', rink ? `Best: round ${rink.round}` : 'Round and round, for ever') : ''}
         ${pill('settings', 'Settings')}
       </nav>`,
       on: {
+        rink: () => this.ride(),
         continue: () => {
           journey.resume();
           void this.enter();
@@ -128,6 +130,11 @@ export class Shell {
       this.settings.page(back, (page, start) => pages.show(page, start)),
       '[name=volume]',
     );
+  }
+
+  private ride(): void {
+    this.journey.ride(FAIRGROUND.country.land.id, newLuck());
+    void this.enter();
   }
 
   // The lands you have reached.
@@ -299,6 +306,7 @@ export class Shell {
   private where(): string {
     const { what, kind, at, order } = this.journey.run;
     if (what === 'creatures') return `Creature ${at + 1} of ${order.length}`;
+    if (what === 'rink') return 'As long as you can';
     if (what === 'journey') return `Land ${at + 1}`;
     return kind === 'restless' ? 'Restless' : '';
   }
@@ -325,6 +333,7 @@ export class Shell {
     this.verdict = this.journey.won(
       { points: result.total, time: result.time },
       this.stage.game.world.charms,
+      result.round,
     );
     return this.verdict.before;
   }
@@ -333,16 +342,18 @@ export class Shell {
     const { verdict = {}, pages, journey } = this;
     const { next, whole } = verdict;
     const isVisit = journey.run.what === 'visit';
+    const isRide = journey.run.what === 'rink';
     const on = next ? `On to ${landOf(next).name}` : whole ? 'On' : 'Again';
     pages.show({
       name: 'won',
       html: `<nav><button data-do="on" class="main">${on}</button>
-        ${isVisit ? '' : '<button data-do="again">Again</button>'}
+        ${isVisit || isRide ? '' : '<button data-do="again">Again</button>'}
         <button data-do="title">${isVisit ? 'Lands' : 'Title'}</button></nav>`,
       on: {
         on: () => {
           if (next) void this.travel();
           else if (whole) this.finale(whole);
+          else if (isRide) this.ride();
           else void this.again();
         },
         again: () => void this.again(),
@@ -430,7 +441,7 @@ export class Shell {
           <h2>${landOf(this.journey.land).name}</h2>
           <nav>
             <button data-do="continue" class="main">Continue</button>
-            <button data-do="again">Start this land over</button>
+            <button data-do="again">${this.journey.run.what === 'rink' ? 'Start again' : 'Start this land over'}</button>
             <button data-do="settings">Settings</button>
             <button data-do="title">Back to the title</button>
           </nav>

@@ -13,7 +13,7 @@ import type { View } from '../white/view/index.ts';
 import { Cover } from './cover.ts';
 import { Journey } from './journey.ts';
 import { Pages } from './pages.ts';
-import { PLACES } from './places.ts';
+import { FAIRGROUND, PLACES } from './places.ts';
 import { Book, anyStore } from './save.ts';
 import { Settings } from './settings.ts';
 import { Shell } from './shell.ts';
@@ -43,6 +43,7 @@ const journey = new Journey(
 );
 const land = asked.get('land');
 if (land && LANDS.includes(land)) journey.visit(land);
+else if (land === FAIRGROUND.country.land.id) journey.ride(land, 1 + (Date.now() % 9973));
 else if (journey.canContinue) journey.resume();
 
 const stage = new Stage(

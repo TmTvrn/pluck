@@ -28,3 +28,6 @@ export const gardenScenery = ({ flower }: Bud): Scenery => ({
     new Critters(scene),
   ],
 });
+// For the Carousel, which borrows them.
+export { GardenThieves } from './thieves.ts';
+export { ToysView } from './toys.ts';

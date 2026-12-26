@@ -114,7 +114,7 @@ export function mindOf(toys: Toys, id: number): Mind {
 }
 
 /** A smooth line through its points, cut into even steps. */
-function lay(course: Course): Wind {
+export function lay(course: Course): Wind {
   const { through, isLoop, half } = course;
   const n = through.length;
   const at = (i: number): readonly [number, number] =>

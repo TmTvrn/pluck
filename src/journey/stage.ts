@@ -8,7 +8,7 @@ import { Game, TICK } from '../white/sim/index.ts';
 import type { Hands, Words } from '../white/ui/index.ts';
 import { placeFor } from '../white/ui/index.ts';
 import { View } from '../white/view/index.ts';
-import { PLACES } from './places.ts';
+import { EVERYWHERE, PLACES } from './places.ts';
 import type { Settings } from './settings.ts';
 
 export class Stage {
@@ -59,7 +59,7 @@ export class Stage {
   }
 
   private make(land: string, seed: number, setup: Setup): [Game, View] {
-    const place = PLACES.find(({ country }) => country.land.id === land) ?? PLACES[0]!;
+    const place = EVERYWHERE.find(({ country }) => country.land.id === land) ?? PLACES[0]!;
     const game = new Game(seed, place.country, setup);
     this.madeFrom = recipe(land, seed, setup);
     return [game, new View(this.canvas, game.world, place.scenery(game))];

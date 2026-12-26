@@ -46,6 +46,17 @@ Between hollows you choose. When a hollow is yours, two charms rise beside its s
 - A land without hollows offers none: raise them yourself with `raiseGifts` when something is won.
 - Without charms the game plays exactly as it does without this system. Tests hold every pair together.
 
+## The Carousel
+
+`src/rink`, the endless ride. It is not on the way anywhere: its button comes to the title once a creature is free.
+Seven striped floors, six in a ring and the crown in the middle, each with the toy of one land: rings, flowers, the
+wheel, threads, whirlpools, chimes. Roll onto a floor and its thieves come up in waves; the spring throws you to the next
+one, where there are more of them. Two charms after each round, but only one blade grows back. The third fall ends the
+ride; every whole turn gives one fall back. What counts is the round you reached.
+
+It may borrow from every land and no land may borrow from it. Its numbers are in `src/rink/sim/tuning.ts`. A country
+without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `src/white/sim/country.ts`.
+
 ## Round the lands
 
 `src/journey` holds everything round the playing. `journey.ts` decides what comes next and what is kept, `save.ts` keeps it (one versioned entry, a spare one, and whatever is broken is left out piece by piece), `shell.ts` shows the pages, `stage.ts` runs one land, `cover.ts` hides the making of one. A new land only needs its line in `places.ts`.

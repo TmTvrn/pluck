@@ -67,6 +67,7 @@ const ORDER = [
   'pool',
   'box',
   'loom',
+  'rink',
   'journey',
   'app',
   '.',
@@ -103,6 +104,7 @@ const ROOMY = [
   'pool',
   'box',
   'loom',
+  'rink',
   'journey',
 ];
 const layerOf = (folder: string): string => ROOMY.find((layer) => isWithin(folder, layer)) ?? folder;

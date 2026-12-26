@@ -84,13 +84,13 @@ void main() {
 const MOST = 24;
 
 export class Marks implements Part {
-  private readonly weaver: Weaver;
+  private readonly weaver: Pick<Weaver, 'feet' | 'hoops'>;
   private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly marks = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private readonly kinds = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private count = 0;
 
-  constructor(scene: THREE.Scene, weaver: Weaver) {
+  constructor(scene: THREE.Scene, weaver: Pick<Weaver, 'feet' | 'hoops'>) {
     this.weaver = weaver;
     const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     const shape = new THREE.InstancedBufferGeometry();

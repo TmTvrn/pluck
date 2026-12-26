@@ -5,7 +5,7 @@ import type { Foe, Shot, World } from '../model/index.ts';
 import { HOLLOWS, outside } from '../model/index.ts';
 import { splash } from './paint.ts';
 import { addToChain, fire, tell } from './shared.ts';
-import { clearHollow, hasTurn, hollowOf, noticeYou, takeTurn } from './hollows.ts';
+import { clearHollow, hasTurn, heatOf, hollowOf, noticeYou, takeTurn } from './hollows.ts';
 import { goesThrough } from './hooks.ts';
 import { hurtTop } from './hurt.ts';
 import { HERE } from './country.ts';
@@ -98,7 +98,8 @@ function updateRival(world: World, foe: Foe, dt: number): void {
     // For the last moment it no longer follows you: that is when to step aside.
     if (foe.since < FOES.warn - FOES.locked) foe.angle = Math.atan2(dy, dx);
     pullTo(foe, foe.x - Math.cos(foe.angle) * 34, foe.y - Math.sin(foe.angle) * 34, 130, dt);
-    if (foe.since > FOES.warn) charge(foe, (HOLLOWS[which]?.charge ?? FOES.rivalCharge) * weight);
+    if (foe.since > FOES.warn)
+      charge(foe, (which < 0 ? FOES.rivalCharge : heatOf(world, which).charge) * weight);
   } else if (foe.mood === 'charging') {
     slow(foe, 0.8, dt);
     // It met nothing and has lost its balance: hit it now.

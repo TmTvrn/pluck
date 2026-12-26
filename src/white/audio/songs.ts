@@ -283,6 +283,46 @@ const BOX_SONG: Song = {
   },
 };
 
+/** The Carousel: a fairground waltz, and in the fight a gallop on the same horses. */
+const RINK_SONG: Song = {
+  steps: 12,
+  pace: { wander: 118, fight: 152 },
+  chords: {
+    wander: [
+      [0, 4, 7, 12, 16],
+      [-5, 2, 7, 14, 19],
+      [-3, 4, 9, 12, 16],
+      [-5, 2, 7, 9, 14],
+    ],
+    fight: [
+      [-3, 4, 9, 12, 16],
+      [-5, 2, 7, 14, 19],
+      [0, 4, 7, 12, 16],
+      [-5, 2, 7, 9, 14],
+    ],
+  },
+  phrase: [
+    [3, -1, -1, -1, 2, -1, 3, -1, 4, -1, 3, -1],
+    [2, -1, -1, -1, 1, -1, 2, -1, -1, -1, -1, -1],
+    [3, -1, 4, -1, 3, -1, 2, -1, 3, -1, 2, -1],
+    [1, -1, -1, -1, 2, -1, 1, -1, -1, -1, -1, -1],
+  ],
+  drive: [0, 2, 3, 1, 3, 2, 0, 2, 4, 3, 2, 1],
+  driver: 'marimba',
+  lead: 'flute',
+  pad: 'bowed',
+  roll: [-1, -1, 1, -1, 2, -1, -1, -1, 1, -1, 2, -1],
+  beat: {
+    bass: [6, 0, 9],
+    kick: [0, 6],
+    push: [9, 11],
+    shaker: [2, 4, 8, 10],
+    clack: [4, 10],
+    strong: [0, 3, 6, 9],
+    more: [3, 8, 11],
+  },
+};
+
 /** By the land they belong to. */
 export const SONGS: Readonly<Record<string, Song>> = {
   white: WHITE_SONG,
@@ -291,4 +331,5 @@ export const SONGS: Readonly<Record<string, Song>> = {
   wheel: WHEEL_SONG,
   pool: POOL_SONG,
   box: BOX_SONG,
+  rink: RINK_SONG,
 };
