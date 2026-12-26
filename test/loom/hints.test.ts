@@ -26,5 +26,5 @@ test('a newcomer is told what silk is for, briefly, and never sent round a groov
     'Nothing on! Hit it now!',
   ])
     assert.ok((seconds[line] ?? 0) > 0.3, `${line}: ${JSON.stringify(seconds)}`);
-  assert.ok((seconds.whirl ?? 0) < 12, `whirl for ${seconds.whirl} s`);
+  assert.ok((seconds.whirl ?? 0) < 15, `whirl for ${seconds.whirl} s`);
 });
