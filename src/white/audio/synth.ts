@@ -141,7 +141,7 @@ export function renderVoice(kind: VoiceKind, rate = 22050, opts: VoiceOptions = 
   const chain = opts.chain ?? 1;
   const step = LADDER[Math.min(LADDER.length - 1, Math.max(0, chain - 1))]!;
   const baseHz = opts.hz ?? 392 * 2 ** (step / 12);
-  if (kind in LAND_LASTS) return landSound(kind as LandVoice, rate, rng, size);
+  if (kind in LAND_LASTS) return landSound(kind as LandVoice, rate, rng, size, chain);
 
   const dur = durationOf(kind as Exclude<VoiceKind, LandVoice>);
   const len = Math.max(16, Math.ceil(rate * dur));

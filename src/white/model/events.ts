@@ -92,7 +92,14 @@ export type EventType =
   | 'sink' // an eye swallows you, or a thief. n: 1 for a thief, tint
   | 'gush' // and the other one spits out. angle: which way, n: 1 for a thief, tint
   | 'tingle' // a jelly's shock. size: how far
-  | 'moon-off'; // a moon leaves its round. angle: which way, size: how fast, tint
+  | 'moon-off' // a moon leaves its round. angle: which way, size: how fast, tint
+  // The Music Box
+  | 'chime' // you rolled over a bar. n: how many in a row, angle: which way, size: how much of the row that is
+  | 'chord' // the whole row. size: how far it runs, tint
+  | 'drum' // a drummer's beat. size: how far it runs
+  | 'note-down' // a note comes down on the floor. size: how wide, tint
+  | 'hum-falls' // Old Hum lies there. Now it has to be spun
+  | 'hum-turns'; // and it turns a little faster. n: eighths
 
 export interface GameEvent {
   type: EventType;

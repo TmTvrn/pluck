@@ -1,4 +1,7 @@
 // The lands in the order you travel through them, and what each looks like.
+import { MUSICBOX } from '../box/sim/index.ts';
+import type { Hum } from '../box/sim/index.ts';
+import { boxScenery } from '../box/view/index.ts';
 import { GARDEN } from '../bud/sim/index.ts';
 import type { Bud } from '../bud/sim/index.ts';
 import { gardenScenery } from '../bud/view/index.ts';
@@ -27,4 +30,5 @@ export const PLACES: readonly Place[] = [
   { country: LOOM, scenery: ({ creature }) => loomScenery(creature as Weaver) },
   { country: WHEELHOUSE, scenery: ({ creature }) => wheelScenery(creature as Lump) },
   { country: MOONPOOL, scenery: ({ creature }) => poolScenery(creature as Gulp) },
+  { country: MUSICBOX, scenery: ({ creature }) => boxScenery(creature as Hum) },
 ];

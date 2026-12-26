@@ -65,6 +65,7 @@ const ORDER = [
   'bud',
   'wheel',
   'pool',
+  'box',
   'loom',
   'journey',
   'app',
@@ -100,6 +101,7 @@ const ROOMY = [
   'bud',
   'wheel',
   'pool',
+  'box',
   'loom',
   'journey',
 ];

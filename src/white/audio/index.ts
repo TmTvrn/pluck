@@ -5,6 +5,7 @@ import { BOUNDS, LAND, PLACE, outside, perLand } from '../model/index.ts';
 import { Music } from './music.ts';
 import type { VoiceKind } from './synth.ts';
 import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
+import { LAND_TUNED } from './land-voices.ts';
 
 const MASTER_GAIN = 0.34;
 const MAX_VOICES = 24;
@@ -206,6 +207,8 @@ export class Sound {
               event.type === 'thread-snap' ||
               event.type === 'catch' ||
               event.type === 'drop' ||
+              event.type === 'chime' ||
+              event.type === 'hum-turns' ||
               event.type === 'coin'
             ? (event.n ?? 1)
             : // Up and up, until the last stitch is off.
@@ -290,7 +293,8 @@ export class Sound {
       kind === 'glazeTap' ||
       kind === 'glazeCrack' ||
       kind === 'glazeBurst' ||
-      kind === 'shedCollapse';
+      kind === 'shedCollapse' ||
+      LAND_TUNED.includes(kind);
     const step = pitched ? Math.min(12, Math.max(1, chain)) : 1;
     const key = pitched ? `${kind}:${step}` : kind;
     const list = this.ensureCached(key, kind, step, size ?? 0.7);

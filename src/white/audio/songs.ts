@@ -243,6 +243,46 @@ const POOL_SONG: Song = {
   },
 };
 
+/** The music box: what a music box plays, a little too slowly at first, and then the whole band comes in. */
+const BOX_SONG: Song = {
+  steps: 16,
+  pace: { wander: 104, fight: 138 },
+  chords: {
+    wander: [
+      [0, 7, 12, 16, 19],
+      [-5, 7, 9, 14, 19],
+      [-3, 7, 12, 16, 21],
+      [-7, 9, 12, 16, 21],
+    ],
+    fight: [
+      [-3, 7, 12, 16, 21],
+      [-7, 9, 12, 16, 19],
+      [0, 7, 12, 16, 19],
+      [-5, 7, 9, 14, 21],
+    ],
+  },
+  phrase: [
+    [4, -1, 3, -1, 2, -1, 3, -1, 4, -1, -1, -1, 3, -1, 2, -1],
+    [3, -1, -1, -1, 2, -1, 1, -1, 2, -1, -1, -1, -1, -1, -1, -1],
+    [4, -1, 3, -1, 2, -1, 3, -1, 4, -1, 4, -1, 3, -1, 2, -1],
+    [2, -1, -1, 3, 1, -1, -1, -1, 1, -1, -1, -1, -1, -1, -1, -1],
+  ],
+  drive: [0, 2, 3, 2, 4, 2, 3, 2, 1, 2, 3, 2, 4, 3, 2, 1],
+  driver: 'harp',
+  lead: 'glass',
+  pad: 'bowed',
+  roll: [0, -1, 1, -1, 2, -1, 1, -1, 0, -1, 1, -1, 2, -1, 3, -1],
+  beat: {
+    bass: [6, 8, 14],
+    kick: [0, 8],
+    push: [10, 14],
+    shaker: [2, 6, 10, 14],
+    clack: [4, 12],
+    strong: [0, 4, 8, 12],
+    more: [4, 7, 12],
+  },
+};
+
 /** By the land they belong to. */
 export const SONGS: Readonly<Record<string, Song>> = {
   white: WHITE_SONG,
@@ -250,4 +290,5 @@ export const SONGS: Readonly<Record<string, Song>> = {
   loom: LOOM_SONG,
   wheel: WHEEL_SONG,
   pool: POOL_SONG,
+  box: BOX_SONG,
 };
