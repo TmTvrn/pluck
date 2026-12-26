@@ -2,7 +2,7 @@
 // row, a column and a grid all work without saying which they are.
 import { PAD as BUTTONS } from '../../engine/ui/index.ts';
 
-export interface Page {
+interface Page {
   name: string;
   html: string;
   /** What each `data-do` button does. */

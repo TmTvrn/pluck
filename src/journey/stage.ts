@@ -6,10 +6,9 @@ import { NO_INTENT } from '../engine/model/index.ts';
 import type { Setup } from '../engine/sim/index.ts';
 import { Game } from '../engine/sim/index.ts';
 import type { Hands, Words } from '../engine/ui/index.ts';
-import { placeFor } from '../engine/ui/index.ts';
+import { placeFor, save, saved } from '../engine/ui/index.ts';
 import { AdaptiveQuality, View, qualityOverride } from '../engine/view/index.ts';
 import type { Picture, Scenery } from '../engine/view/index.ts';
-import { save, saved } from '../engine/ui/index.ts';
 import { Pace } from './pace.ts';
 import { EVERYWHERE, PLACES } from './places.ts';
 import type { HomeSetup } from './furnish.ts';
@@ -69,13 +68,11 @@ export class Stage {
     home: () => HomeSetup,
   ) {
     this.home = home;
-    [this.canvas, this.words, this.sound, this.hands, this.settings] = [
-      canvas,
-      words,
-      sound,
-      hands,
-      settings,
-    ];
+    this.canvas = canvas;
+    this.words = words;
+    this.sound = sound;
+    this.hands = hands;
+    this.settings = settings;
     this.quality = new AdaptiveQuality(
       qualityOverride() ?? settings.picture,
       stepOf(saved('step')),

@@ -5,7 +5,7 @@ import type { HomeScenery } from '../home/view/index.ts';
 import type { Mark, Scene } from './theatre.ts';
 import { along, during, ease, passes } from './theatre.ts';
 
-export const DANCES = 23;
+const DANCES = 23;
 /** Seconds of a beat, when they start, change round, throw you and stand together. */
 const BEAT = 0.48;
 const [ROUND, TURNS, THROWS, STANDS] = [2.2, 8.2, 14.2, 16.6];

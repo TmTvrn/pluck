@@ -2,7 +2,7 @@
 import { clamp } from '../../math/index.ts';
 import type { World } from '../model/index.ts';
 
-export interface DangerState {
+interface DangerState {
   /** 0..1 intensity on each screen edge. */
   left: number;
   right: number;
