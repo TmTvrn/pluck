@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
+import { duelOf } from '../sim/index.ts';
 
 // Elevation above the floor, in degrees. Stay high enough to see over a bank in portrait.
 const TRAVEL = 33;
@@ -42,6 +43,8 @@ export class CameraRig {
   private zoom = 0;
   private dip = 0;
   private tossed = 0;
+  /** 0 to 1: how much this is about a duel. */
+  private duel = 0;
   private speedBreath = 0;
   private isPlaced = false;
   private readonly before = { eye: new THREE.Vector3(), turn: new THREE.Quaternion() };
@@ -108,9 +111,19 @@ export class CameraRig {
     const bossLean =
       fight * 0.5 + reveal * 0.62 + squeeze * (1 - reveal) * 0.1 + freed * (0.64 - ending * 0.03);
     const leadWeight = 1 - hollow * 0.8;
-    const targetX = top.x + (boss.x - top.x) * bossLean + this.leadX * leadWeight + threatX;
-    const targetY =
+    let targetX = top.x + (boss.x - top.x) * bossLean + this.leadX * leadWeight + threatX;
+    let targetY =
       top.y + (boss.y - top.y) * bossLean + this.leadY * leadWeight + threatY - 40 * (1 - fight * 0.65);
+
+    // A duel is seen whole: the dish stays where it is, and only the two of you move.
+    const duel = duelOf(world);
+    const isDuel = !!duel && duel.mood !== 'empty' && duel.mood !== 'over' && !flying;
+    const near = isDuel ? smooth(520, 330, Math.hypot(top.x - duel.dish.x, top.y - duel.dish.y)) : 0;
+    this.duel += (near - this.duel) * (1 - Math.exp(-3 * dt));
+    if (duel) {
+      targetX += (duel.dish.x - targetX) * 0.8 * this.duel;
+      targetY += (duel.dish.y - 30 - targetY) * 0.8 * this.duel;
+    }
 
     // Rising sense of speed in a groove: subtly breathe wider as your whirl builds up.
     const speed = Math.hypot(top.vx, top.vy);
@@ -220,7 +233,11 @@ export class CameraRig {
       } else if (type === 'arc-burst' || type === 'foe-burst') {
         this.shake = Math.max(this.shake, 6);
         kickAway(x, y, 5);
-      } else if (type === 'ring-out') {
+      } else if (type === 'duel-hit') {
+        this.shake = Math.max(this.shake, 6 + 10 * size);
+        this.zoom = Math.max(this.zoom, 0.25 * size);
+      } else if (type === 'duel-land') this.shake = Math.max(this.shake, 15);
+      else if (type === 'ring-out' || type === 'duel-out' || type === 'duel-lost') {
         this.shake = Math.max(this.shake, 14);
         this.zoom = Math.max(this.zoom, 0.5);
         kickAway(x, y, 12);

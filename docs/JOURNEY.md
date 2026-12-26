@@ -53,6 +53,12 @@ Between hollows you choose. When a hollow is yours, two charms rise beside its s
 
 A thief knocked `HOLLOW.out` or farther from the middle of its hollow bursts, however much was left of it ("Ring out!", `ring-out`, 300 in the pot). It is the best answer to somebody with a shield, and it means that nobody ever has to go and look for the last one. Nobody walks out by itself: `test/white/ring-out.test.ts` watches every land for that. Runners, pods and those along the road are not counted.
 
+## Duels
+
+In a side room of every land lies a dish (`Land.dish`: where, how wide, whose). Send its thieves away and a rival top drops in: Pip, Posy, Twill, Clank, Drip or Tick, each with a hat and a trick of its own (`RIVALS` in `src/white/sim/duel.ts`). Nobody is hurt in a duel. Whoever is hit flies, every hit makes them looser, and over the rim is out. The rim keeps whoever is only rolling; lean on it for a second and it lets you go. While it takes aim it stands firm. Dodge the dash and it totters on the edge: that is the moment. It has three falls and as many blades. Beaten, it pays points, all your blades and two charms to choose from. `test/white/duel.test.ts` has bots with good and with new hands beat all six; new ones now and then go out once or twice, which costs nothing.
+
+Keep a dish clear of springs, silk, flowers that toss you and stalks: `r + 50` round it.
+
 ## Nesting dolls
 
 `src/white/sim/doll.ts` and `src/white/view/dolls.ts`, for any land: put `doll` in its `kinds`, `new Dolls(scene)` in its

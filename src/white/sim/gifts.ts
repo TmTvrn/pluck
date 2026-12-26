@@ -1,5 +1,6 @@
 // When a hollow is yours, two charms rise beside its spring. Roll over one and you carry it for the rest of the journey.
 import { TAU, seededRandom } from '../../math/index.ts';
+import type { Vec } from '../../math/index.ts';
 import type { Gift, World } from '../model/index.ts';
 import { HOLLOWS, outside } from '../model/index.ts';
 import { charms } from './hooks.ts';
@@ -21,8 +22,7 @@ export function draw(world: World, which: number): string[] {
   return [...mix(mine.filter((id) => !seen.has(id))), ...mix(mine.filter((id) => seen.has(id)))].slice(0, 2);
 }
 
-export function raiseGifts(world: World, which: number): void {
-  const middle = HOLLOWS[which]!;
+export function raiseGifts(world: World, which: number, middle: Vec = HOLLOWS[which]!): void {
   const found = draw(world, which);
   if (!found.length) return;
   // Left and right of the spring, or turned a little where the land is narrow.
@@ -56,7 +56,8 @@ export function updateGifts(world: World, dt: number): void {
     else if (gift.sunk >= 0) gift.sunk += dt;
     else {
       const isFirst = gifts.find(({ which }) => which === gift.which) === gift;
-      const middle = HOLLOWS[gift.which]!;
+      // A duel is not fought in a hollow: there they say where they are themselves.
+      const middle = HOLLOWS[gift.which] ?? gift;
       if (isFirst && gift.age < 0 && gift.age + dt >= 0)
         tell(world, 'charm-rise', middle.x, middle.y, { n: gift.which });
       gift.age += dt;

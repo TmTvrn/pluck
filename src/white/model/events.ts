@@ -105,6 +105,16 @@ export type EventType =
   | 'note-down' // a note comes down on the floor. size: how wide, tint
   | 'hum-falls' // Old Hum lies there. Now it has to be spun
   | 'hum-turns' // and it turns a little faster. n: eighths
+  // The duel
+  | 'duel-drop' // a rival top is on its way down. size: how wide its dish is
+  | 'duel-land' // and there it is. size
+  | 'duel-ready' // you rolled in: each to a side. n: falls it has left
+  | 'duel-go'
+  | 'duel-hit' // you caught it squarely. angle: which way it flies, size: how hard
+  | 'duel-spent' // its dash met nothing: it totters
+  | 'duel-out' // it went over the rim. n: falls it has left, angle
+  | 'duel-lost' // you did. angle
+  | 'duel-won' // for good. size: how wide the dish is, angle: where it lies
   // The Carousel
   | 'round' // a new round begins on this floor. n: which, size: how wide the floor is
   | 'clean' // a round without a scratch

@@ -14,6 +14,7 @@ import {
   GROOVE_HALF,
   PLACE as LAND_HERE,
   heightAt,
+  isDish,
   outside,
 } from '../../white/model/index.ts';
 import type { Frame, PaintTexture, Part } from '../../white/view/index.ts';
@@ -254,7 +255,7 @@ export class Growths implements Part {
         const x = BOUNDS.x0 - 200 + random() * (BOUNDS.x1 - BOUNDS.x0 + 400);
         const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0 + 300);
         const out = outside(x, y);
-        if (out < from || out > to || !isFree(x, y, isTall ? 40 : 0)) continue;
+        if (out < from || out > to || isDish(x, y) || !isFree(x, y, isTall ? 40 : 0)) continue;
         if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 8)) continue;
         if (Math.hypot(x, y) < 700) continue;
         // Nothing in front of the title.

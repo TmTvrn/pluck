@@ -3,7 +3,17 @@ import * as THREE from 'three';
 import { clamp, seededRandom } from '../../math/index.ts';
 import { patchShader } from '../../view/materials/index.ts';
 import type { World } from '../model/index.ts';
-import { BOUNDS, GROOVES, GROOVE_HALF, LAKE, TINTS, heightAt, outside, tintAt } from '../model/index.ts';
+import {
+  BOUNDS,
+  GROOVES,
+  GROOVE_HALF,
+  LAKE,
+  TINTS,
+  heightAt,
+  isDish,
+  outside,
+  tintAt,
+} from '../model/index.ts';
 import type { PaintTexture } from './ground.ts';
 import { PAINT_GLSL } from './ground.ts';
 import { PORCELAIN, TIME, TINT_COLORS, TINT_VIAS, awake, porcelain } from './materials.ts';
@@ -345,7 +355,7 @@ function buildTufts(
   while (sprouts.length < (sown?.tufts ?? TUFTS)) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
-    if (!canGrow(x, y)) continue;
+    if (!canGrow(x, y) || isDish(x, y)) continue;
     const out = outside(x, y);
     if (out > 340 || Math.hypot(x - LAKE.x, y - LAKE.y) < LAKE.r * 1.14) continue;
     if (GROOVES.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.r) < GROOVE_HALF + 4)) continue;
@@ -474,7 +484,7 @@ function buildBlossoms(
   while (sprouts.length < many) {
     const x = BOUNDS.x0 + random() * (BOUNDS.x1 - BOUNDS.x0);
     const y = BOUNDS.y0 + random() * (BOUNDS.y1 - BOUNDS.y0);
-    if (!canGrow(x, y)) continue;
+    if (!canGrow(x, y) || isDish(x, y)) continue;
     const out = outside(x, y);
     // Cluster poppies in rich drifts along the banks and meadow borders, leaving play lanes open.
     // Reserve a third for little islands inside the pools so they open as soon as a thief bursts.

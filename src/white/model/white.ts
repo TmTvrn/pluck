@@ -123,6 +123,7 @@ export const WHITE_LAND: Land = {
     [-500, 1880, -860, 1360, 40], // the back way
     [-860, 960, -450, 550, 50],
   ],
+  dish: { x: -960, y: 1080, r: 280, rival: 'pip' },
   stalks: [
     [-510, 7910],
     [-930, 7490],
@@ -145,9 +146,9 @@ export const WHITE_LAND: Land = {
     // Approach from above for a running start after the orchard courier.
     [-1060, 2110],
     [-1190, 1790],
-    [-960, 900],
-    [-1180, 1220],
-    [-700, 1290],
+    [-960, 735],
+    [-1250, 1265],
+    [-655, 1255],
     [-560, -480],
     [560, -480],
     [-640, 380],

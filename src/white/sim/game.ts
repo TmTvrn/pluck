@@ -8,6 +8,7 @@ import './charms.ts';
 import type { Country, Creature } from './country.ts';
 import { HERE, enter } from './country.ts';
 import { makeFoes, updateFoes } from './foes.ts';
+import { DUEL, duelOf, settle, updateDuel } from './duel.ts';
 import { raiseGifts, updateGifts } from './gifts.ts';
 import { hollowOf, layLap, updateSprings } from './hollows.ts';
 import { creaturePace, paceOf, tickCharms } from './hooks.ts';
@@ -42,6 +43,8 @@ export interface Memento {
   trails?: readonly number[];
   /** Hollows where two charms were still waiting for you. */
   waiting?: readonly number[];
+  /** Its rival top has been beaten. */
+  duel?: boolean;
 }
 
 /** What you bring along, and how you want to play. */
@@ -103,7 +106,7 @@ export class Game {
   }
 
   /** What was yours when you left still is. */
-  private goOn({ hollows, points, time, falls, trails = [], waiting = [] }: Memento): void {
+  private goOn({ hollows, points, time, falls, trails = [], waiting = [], duel }: Memento): void {
     const { world } = this;
     // All of it is long past: nothing leaps or rises again.
     world.time = LONG_AGO;
@@ -118,6 +121,11 @@ export class Game {
     });
     for (const drop of world.drops) if (trails.includes(drop.trail)) drop.takenAt = 0;
     for (const which of waiting) if (world.clearedAt[which]! >= 0) raiseGifts(world, which);
+    const { dish } = PLACE;
+    if (!duel || !dish) return;
+    settle(world);
+    splash(world, dish.x, dish.y, dish.r + DUEL.room);
+    if (waiting.includes(DUEL.gift)) raiseGifts(world, DUEL.gift, dish);
   }
 
   memento(): Memento {
@@ -133,6 +141,7 @@ export class Game {
       falls,
       trails: [...new Set(drops.map(({ trail }) => trail))].filter((trail) => !open.has(trail)),
       waiting: [...new Set(left)],
+      ...(duelOf(this.world)?.mood === 'over' && { duel: true }),
     };
   }
 
@@ -217,6 +226,7 @@ export class Game {
       return;
     }
     updateTop(world, intent, TICK);
+    updateDuel(world, intent, TICK);
     updateStalks(world, TICK);
     updateDrops(world, TICK);
     updateFight(world, intent, TICK);

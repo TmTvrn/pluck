@@ -45,6 +45,7 @@ export const LOOM_LAND: Land = {
     { ax: 900, ay: 2050, bx: 640, by: 1380, r: 245 },
     { ax: -640, ay: 3100, bx: -1060, by: 2150, r: 205 },
     { ax: -1060, ay: 2150, bx: -1060, by: 1750, r: 330 },
+    { ax: -1020, ay: 1950, bx: -1020, by: 1950, r: 400 },
     { ax: -1060, ay: 1750, bx: -480, by: 640, r: 200 },
     { ax: -860, ay: 2150, bx: 700, by: 1950, r: 170 },
     // The squeeze.
@@ -128,6 +129,7 @@ export const LOOM_LAND: Land = {
     [-820, 2150, 480, 1980, 50],
     [-1040, 1500, -620, 850, 50],
   ],
+  dish: { x: -1020, y: 1950, r: 270, rival: 'twill' },
   stalks: [],
   /** Violet and blue where the light has gone, green and gold further in, and lamplight red round the Weaver. */
   tintAt(x, y) {
@@ -162,7 +164,7 @@ export const THREADS: readonly (readonly [number, number, number, number, number
   [330, 3640, 730, 3610, 4],
   // The lantern walk, and the gallery.
   [520, 2470, 830, 2580, 4],
-  [-1210, 2040, -910, 2040, 2],
+  [-1210, 2320, -910, 2320, 2],
 ];
 
 /** Posts with nothing on them yet. */

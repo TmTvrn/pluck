@@ -1,6 +1,7 @@
 // Your three ways to hit back: hold C to shoot, hold X to catch what is thrown at you, let go to throw it back.
 import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
+import { duelTarget } from './duel.ts';
 import type { Intent, World } from '../model/index.ts';
 import { HERE } from './country.ts';
 import { scoops } from './hooks.ts';
@@ -77,6 +78,8 @@ function* targets(world: World): Generator<Vec> {
   const { boss, foes, shots, top } = world;
   if (boss.mood !== 'freed' && boss.mood !== 'asleep') yield boss;
   for (const foe of foes) if (HERE.kinds?.[foe.kind]?.canAim?.(world, foe) !== false) yield foe;
+  const rival = duelTarget(world);
+  if (rival) yield rival;
   for (const shot of shots)
     if ((shot.kind === 'comet' || shot.kind === 'mote') && Math.hypot(shot.x - top.x, shot.y - top.y) < 480)
       yield shot;

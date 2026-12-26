@@ -3,7 +3,7 @@
 import { keyName } from './options.ts';
 import { PAD } from './pad.ts';
 import { HOLLOWS, PLACE, tintAt, type Hollow, type World, type GameEvent } from '../model/index.ts';
-import { HERE, thievesIn } from '../sim/index.ts';
+import { DUEL, duelOf, HERE, thievesIn } from '../sim/index.ts';
 import { computeDanger } from './danger.ts';
 import { Ending } from './ending.ts';
 import { Tags } from './tags.ts';
@@ -17,6 +17,7 @@ const SAME: Partial<Record<Lesson, string>> = {
   fetch: 'Fetch your blade: six keep you up',
   spring: 'Roll onto the spring',
   strike: 'Its mouth is open: hit it now!',
+  duel: 'Dash at it! Out of the ring it must go',
   charm: 'Roll over one charm: it is yours to keep',
 };
 const LINES: Record<'touch' | 'pad' | 'keys', () => Partial<Record<Lesson, string>>> = {
@@ -56,6 +57,13 @@ function lineFor(lesson: Lesson): string {
   const { classList } = document.body;
   const hands = classList.contains('touch') ? 'touch' : classList.contains('pad') ? 'pad' : 'keys';
   return SAME[lesson] ?? LINES[hands]()[lesson]!;
+}
+
+/** What to do about a rival right now. */
+function duelLine(world: World): string {
+  const does = duelOf(world)?.does;
+  if (does === 'aims' || does === 'leaps') return 'It is coming: step aside!';
+  return does === 'spent' ? 'It totters! Dash at it!' : SAME.duel!;
 }
 
 export class Words {
@@ -114,6 +122,13 @@ export class Words {
         this.purse.title(HERE.sign?.(world)?.won ?? HOLLOWS[n!]!.name + ' is yours!', HOLLOWS[n!]!.colour);
         this.placeUntil = 0;
       }
+      const rival = duelOf(world)?.rival.name;
+      if (type === 'duel-ready') {
+        this.place.textContent = n === DUEL.lives ? `${rival} wants a duel` : `${rival} · ${n} to go`;
+        this.place.style.setProperty('--fill', '#ff8a1f');
+        this.placeUntil = world.phaseTime + 2;
+      }
+      if (type === 'duel-won') this.purse.title(`${rival} is beaten!`, '#ff8a1f');
       if (type === 'boss-wound') this.purse.title((HERE.wounded ?? WOUNDS)[n! - 1]!, '#8f4bf0');
       if (type === 'boss-freed') this.purse.title(PLACE.creature + ' is free!', '#8f4bf0');
     }
@@ -171,7 +186,8 @@ export class Words {
         world.phaseTime < this.placeUntil,
     );
     if (lesson) {
-      const text = (lesson === 'own' ? HERE.hint?.(world) : lineFor(lesson)) ?? '';
+      const text =
+        (lesson === 'own' ? HERE.hint?.(world) : lesson === 'duel' ? duelLine(world) : lineFor(lesson)) ?? '';
       if (this.hints.textContent !== text) this.hints.textContent = text;
     }
     const edge = computeDanger(world);

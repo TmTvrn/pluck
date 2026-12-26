@@ -24,6 +24,8 @@ const CHEERS: Partial<Record<GameEvent['type'], string>> = {
   'foe-burst': '',
   'ring-gone': 'Ring!',
   'ring-out': 'Ring out!',
+  'duel-out': 'Ring out!',
+  'duel-lost': 'Out you go!',
   clean: 'Not a scratch!',
   spared: 'One more fall!',
 };

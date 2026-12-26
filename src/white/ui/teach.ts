@@ -1,7 +1,7 @@
 // Teaches by doing: one short line at the moment it is useful, gone for good once you have done it. No page needed.
 import { GROOVES, HOLLOWS, PLACE } from '../model/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
-import { HERE } from '../sim/index.ts';
+import { HERE, duelOf } from '../sim/index.ts';
 
 export type Lesson =
   | 'move'
@@ -17,6 +17,7 @@ export type Lesson =
   | 'charm'
   | 'dive'
   | 'respin'
+  | 'duel'
   | 'own';
 
 /** Seconds a line stays, and seconds of quiet before it may come back. */
@@ -34,6 +35,7 @@ const SHOWS: Record<Lesson, readonly [number, number]> = {
   dive: [3, 0],
   respin: [99, 0],
   charm: [8, 14],
+  duel: [99, 0],
   own: [99, 0],
 };
 /** Once the Still is awake there is enough to look at: a line comes back only this much later. */
@@ -49,6 +51,8 @@ export class Teacher {
   private readonly since = new Map<Lesson, number>();
   /** Blows that went home through its open mouth. */
   private strikes = 0;
+  /** Rivals sent flying. */
+  private flung = 0;
   /** Old Hum lies there. */
   private hasFallen = false;
 
@@ -78,6 +82,7 @@ export class Teacher {
       next !== 'dive' &&
       next !== 'strike' &&
       next !== 'respin' &&
+      next !== 'duel' &&
       next !== 'own'
     )
       return this.line;
@@ -91,6 +96,7 @@ export class Teacher {
     for (const { type, size, n } of events) {
       if (type === 'hum-falls') this.hasFallen = true;
       else if (type === 'hum-turns' && (n ?? 0) >= 3) this.learnt.add('respin');
+      if (type === 'duel-hit' && ++this.flung > 4) this.learnt.add('duel');
       if (type === 'boss-hit' && boss.open > 0 && ++this.strikes > 7) this.learnt.add('strike');
       if (type === 'foe-hit' || type === 'boss-hit' || type === 'arc-hit') this.learnt.add('shoot');
       else if (type === 'catch' || type === 'dash' || type === 'throw' || type === 'spring')
@@ -113,6 +119,8 @@ export class Teacher {
     const wants = (lesson: Lesson): boolean => !this.learnt.has(lesson);
     if (this.hasFallen) return wants('respin') ? yield 'respin' : undefined;
     if (wants('move')) return yield 'move';
+    // In the dish nothing else counts.
+    if (duelOf(world)?.mood === 'fights') return wants('duel') ? yield 'duel' : undefined;
     if (HERE.hint?.(world)) return yield 'own';
     if (wants('dive') && top.lift > 60 && foes.some((foe) => near(foe) < 480)) return yield 'dive';
     if (wants('ram') && top.charge > 1) return yield 'ram';

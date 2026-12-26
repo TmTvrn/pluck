@@ -43,7 +43,9 @@ export const GARDEN_LAND: Land = {
     path(950, 7270, 900, 6700, 240),
     // Behind the glade, a pocket.
     path(480, 7580, 1240, 7930, 165),
-    round({ x: 1330, y: 7960 }, 245),
+    round({ x: 1330, y: 7960 }, 420),
+    // The way out of it, by air.
+    round({ x: 1550, y: 8265 }, 160),
     round(BELLS, 795),
     // Two terraces with a hedge between them, and a pocket at the far end of the upper one.
     path(BELLS.x, BELLS.y, 380, 5790, 225),
@@ -149,6 +151,7 @@ export const GARDEN_LAND: Land = {
     [-560, 1660, -1130, 1810, 40],
     [-460, 1330, -600, 1120, 20],
   ],
+  dish: { x: 1330, y: 7960, r: 270, rival: 'posy' },
   stalks: [
     [-1220, 8180],
     [-660, 8330],
@@ -156,7 +159,7 @@ export const GARDEN_LAND: Land = {
     [-640, 7250],
     [90, 7640],
     [860, 7480],
-    [1330, 7960],
+    [1005, 8120],
     [1560, 6330],
     [340, 6540],
     [430, 5250],
@@ -201,7 +204,7 @@ export const CUPS: readonly (Vec & { to?: Vec; isRim?: boolean })[] = [
   { x: -935, y: 7950, to: { x: -838, y: 7230 } },
   // In the middle of the first wind: it carries you in, and the flower throws you onto the first puffball.
   { x: 565, y: 7352, to: { x: 930, y: 6960 } },
-  { x: 1385, y: 8060, to: { x: 960, y: 7330 } },
+  { x: 1560, y: 8275, to: { x: 960, y: 7330 } },
   // Tumble Bells.
   { x: BELLS.x + 545, y: BELLS.y + 290 },
   { x: BELLS.x - 480, y: BELLS.y + 385 },

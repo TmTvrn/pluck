@@ -50,7 +50,7 @@ const FIRST: readonly Born[] = [
   { id: -322, kind: 'bobbin', x: 530, y: 3625 },
   { id: -323, kind: 'rival', x: 620, y: 3280 },
   // The gallery, for those who go round.
-  { id: -324, kind: 'pompon', x: -1060, y: 2040 },
+  { id: -324, kind: 'pompon', x: -1060, y: 2320 },
   { id: -325, kind: 'rival', x: -1000, y: 1800 },
   // The squeeze is being sewn shut.
   { id: -326, kind: 'tailor', x: 330, y: 1010 },

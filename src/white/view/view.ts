@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { GameEvent, World } from '../model/index.ts';
 import { CameraRig } from './camera.ts';
 import { Carried, Gifts } from './charms/index.ts';
+import { DuelView } from './duel.ts';
 import { Drift } from './drift.ts';
 import { Drops } from './drops.ts';
 import { Coins } from './coins.ts';
@@ -87,6 +88,7 @@ export class View {
       new Springs(scene),
       new Gifts(scene),
       ...scenery.parts(scene, paint, world),
+      new DuelView(scene),
       new Hero(scene),
       new Carried(scene),
       new Shots(scene),

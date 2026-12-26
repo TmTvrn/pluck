@@ -407,7 +407,10 @@ export class Effects implements Part {
       }
     else if (type === 'slam') this.burst(x, y, Math.round(14 * scale), 14, tint);
     else if (type === 'doll-land') this.burst(x, y, Math.round((5 + 4 * (n ?? 0)) * scale), 9, tint);
-    else if (type === 'ring-out') {
+    else if (type === 'duel-land') this.burst(x, y, Math.round(16 * scale), 14, tint);
+    else if (type === 'duel-hit')
+      this.burst(x, y, Math.round((4 + 7 * size) * scale), 9, new THREE.Color('#ffd23e'), angle);
+    else if (type === 'ring-out' || type === 'duel-out') {
       this.burst(x, y, Math.round(22 * scale), 16, tint, angle);
       this.burst(x, y, Math.round(8 * scale), 12, new THREE.Color('#ffd23e'));
     } else if (type === 'doll-crack') {

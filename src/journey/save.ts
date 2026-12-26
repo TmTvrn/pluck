@@ -123,6 +123,7 @@ function memento(it: unknown): Memento | undefined {
     falls: amount(it.falls),
     trails: whole(it.trails),
     waiting: whole(it.waiting),
+    ...(it.duel === true && { duel: true }),
   };
 }
 

@@ -37,6 +37,12 @@ export interface Hollow extends Vec {
   charge: number;
 }
 
+export type RivalName = 'pip' | 'posy' | 'twill' | 'clank' | 'drip' | 'tick';
+/** A round floor with a rim in a side room, and whose it is. */
+export interface Dish extends Groove {
+  rival: RivalName;
+}
+
 export interface Land {
   id: string;
   name: string;
@@ -59,6 +65,8 @@ export interface Land {
   grooves: readonly Groove[];
   /** Strings of drops: from where to where, and how far they swing out to the side. */
   trails: readonly (readonly [number, number, number, number, number])[];
+  /** Where its rival top comes down once the room is quiet. */
+  dish?: Dish;
   stalks: readonly (readonly [number, number])[];
   /** A place on the way that has kept its colour. */
   old?: Groove;
@@ -107,6 +115,10 @@ export function perLand<T>(work: () => T): () => T {
   };
 }
 
+/** On the plate of a duel, or its rim. Nothing grows there. */
+export const isDish = (x: number, y: number): boolean =>
+  !!PLACE.dish && Math.hypot(x - PLACE.dish.x, y - PLACE.dish.y) < PLACE.dish.r + 40;
+
 /** How far outside the land a point is. Below 0 it is inside. */
 export function outside(x: number, y: number): number {
   let nearest = 1e9;
@@ -153,5 +165,8 @@ export function heightAt(x: number, y: number): number {
     const off = Math.abs(Math.hypot(x - groove.x, y - groove.y) - groove.r) / GROOVE_HALF;
     if (off < 1.6) height -= 11 * Math.exp(-off * off * 2.2) - 3 * Math.exp(-((off - 1.15) ** 2) * 9);
   }
+  const { dish } = PLACE;
+  // Hollowed out for the plate that lies in it.
+  if (dish) height -= (height + 9) * clampShare((dish.r + 24 - Math.hypot(x - dish.x, y - dish.y)) / 22);
   return height;
 }
