@@ -324,8 +324,8 @@ const GUARD = -116;
 const SKATER = -123;
 const CALLER = -125;
 
-function dress(vis: FoeVisual, id: number): void {
-  if (HARES.includes(id)) sprout(vis.group);
+function dress(vis: FoeVisual, { id, does }: Foe): void {
+  if (HARES.includes(id) || does === 'run') sprout(vis.group);
   if (id === PULLER) {
     // A rolled trumpet lip, open all the way to the hot pellet in the throat.
     const profile = [
@@ -436,7 +436,7 @@ export class Foes implements Part {
         const tint = tintColor(foe.home.x, foe.home.y);
         const build = FOE_BUILDERS[foe.kind]!;
         vis = build(tint);
-        dress(vis, foe.id);
+        dress(vis, foe);
         this.shown.set(foe.id, vis);
         this.scene.add(vis.group);
       }

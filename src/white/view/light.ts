@@ -56,7 +56,7 @@ export class Light implements Part {
     this.dome = skyDome(look, this.towardSun);
     scene.add(this.dome);
     scene.environment = studio(renderer);
-    scene.environmentIntensity = 0.49;
+    scene.environmentIntensity = 0.49 * (look.shine ?? 1);
   }
 
   /** Lets adaptive quality trade shadow map resolution on slow machines. */
@@ -103,7 +103,7 @@ export class Light implements Part {
             Math.hypot(lens.position.x - focus.x, lens.position.y, lens.position.z - focus.y) - 150,
           );
     this.sky.groundColor.copy(this.bounce[0]!).lerp(this.bounce[1]!, share * 0.55);
-    this.scene.environmentIntensity = 0.49 + share * 0.06;
+    this.scene.environmentIntensity = (0.49 + share * 0.06) * (this.look.shine ?? 1);
   }
 
   /** Strips shadow casting from glowing pieces and tiny decorative sub-parts to keep draw calls within budget. */

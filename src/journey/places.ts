@@ -2,6 +2,9 @@
 import { GARDEN } from '../bud/sim/index.ts';
 import type { Bud } from '../bud/sim/index.ts';
 import { gardenScenery } from '../bud/view/index.ts';
+import { LOOM } from '../loom/sim/index.ts';
+import type { Weaver } from '../loom/sim/index.ts';
+import { loomScenery } from '../loom/view/index.ts';
 import type { Country, Game } from '../white/sim/index.ts';
 import { WHITE } from '../white/sim/index.ts';
 import type { Scenery } from '../white/view/index.ts';
@@ -15,4 +18,5 @@ export interface Place {
 export const PLACES: readonly Place[] = [
   { country: WHITE, scenery: () => WHITE_SCENERY },
   { country: GARDEN, scenery: ({ creature }) => gardenScenery(creature as Bud) },
+  { country: LOOM, scenery: ({ creature }) => loomScenery(creature as Weaver) },
 ];
