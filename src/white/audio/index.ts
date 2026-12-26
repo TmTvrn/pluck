@@ -1,7 +1,7 @@
 // Sound made from nothing. Pre-renders porcelain voice variants in small batches so live play never stalls.
 import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { GameEvent, Paint, World } from '../model/index.ts';
-import { BOUNDS, LAND, outside, perLand } from '../model/index.ts';
+import { BOUNDS, LAND, PLACE, outside, perLand } from '../model/index.ts';
 import { Music } from './music.ts';
 import type { VoiceKind } from './synth.ts';
 import { ALL_VOICES, gainForEvent, renderVoice, voiceForEvent } from './synth.ts';
@@ -14,7 +14,8 @@ const BROOK_TRY = [-1.12, -2.2, -0.42, -2.75, -1.62, 0.12, 3.05, -0.05, 2.8, -2.
 
 /** Brook foot & floor-wake spots matching view/water.ts, derived purely from model/land.ts. */
 const brookSpots = perLand<readonly { x: number; y: number; fx: number; fy: number }[]>(() =>
-  LAND.filter(({ ax, ay, bx, by, r }) => ax === bx && ay === by && r > 380).flatMap(
+  // Only a land with a lake has brooks.
+  LAND.filter(({ ax, ay, bx, by, r }) => PLACE.lake && ax === bx && ay === by && r > 380).flatMap(
     ({ ax, ay, r }, hollow) => {
       const random = seededRandom(300 + hollow);
       const found: { x: number; y: number; fx: number; fy: number }[] = [];

@@ -1,7 +1,7 @@
 // Every number that decides how the Bud feels. Units: ground units and seconds.
 export const BUD = {
   /** Hits on its heart for each of its three wounds. */
-  heartLife: [26, 38, 50] as readonly number[],
+  heartLife: [28, 42, 56] as readonly number[],
   /** From the inside out: where the petals are hinged, how far they reach when they lie flat, and how many. */
   layers: [
     { r: 138, long: 120, petals: 5 },

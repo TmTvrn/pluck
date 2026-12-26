@@ -93,8 +93,22 @@ for (const name of names.filter((each) => each !== 'run')) {
     ${SCENES[name]};
     w.draw();
     const { calls, triangles } = w.view.renderer.info.render;
-    return { calls, triangles };
+    const parts = {};
+    w.view.scene.traverse((it) => {
+      if (!it.isMesh || !it.visible) return;
+      const { index, attributes, drawRange } = it.geometry;
+      const n = Math.min(drawRange.count, (index ?? attributes.position).count) / 3;
+      const key = it.material.name || it.material.type + (it.isInstancedMesh ? ' x' + it.count : '') + ' ' + Math.round(n);
+      parts[key] = (parts[key] ?? 0) + n * (it.isInstancedMesh ? it.count : 1) * (it.castShadow ? 2 : 1);
+    });
+    return { calls, triangles, parts };
   })()`);
+  if (option('parts'))
+    console.log(
+      Object.entries(stats.parts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 16),
+    );
   await page.screenshot({ path: join(out, `${name}.png`) });
   console.log(`${name.padEnd(11)} calls=${stats.calls}  tris=${stats.triangles}`);
   await page.close();

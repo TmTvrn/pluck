@@ -206,7 +206,7 @@ export class Growths implements Part {
   vec3 leaf = mix(vec3(.02, .22, .1), vec3(.16, .56, .16), smoothstep(-10., 60., vHigh));
   vec3 lively = vSoul < .5 ? leaf : vSoul < 1.5 ? own : vec3(1., .86, .42);
   /* Asleep it is all one pale jade, a little deeper in the folds. */
-  vec3 pale = mix(vec3(.5, .76, .65), vec3(.7, .88, .8), smoothstep(0., 120., vHigh));
+  vec3 pale = mix(vec3(.62, .85, .74), vec3(.7, .88, .8), smoothstep(0., 90., vHigh));
   diffuseColor.rgb = mix(pale, lively, vWake);`,
           lights_fragment_end: `
   /* Morning light comes through a leaf. */
