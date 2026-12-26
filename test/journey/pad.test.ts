@@ -1,9 +1,9 @@
 // The gamepad, without one: names, layouts, what counts as a press, and what the hands feel.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { World } from '../../src/white/model/index.ts';
-import { Rumble } from '../../src/white/feel.ts';
-import { PadKeys, Pads, familyOf, stick } from '../../src/white/ui/pad.ts';
+import type { World } from '../../src/engine/model/index.ts';
+import { Rumble } from '../../src/engine/feel.ts';
+import { PadKeys, Pads, familyOf, stick } from '../../src/engine/ui/pad.ts';
 
 const pad = (index: number, pressed: number[] = [], axes = [0, 0]): Gamepad =>
   ({

@@ -3,9 +3,9 @@
 // and takes the other top.
 import { clamp, seededRandom } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
-import type { DishFloor, Intent, RivalName, World } from '../../white/model/index.ts';
-import type { Country, Creature, Second } from '../../white/sim/index.ts';
-import { challenge, duelOf, tell } from '../../white/sim/index.ts';
+import type { DishFloor, Intent, RivalName, World } from '../../engine/model/index.ts';
+import type { Country, Creature, Second } from '../../engine/sim/index.ts';
+import { challenge, duelOf, tell } from '../../engine/sim/index.ts';
 import { CUP_LAND, DISH_R } from './land.ts';
 
 export const CUP = {

@@ -1,7 +1,7 @@
 // What is kept between visits: how far the journey has come, the charms you carry, and your best in every land.
 // It must never stand in the way of playing: without storage it lasts for the session, and whatever is broken in it is
 // left out piece by piece rather than thrown away whole.
-import type { Memento } from '../white/sim/index.ts';
+import type { Memento } from '../engine/sim/index.ts';
 import { DEED_IDS } from './deeds.ts';
 
 const VERSION = 1;

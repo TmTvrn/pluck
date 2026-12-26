@@ -1,9 +1,9 @@
 // Home: you can roll about in it for ever, nothing hurts, and every creature sends you back to the floor.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Intent, World } from '../../src/white/model/index.ts';
-import { NO_INTENT, outside } from '../../src/white/model/index.ts';
-import { Game } from '../../src/white/sim/index.ts';
+import type { Intent, World } from '../../src/engine/model/index.ts';
+import { NO_INTENT, outside } from '../../src/engine/model/index.ts';
+import { Game } from '../../src/engine/sim/index.ts';
 import type { Guests, Home } from '../../src/journey/home/index.ts';
 import {
   BELLS,

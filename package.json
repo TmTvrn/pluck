@@ -5,16 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "test": "node --test \"test/*.test.ts\" \"test/{white,bud,wheel,loom,pool,box,rink,journey}/*.test.ts\"",
+    "test": "node --test \"test/**/*.test.ts\"",
     "build": "npm run check && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "balance": "node scripts/balance.ts",
-    "capture": "node scripts/capture.mjs",
+    "balance": "node scripts/classic/balance.ts",
+    "capture": "node scripts/classic/capture.mjs",
     "format": "prettier --write .",
     "layers": "node scripts/check-layers.ts",
     "check": "prettier --check . && node scripts/check-layers.ts && tsc --noEmit",
-    "fingerprint": "node scripts/fingerprint.ts",
-    "pictures": "node scripts/pictures.mjs",
+    "fingerprint": "node scripts/classic/fingerprint.ts",
+    "pictures": "node scripts/classic/pictures.mjs",
+    "trace": "node scripts/trace.ts",
     "pack": "node scripts/pack-page.mjs"
   },
   "devDependencies": {

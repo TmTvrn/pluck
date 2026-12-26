@@ -1,9 +1,9 @@
 // The scenes: once only, any button ends them, and nothing can happen to you in one.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { WHITE, Game, TICK } from '../../src/white/sim/index.ts';
-import type { GameEvent, World } from '../../src/white/model/index.ts';
-import { NO_INTENT } from '../../src/white/model/index.ts';
+import { WHITE, Game, TICK } from '../../src/engine/sim/index.ts';
+import type { GameEvent, World } from '../../src/engine/model/index.ts';
+import { NO_INTENT } from '../../src/engine/model/index.ts';
 import { furnish, isNew } from '../../src/journey/furnish.ts';
 import { homeCountry } from '../../src/journey/home/index.ts';
 import type { HomeScenery } from '../../src/journey/home/view/index.ts';

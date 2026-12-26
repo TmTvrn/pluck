@@ -1,9 +1,9 @@
 // The rivals who have moved in, spinning about in the grass.
 import type * as THREE from 'three';
 import { clamp } from '../../../math/index.ts';
-import { heightAt } from '../../../white/model/index.ts';
-import type { Frame, Part } from '../../../white/view/index.ts';
-import { RivalBody } from '../../../white/view/index.ts';
+import { heightAt } from '../../../engine/model/index.ts';
+import type { Frame, Part } from '../../../engine/view/index.ts';
+import { RivalBody } from '../../../engine/view/index.ts';
 import type { Home } from '../home.ts';
 
 export class Lodgers implements Part {

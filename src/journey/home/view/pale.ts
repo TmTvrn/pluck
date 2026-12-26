@@ -1,7 +1,7 @@
 // How much of its colour each slice of the island has lost: 0 none, 1 all of it. Only the story of how it began uses it.
 // The seventh is the middle and the beach.
 import type * as THREE from 'three';
-import { patchShader } from '../../../view/materials/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
 import { APART, FROM } from '../land.ts';
 
 export const PALE = { value: [0, 0, 0, 0, 0, 0, 0] };

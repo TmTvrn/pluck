@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp } from '../../../math/index.ts';
-import { patchShader } from '../../../view/materials/index.ts';
-import { heightAt } from '../../../white/model/index.ts';
-import type { Frame, Part } from '../../../white/view/index.ts';
-import { INK, TIME, awake, charmToy } from '../../../white/view/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import { heightAt } from '../../../engine/model/index.ts';
+import type { Frame, Part } from '../../../engine/view/index.ts';
+import { INK, TIME, awake, charmToy } from '../../../engine/view/index.ts';
 import { joined } from '../../story/wave.ts';
 import type { Home } from '../home.ts';
 import { SEATS, SHELF } from '../land.ts';

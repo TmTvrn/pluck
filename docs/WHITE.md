@@ -95,15 +95,15 @@ Here that means glazed porcelain: thick, soft-edged, faintly uneven, crazed with
 
 ## Who owns what
 
-Six Astra agents (**A1** to **A6**) have taken over most of it. **The list of who owns which file is in [`ASTRA.md`](ASTRA.md#your-parts)**, and only there.
+Six Astra agents (**A1** to **A6**) have taken over most of it. **The list of who owns which file is in [`ASTRA.md`](archive/ASTRA.md#your-parts)**, and only there.
 
 The first version was built by two Gemini agents, **P1** and **L1**, under the names P1 to P6 and L1 to L6. They keep sound, impact and bots (P1), and bursts, shots, warnings and streams of colour (L1). Only the owner edits a file. Anything else you need, ask for on your issue with a line that starts `NEED:`.
 
-Shared, and anyone may add to them: your own block in `sim/tuning.ts`, a new line in `EventType`, a new scene in `scripts/white-shots.mjs`, a new test file `test/white/<your id>.test.ts`.
+Shared, and anyone may add to them: your own block in `sim/tuning.ts`, a new line in `EventType`, a new scene in `scripts/white-shots.mjs`, a new test file `test/engine/<your id>.test.ts`.
 
 ## Working together
 
-P1 and L1 each have a machine of their own; the six Astra agents work in the cloud under one lead ([how](ASTRA.md#how-you-run)).
+P1 and L1 each have a machine of their own; the six Astra agents work in the cloud under one lead ([how](archive/ASTRA.md#how-you-run)).
 
 **Set up, once each.** `BASE` is `claude/admiring-mccarthy-5ttrt3`.
 
@@ -114,10 +114,10 @@ cd ../pluck-p1 && npm ci
 
 **Rules**
 
-1. Push only to your own branch, `white/<id>`. Never to `main`, which publishes the game, nor to the base. No pull requests, unless your tool cannot push a branch ([`ASTRA.md`](ASTRA.md)).
+1. Push only to your own branch, `white/<id>`. Never to `main`, which publishes the game, nor to the base. No pull requests, unless your tool cannot push a branch ([`ASTRA.md`](archive/ASTRA.md)).
 2. Commit small and push often, at least every half hour. Work that is not pushed does not exist.
 3. **One heavy job at a time on each machine**, because you may share it. Browsers, Blender and the full test suite go through the lock: `flock /tmp/pluck-heavy npm test`. `white-shots.mjs` takes it by itself. While you wait, write code. Never leave a dev server or browser running.
-4. Before you hand in: `npm run check`, `node --test "test/white/*.test.ts"`, and look at your own pictures from `node scripts/white-shots.mjs <scenes>`. Really look, next to `still-a`.
+4. Before you hand in: `npm run check`, `node --test "test/engine/*.test.ts"`, and look at your own pictures from `node scripts/white-shots.mjs <scenes>`. Really look, next to `still-a`.
 5. Hand in with a comment on your issue: the commit, what changed in two or three lines, what you are unsure of, and any `NEED:`. The first line is `READY <commit>`.
 6. The director merges, looks at the whole, and answers on the same issue with `MERGED` or `CHANGES`. Do not wait for it: carry on with your next piece, and do the fixes it asks for first.
 7. Decide the small things yourself. If two ideas are equal, take the more playful one.

@@ -1,6 +1,6 @@
 // One page of buttons at a time, for keys, pad, mouse and touch alike. The arrows go to the nearest button that way, so a
 // row, a column and a grid all work without saying which they are.
-import { PAD as BUTTONS } from '../white/ui/index.ts';
+import { PAD as BUTTONS } from '../engine/ui/index.ts';
 
 export interface Page {
   name: string;

@@ -1,5 +1,5 @@
 // What home is furnished with: who lives there by now, which gates are open, your medals and your charms.
-import { charms, rankFor } from '../white/sim/index.ts';
+import { charms, rankFor } from '../engine/sim/index.ts';
 import type { Guests } from './home/index.ts';
 import type { Belongings } from './home/view/index.ts';
 import type { Journey } from './journey.ts';

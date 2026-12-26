@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FOR_TWO, THE_CUP, contestOf } from '../../src/journey/cup/index.ts';
-import type { World } from '../../src/white/model/index.ts';
-import { NO_INTENT } from '../../src/white/model/index.ts';
-import { Game, challenge, duelOf, tally } from '../../src/white/sim/index.ts';
-import { mindOf } from '../white/support/duellist.ts';
+import type { World } from '../../src/engine/model/index.ts';
+import { NO_INTENT } from '../../src/engine/model/index.ts';
+import { Game, challenge, duelOf, tally } from '../../src/engine/sim/index.ts';
+import { mindOf } from '../engine/support/duellist.ts';
 
 function compete(
   isGood: boolean,

@@ -27,7 +27,7 @@ Later lands follow the same recipe. A land lasts 6 to 12 minutes the first time:
 
 ## The Shy Garden, as it is built
 
-Being thrown and being carried. The state of both lives beside the world (`src/bud/sim/state.ts`), fresh with every game.
+Being thrown and being carried. The state of both lives beside the world (`src/lands/garden/sim/state.ts`), fresh with every game.
 
 - **Flowers that throw you** (`cups.ts`). Roll in, it gives under you for a blink, and you fly the way you push: onto a thief, into the next flower, over a hedge. Push back at once and you stay on the ground, unless a thief is there: then that is whom you mean. A throw at a thief finds him although you go on pushing, and coming down on one pays. In the air nothing touches you, you still steer, a ring shows where you will come down, and a dash is a dive. You land in a splash that bowls thieves over. `top.lift` is how high you are; while it is above 0 only the land moves you.
 - **Winds full of pollen** (`winds.ts`). They carry you, tired thieves, pellets, and your bolts if those go roughly their way: that is how you shoot round a corner. Pushing against one always wins at once.
@@ -36,15 +36,15 @@ Being thrown and being carried. The state of both lives beside the world (`src/b
 - **The first minute**: up, then right. The first flower throws you over the hedge, the first wind carries you into a second flower, and that one throws you onto the first puffball. The spring of the bells lands you on the terrace, where the first gardener and the first kite are.
 - **The Bud**: flowers at the rim stand open while it is shut, and fold while it is open. They throw you over its petals onto its head, and it flies open with fright; then shoot, ram, throw. Its shots lead you, bolts alone are weak, and blades skid far in its bowl, so that going round or standing and shooting costs you dearly. From its first wound on, a wind goes round between the grooves and turns with every breath. From the second on it sighs: hold on, use a groove, or let it blow you into a flower.
 
-`node scripts/garden-shots.mjs` photographs all of it, and `test/bud/wanderer.ts` plays it.
+`node scripts/garden-shots.mjs` photographs all of it, and `test/lands/garden/wanderer.ts` plays it.
 
 ## Charms
 
 Between hollows you choose. When a hollow is yours, two charms rise beside its spring: roll over one, and it is yours for the rest of the journey. A charm changes how you play, never only a number: two different players end up with two different tops. Which ones are offered comes from the luck of the journey.
 
-- The rule of each is one entry in `src/white/sim/charms.ts`. What a charm may answer or listen to is in `hooks.ts`, its numbers are in `CHARM` in `tuning.ts`. A new one also needs a toy in `src/white/view/charms/models.ts`.
+- The rule of each is one entry in `src/engine/sim/charms.ts`. What a charm may answer or listen to is in `hooks.ts`, its numbers are in `CHARM` in `tuning.ts`. A new one also needs a toy in `src/engine/view/charms/models.ts`.
 - They work in every land by themselves. A creature that wants to be frozen by the Snow Globe needs nothing: its time runs slower. A creature with its own thieves only has to put them in `world.foes`.
-- Every charm must do something to a creature too, not only to thieves. `test/white/charms.test.ts` holds each of them to it.
+- Every charm must do something to a creature too, not only to thieves. `test/engine/charms.test.ts` holds each of them to it.
 - The spring waits until you have seen the two charms. Stay on it for 6 seconds and it throws you on all the same.
 - Medals ask for `SCORE.alone` of the usual points where there is only a creature. A land can say its own share with `medals`.
 - A land without hollows offers none: raise them yourself with `raiseGifts` when something is won.
@@ -52,11 +52,11 @@ Between hollows you choose. When a hollow is yours, two charms rise beside its s
 
 ## Ring out!
 
-A thief knocked `HOLLOW.out` or farther from the middle of its hollow bursts, however much was left of it ("Ring out!", `ring-out`, 300 in the pot). It is the best answer to somebody with a shield, and it means that nobody ever has to go and look for the last one. Nobody walks out by itself: `test/white/ring-out.test.ts` watches every land for that. Runners, pods and those along the road are not counted.
+A thief knocked `HOLLOW.out` or farther from the middle of its hollow bursts, however much was left of it ("Ring out!", `ring-out`, 300 in the pot). It is the best answer to somebody with a shield, and it means that nobody ever has to go and look for the last one. Nobody walks out by itself: `test/engine/ring-out.test.ts` watches every land for that. Runners, pods and those along the road are not counted.
 
 ## Duels
 
-In a side room of every land lies a dish (`Land.dish`: where, how wide, whose). Send its thieves away and a rival top drops in: Pip, Posy, Twill, Clank, Drip or Tick, each with a hat and a trick of its own (`RIVALS` in `src/white/sim/duel.ts`). Nobody is hurt in a duel. Whoever is hit flies, every hit makes them looser, and over the rim is out. The rim keeps whoever is only rolling; lean on it for a second and it lets you go. While it takes aim it stands firm. Dodge the dash and it totters on the edge: that is the moment. It has three falls and as many blades. Beaten, it pays points, all your blades and two charms to choose from. `test/white/duel.test.ts` has bots with good and with new hands beat all six; new ones now and then go out once or twice, which costs nothing.
+In a side room of every land lies a dish (`Land.dish`: where, how wide, whose). Send its thieves away and a rival top drops in: Pip, Posy, Twill, Clank, Drip or Tick, each with a hat and a trick of its own (`RIVALS` in `src/engine/sim/duel.ts`). Nobody is hurt in a duel. Whoever is hit flies, every hit makes them looser, and over the rim is out. The rim keeps whoever is only rolling; lean on it for a second and it lets you go. While it takes aim it stands firm. Dodge the dash and it totters on the edge: that is the moment. It has three falls and as many blades. Beaten, it pays points, all your blades and two charms to choose from. `test/engine/duel.test.ts` has bots with good and with new hands beat all six; new ones now and then go out once or twice, which costs nothing.
 
 Keep a dish clear of springs, silk, flowers that toss you and stalks: `r + 50` round it.
 
@@ -76,14 +76,14 @@ people's saves, and Steam can take them over as achievements.
 
 ## Nesting dolls
 
-`src/white/sim/doll.ts` and `src/white/view/dolls.ts`, for any land: put `doll` in its `kinds`, `new Dolls(scene)` in its
+`src/engine/sim/doll.ts` and `src/engine/view/dolls.ts`, for any land: put `doll` in its `kinds`, `new Dolls(scene)` in its
 view and `{ kind: 'doll', life: dollLife(2) }` in a wave. A round wooden thief with a smaller, quicker one inside, and one
 more inside that. It leaps at where you stand (a mark shows where it comes down) and reels after its last leap. One waits in
 the last hollow of every land after the first.
 
 ## The Carousel
 
-`src/rink`, the endless ride. It is not on the way anywhere: its button comes to the title once a creature is free.
+`src/games/carousel`, the endless ride. It is not on the way anywhere: its button comes to the title once a creature is free.
 Seven striped floors, six in a ring and the crown in the middle, each with the toy of one land: rings, flowers, the
 wheel, threads, whirlpools, chimes. Roll onto a floor and its thieves come up in waves; the spring throws you to the next
 one, where there are more of them. Two charms after each round, but only one blade grows back. The third fall ends the
@@ -91,8 +91,8 @@ ride; the first whole turn gives one fall back. A blade that is knocked off lies
 (`lasts`): without that a ride never ended. In the bots' hands new players get to round 15 to 28, good ones past 34. What
 counts is the round you reached.
 
-It may borrow from every land and no land may borrow from it. Its numbers are in `src/rink/sim/tuning.ts`. A country
-without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `src/white/sim/country.ts`.
+It may borrow from every land and no land may borrow from it. Its numbers are in `src/games/carousel/sim/tuning.ts`. A country
+without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `src/engine/sim/country.ts`.
 
 ## Round the lands
 
@@ -113,14 +113,14 @@ without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `sr
 ## How a land is built
 
 ```
-src/white      the engine and the first land: movement, fighting, thieves, colour, points, picture, sound, words
-src/<land>     a land: sim/ (its map, thieves, creature) and view/ (its look, plants, creatures)
-src/journey    the order of the lands, travelling, what is saved
+src/engine       the engine and the first land: movement, fighting, thieves, colour, points, picture, sound, words
+src/lands/<land> a land: sim/ (its map, thieves, creature) and view/ (its look, plants, creatures)
+src/journey      the order of the lands, travelling, what is saved
 ```
 
-- **`Land`** (`src/white/model/land.ts`) is the map: floor, hollows, grooves, trails, stalks, where which colour sleeps. The creature is always at 0, 0. You come from the south, y downward.
-- **`Country`** (`src/white/sim/country.ts`) is the land with everybody in it: who is there first, the second waves, its own `kinds` of thief, its `creature`, and `update` for whatever else goes on (wind, threads). `world.boss` is the creature's body, so that camera, sound, aim and warnings understand it.
-- **`Scenery`** (`src/white/view/scenery.ts`) is its `Look` (clay, sun, air, sky, what is painted under the glaze) and its parts. Ground, light, hero, shots, warnings, drops, springs, effects and points come by themselves. A land draws its own kinds of thief itself.
+- **`Land`** (`src/engine/model/land.ts`) is the map: floor, hollows, grooves, trails, stalks, where which colour sleeps. The creature is always at 0, 0. You come from the south, y downward.
+- **`Country`** (`src/engine/sim/country.ts`) is the land with everybody in it: who is there first, the second waves, its own `kinds` of thief, its `creature`, and `update` for whatever else goes on (wind, threads). `world.boss` is the creature's body, so that camera, sound, aim and warnings understand it.
+- **`Scenery`** (`src/engine/view/scenery.ts`) is its `Look` (clay, sun, air, sky, what is painted under the glaze) and its parts. Ground, light, hero, shots, warnings, drops, springs, effects and points come by themselves. A land draws its own kinds of thief itself.
 - State of a land's own lives in its creature or in a module of its own that starts fresh with every new game, never in a global that survives one.
 - `src/journey/places.ts` lists the lands. `white.html?land=garden` starts in one. `node scripts/white-shots.mjs` and `scripts/bud-shots.mjs` show how to photograph them.
 - Everything the rest of the game needs to hear about is an event. New events go at the end of `EventType` with a comment, and need a sound and an effect, or must reuse ones that have them.
@@ -130,13 +130,13 @@ src/journey    the order of the lands, travelling, what is saved
 For each land: 60 frames a second, 220 draw calls, 1.2 million triangles, shadows included. Loading a land may take a second, not five.
 
 - `node scripts/measure.mjs` counts all of it in every land and place, with pictures, and fails when a land is over. `--top=12` says which line of code drew the most. `--play` plays every hollow and the creature, and fails when a shader had to be made on the way: that is a moment in which the picture stands still.
-- **Rows** (`InstancedMesh`) may be as long as the land. `src/white/view/thrift.ts` draws only those in view and those whose shadow falls into it. A shader that carries its things far from where their matrix says must tell it: `userData.reach`, or `userData.isEverywhere`.
+- **Rows** (`InstancedMesh`) may be as long as the land. `src/engine/view/thrift.ts` draws only those in view and those whose shadow falls into it. A shader that carries its things far from where their matrix says must tell it: `userData.reach`, or `userData.isEverywhere`.
 - **What turns up later** (a thief, a shield, a mark on the floor) is made once behind the cover: give the part a `rehearse()` that yields one of each. Thieves share their shapes and fuse what never moves through `Stock`. Textures that only a shader knows of are given back in `dispose()`.
 - **The picture finds its own level** (`view/lens/quality.ts`): eight steps from soft and plain to twice as sharp. It goes down soon, comes up late, and does not try again soon what has failed. Settings can hold it on Low or High, `?quality=high` in the address too.
 
 ## Time and hands
 
 - The game runs 120 ticks a second whatever the screen does. `src/journey/pace.ts` shows the moment between the last two ticks: a new number that moves evenly belongs in its list `MOVES`. While a picture is drawn the world holds those numbers, afterwards its own again. Nothing in a view may write into the world.
-- A press waits a few ticks for its moment (`WAITS` in `src/white/feel.ts`). Standing still after a blow uses none of that.
-- The gamepad is in `src/white/ui/pad.ts`, what it makes you feel in `RUMBLE` in `src/white/feel.ts`.
+- A press waits a few ticks for its moment (`WAITS` in `src/engine/feel.ts`). Standing still after a blow uses none of that.
+- The gamepad is in `src/engine/ui/pad.ts`, what it makes you feel in `RUMBLE` in `src/engine/feel.ts`.
 - `desktop/` is the game in a window of its own, for Steam. Its README says how to build it.

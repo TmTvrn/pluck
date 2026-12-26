@@ -1,6 +1,6 @@
 // The island of the Cup: one great dish in the sea, benches round the north of it, and the spring you come in over.
 import type { Vec } from '../../math/index.ts';
-import type { Land } from '../../white/model/index.ts';
+import type { Land } from '../../engine/model/index.ts';
 
 export const CUP_ISLE = 610;
 export const DISH_R = 330;

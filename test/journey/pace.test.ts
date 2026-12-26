@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Pace, frameTime } from '../../src/journey/pace.ts';
 import { PLACES } from '../../src/journey/places.ts';
-import type { Intent } from '../../src/white/model/index.ts';
-import { NO_INTENT } from '../../src/white/model/index.ts';
-import { Game, MOVE, TICK } from '../../src/white/sim/index.ts';
+import type { Intent } from '../../src/engine/model/index.ts';
+import { NO_INTENT } from '../../src/engine/model/index.ts';
+import { Game, MOVE, TICK } from '../../src/engine/sim/index.ts';
 
 const right: Intent = { ...NO_INTENT, x: 1 };
 function empty(): Game {

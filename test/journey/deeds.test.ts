@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { DEEDS, DEED_IDS, Onlooker, keptDeeds } from '../../src/journey/deeds.ts';
 import { Journey } from '../../src/journey/journey.ts';
 import { Book, mend, nothing } from '../../src/journey/save.ts';
-import type { EventType, GameEvent, World } from '../../src/white/model/index.ts';
-import { Game, WHITE } from '../../src/white/sim/index.ts';
+import type { EventType, GameEvent, World } from '../../src/engine/model/index.ts';
+import { Game, WHITE } from '../../src/engine/sim/index.ts';
 
 const at = (type: EventType, more: Partial<GameEvent> = {}): GameEvent => ({ type, x: 0, y: 0, ...more });
 const land = (): World => new Game(1, WHITE).world;

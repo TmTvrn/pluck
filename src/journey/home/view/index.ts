@@ -1,7 +1,7 @@
-import type { Look, Scenery } from '../../../white/view/index.ts';
-import { Critters, Foes, Lake, Plants } from '../../../white/view/index.ts';
-import type { Game } from '../../../white/sim/index.ts';
-import { enter } from '../../../white/sim/index.ts';
+import type { Look, Scenery } from '../../../engine/view/index.ts';
+import { Critters, Foes, Lake, Plants } from '../../../engine/view/index.ts';
+import type { Game } from '../../../engine/sim/index.ts';
+import { enter } from '../../../engine/sim/index.ts';
 import { PLACES } from '../../places.ts';
 import { homeOf } from '../home.ts';
 import { BELLS, CUSHIONS, SEATS, SHELF } from '../land.ts';

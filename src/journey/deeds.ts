@@ -1,6 +1,6 @@
 // Marbles: one for everything worth doing at least once. Each names a trick, so that the tray is also a list of ideas.
 // No page and no picture in here. The desktop game can hand the same names to Steam one day.
-import type { GameEvent, World } from '../white/model/index.ts';
+import type { GameEvent, World } from '../engine/model/index.ts';
 import type { Saved } from './save.ts';
 
 /** What you have done in this land so far. */

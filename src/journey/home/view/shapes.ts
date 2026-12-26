@@ -1,7 +1,7 @@
 // Shapes everything at home is made of: turned on a wheel, fat and round, joined into one piece each.
 import * as THREE from 'three';
-import { TINTS } from '../../../white/model/index.ts';
-import { TINT_COLORS, TINT_VIAS, awake } from '../../../white/view/index.ts';
+import { TINTS } from '../../../engine/model/index.ts';
+import { TINT_COLORS, TINT_VIAS, awake } from '../../../engine/view/index.ts';
 import { pales } from './pale.ts';
 
 export type Piece = readonly [THREE.BufferGeometry, THREE.ColorRepresentation];

@@ -2,9 +2,9 @@
 // goes along the shore.
 import * as THREE from 'three';
 import { TAU } from '../../../math/index.ts';
-import { patchShader } from '../../../view/materials/index.ts';
-import type { Frame, Part } from '../../../white/view/index.ts';
-import { TIME, awake } from '../../../white/view/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import type { Frame, Part } from '../../../engine/view/index.ts';
+import { TIME, awake } from '../../../engine/view/index.ts';
 import { ISLE } from '../land.ts';
 import { PALE } from './pale.ts';
 

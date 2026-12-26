@@ -39,7 +39,7 @@ await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/white.html
 await page.waitForFunction(() => window.__white);
 await page.evaluate(
   async ({ seed, skill }) => {
-    const { Bot } = await import('/test/white/support/bot.ts');
+    const { Bot } = await import('/test/engine/support/bot.ts');
     window.__white.start(seed);
     window.__bot = new Bot(skill);
   },

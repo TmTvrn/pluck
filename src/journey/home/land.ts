@@ -2,7 +2,7 @@
 // for the creatures, each with the gate of its land beside it. From left to right they make a rainbow.
 import type { Vec } from '../../math/index.ts';
 import { TAU } from '../../math/index.ts';
-import type { Land } from '../../white/model/index.ts';
+import type { Land } from '../../engine/model/index.ts';
 
 export const ISLE = 740;
 

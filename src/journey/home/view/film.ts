@@ -1,7 +1,7 @@
 // The camera at home. It stands before the whole island for the title, and comes nearer once you play: never so near that
 // you lose sight of where everybody lives.
-import type { World } from '../../../white/model/index.ts';
-import type { Film } from '../../../white/view/index.ts';
+import type { World } from '../../../engine/model/index.ts';
+import type { Film } from '../../../engine/view/index.ts';
 import { ease } from '../../story/theatre.ts';
 
 export const TITLE = { eye: [150, 650, 1720], at: [0, 82, 30] } as const;

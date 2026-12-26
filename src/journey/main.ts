@@ -3,13 +3,13 @@
 //   ?qa=1         nothing moves by itself; window.__white moves it, for tests and pictures. Nothing is kept.
 //   ?qa=live      plays as always, with window.__white beside it.
 import './shell.css';
-import { Sound } from '../white/audio/index.ts';
-import type { Intent, World } from '../white/model/index.ts';
-import { NO_INTENT } from '../white/model/index.ts';
-import type { Game, Setup } from '../white/sim/index.ts';
-import { charms } from '../white/sim/index.ts';
-import { Hands, Words } from '../white/ui/index.ts';
-import type { View } from '../white/view/index.ts';
+import { Sound } from '../engine/audio/index.ts';
+import type { Intent, World } from '../engine/model/index.ts';
+import { NO_INTENT } from '../engine/model/index.ts';
+import type { Game, Setup } from '../engine/sim/index.ts';
+import { charms } from '../engine/sim/index.ts';
+import { Hands, Words } from '../engine/ui/index.ts';
+import type { View } from '../engine/view/index.ts';
 import { Cover } from './cover.ts';
 import { furnish } from './furnish.ts';
 import { Journey } from './journey.ts';

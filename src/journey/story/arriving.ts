@@ -1,5 +1,5 @@
 // Somebody new at home: it comes down out of the sky onto its stand, and its slice of the island takes on its colour.
-import type { World } from '../../white/model/index.ts';
+import type { World } from '../../engine/model/index.ts';
 import { HOME_LAND, SEATS, homeOf, sliceOf } from '../home/index.ts';
 import type { HomeScenery } from '../home/view/index.ts';
 import { PALE } from '../home/view/index.ts';

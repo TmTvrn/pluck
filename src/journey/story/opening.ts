@@ -3,7 +3,7 @@
 // themselves; one last bottle wants the last bit of colour too, and gets a surprise. Then the top sets off.
 // The home it happens in was made for it alone, so it may do with that world as it likes.
 import { clamp } from '../../math/index.ts';
-import type { Foe, GameEvent, World } from '../../white/model/index.ts';
+import type { Foe, GameEvent, World } from '../../engine/model/index.ts';
 import { HOME_LAND, SEATS, homeOf, sliceOf } from '../home/index.ts';
 import type { HomeScenery } from '../home/view/index.ts';
 import { PALE } from '../home/view/index.ts';

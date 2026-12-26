@@ -83,7 +83,7 @@ for (const name of names.filter((each) => each !== 'run')) {
 if (names.includes('run')) {
   const page = await open('run');
   await page.evaluate(async () => {
-    const { play } = await import('/test/bud/bot.ts');
+    const { play } = await import('/test/lands/garden/bot.ts');
     window.__play = () => play({ world: window.__white.world, flower: window.__white.game.creature.flower });
     window.__white.start(1);
     Object.assign(window.__white.world.top, { x: 0, y: 700 });

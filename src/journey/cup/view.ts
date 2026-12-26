@@ -2,10 +2,10 @@
 // have beaten, who have come round to watch.
 import * as THREE from 'three';
 import { clamp } from '../../math/index.ts';
-import type { World } from '../../white/model/index.ts';
-import { duelOf } from '../../white/sim/index.ts';
-import type { Film, Frame, Part, RivalBody, Scenery } from '../../white/view/index.ts';
-import { Critters, Plants, awake, rivalsIn } from '../../white/view/index.ts';
+import type { World } from '../../engine/model/index.ts';
+import { duelOf } from '../../engine/sim/index.ts';
+import type { Film, Frame, Part, RivalBody, Scenery } from '../../engine/view/index.ts';
+import { Critters, Plants, awake, rivalsIn } from '../../engine/view/index.ts';
 import { Sea } from '../home/view/sea.ts';
 import { ease } from '../story/theatre.ts';
 import { contestOf } from './contest.ts';

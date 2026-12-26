@@ -1,5 +1,5 @@
 // The end of the journey: they come down off their stands, dance round you, throw you up, and stand still for one picture.
-import type { GameEvent, World } from '../../white/model/index.ts';
+import type { GameEvent, World } from '../../engine/model/index.ts';
 import { SEATS, homeOf } from '../home/index.ts';
 import type { HomeScenery } from '../home/view/index.ts';
 import type { Mark, Scene } from './theatre.ts';

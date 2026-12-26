@@ -137,7 +137,7 @@ for (const name of names.filter((each) => each !== 'run')) {
 if (names.includes('run')) {
   const page = await open('run');
   await page.evaluate(async () => {
-    const { Wanderer } = await import('/test/bud/wanderer.ts');
+    const { Wanderer } = await import('/test/lands/garden/wanderer.ts');
     const bot = new Wanderer('skilled', 2);
     window.__white.start(2, 'garden');
     window.__play = () => bot.play(window.__white.world);

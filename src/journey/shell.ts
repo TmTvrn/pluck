@@ -1,10 +1,10 @@
 // Everything round the playing: the title, the lands you have reached, choosing charms, pause, the ending, and the way from
 // one to the other. What is allowed and what is kept is decided in journey.ts.
-import type { GameEvent } from '../white/model/index.ts';
-import { charmOf, charms, medalShare, rankFor, tally } from '../white/sim/index.ts';
-import type { Tally } from '../white/sim/index.ts';
-import { COUNTED, amount, clock } from '../white/ui/index.ts';
-import { charmPictures } from '../white/view/index.ts';
+import type { GameEvent } from '../engine/model/index.ts';
+import { charmOf, charms, medalShare, rankFor, tally } from '../engine/sim/index.ts';
+import type { Tally } from '../engine/sim/index.ts';
+import { COUNTED, amount, clock } from '../engine/ui/index.ts';
+import { charmPictures } from '../engine/view/index.ts';
 import type { Cover } from './cover.ts';
 import { DEEDS, Onlooker, keptDeeds } from './deeds.ts';
 import type { Deed } from './deeds.ts';

@@ -1,7 +1,7 @@
 // How loud, how calm, how big, and which keys. Kept apart from the journey, so that a new journey changes none of it.
-import { KEY_LABELS, PAD, bindKey, keyName, save, saved } from '../white/ui/index.ts';
-import type { PadAct } from '../white/ui/index.ts';
-import type { Picture } from '../white/view/index.ts';
+import { KEY_LABELS, PAD, bindKey, keyName, save, saved } from '../engine/ui/index.ts';
+import type { PadAct } from '../engine/ui/index.ts';
+import type { Picture } from '../engine/view/index.ts';
 import type { Page } from './pages.ts';
 
 interface Hears {

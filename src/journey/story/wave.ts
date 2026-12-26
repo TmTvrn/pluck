@@ -2,11 +2,11 @@
 // up its hills and down again. Beads leap before it, and the thieves it meets go up on its crest like corks.
 import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
-import type { Foe } from '../../white/model/index.ts';
-import { BOUNDS, TINTS, heightAt } from '../../white/model/index.ts';
-import { FLOOD, reachOf } from '../../white/sim/index.ts';
-import type { Frame, Part } from '../../white/view/index.ts';
-import { INK, TINT_COLORS, awake } from '../../white/view/index.ts';
+import type { Foe } from '../../engine/model/index.ts';
+import { BOUNDS, TINTS, heightAt } from '../../engine/model/index.ts';
+import { FLOOD, reachOf } from '../../engine/sim/index.ts';
+import type { Frame, Part } from '../../engine/view/index.ts';
+import { INK, TINT_COLORS, awake } from '../../engine/view/index.ts';
 
 const ROUND = 260;
 const BEADS = 150;

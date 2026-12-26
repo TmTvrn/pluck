@@ -2,10 +2,10 @@
 // throw you, and six creatures who each have their own idea of what to do with a top that rolls into them.
 import { clamp, shortestTurn } from '../../math/index.ts';
 import type { Vec } from '../../math/index.ts';
-import type { Intent, RivalName, World } from '../../white/model/index.ts';
-import { heightAt, outside } from '../../white/model/index.ts';
-import type { Country } from '../../white/sim/index.ts';
-import { tell } from '../../white/sim/index.ts';
+import type { Intent, RivalName, World } from '../../engine/model/index.ts';
+import { heightAt, outside } from '../../engine/model/index.ts';
+import type { Country } from '../../engine/sim/index.ts';
+import { tell } from '../../engine/sim/index.ts';
 import type { Seat } from './land.ts';
 import { BELLS, CUSHIONS, HOME_LAND, MARBLES, SEATS, sliceOf } from './land.ts';
 import { PLAY } from './tuning.ts';

@@ -106,7 +106,7 @@ for (const name of names.filter((each) => each !== 'run')) {
 if (names.includes('run')) {
   const page = await open('run');
   await page.evaluate(async () => {
-    const { Bot } = await import('/test/loom/bot.ts');
+    const { Bot } = await import('/test/lands/loom/bot.ts');
     const bot = new Bot(1, 2);
     window.__play = () => bot.play(window.__white.game);
     window.__white.start(2);

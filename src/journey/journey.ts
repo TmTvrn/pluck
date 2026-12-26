@@ -1,6 +1,6 @@
 // The rules of the journey: which land comes next, what you bring along, what is kept, and what counts as a best.
 // No page and no picture in here, so that all of it can be tested.
-import type { Memento, Setup } from '../white/sim/index.ts';
+import type { Memento, Setup } from '../engine/sim/index.ts';
 import type { Guests } from './home/index.ts';
 import type { Best, Book, Kind, Stage, Trip } from './save.ts';
 

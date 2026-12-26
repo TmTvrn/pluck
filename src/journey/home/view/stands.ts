@@ -2,8 +2,8 @@
 // with a crown of its own, and the shelf along the beach with a dent for every charm there is.
 import * as THREE from 'three';
 import { TAU } from '../../../math/index.ts';
-import { heightAt } from '../../../white/model/index.ts';
-import { INK, PORCELAIN } from '../../../white/view/index.ts';
+import { heightAt } from '../../../engine/model/index.ts';
+import { INK, PORCELAIN } from '../../../engine/view/index.ts';
 import { joined } from '../../story/wave.ts';
 import type { Seat } from '../land.ts';
 import { SEATS, SHELF } from '../land.ts';

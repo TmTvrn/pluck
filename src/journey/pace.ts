@@ -2,9 +2,9 @@
 // 120 ticks a second. A screen of 60, 90 or 144 pictures a second never fits exactly, so each picture shows the moment
 // between the last two ticks that is due now: nothing judders, and slow motion is smooth. A press waits here until the
 // game can use it.
-import { SLOWEST, SLOWS, STOPS, WAITS } from '../white/index.ts';
-import type { GameEvent, Intent, World } from '../white/model/index.ts';
-import { TICK } from '../white/sim/index.ts';
+import { SLOWEST, SLOWS, STOPS, WAITS } from '../engine/index.ts';
+import type { GameEvent, Intent, World } from '../engine/model/index.ts';
+import { TICK } from '../engine/sim/index.ts';
 
 /** A frame may be this long. A slower machine plays slower, instead of falling further and further behind. */
 const LONGEST = 0.05;

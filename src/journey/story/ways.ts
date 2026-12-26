@@ -1,6 +1,6 @@
 // Short ways from one place to another: the creature throws you on to the next land, and a gate at home draws you in.
 import type { Vec } from '../../math/index.ts';
-import type { World } from '../../white/model/index.ts';
+import type { World } from '../../engine/model/index.ts';
 import type { Film, Scene } from './theatre.ts';
 import { dress, ease, passes } from './theatre.ts';
 

@@ -1,15 +1,15 @@
 // One land at a time, moving: its game, its picture, its sound and its words. What to play next is decided elsewhere.
-import type { Sound } from '../white/audio/index.ts';
-import { Rumble } from '../white/index.ts';
-import type { GameEvent, Intent } from '../white/model/index.ts';
-import { NO_INTENT } from '../white/model/index.ts';
-import type { Setup } from '../white/sim/index.ts';
-import { Game } from '../white/sim/index.ts';
-import type { Hands, Words } from '../white/ui/index.ts';
-import { placeFor } from '../white/ui/index.ts';
-import { AdaptiveQuality, View, qualityOverride } from '../white/view/index.ts';
-import type { Picture } from '../white/view/index.ts';
-import { save, saved } from '../white/ui/index.ts';
+import type { Sound } from '../engine/audio/index.ts';
+import { Rumble } from '../engine/index.ts';
+import type { GameEvent, Intent } from '../engine/model/index.ts';
+import { NO_INTENT } from '../engine/model/index.ts';
+import type { Setup } from '../engine/sim/index.ts';
+import { Game } from '../engine/sim/index.ts';
+import type { Hands, Words } from '../engine/ui/index.ts';
+import { placeFor } from '../engine/ui/index.ts';
+import { AdaptiveQuality, View, qualityOverride } from '../engine/view/index.ts';
+import type { Picture } from '../engine/view/index.ts';
+import { save, saved } from '../engine/ui/index.ts';
 import { Pace } from './pace.ts';
 import { EVERYWHERE, PLACES } from './places.ts';
 import type { HomeSetup } from './furnish.ts';

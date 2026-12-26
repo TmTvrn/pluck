@@ -1,8 +1,8 @@
 // Scenes: short stretches in which the land shows you something. A scene may look through the camera, hold the land still
 // or play your hands, and for the length of one picture it may change how somebody stands. The game itself never notices:
 // whatever a scene has touched is put back before the next tick. Any button ends it.
-import type { GameEvent, Intent, World } from '../../white/model/index.ts';
-import type { Film } from '../../white/view/index.ts';
+import type { GameEvent, Intent, World } from '../../engine/model/index.ts';
+import type { Film } from '../../engine/view/index.ts';
 
 export type { Film };
 

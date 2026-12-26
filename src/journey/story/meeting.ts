@@ -1,12 +1,12 @@
 // The first time you roll into its bowl: the land holds its breath, the camera goes over to whoever sleeps there, it does
 // something only it would do, and you have your hands back before three seconds are over. Never twice.
-import type { Bud } from '../../bud/sim/index.ts';
-import type { Hum } from '../../box/sim/index.ts';
-import type { Weaver } from '../../loom/sim/index.ts';
-import type { Gulp } from '../../pool/sim/index.ts';
-import type { Lump } from '../../wheel/sim/index.ts';
-import type { GameEvent, World } from '../../white/model/index.ts';
-import type { Creature, Game } from '../../white/sim/index.ts';
+import type { Bud } from '../../lands/garden/sim/index.ts';
+import type { Hum } from '../../lands/box/sim/index.ts';
+import type { Weaver } from '../../lands/loom/sim/index.ts';
+import type { Gulp } from '../../lands/pool/sim/index.ts';
+import type { Lump } from '../../lands/wheel/sim/index.ts';
+import type { GameEvent, World } from '../../engine/model/index.ts';
+import type { Creature, Game } from '../../engine/sim/index.ts';
 import type { Moment, Scene } from './theatre.ts';
 import { both, dress, during, ease, passes } from './theatre.ts';
 
