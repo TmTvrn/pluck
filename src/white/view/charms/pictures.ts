@@ -16,7 +16,7 @@ export function charmPictures(): Record<string, string> {
     renderer.setSize(SIDE, SIDE, false);
     renderer.toneMapping = THREE.NeutralToneMapping;
     const scene = new THREE.Scene();
-    scene.environment = studio(renderer);
+    scene.environment = studio(renderer).texture;
     scene.environmentIntensity = 0.7;
     const sun = new THREE.DirectionalLight('#fff0d8', 2.4);
     sun.position.set(-50, 90, 80);

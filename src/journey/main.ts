@@ -78,6 +78,7 @@ hands.onPress = () => {
 };
 hands.onPad = (button) => {
   sound.unlock();
+  pages.legend();
   if (shell.pressed()) return;
   if (pages.open) pages.pad(button);
   else if (button === 9) shell.pause();
@@ -122,12 +123,12 @@ if (qa === '1') {
     const intent = hands.read();
     if (!shell.isPaused && !shell.isBusy) stage.advance(dt, pages.open ? NO_INTENT : intent);
   };
-  void stage.settle().then(() => {
-    void cover.lift();
+  void shell.open().then(() => {
+    last = performance.now();
     requestAnimationFrame(frame);
   });
 }
-shell.title();
+if (qa === '1') shell.title();
 
 type Player = Partial<Intent> | ((world: World) => Partial<Intent>);
 declare global {

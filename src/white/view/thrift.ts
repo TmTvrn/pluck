@@ -23,6 +23,8 @@ interface Row {
   /** Position and size of each one in the world, worked out once and again only when somebody has moved it. */
   spots: Float32Array;
   version: number;
+  /** Where whatever they are fixed to was then. */
+  world: THREE.Matrix4;
   counted: number;
   colours: number;
   /** For each kind of number that belongs to one instance: where it comes from and where the chosen ones go. */
@@ -85,6 +87,7 @@ export function noticed(sight: Sight, x: number, y: number, z: number, r: number
 }
 
 export class Thrift {
+  private readonly scene: THREE.Scene;
   private readonly rows: Row[] = [];
   private readonly sight: Sight = {
     frustum: new THREE.Frustum(),
@@ -103,6 +106,7 @@ export class Thrift {
   private sun?: THREE.DirectionalLight;
 
   constructor(scene: THREE.Scene) {
+    this.scene = scene;
     const shared = new Map<THREE.BufferGeometry, number>();
     const all: THREE.InstancedMesh[] = [];
     scene.updateMatrixWorld(true);
@@ -130,6 +134,7 @@ export class Thrift {
         reach: userData.reach ?? REACH,
         spots: new Float32Array(mesh.instanceMatrix.count * 4),
         version: -1,
+        world: new THREE.Matrix4(),
         counted: -1,
         colours: -1,
         own: mesh.instanceMatrix,
@@ -153,6 +158,7 @@ export class Thrift {
 
   /** Right before drawing. Always followed by `after`. */
   before(lens: THREE.Camera): void {
+    this.scene.updateMatrixWorld();
     const isMoved = this.look(lens);
     for (const row of this.rows) this.pack(row, isMoved);
   }
@@ -208,7 +214,8 @@ export class Thrift {
     row.ownColour = mesh.instanceColor;
     const extraVersions = extras.reduce((sum, { own }) => sum + own.version, 0);
     const colours = mesh.instanceColor?.version ?? -1;
-    const isNew = own.version !== row.version || mesh.count !== row.counted;
+    const isNew =
+      own.version !== row.version || mesh.count !== row.counted || !mesh.matrixWorld.equals(row.world);
     if (isNew) this.measure(row);
     if (isMoved || isNew || colours !== row.colours || extraVersions !== row.extraVersions) {
       row.version = own.version;
@@ -238,7 +245,8 @@ export class Thrift {
   }
 
   /** Where everybody stands, and how big. */
-  private measure({ mesh, own, spots }: Row): void {
+  private measure({ mesh, own, spots, world }: Row): void {
+    world.copy(mesh.matrixWorld);
     const { center, radius } = mesh.geometry.boundingSphere!;
     const { matrix, spot } = this;
     // Whoever carries it may have moved since the last picture: you, with your blades, always have.

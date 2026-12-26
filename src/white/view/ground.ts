@@ -31,6 +31,10 @@ export class PaintTexture {
     };
   }
 
+  dispose(): void {
+    this.uniforms.tPaint.value.dispose();
+  }
+
   update({ world: { paint }, dt }: Frame): void {
     const share = 1 - Math.exp(-7 * dt);
     for (let i = 0; i < this.shown.length; i++) {

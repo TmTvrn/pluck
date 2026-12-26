@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
 import type { Foe } from '../../white/model/index.ts';
 import type { Frame, Part } from '../../white/view/index.ts';
-import { INK, TIME, awake, porcelain, tintColor } from '../../white/view/index.ts';
+import { INK, Stock, TIME, awake, porcelain, tintColor } from '../../white/view/index.ts';
 import type { Works } from '../sim/index.ts';
 import { SPOUT, isOn } from '../sim/index.ts';
 import { DISC } from './discs.ts';
@@ -23,6 +23,7 @@ export class WheelThieves implements Part {
   private readonly scene: THREE.Scene;
   private readonly works: Works;
   private readonly shown = new Map<number, Shown>();
+  private readonly stock = new Stock();
   private readonly shell = porcelain('#fff4e6');
   private readonly ink = awake(INK);
   private readonly white = awake('#fffaf0');
@@ -30,6 +31,13 @@ export class WheelThieves implements Part {
   constructor(scene: THREE.Scene, works: Works) {
     this.scene = scene;
     this.works = works;
+  }
+
+  *rehearse(): Iterable<THREE.Object3D> {
+    const { group, mark } = this.teapot(new THREE.Color());
+    yield group;
+    if (mark) yield mark;
+    yield this.limpet(new THREE.Color()).group;
   }
 
   update({ world, dt, time, focus }: Frame): void {
@@ -112,9 +120,15 @@ export class WheelThieves implements Part {
   }
 
   private eye(x: number, y: number, z: number, r: number): THREE.Mesh {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), this.white);
+    const ball = new THREE.Mesh(
+      this.stock.shape(`eye${r}`, () => new THREE.SphereGeometry(r, 18, 14)),
+      this.white,
+    );
     ball.position.set(x, y, z);
-    const dark = new THREE.Mesh(new THREE.SphereGeometry(r * 0.56, 14, 12), this.ink);
+    const dark = new THREE.Mesh(
+      this.stock.shape(`dark${r}`, () => new THREE.SphereGeometry(r * 0.56, 14, 12)),
+      this.ink,
+    );
     ball.add(dark);
     return ball;
   }
@@ -123,62 +137,83 @@ export class WheelThieves implements Part {
     const group = new THREE.Group();
     const glaze = awake(tint);
     const body = new THREE.Mesh(
-      new THREE.LatheGeometry(
-        new THREE.SplineCurve(
-          [
-            [0.1, 0],
-            [22, 0],
-            [26, 4],
-            [38, 20],
-            [39, 34],
-            [30, 48],
-            [21, 54],
-            [20, 57],
-          ].map(([x, y]) => new THREE.Vector2(x, y)),
-        ).getPoints(28),
-        40,
+      this.stock.shape(
+        '3',
+        () =>
+          new THREE.LatheGeometry(
+            new THREE.SplineCurve(
+              [
+                [0.1, 0],
+                [22, 0],
+                [26, 4],
+                [38, 20],
+                [39, 34],
+                [30, 48],
+                [21, 54],
+                [20, 57],
+              ].map(([x, y]) => new THREE.Vector2(x, y)),
+            ).getPoints(28),
+            40,
+          ),
       ),
       this.shell,
     );
     // A band of what it has stolen round its belly.
-    const band = new THREE.Mesh(new THREE.TorusGeometry(38.4, 5, 12, 44).rotateX(Math.PI / 2), glaze);
+    const band = new THREE.Mesh(
+      this.stock.shape('4', () => new THREE.TorusGeometry(38.4, 5, 12, 44).rotateX(Math.PI / 2)),
+      glaze,
+    );
     band.position.y = 25;
     const nose = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(
-          [
-            [30, 20, 0],
-            [46, 22, 0],
-            [54, 36, 0],
-            [66, 44, 0],
-          ].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
-        ),
-        18,
-        9,
-        14,
+      this.stock.shape(
+        '5',
+        () =>
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(
+              [
+                [30, 20, 0],
+                [46, 22, 0],
+                [54, 36, 0],
+                [66, 44, 0],
+              ].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+            ),
+            18,
+            9,
+            14,
+          ),
       ),
       this.shell,
     );
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(9.4, 3.4, 10, 22), glaze);
+    const lip = new THREE.Mesh(
+      this.stock.shape('6', () => new THREE.TorusGeometry(9.4, 3.4, 10, 22)),
+      glaze,
+    );
     lip.position.set(66, 44, 0);
     lip.rotation.set(0, Math.PI / 2, 0.55, 'YXZ');
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(17, 5.2, 12, 26, Math.PI * 1.15), glaze);
+    const handle = new THREE.Mesh(
+      this.stock.shape('7', () => new THREE.TorusGeometry(17, 5.2, 12, 26, Math.PI * 1.15)),
+      glaze,
+    );
     handle.position.set(-38, 29, 0);
     handle.rotation.z = Math.PI / 2 - 0.2;
     const lid = new THREE.Group();
     const cap = new THREE.Mesh(
-      new THREE.LatheGeometry(
-        [
-          [24, -3],
-          [25, 0],
-          [18, 7],
-          [6, 11],
-          [5, 13],
-          [9, 18],
-          [7, 23],
-          [0.1, 25],
-        ].map(([x, y]) => new THREE.Vector2(x, y)),
-        32,
+      this.stock.shape(
+        '8',
+        () =>
+          new THREE.LatheGeometry(
+            [
+              [24, -3],
+              [25, 0],
+              [18, 7],
+              [6, 11],
+              [5, 13],
+              [9, 18],
+              [7, 23],
+              [0.1, 25],
+            ].map(([x, y]) => new THREE.Vector2(x, y)),
+            32,
+          ),
       ),
       glaze,
     );
@@ -186,7 +221,11 @@ export class WheelThieves implements Part {
     const eyes = [-1, 1].map((side) => this.eye(28, 46, side * 15, 10.5));
     group.add(body, band, nose, lip, handle, lid, ...eyes);
     group.traverse((part) => (part.castShadow = true));
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 40, 1), sweepStuff());
+    this.stock.fuse('teapot', group, [lid, ...eyes]);
+    const mark = new THREE.Mesh(
+      this.stock.shape('9', () => new THREE.PlaneGeometry(1, 1, 40, 1)),
+      sweepStuff(),
+    );
     mark.frustumCulled = mark.visible = false;
     mark.renderOrder = 2;
     return { group, lid, mark, eyes, fingers: [], life: 99, jolt: 0 };
@@ -194,36 +233,20 @@ export class WheelThieves implements Part {
 
   private limpet(tint: THREE.Color): Shown {
     const group = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.LatheGeometry(
-        new THREE.SplineCurve(
-          [
-            [33, 0],
-            [34, 5],
-            [27, 15],
-            [17, 29],
-            [8, 37],
-            [0.1, 39],
-          ].map(([x, y]) => new THREE.Vector2(x, y)),
-        ).getPoints(22),
-        36,
-      ),
-      this.shell,
-    );
-    const at = body.geometry.getAttribute('position');
-    for (let i = 0; i < at.count; i++) {
-      const [x, z] = [at.getX(i), at.getZ(i)];
-      const rib = 1 + 0.06 * Math.cos(Math.atan2(z, x) * 11);
-      at.setXYZ(i, x * rib, at.getY(i), z * rib);
-    }
-    body.geometry.computeVertexNormals();
+    const body = new THREE.Mesh(this.stock.shape('limpet', limpetShape), this.shell);
     const glaze = awake(tint);
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 14), glaze);
+    const crown = new THREE.Mesh(
+      this.stock.shape('11', () => new THREE.SphereGeometry(9, 20, 14)),
+      glaze,
+    );
     crown.position.y = 38;
     crown.scale.y = 0.6;
     const fingers = Array.from({ length: 6 }, (_, i) => {
       const arm = new THREE.Group();
-      const finger = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), glaze);
+      const finger = new THREE.Mesh(
+        this.stock.shape('12', () => new THREE.SphereGeometry(9, 16, 12)),
+        glaze,
+      );
       const angle = ((i + 0.5) / 6) * TAU;
       finger.scale.set(1.7, 0.62, 0.95);
       finger.position.x = 37;
@@ -236,8 +259,33 @@ export class WheelThieves implements Part {
     const eyes = [-1, 1].map((side) => this.eye(22, 21, side * 11, 8.5));
     group.add(body, crown, ...fingers, ...eyes);
     group.traverse((part) => (part.castShadow = true));
+    this.stock.fuse('limpet', group, [...fingers, ...eyes]);
     return { group, eyes, fingers, life: 99, jolt: 0 };
   }
+}
+
+function limpetShape(): THREE.BufferGeometry {
+  const shape = new THREE.LatheGeometry(
+    new THREE.SplineCurve(
+      [
+        [33, 0],
+        [34, 5],
+        [27, 15],
+        [17, 29],
+        [8, 37],
+        [0.1, 39],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+    ).getPoints(22),
+    36,
+  );
+  const at = shape.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const [x, z] = [at.getX(i), at.getZ(i)];
+    const rib = 1 + 0.06 * Math.cos(Math.atan2(z, x) * 11);
+    at.setXYZ(i, x * rib, at.getY(i), z * rib);
+  }
+  shape.computeVertexNormals();
+  return shape;
 }
 
 /** The piece of ground it will sweep, filling the way it will go. */

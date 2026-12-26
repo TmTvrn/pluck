@@ -26,6 +26,13 @@ import { Warnings } from './warnings.ts';
 /** Making shaders may take this long at most, in milliseconds. Then the rest is made as it is needed. */
 const PATIENCE = 6000;
 const kept = new WeakSet<object>();
+/** One material for each shader we have written ourselves. As long as it lives, the next land finds the shader ready. */
+const written = new Map<string, THREE.Material>();
+function isKeeper(material: THREE.ShaderMaterial): boolean {
+  const code = material.vertexShader + material.fragmentShader;
+  if (!written.has(code)) written.set(code, material);
+  return written.get(code) === material;
+}
 
 /** One for each canvas, for as long as the page lives: it remembers its shaders from land to land. */
 const renderers = new WeakMap<HTMLCanvasElement, THREE.WebGLRenderer>();
@@ -54,6 +61,8 @@ export class View {
   private readonly parts: Part[];
   private readonly lens: FinalLens;
   private readonly thrift: Thrift;
+  /** Everything that ever stood in the scene, also what has left it since. */
+  private readonly ever = new Set<THREE.Object3D>();
   private time = 0;
   /** 0 to 1 while you meet the creature for the first time. */
   greets?: number | undefined;
@@ -67,6 +76,7 @@ export class View {
     this.renderer = rendererFor(canvas);
     this.lens = new FinalLens(this.renderer, quality);
     const { scene } = this;
+    scene.addEventListener('childadded', ({ child }) => this.ever.add(child));
     const paint = new PaintTexture(world);
     this.parts = [
       new Light(scene, this.renderer, scenery.look),
@@ -109,16 +119,23 @@ export class View {
   /** Gives back everything it has put on the graphics card. */
   dispose(): void {
     this.thrift.dispose();
-    this.scene.traverse((it) => {
+    for (const part of this.parts) part.dispose?.();
+    const release = (it: THREE.Object3D): void => {
       if (!(it instanceof THREE.Mesh || it instanceof THREE.Points || it instanceof THREE.Line)) return;
       it.geometry.dispose();
       for (const material of [it.material].flat()) {
-        for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
-        material.dispose();
+        const { uniforms = {} } = material as THREE.ShaderMaterial;
+        for (const value of [
+          ...Object.values(material),
+          ...Object.values(uniforms).map(({ value }) => value),
+        ])
+          if (value instanceof THREE.Texture) value.dispose();
+        if (!(material instanceof THREE.ShaderMaterial && isKeeper(material))) material.dispose();
       }
       if (it instanceof THREE.InstancedMesh) it.dispose();
-    });
-    this.scene.environment?.dispose();
+    };
+    for (const it of this.ever) it.traverse(release);
+    this.ever.clear();
     this.lens.dispose();
   }
 
@@ -132,14 +149,34 @@ export class View {
     lens.aim();
     const made = renderer.compileAsync(scene, rig.lens).catch(() => {});
     renderer.setRenderTarget(null);
-    scene.remove(stage);
     await Promise.race([made, new Promise((done) => setTimeout(done, PATIENCE))]);
+    this.showAll();
+    scene.remove(stage);
     // Keep them for the next land: most are the same everywhere.
     for (const program of renderer.info.programs ?? []) {
       if (kept.has(program)) continue;
       kept.add(program);
       program.usedTimes++;
     }
+  }
+
+  /** Draws once with everything on the stage, also what is hidden, put away or out of view: shapes, pictures and shadows are
+   * on the card from then on. Nobody sees it. */
+  private showAll(): void {
+    const before: (() => void)[] = [];
+    this.scene.traverse((it) => {
+      const { visible, frustumCulled } = it;
+      it.visible = true;
+      it.frustumCulled = false;
+      const count = it instanceof THREE.InstancedMesh ? it.count : 0;
+      if (it instanceof THREE.InstancedMesh) it.count = Math.max(1, count);
+      before.push(() => {
+        Object.assign(it, { visible, frustumCulled });
+        if (it instanceof THREE.InstancedMesh) it.count = count;
+      });
+    });
+    this.lens.draw(this.scene, this.rig.lens);
+    for (const undo of before) undo();
   }
 
   draw(): void {

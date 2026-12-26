@@ -1,0 +1,74 @@
+{
+  "name": "pluck-desktop",
+  "productName": "Pluck",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Pluck in a window of its own, for Windows, Linux, the Steam Deck and Mac",
+  "author": "Pluck",
+  "main": "main.cjs",
+  "scripts": {
+    "game": "node scripts/game.mjs",
+    "start": "npm run game && electron .",
+    "icon": "node scripts/icon.mjs",
+    "check": "npm run game && electron . --check",
+    "win": "npm run game && electron-builder --win --publish never",
+    "linux": "npm run game && electron-builder --linux --publish never",
+    "mac": "npm run game && electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "games.pluck",
+    "productName": "Pluck",
+    "executableName": "pluck",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "."
+    },
+    "files": [
+      "main.cjs",
+      "keeper.cjs",
+      "preload.cjs",
+      "icon.png",
+      "game/**/*"
+    ],
+    "icon": "icon.png",
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.games"
+    }
+  }
+}

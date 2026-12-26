@@ -53,7 +53,7 @@ export class Settings {
           ${slider('volume', 'Sound')}${slider('music', 'Music')}${slider('shake', 'Screen shake')}${slider('rumble', 'Rumble')}
           <label>Picture<button data-do="picture">${PICTURES[this.picture]}</button></label>
           ${tick('isCalm', 'Calm motion')}${tick('isBig', 'Bigger words')}
-          ${document.fullscreenEnabled ? `<label>Full screen<button data-do="full">${document.fullscreenElement ? 'On' : 'Off'}</button></label>` : ''}
+          ${canFill() ? `<label>Full screen<button data-do="full">${isFull() ? 'On' : 'Off'}</button></label>` : ''}
         </div>
         <div class="keys">${keys
           .map(
@@ -81,11 +81,8 @@ export class Settings {
       on: {
         back: () => page.back!(),
         full: (button) => {
-          const change = document.fullscreenElement
-            ? document.exitFullscreen()
-            : document.documentElement.requestFullscreen();
-          void change
-            .then(() => (button.textContent = document.fullscreenElement ? 'On' : 'Off'))
+          void toggleFull()
+            .then((isOn) => (button.textContent = isOn ? 'On' : 'Off'))
             .catch(() => {});
         },
         picture: (button) => {
@@ -154,6 +151,15 @@ export class Settings {
   }
 }
 
+/** The desktop game has a window of its own to fill the screen with. */
+const canFill = (): boolean => !!window.pluckDesktop || document.fullscreenEnabled;
+const isFull = (): boolean => window.pluckDesktop?.isFull() ?? !!document.fullscreenElement;
+async function toggleFull(): Promise<boolean> {
+  if (window.pluckDesktop) return window.pluckDesktop.toggleFull();
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+  return isFull();
+}
 const PICTURES: Record<Picture, string> = { auto: 'Auto', low: 'Low', high: 'High' };
 const LAYOUT_NAMES: Record<string, string> = { thumbs: 'Thumbs', fingers: 'Fingers', own: 'Your own' };
 const PAD_LABELS: Record<PadAct, string> = { shoot: 'Shoot', hold: 'Catch', dash: 'Dash' };

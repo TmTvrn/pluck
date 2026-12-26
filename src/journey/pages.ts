@@ -1,5 +1,6 @@
 // One page of buttons at a time, for keys, pad, mouse and touch alike. The arrows go to the nearest button that way, so a
 // row, a column and a grid all work without saying which they are.
+import { PAD as BUTTONS } from '../white/ui/index.ts';
 
 export interface Page {
   name: string;
@@ -58,9 +59,22 @@ export class Pages {
   show(page: Page, start = '.main'): void {
     this.open = page;
     this.box.className = 'page on ' + page.name;
-    this.box.innerHTML = page.html;
+    this.box.innerHTML = page.html + '<p class="legend" aria-hidden="true"></p>';
+    this.legend();
     document.body.dataset.page = page.name;
     this.to(this.box.querySelector<HTMLElement>(start) ?? this.all()[0]);
+  }
+
+  /** What the gamepad you hold calls the buttons that count here. */
+  legend(): void {
+    const { open } = this;
+    const box = this.box.querySelector('.legend');
+    if (!open || !box) return;
+    const row: [string, string][] = [[BUTTONS.name(0), 'Choose']];
+    if (open.back) row.push([BUTTONS.name(1), 'Back']);
+    if (open.turn) row.push([`${BUTTONS.name(4)} ${BUTTONS.name(5)}`, 'Turn']);
+    const text = row.map(([button, what]) => `<b>${button}</b>${what}`).join('');
+    if (box.innerHTML !== text) box.innerHTML = text;
   }
 
   close(): void {
@@ -95,7 +109,9 @@ export class Pages {
     if (!this.isShut && this.open?.pad?.(button)) return;
     const way = PAD[button];
     if (way) this.go(way);
-    else if (button === 0) this.press();
+    else if (button === 4 || button === 5) {
+      if (!this.isShut) this.open?.turn?.(button === 4 ? -1 : 1);
+    } else if (button === 0) this.press();
     else if (button === 1 || button === 9) this.back();
   }
 

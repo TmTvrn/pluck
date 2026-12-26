@@ -14,6 +14,18 @@ const ARROWS: Record<string, readonly [number, number]> = {
   KeyS: [0, 1],
 };
 
+declare global {
+  interface Window {
+    /** There when the game runs in a window of its own: desktop/preload.cjs. */
+    pluckDesktop?: {
+      readonly isDeck: boolean;
+      isFull(): boolean;
+      toggleFull(): Promise<boolean>;
+      quit(): void;
+    };
+  }
+}
+
 export class Hands {
   onPress: () => void = () => {};
   onKey: (code: string) => void = () => {};
@@ -24,6 +36,8 @@ export class Hands {
   private tappedShoot = false;
   private tappedHold = false;
   private readonly pads = new Pads();
+  /** Held down since before the last page went away: what closed a menu does not shoot as well. */
+  private readonly stale = new Set<number>();
   private readAt = 0;
   private stickId = -1;
   private stickOrigin = { x: 0, y: 0 };
@@ -70,6 +84,8 @@ export class Hands {
   }
 
   release(): void {
+    for (const pad of navigator.getGamepads?.() ?? [])
+      pad?.buttons.forEach(({ pressed }, i) => pressed && this.stale.add(i));
     this.held.clear();
     this.taken();
     this.touchMove = { x: 0, y: 0 };
@@ -156,7 +172,9 @@ export class Hands {
     this.readAt = now;
     if (pad) {
       if (isTouched) this.takeUp(pad);
-      const pressed = (button: number): boolean => pad.buttons[button]?.pressed ?? false;
+      for (const button of this.stale) if (!pad.buttons[button]?.pressed) this.stale.delete(button);
+      const pressed = (button: number): boolean =>
+        (pad.buttons[button]?.pressed ?? false) && !this.stale.has(button);
       if (!x && !y) {
         ({ x, y } = stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0));
         if (!x && !y) {
@@ -183,12 +201,9 @@ export class Hands {
   /** From now on the words speak of this one. */
   private takeUp({ id }: Gamepad): void {
     const { classList } = document.body;
+    PAD.family = familyOf(id, window.pluckDesktop?.isDeck);
     if (classList.contains('pad')) return;
     classList.remove('touch');
     classList.add('pad');
-    PAD.family = familyOf(
-      id,
-      'pluckDesktop' in window && !!(window.pluckDesktop as { isDeck?: boolean }).isDeck,
-    );
   }
 }

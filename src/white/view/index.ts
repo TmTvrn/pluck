@@ -16,5 +16,6 @@ export { Critters } from './critters.ts';
 export { Foes, extras as thiefExtras } from './foes.ts';
 export { Mounds } from './mounds.ts';
 export { Plants, tintColor } from './plants.ts';
+export { Stock } from './stock.ts';
 export { Relics } from './relics.ts';
 export { Water } from './water.ts';

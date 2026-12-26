@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
 import type { Foe } from '../../white/model/index.ts';
 import type { Frame, Part } from '../../white/view/index.ts';
-import { INK, awake, tintColor } from '../../white/view/index.ts';
+import { INK, Stock, awake, tintColor } from '../../white/view/index.ts';
 import { DRUMMER, SPINNER } from '../sim/index.ts';
 
 interface Shown {
@@ -20,6 +20,7 @@ interface Shown {
 export class BoxThieves implements Part {
   private readonly scene: THREE.Scene;
   private readonly shown = new Map<number, Shown>();
+  private readonly stock = new Stock();
   private readonly white = awake('#fffaf0');
   private readonly ink = awake(INK);
   private readonly gold = awake('#ffc24a');
@@ -28,6 +29,11 @@ export class BoxThieves implements Part {
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.gold.metalness = 0.35;
+  }
+
+  *rehearse(): Iterable<THREE.Object3D> {
+    yield this.drummer(new THREE.Color()).group;
+    yield this.spinner(new THREE.Color()).group;
   }
 
   update({ world, time, dt, focus }: Frame): void {
@@ -43,7 +49,6 @@ export class BoxThieves implements Part {
       if (!shown) {
         const tint = tintColor(foe.home.x, foe.home.y);
         shown = foe.kind === 'drummer' ? this.drummer(tint) : this.spinner(tint);
-        shown.group.traverse((part) => (part.castShadow = true));
         this.shown.set(foe.id, shown);
         this.scene.add(shown.group);
       }
@@ -101,28 +106,48 @@ export class BoxThieves implements Part {
   }
 
   private eye(x: number, y: number, z: number, r: number): THREE.Mesh {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), this.white);
+    const ball = new THREE.Mesh(
+      this.stock.shape(`eye${r}`, () => new THREE.SphereGeometry(r, 18, 14)),
+      this.white,
+    );
     ball.position.set(x, y, z);
-    ball.add(new THREE.Mesh(new THREE.SphereGeometry(r * 0.58, 14, 12), this.ink));
+    ball.add(
+      new THREE.Mesh(
+        this.stock.shape(`dark${r}`, () => new THREE.SphereGeometry(r * 0.58, 14, 12)),
+        this.ink,
+      ),
+    );
     return ball;
   }
 
   private drummer(tint: THREE.Color): Shown {
     const group = new THREE.Group();
     const glaze = awake(tint);
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(29, 29, 32, 40), glaze);
+    const drum = new THREE.Mesh(
+      this.stock.shape('3', () => new THREE.CylinderGeometry(29, 29, 32, 40)),
+      glaze,
+    );
     drum.position.y = 20;
-    const skin = new THREE.Mesh(new THREE.CylinderGeometry(27, 27, 4, 40), this.cream);
+    const skin = new THREE.Mesh(
+      this.stock.shape('4', () => new THREE.CylinderGeometry(27, 27, 4, 40)),
+      this.cream,
+    );
     skin.position.y = 37;
     group.add(drum, skin);
     for (const y of [5, 36]) {
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(29.5, 3.6, 10, 44).rotateX(Math.PI / 2), this.gold);
+      const hoop = new THREE.Mesh(
+        this.stock.shape('5', () => new THREE.TorusGeometry(29.5, 3.6, 10, 44).rotateX(Math.PI / 2)),
+        this.gold,
+      );
       hoop.position.y = y;
       group.add(hoop);
     }
     // Zigzag cords round it.
     for (let i = 0; i < 14; i++) {
-      const cord = new THREE.Mesh(new THREE.CapsuleGeometry(1.5, 27, 3, 6), this.cream);
+      const cord = new THREE.Mesh(
+        this.stock.shape('6', () => new THREE.CapsuleGeometry(1.5, 27, 3, 6)),
+        this.cream,
+      );
       const angle = (i / 14) * TAU;
       cord.position.set(Math.cos(angle) * 30, 20.5, Math.sin(angle) * 30);
       cord.rotation.set(0, -angle, 0);
@@ -130,36 +155,60 @@ export class BoxThieves implements Part {
       group.add(cord);
     }
     // A head behind the drum, with a hat.
-    const head = new THREE.Mesh(new THREE.SphereGeometry(20, 28, 20), this.cream);
+    const head = new THREE.Mesh(
+      this.stock.shape('7', () => new THREE.SphereGeometry(20, 28, 20)),
+      this.cream,
+    );
     head.position.set(-12, 58, 0);
-    const hat = new THREE.Mesh(new THREE.CylinderGeometry(15, 13, 18, 28), glaze);
+    const hat = new THREE.Mesh(
+      this.stock.shape('8', () => new THREE.CylinderGeometry(15, 13, 18, 28)),
+      glaze,
+    );
     hat.position.set(-13, 82, 0);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 3, 28), this.gold);
+    const brim = new THREE.Mesh(
+      this.stock.shape('9', () => new THREE.CylinderGeometry(20, 20, 3, 28)),
+      this.gold,
+    );
     brim.position.set(-12, 73, 0);
-    const plume = new THREE.Mesh(new THREE.SphereGeometry(6, 14, 10).scale(1, 1.7, 1), this.gold);
+    const plume = new THREE.Mesh(
+      this.stock.shape('10', () => new THREE.SphereGeometry(6, 14, 10).scale(1, 1.7, 1)),
+      this.gold,
+    );
     plume.position.set(-13, 98, 0);
     const eyes = [-1, 1].map((side) => this.eye(4, 61, side * 8.5, 7));
+    const blush = awake('#ff6f74');
     const cheeks = [-1, 1].map((side) => {
-      const cheek = new THREE.Mesh(new THREE.SphereGeometry(4.2, 12, 10), awake('#ff6f74'));
+      const cheek = new THREE.Mesh(
+        this.stock.shape('11', () => new THREE.SphereGeometry(4.2, 12, 10)),
+        blush,
+      );
       cheek.position.set(4, 51, side * 12);
       return cheek;
     });
     const moving = [-1, 1].map((side) => {
       const arm = new THREE.Group();
       const stick = new THREE.Mesh(
-        new THREE.CapsuleGeometry(2.4, 30, 4, 8).rotateZ(-Math.PI / 2),
+        this.stock.shape('12', () => new THREE.CapsuleGeometry(2.4, 30, 4, 8).rotateZ(-Math.PI / 2)),
         this.cream,
       );
       stick.position.x = 17;
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(6, 14, 10), glaze);
+      const knob = new THREE.Mesh(
+        this.stock.shape('13', () => new THREE.SphereGeometry(6, 14, 10)),
+        glaze,
+      );
       knob.position.x = 35;
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(6.5, 14, 10), this.white);
+      const hand = new THREE.Mesh(
+        this.stock.shape('14', () => new THREE.SphereGeometry(6.5, 14, 10)),
+        this.white,
+      );
       arm.add(stick, knob, hand);
       arm.position.set(-14, 45, side * 25);
       arm.rotation.y = side * 0.45;
       return arm;
     });
     group.add(head, hat, brim, plume, ...eyes, ...cheeks, ...moving);
+    group.traverse((part) => (part.castShadow = true));
+    this.stock.fuse('drummer', group, [...eyes, ...moving]);
     return { kind: 'drummer', group, moving, eyes, life: 99, jolt: 0 };
   }
 
@@ -167,31 +216,41 @@ export class BoxThieves implements Part {
     const group = new THREE.Group();
     const glaze = awake(tint);
     const body = new THREE.Mesh(
-      new THREE.LatheGeometry(
-        new THREE.SplineCurve(
-          [
-            [0.1, 0],
-            [4, 5],
-            [20, 21],
-            [SPINNER.r - 2, 33],
-            [21, 47],
-            [8, 55],
-            [5, 64],
-            [0.1, 66],
-          ].map(([x, y]) => new THREE.Vector2(x, y)),
-        ).getPoints(26),
-        36,
+      this.stock.shape(
+        '15',
+        () =>
+          new THREE.LatheGeometry(
+            new THREE.SplineCurve(
+              [
+                [0.1, 0],
+                [4, 5],
+                [20, 21],
+                [SPINNER.r - 2, 33],
+                [21, 47],
+                [8, 55],
+                [5, 64],
+                [0.1, 66],
+              ].map(([x, y]) => new THREE.Vector2(x, y)),
+            ).getPoints(26),
+            36,
+          ),
       ),
       this.cream,
     );
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(24, 4, 12, 40).rotateX(Math.PI / 2), glaze);
+    const belt = new THREE.Mesh(
+      this.stock.shape('16', () => new THREE.TorusGeometry(24, 4, 12, 40).rotateX(Math.PI / 2)),
+      glaze,
+    );
     belt.position.y = 33;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(6.5, 16, 12), glaze);
+    const cap = new THREE.Mesh(
+      this.stock.shape('17', () => new THREE.SphereGeometry(6.5, 16, 12)),
+      glaze,
+    );
     cap.position.y = 67;
     const sails = new THREE.Group();
     for (let i = 0; i < 5; i++) {
       const sail = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 18, 12).scale(13, 3.2, 8),
+        this.stock.shape('18', () => new THREE.SphereGeometry(1, 18, 12).scale(13, 3.2, 8)),
         i % 2 ? glaze : this.gold,
       );
       const angle = (i / 5) * TAU;
@@ -203,6 +262,8 @@ export class BoxThieves implements Part {
     const eyes = [-1, 1].map((side) => this.eye(18, 46, side * 8.5, 7.5));
     face.add(...eyes);
     group.add(body, belt, cap, sails, face);
+    group.traverse((part) => (part.castShadow = true));
+    this.stock.fuse('spinner', group, [sails, face, ...eyes]);
     return { kind: 'spinner', group, moving: [sails, face], eyes, life: 99, jolt: 0 };
   }
 }

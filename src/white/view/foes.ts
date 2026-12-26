@@ -446,6 +446,14 @@ export class Foes implements Part {
     scene.add(this.spikes, this.eyes, this.whites, this.corks);
   }
 
+  *rehearse(): Iterable<THREE.Object3D> {
+    for (const build of Object.values(FOE_BUILDERS)) {
+      const { group } = build(new THREE.Color());
+      sprout(group);
+      yield group;
+    }
+  }
+
   update({ world, events, time, dt, lens }: Frame): void {
     this.frustum.setFromProjectionMatrix(
       this.matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse),
