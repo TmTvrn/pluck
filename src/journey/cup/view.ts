@@ -1,13 +1,12 @@
 // The Cup's island: benches full of onlookers, the Cup itself on its column behind them, and in front of them the rivals you
 // have beaten, who have come round to watch.
 import * as THREE from 'three';
-import { clamp } from '../../math/index.ts';
+import { clamp, smoothBetween } from '../../math/index.ts';
 import type { World } from '../../engine/model/index.ts';
 import { duelOf } from '../../engine/sim/index.ts';
-import type { Film, Frame, Part, RivalBody, Scenery } from '../../engine/view/index.ts';
-import { Critters, Plants, awake, rivalsIn } from '../../engine/view/index.ts';
-import { Sea } from '../home/view/sea.ts';
-import { ease } from '../story/theatre.ts';
+import type { Film, Frame, Outline, Part, RivalBody, Scenery } from '../../engine/view/index.ts';
+import { Critters, Plants, awake, rivalsIn, turned } from '../../engine/view/index.ts';
+import { Sea } from '../sea.ts';
 import { contestOf } from './contest.ts';
 import { BENCHES, CUP_ISLE, SEATS } from './land.ts';
 
@@ -91,18 +90,12 @@ class Stand implements Part {
     arc(612, 690, 0, HIGH[1], red);
 
     // The Cup, high up where everybody sees it.
-    const turned = (points: number[][], stuff: THREE.Material): THREE.Mesh => {
-      const mesh = new THREE.Mesh(
-        new THREE.LatheGeometry(
-          points.map(([x, y]) => new THREE.Vector2(x, y)),
-          48,
-        ),
-        stuff,
-      );
+    const clay = (outline: Outline, stuff: THREE.Material): THREE.Mesh => {
+      const mesh = new THREE.Mesh(turned(outline, 48), stuff);
       mesh.castShadow = true;
       return mesh;
     };
-    const column = turned(
+    const column = clay(
       [
         [62, -60],
         [62, 14],
@@ -119,7 +112,7 @@ class Stand implements Part {
     );
     column.position.set(0, 0, -752);
     this.cup.add(
-      turned(
+      clay(
         [
           [0, 0],
           [34, 0],
@@ -197,7 +190,7 @@ export function filmCup(world: World, dt: number, time: number, calm: boolean): 
   const isBoth = duel.mood !== 'empty' && duel.mood !== 'over';
   at.x += ((isBoth ? (top.x + duel.x) / 2 : top.x) - at.x) * share;
   at.y += ((isBoth ? (top.y + duel.y) / 2 : top.y) - at.y) * share;
-  const near = phase === 'play' && thrown < 0 ? ease(0, 1.6, phaseTime) : 0;
+  const near = phase === 'play' && thrown < 0 ? smoothBetween(0, 1.6, phaseTime) : 0;
   const sway = calm ? 0 : Math.sin(time * 0.24);
   const mix = (a: number, b: number): number => a + (b - a) * near;
   return {

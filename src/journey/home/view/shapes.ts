@@ -1,7 +1,8 @@
 // Shapes everything at home is made of: turned on a wheel, fat and round, joined into one piece each.
 import * as THREE from 'three';
 import { TINTS } from '../../../engine/model/index.ts';
-import { TINT_COLORS, TINT_VIAS, awake } from '../../../engine/view/index.ts';
+import type { Outline } from '../../../engine/view/index.ts';
+import { TINT_COLORS, TINT_VIAS, awake, turned } from '../../../engine/view/index.ts';
 import { pales } from './pale.ts';
 
 export type Piece = readonly [THREE.BufferGeometry, THREE.ColorRepresentation];
@@ -12,10 +13,10 @@ export function tintOf(tint: number): THREE.Color {
   return new THREE.Color(tint > low ? TINT_VIAS[low]! : TINT_COLORS[TINTS[low]!]);
 }
 
-/** Turned on a wheel: outline points from the foot up, as [out, up]. */
-export const turned = (outline: readonly (readonly [number, number])[], sides = 48): THREE.BufferGeometry =>
-  new THREE.LatheGeometry(
-    outline.map(([out, up]) => new THREE.Vector2(Math.max(0.01, out), up)),
+/** Turned on the wheel, round enough to be seen from close by. The very middle may be 0 or less. */
+export const thrown = (outline: Outline, sides = 48): THREE.BufferGeometry =>
+  turned(
+    outline.map(([out, up]) => [Math.max(0.01, out), up]),
     sides,
   );
 

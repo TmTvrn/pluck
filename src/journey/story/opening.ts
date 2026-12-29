@@ -2,13 +2,13 @@
 // the island white, slice after slice, and pour what they stole into the creatures till these are frightened of
 // themselves; one last bottle wants the last bit of colour too, and gets a surprise. Then the top sets off.
 // The home it happens in was made for it alone, so it may do with that world as it likes.
-import { clamp } from '../../math/index.ts';
+import { clamp, smoothBetween } from '../../math/index.ts';
 import type { Foe, GameEvent, World } from '../../engine/model/index.ts';
 import { HOME_LAND, SEATS, homeOf, sliceOf } from '../home/index.ts';
 import type { HomeScenery } from '../home/view/index.ts';
 import { PALE } from '../home/view/index.ts';
 import type { Mark, Moment, Scene } from './theatre.ts';
-import { along, ease, passes } from './theatre.ts';
+import { along, passes } from './theatre.ts';
 import type { Wave } from './wave.ts';
 
 export const OPENS = 25.2;
@@ -165,13 +165,13 @@ export function opening(
       if (passes(moment, 6.15)) say('land', x, y, { size: 1 });
       gates.forEach((gate, i) => {
         gate.isNext = i === 2 && t > BANG;
-        gate.near = i === 2 ? ease(LEAVES, WINKS, t) : 0;
+        gate.near = i === 2 ? smoothBetween(LEAVES, WINKS, t) : 0;
       });
 
       // The colour, slice after slice: from the shore to the middle, as if somebody drew off a cloth.
-      const goes = (i: number): number => ease(DRINKS + i * EACH, DRINKS + i * EACH + POURS, t);
-      const rest = ease(DRINKS + 1, SILENCE - 0.6, t);
-      const back = ease(BANG, BANG + 0.7, t);
+      const goes = (i: number): number => smoothBetween(DRINKS + i * EACH, DRINKS + i * EACH + POURS, t);
+      const rest = smoothBetween(DRINKS + 1, SILENCE - 0.6, t);
+      const back = smoothBetween(BANG, BANG + 0.7, t);
       const { x0, y0 } = HOME_LAND.bounds;
       if (t > COMES)
         for (let i = 0; i < paint.amount.length; i++) {
@@ -187,7 +187,7 @@ export function opening(
           const near = Math.hypot(px, py - 120);
           amount = Math.max(
             amount,
-            near < 118 + ragged * 0.2 + 300 * back ? ease(DRINKS + 2, SILENCE - 1, t) : 0,
+            near < 118 + ragged * 0.2 + 300 * back ? smoothBetween(DRINKS + 2, SILENCE - 1, t) : 0,
           );
           for (const { x: fx, y: fy, isDrinking, full } of [thieves[0]!])
             if (isDrinking && Math.hypot(px - fx, py - fy) < 40 + 90 * full) amount = 0;
@@ -195,7 +195,7 @@ export function opening(
         }
       paint.share = clamp(1 - rest, 0, 1);
       for (let i = 0; i < 6; i++) PALE.value[i] = goes(i);
-      PALE.value[2] = goes(2) * (1 - ease(BANG + 0.6, LEAVES + 0.6, t));
+      PALE.value[2] = goes(2) * (1 - smoothBetween(BANG + 0.6, LEAVES + 0.6, t));
       PALE.value[6] = rest;
       for (let i = 0; i < 6; i++)
         if (passes(moment, DRINKS + i * EACH + 0.15)) {
@@ -230,7 +230,8 @@ export function opening(
       for (const toy of home.toys) {
         const i = SEATS.findIndex(({ land }) => land === toy.soul.seat.land);
         const from = DRINKS + i * EACH + POURS;
-        toy.full = 0.5 * ease(from, from + 0.35, t) + 0.5 * ease(from + 0.55, from + 0.9, t);
+        toy.full =
+          0.5 * smoothBetween(from, from + 0.35, t) + 0.5 * smoothBetween(from + 0.55, from + 0.9, t);
       }
       return undefined;
     },
@@ -324,11 +325,11 @@ function act(
   const pours = first ? 99 : drinks + POURS + side * 0.55;
   const isFull = t > drinks;
   it.isDrinking = isFull && t < drinks + POURS;
-  it.full = clamp((t - drinks) / POURS, 0, 1) * (1 - ease(pours, pours + 0.35, t));
+  it.full = clamp((t - drinks) / POURS, 0, 1) * (1 - smoothBetween(pours, pours + 0.35, t));
   // Up to the creature with it, and off again.
-  const goes = ease(pours - 0.45, pours, t) * (1 - ease(pours + 0.4, pours + 1, t));
+  const goes = smoothBetween(pours - 0.45, pours, t) * (1 - smoothBetween(pours + 0.4, pours + 1, t));
   const [ox, oy] = [Math.cos(it.id * 2) * 34, 0];
-  const wander = first ? ease(COMES + 0.45, COMES + 0.9, t) : 0;
+  const wander = first ? smoothBetween(COMES + 0.45, COMES + 0.9, t) : 0;
   const [bx, by] = [it.home.x + (first ? 50 * wander : 0), it.home.y - (first ? 60 * wander : 0)];
   const away = Math.hypot(it.home.x - seat.x, it.home.y - seat.y) || 1;
   const [nx, ny] = [
@@ -347,7 +348,7 @@ function act(
 /** On tiptoe, three steps and a stop, until it stands right over you. */
 function creep(it: Foe, t: number): void {
   const age = t - CREEPS;
-  const steps = Math.min(4, Math.floor(age / 0.4) + ease(0, 0.6, (age % 0.4) / 0.4));
+  const steps = Math.min(4, Math.floor(age / 0.4) + smoothBetween(0, 0.6, (age % 0.4) / 0.4));
   const y = 120 - 62 - (4 - steps) * 62;
   [it.vx, it.vy] = [0, (y - it.y) * 14];
   Object.assign(it, { x: 84 - steps * 6, y, angle: Math.PI / 2, since: age });

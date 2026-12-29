@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TAU, seededRandom } from '../../../math/index.ts';
 import { patchShader } from '../../../shaders/index.ts';
 import { BOUNDS, heightAt, outside } from '../../../engine/model/index.ts';
-import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
+import type { Frame, PaintTexture, Part, Placed } from '../../../engine/view/index.ts';
 import {
   PAINT_GLSL,
   TIME,
@@ -12,15 +12,13 @@ import {
   WAKES_NEEDS,
   awake,
   glow,
+  plantAll,
   porcelain,
   tintColor,
+  turnedSoft,
 } from '../../../engine/view/index.ts';
 import type { Hum } from '../sim/index.ts';
 
-interface Placed {
-  matrix: THREE.Matrix4;
-  tint: THREE.Color;
-}
 const STRETCHES = 6;
 
 export class Works implements Part {
@@ -149,17 +147,7 @@ export class Works implements Part {
       });
       left--;
     }
-    for (const list of lists) {
-      if (!list.length) continue;
-      const mesh = new THREE.InstancedMesh(shape, stuff, list.length);
-      list.forEach(({ matrix, tint }, i) => {
-        mesh.setMatrixAt(i, matrix);
-        mesh.setColorAt(i, tint);
-      });
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      scene.add(mesh);
-    }
+    for (const list of lists) plantAll(scene, shape, stuff, list);
   }
 }
 
@@ -187,22 +175,21 @@ function keyShape(): THREE.BufferGeometry {
 
 /** A spool on its end, all rims and waists. */
 function spoolShape(): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(
-    new THREE.SplineCurve(
-      [
-        [30, 0],
-        [32, 9],
-        [18, 16],
-        [15, 30],
-        [22, 42],
-        [15, 54],
-        [18, 66],
-        [30, 72],
-        [29, 80],
-        [12, 85],
-        [0.1, 86],
-      ].map(([x, y]) => new THREE.Vector2(x, y)),
-    ).getPoints(26),
+  return turnedSoft(
+    [
+      [30, 0],
+      [32, 9],
+      [18, 16],
+      [15, 30],
+      [22, 42],
+      [15, 54],
+      [18, 66],
+      [30, 72],
+      [29, 80],
+      [12, 85],
+      [0.1, 86],
+    ],
+    26,
     22,
   );
 }

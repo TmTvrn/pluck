@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, shortestTurn } from '../../../math/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK, MINT, awake, porcelain } from '../../../engine/view/index.ts';
+import { INK, MINT, awake, porcelain, turned } from '../../../engine/view/index.ts';
 import type { Flower } from '../sim/index.ts';
 import { BUD } from '../sim/index.ts';
 
@@ -125,7 +125,7 @@ export class Heart implements Part {
 
 /** What a flower holds in its middle: a low cushion, deep wine in the hollow and honey at the rim. */
 function bed(): THREE.Mesh {
-  const shape = new THREE.LatheGeometry(
+  const shape = turned(
     [
       [BED + 14, -4],
       [BED + 10, 9],
@@ -134,7 +134,7 @@ function bed(): THREE.Mesh {
       [BED - 44, 14],
       [60, 6],
       [0.01, 5],
-    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    ],
     72,
   );
   const [honey, wine] = [new THREE.Color('#ffb21c'), new THREE.Color('#8e1450')];

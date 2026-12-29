@@ -3,12 +3,11 @@
 import * as THREE from 'three';
 import { TAU } from '../../../math/index.ts';
 import { heightAt } from '../../../engine/model/index.ts';
-import { INK, PORCELAIN } from '../../../engine/view/index.ts';
-import { joined } from '../../story/wave.ts';
+import { INK, PORCELAIN, joined } from '../../../engine/view/index.ts';
 import type { Seat } from '../land.ts';
 import { SEATS, SHELF } from '../land.ts';
 import type { Piece } from './shapes.ts';
-import { ball, glazed, put, tintOf, turned } from './shapes.ts';
+import { ball, glazed, put, tintOf, thrown } from './shapes.ts';
 
 export const STAND_HIGH = 24;
 const [CREAM, GOLD] = ['#fff6e6', '#ffb51c'];
@@ -71,7 +70,7 @@ export function stands(
       ...put(
         [
           [
-            turned([
+            thrown([
               [36, -14],
               [37, 2],
               [33, 9],
@@ -107,7 +106,7 @@ function stand(colour: THREE.Color, isAwake: boolean): Piece[] {
   });
   return [
     [
-      turned([
+      thrown([
         [84, -14],
         [84, 3],
         [81, 9],
@@ -117,7 +116,7 @@ function stand(colour: THREE.Color, isAwake: boolean): Piece[] {
       isAwake ? CREAM : PORCELAIN,
     ],
     [
-      turned([
+      thrown([
         [73, 8],
         [74, 17],
         [71, 22],
@@ -135,7 +134,7 @@ function medal(rank: number, isRestless: boolean): Piece[] {
   const slices = MEDALS[Math.min(3, Math.max(0, rank))]!;
   const pieces: Piece[] = [
     [
-      turned([
+      thrown([
         [0, -5],
         [24, -5],
         [28, 0],
@@ -168,7 +167,7 @@ function gate(seat: Seat, isOpen: boolean): Piece[] {
     [new THREE.TorusGeometry(48, 13, 20, 60).translate(0, 50, 0), colour],
     [new THREE.TorusGeometry(48, 5, 12, 60).translate(0, 50, 10), pale],
     [
-      turned([
+      thrown([
         [62, -14],
         [62, 0],
         [56, 6],
@@ -181,7 +180,7 @@ function gate(seat: Seat, isOpen: boolean): Piece[] {
   for (const side of [-1, 1]) pieces.push([ball(13).translate(side * 52, 12, 6), gold]);
   if (!isOpen) {
     // Shut with a lid like a jar's, and a knob to pull at.
-    const lid = turned([
+    const lid = thrown([
       [0, 9],
       [16, 8],
       [38, 3],
@@ -250,7 +249,7 @@ function crown(land: string, isOpen: boolean): Piece[] {
       // A pot, a little crooked.
       return [
         [
-          turned([
+          thrown([
             [10, -16],
             [19, -8],
             [21, 2],

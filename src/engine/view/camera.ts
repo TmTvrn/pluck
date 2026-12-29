@@ -1,6 +1,6 @@
 // Where we look from. It never turns: up is always away from you. It leads you a little, squeezes at the pass, and opens wide for the Still.
 import * as THREE from 'three';
-import { clamp } from '../../math/index.ts';
+import { clamp, smoothBetween } from '../../math/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
 import { outside } from '../model/index.ts';
 import { duelOf } from '../sim/index.ts';
@@ -10,11 +10,6 @@ const TRAVEL = 33;
 const SQUEEZE = 1140;
 const NEAR = 1360;
 const FAR = 1870;
-
-const smooth = (edge0: number, edge1: number, x: number): number => {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 /** Where a scene wants to look from, and at what. Heights are y, as in the picture. */
 export interface Film {
@@ -61,17 +56,17 @@ export class CameraRig {
     const flying = world.thrown >= 0;
     const progress = flying ? clamp(world.thrown / world.flight.lasts, 0, 1) : 0;
     const flight = 4 * progress * (1 - progress);
-    const liftOff = smooth(0.17, calm ? 1.02 : 0.78, world.thrown);
+    const liftOff = smoothBetween(0.17, calm ? 1.02 : 0.78, world.thrown);
     // The great throw shows you the whole land; a spring only the next stretch.
     const climb = flight * flight * (flying ? clamp(world.flight.lasts / 2.6, 0, 1) ** 1.4 : 1);
-    const ending = boss.mood === 'freed' ? smooth(0, 5.5, boss.since) : 0;
-    const fight = isFighting ? smooth(1120, 740, away) : 0;
-    const reveal = boss.mood === 'asleep' ? smooth(910, 790, away) : 0;
-    const freed = boss.mood === 'freed' ? smooth(1150, 760, away) : 0;
+    const ending = boss.mood === 'freed' ? smoothBetween(0, 5.5, boss.since) : 0;
+    const fight = isFighting ? smoothBetween(1120, 740, away) : 0;
+    const reveal = boss.mood === 'asleep' ? smoothBetween(910, 790, away) : 0;
+    const freed = boss.mood === 'freed' ? smoothBetween(1150, 760, away) : 0;
     const hollow = Math.max(fight, reveal, freed);
 
-    const inPass = smooth(1280, 1080, away) * (1 - smooth(860, 740, away));
-    const narrow = smooth(-340, -235, outside(top.x, top.y));
+    const inPass = smoothBetween(1280, 1080, away) * (1 - smoothBetween(860, 740, away));
+    const narrow = smoothBetween(-340, -235, outside(top.x, top.y));
     const squeeze = boss.mood === 'asleep' && top.y > 420 ? inPass * narrow : 0;
 
     // Smooth velocity look-ahead separately so sudden bounces or reversals never jerk the view.
@@ -118,7 +113,7 @@ export class CameraRig {
     // A duel is seen whole: the dish stays where it is, and only the two of you move.
     const duel = duelOf(world);
     const isDuel = !!duel && duel.mood !== 'empty' && duel.mood !== 'over' && !flying;
-    const near = isDuel ? smooth(520, 330, Math.hypot(top.x - duel.dish.x, top.y - duel.dish.y)) : 0;
+    const near = isDuel ? smoothBetween(520, 330, Math.hypot(top.x - duel.dish.x, top.y - duel.dish.y)) : 0;
     this.duel += (near - this.duel) * (1 - Math.exp(-3 * dt));
     if (duel) {
       targetX += (duel.dish.x - targetX) * 0.8 * this.duel;
@@ -127,14 +122,14 @@ export class CameraRig {
 
     // Rising sense of speed in a groove: subtly breathe wider as your whirl builds up.
     const speed = Math.hypot(top.vx, top.vy);
-    const targetBreath = calm || top.groove < 0 ? 0 : smooth(500, 800, speed) * 55;
+    const targetBreath = calm || top.groove < 0 ? 0 : smoothBetween(500, 800, speed) * 55;
     this.speedBreath += (targetBreath - this.speedBreath) * (1 - Math.exp(-3.5 * dt));
 
     // Move in at the shield, then give the whole volley room as soon as its
     // warning starts. Keep the wider composition through the last fan shot.
     const volley =
       boss.mood === 'blasting' || (boss.act !== 'shot' && (boss.mood === 'warning' || boss.shotsLeft > 0));
-    const close = smooth(660, 370, away);
+    const close = smoothBetween(660, 370, away);
     const framing =
       !isFighting || calm || boss.mood === 'drinking' ? 0 : fight * (volley ? 70 : -220 * close);
 
@@ -294,7 +289,7 @@ export class CameraRig {
     // At takeoff keep the jewel in the close-up. Once overhead, let it rise
     // above the centre so there is space to see its shadow far below it.
     this.lens.position.y += airborne * 0.36 + this.tossed;
-    const tall = smooth(1.2, 0.5, this.lens.aspect);
+    const tall = smoothBetween(1.2, 0.5, this.lens.aspect);
     const span = 417 - 48 * tall;
     const lift = 55 + 53 * tall;
     const side = 116 - 88 * tall;

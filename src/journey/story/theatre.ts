@@ -80,16 +80,6 @@ export const both =
     for (const undo of [...all].reverse()) undo();
   };
 
-/** 0 before `from`, 1 after `to`, soft at both ends. */
-export function ease(from: number, to: number, t: number): number {
-  const share = Math.min(1, Math.max(0, (t - from) / (to - from)));
-  return share * share * (3 - 2 * share);
-}
-
-/** Up between the first two, there till the third, down till the last. */
-export const during = (a: number, b: number, c: number, d: number, t: number): number =>
-  ease(a, b, t) * (1 - ease(c, d, t));
-
 /** Whether this moment is the one in which `at` passes. */
 export const passes = ({ t, dt }: Moment, at: number): boolean => t >= at && t - dt < at;
 

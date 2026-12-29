@@ -1,11 +1,12 @@
 // What you win and what you lose, as things: a jackpot throws up a fountain of gold that then rushes into you, a payout is a
 // few coins off your own rim, and a spilled pot is the same coins gone grey, rolling away.
 import * as THREE from 'three';
-import { clamp, TAU } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import { heightAt } from '../model/index.ts';
-import { awake } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { clamp, TAU } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import { heightAt } from '../../model/index.ts';
+import { awake } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
+import { turned } from '../shapes/index.ts';
 
 const COINS = 54;
 const FALL = 1500;
@@ -33,10 +34,7 @@ function coinGeometry(): THREE.BufferGeometry {
     [1, 0.13],
   ] as const;
   const profile = [...half.map(([r, y]) => [r, -y] as const), ...[...half].reverse()];
-  return new THREE.LatheGeometry(
-    profile.map(([r, y]) => new THREE.Vector2(r, y)),
-    20,
-  ).rotateX(Math.PI / 2);
+  return turned(profile, 20).rotateX(Math.PI / 2);
 }
 
 /** Never brown, whichever side the light is on. */

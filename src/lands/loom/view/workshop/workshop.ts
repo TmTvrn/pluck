@@ -1,12 +1,12 @@
 // What stands about in the Loom: spools as tall as houses, balls of wool, buttons, needles stuck in the banks, thimbles, and
 // lamps with a pool of warm light under each. And small pompoms that come up wherever the colour has come back.
 import * as THREE from 'three';
-import { TAU, seededRandom } from '../../../math/index.ts';
-import { patchShader } from '../../../shaders/index.ts';
-import { BOUNDS, HOLLOWS, heightAt, outside, tintAt } from '../../../engine/model/index.ts';
-import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
-import { PAINT_GLSL, glow } from '../../../engine/view/index.ts';
-import { SILKS, fluff, lathe, together, wool } from './wool.ts';
+import { TAU, seededRandom } from '../../../../math/index.ts';
+import { patchShader } from '../../../../shaders/index.ts';
+import { BOUNDS, HOLLOWS, heightAt, outside, tintAt } from '../../../../engine/model/index.ts';
+import type { Frame, PaintTexture, Part } from '../../../../engine/view/index.ts';
+import { PAINT_GLSL, glow, joined, turned } from '../../../../engine/view/index.ts';
+import { SILKS, fluff, wool } from '../wool.ts';
 
 /** A place on a bank, how far out, and whether the way runs behind it, so that nothing tall may stand there. */
 interface Spot {
@@ -133,29 +133,35 @@ export class Workshop implements Part {
 
     const wood = '#ffdfb4';
     many(
-      together([
+      joined([
         [
-          lathe([
-            [0, 0],
-            [52, 0],
-            [56, 6],
-            [52, 14],
-            [30, 20],
-            [0, 21],
-          ]),
+          turned(
+            [
+              [0, 0],
+              [52, 0],
+              [56, 6],
+              [52, 14],
+              [30, 20],
+              [0, 21],
+            ],
+            28,
+          ),
           wood,
         ],
         [
-          lathe([
-            [0, 119],
-            [30, 120],
-            [52, 126],
-            [56, 134],
-            [52, 140],
-            [14, 141],
-            [12, 132],
-            [0, 132],
-          ]),
+          turned(
+            [
+              [0, 119],
+              [30, 120],
+              [52, 126],
+              [56, 134],
+              [52, 140],
+              [14, 141],
+              [12, 132],
+              [0, 132],
+            ],
+            28,
+          ),
           wood,
         ],
       ]),
@@ -167,11 +173,11 @@ export class Workshop implements Part {
     for (let i = 0; i <= 11; i++)
       rows.push([46 - 3 * Math.abs(i - 5.5) * 0.35, 22 + i * 8.6], [41.5, 26.3 + i * 8.6]);
     rows.push([24, 122]);
-    many(together([[lathe(rows), '#ffffff']]), wool(), spools, spoolTints);
+    many(joined([[turned(rows, 28), '#ffffff']]), wool(), spools, spoolTints);
     many(ballOfWool(), wool(), balls, ballTints);
     many(button(), glaze, buttons, buttonTints);
     many(
-      together([
+      joined([
         [new THREE.CylinderGeometry(6.5, 1.2, 250, 12).translate(0, 125, 0), '#e8ecff'],
         [new THREE.TorusGeometry(15, 5.5, 10, 24).scale(0.75, 1.9, 1).translate(0, 272, 0), '#e8ecff'],
       ]),
@@ -188,7 +194,7 @@ export class Workshop implements Part {
     for (let i = 0; i < 6; i++) dents.push([40 - i * 1.6, 19 + i * 9], [37 - i * 1.6, 23 + i * 9]);
     dents.push([28, 74], [18, 82], [0, 85]);
     many(
-      together([[lathe(dents), '#ffd48a']]),
+      joined([[turned(dents, 28), '#ffd48a']]),
       new THREE.MeshPhysicalMaterial({
         vertexColors: true,
         roughness: 0.22,
@@ -236,10 +242,10 @@ export class Workshop implements Part {
       ].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
     );
     many(
-      together([
+      joined([
         [new THREE.TubeGeometry(crook, 34, 5, 8), '#7a4bd0'],
         [
-          lathe(
+          turned(
             [
               [0, 0],
               [20, 0],
@@ -256,7 +262,7 @@ export class Workshop implements Part {
       stems!,
     );
     many(
-      lathe(
+      turned(
         [
           [0, 34],
           [6, 32],
@@ -328,22 +334,25 @@ function ballOfWool(): THREE.BufferGeometry {
       ring.rotateX(band * 1.23).rotateY(band * 2.1);
       parts.push([ring, row % 2 ? '#ffffff' : '#e6dff0']);
     }
-  return together(parts);
+  return joined(parts);
 }
 
 /** Four holes, a rim, and thread through them. */
 function button(): THREE.BufferGeometry {
   const parts: [THREE.BufferGeometry, string][] = [
     [
-      lathe([
-        [0, 9],
-        [36, 9],
-        [40, 15],
-        [50, 15],
-        [54, 9],
-        [50, 0],
-        [0, 0],
-      ]),
+      turned(
+        [
+          [0, 9],
+          [36, 9],
+          [40, 15],
+          [50, 15],
+          [54, 9],
+          [50, 0],
+          [0, 0],
+        ],
+        28,
+      ),
       '#ffffff',
     ],
   ];
@@ -362,7 +371,7 @@ function button(): THREE.BufferGeometry {
         .translate(0, 12, 0),
       '#fff0d8',
     ]);
-  return together(parts);
+  return joined(parts);
 }
 
 function poolOfLight(): THREE.ShaderMaterial {

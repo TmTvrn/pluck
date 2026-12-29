@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TAU } from '../../../math/index.ts';
 import { patchShader } from '../../../shaders/index.ts';
 import type { Frame, PaintTexture, Part } from '../../../engine/view/index.ts';
-import { PAINT_GLSL, TIME, awake, porcelain, tintColor } from '../../../engine/view/index.ts';
+import { PAINT_GLSL, TIME, awake, porcelain, tintColor, turned } from '../../../engine/view/index.ts';
 import type { Wheel, Works } from '../sim/index.ts';
 
 /** How high the top of a wheel lies over the ground, and how far it goes down into it. */
@@ -89,26 +89,21 @@ function discGeometry({ r0, r }: Wheel): THREE.BufferGeometry {
   }
   rows.push([Math.max(0.01, r0 + (r0 ? 6 : 0)), DISC]);
   if (r0) rows.push([r0 + 1, DISC - 3], [r0, -DEEP]);
-  return new THREE.LatheGeometry(
-    rows.map(([x, y]) => new THREE.Vector2(x, y)),
-    Math.max(48, Math.round(r / 4)),
-  );
+  return turned(rows, Math.max(48, Math.round(r / 4)));
 }
 
 /** A round-headed peg, like the ones that hold a cupboard together. */
 function pegGeometry(): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(
+  return turned(
     [
-      [0, 17],
-      [5, 16],
-      [8.6, 12.5],
-      [9.6, 8],
-      [8.4, 3.5],
-      [6.2, 1.5],
       [6.2, 0],
-    ]
-      .reverse()
-      .map(([x, y]) => new THREE.Vector2(x, y)),
+      [6.2, 1.5],
+      [8.4, 3.5],
+      [9.6, 8],
+      [8.6, 12.5],
+      [5, 16],
+      [0, 17],
+    ],
     16,
   );
 }

@@ -1,10 +1,11 @@
 // Somebody new at home: it comes down out of the sky onto its stand, and its slice of the island takes on its colour.
+import { during, smoothBetween } from '../../math/index.ts';
 import type { World } from '../../engine/model/index.ts';
 import { HOME_LAND, SEATS, homeOf, sliceOf } from '../home/index.ts';
 import type { HomeScenery } from '../home/view/index.ts';
 import { PALE } from '../home/view/index.ts';
 import type { Film, Scene } from './theatre.ts';
-import { during, ease, passes } from './theatre.ts';
+import { passes } from './theatre.ts';
 
 /** Seconds from one to the next, until it is down, and for all of it. */
 const NEXT = 0.55;
@@ -32,7 +33,7 @@ export function arriving(
   const at = lands.length > 1 ? { x: middle.x * 0.5, y: middle.y * 0.5 } : middle;
   let from: Film | undefined;
   const show = (t: number): void => {
-    which.forEach((i, k) => (PALE.value[i] = 1 - ease(DOWN, DOWN + 0.6, t - k * NEXT)));
+    which.forEach((i, k) => (PALE.value[i] = 1 - smoothBetween(DOWN, DOWN + 0.6, t - k * NEXT)));
     for (let i = 0; i < paint.amount.length; i++) {
       const x = x0 + ((i % paint.columns) + 0.5) * paint.cell;
       const y = y0 + (Math.floor(i / paint.columns) + 0.5) * paint.cell;

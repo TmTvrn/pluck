@@ -1,14 +1,15 @@
 // The dish, and whoever it belongs to: a stout little top with a face that never turns with it, a hat of its own, and as
 // many blades as it has falls left. Each fall costs it one. Beaten, it comes apart, and lies there quite content.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TAU, clamp } from '../../math/index.ts';
-import type { RivalName } from '../model/index.ts';
-import { PLACE } from '../model/index.ts';
-import type { Duel as Bout } from '../sim/index.ts';
-import { DUEL, duelOf } from '../sim/index.ts';
-import { INK, awake, glow } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { TAU, clamp } from '../../../math/index.ts';
+import type { RivalName } from '../../model/index.ts';
+import { PLACE } from '../../model/index.ts';
+import type { Duel as Bout } from '../../sim/index.ts';
+import { DUEL, duelOf } from '../../sim/index.ts';
+import { INK, awake, glow } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
+import { turnedSoft, together } from '../shapes/index.ts';
+import type { Outline } from '../shapes/index.ts';
 
 const COATS: Record<RivalName, readonly [body: string, trim: string, hat: string]> = {
   pip: ['#ff8a1f', '#fff0d6', '#e8344a'],
@@ -65,13 +66,9 @@ export class RivalBody {
     gold.metalness = 0.35;
 
     // Pear below, waist, and a wide head on top.
-    const lathe = (points: number[][]): THREE.LatheGeometry =>
-      new THREE.LatheGeometry(
-        new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(26),
-        44,
-      );
+    const soft = (outline: Outline): THREE.BufferGeometry => turnedSoft(outline, 26, 44);
     const belly = new THREE.Mesh(
-      lathe([
+      soft([
         [0.1, 0],
         [5, 6],
         [12, 13],
@@ -546,7 +543,7 @@ function fuse(group: THREE.Group, keeps: readonly THREE.Object3D[]): THREE.Mesh 
       : coloured(part.geometry, part.material);
     return shape.applyMatrix4(part.matrix);
   });
-  const whole = new THREE.Mesh(mergeGeometries(shapes), manyColoured());
+  const whole = new THREE.Mesh(together(shapes), manyColoured());
   group.remove(...parts);
   group.add(whole);
   return whole;

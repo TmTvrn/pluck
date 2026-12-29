@@ -4,9 +4,13 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../../math/index.ts';
 import type { Foe } from '../model/index.ts';
 import { DOLL, dollOf } from '../sim/index.ts';
+import { joltOf } from './foes/index.ts';
 import { INK, awake } from './materials.ts';
 import type { Frame, Part } from './part.ts';
-import { tintColor } from './plants.ts';
+import { IN_SIGHT } from './part.ts';
+import { turnedSoft } from './shapes/index.ts';
+import type { Outline } from './shapes/index.ts';
+import { tintColor } from './tints.ts';
 
 interface Shown {
   group: THREE.Group;
@@ -57,7 +61,7 @@ export class Dolls implements Part {
       if (foe.kind !== 'doll') continue;
       live.add(foe.id);
       let shown = this.shown.get(foe.id);
-      if (Math.hypot(foe.x - focus.x, foe.y - focus.y) > 1700) {
+      if (Math.hypot(foe.x - focus.x, foe.y - focus.y) > IN_SIGHT) {
         if (shown) shown.group.visible = false;
         continue;
       }
@@ -96,9 +100,7 @@ export class Dolls implements Part {
   private pose(shown: Shown, foe: Foe, time: number, dt: number): void {
     const { group, eyes, inside } = shown;
     const it = dollOf(foe);
-    if (foe.life < shown.life) shown.jolt = 1;
-    shown.life = foe.life;
-    shown.jolt *= Math.exp(-7 * dt);
+    const jolt = joltOf(shown, foe, dt);
     const size = DOLL.r[inside]! / 40;
     const isDizzy = foe.mood === 'dizzy';
     let [high, press, lean] = [0, 0, 0];
@@ -127,7 +129,7 @@ export class Dolls implements Part {
     shown.landed += dt;
     if (foe.mood !== 'charging' && shown.landed < 0.5)
       press += 0.42 * Math.exp(-7 * shown.landed) * Math.cos(20 * shown.landed);
-    press += 0.16 * shown.jolt * Math.cos(shown.jolt * 9);
+    press += 0.16 * jolt;
     const wide = 1 / Math.sqrt(1 - press);
     group.visible = true;
     group.position.set(foe.x, 5 + high, foe.y);
@@ -247,24 +249,20 @@ export class Dolls implements Part {
 
 /** Shared by all of them. Modelled for a body 40 wide. */
 function partsOf() {
-  const lathe = (points: number[][]): THREE.LatheGeometry =>
-    new THREE.LatheGeometry(
-      new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(22),
-      40,
-    );
+  const soft = (outline: Outline): THREE.BufferGeometry => turnedSoft(outline, 22, 40);
   const cream = awake('#fff0d6');
   const rosy = awake('#ff6f74');
   const gold = awake('#ffc24a');
   gold.metalness = 0.35;
   return {
-    below: lathe([
+    below: soft([
       [0.1, 0],
       [24, 1],
       [35, 10],
       [40, 26],
       [38, 43],
     ]),
-    above: lathe([
+    above: soft([
       [38, 43],
       [31, 52],
       [30, 62],

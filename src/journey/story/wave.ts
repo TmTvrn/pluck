@@ -6,7 +6,7 @@ import type { Foe } from '../../engine/model/index.ts';
 import { BOUNDS, TINTS, heightAt } from '../../engine/model/index.ts';
 import { FLOOD, reachOf } from '../../engine/sim/index.ts';
 import type { Frame, Part } from '../../engine/view/index.ts';
-import { INK, TINT_COLORS, awake } from '../../engine/view/index.ts';
+import { INK, TINT_COLORS, awake, cork, joined, turned } from '../../engine/view/index.ts';
 
 const ROUND = 260;
 const BEADS = 150;
@@ -91,8 +91,7 @@ export class Wave implements Part {
       this.beads.setColorAt(i, colour.set(i % 7 ? TINT_COLORS[TINTS[i % 5]!] : '#fff8ec'));
     this.bottles = new THREE.InstancedMesh(bottle(), awake('#ffffff'), BLOWN);
     this.bottles.material = Object.assign(awake('#ffffff'), { vertexColors: true });
-    const dry = Object.assign(awake('#eba55c'), { normalMap: null, roughness: 0.9, clearcoat: 0 });
-    this.corks = new THREE.InstancedMesh(new THREE.CylinderGeometry(9.5, 7, 17, 16), dry, BLOWN);
+    this.corks = new THREE.InstancedMesh(new THREE.CylinderGeometry(9.5, 7, 17, 16), cork(), BLOWN);
     for (const mesh of [this.water, this.beads, this.bottles, this.corks]) {
       mesh.frustumCulled = false;
       mesh.castShadow = mesh !== this.water;
@@ -195,7 +194,7 @@ const CREAM = new THREE.Color('#fff8ec');
 
 /** A little bottle with two round astonished eyes. */
 export function bottle(): THREE.BufferGeometry {
-  const body = new THREE.LatheGeometry(
+  const body = turned(
     [
       [0.1, -24],
       [16, -22],
@@ -205,7 +204,7 @@ export function bottle(): THREE.BufferGeometry {
       [12, 21],
       [10, 27],
       [0.1, 27],
-    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    ],
     28,
   );
   const eye = (side: number, r: number, out: number): THREE.BufferGeometry =>
@@ -219,32 +218,6 @@ export function bottle(): THREE.BufferGeometry {
   ]);
 }
 
-/** Several shapes as one, each in its own colour: one thing to draw. */
-export function joined(
-  parts: readonly (readonly [THREE.BufferGeometry, THREE.ColorRepresentation])[],
-): THREE.BufferGeometry {
-  const [at, normals, uvs, colours, index]: number[][] = [[], [], [], [], []];
-  const colour = new THREE.Color();
-  for (const [shape, paint] of parts) {
-    const first = at!.length / 3;
-    const count = shape.getAttribute('position').count;
-    at!.push(...shape.getAttribute('position').array);
-    normals!.push(...shape.getAttribute('normal').array);
-    uvs!.push(...(shape.getAttribute('uv')?.array ?? new Float32Array(count * 2)));
-    colour.set(paint);
-    for (let i = 0; i < count; i++) colours!.push(colour.r, colour.g, colour.b);
-    if (shape.index) for (const i of shape.index.array) index!.push(first + i);
-    else for (let i = 0; i < count; i++) index!.push(first + i);
-    shape.dispose();
-  }
-  const all = new THREE.BufferGeometry();
-  all.setAttribute('position', new THREE.Float32BufferAttribute(at!, 3));
-  all.setAttribute('normal', new THREE.Float32BufferAttribute(normals!, 3));
-  all.setAttribute('uv', new THREE.Float32BufferAttribute(uvs!, 2));
-  all.setAttribute('color', new THREE.Float32BufferAttribute(colours!, 3));
-  all.setIndex(index!);
-  return all;
-}
 export const round = (n: number, of: number, r: number): [number, number] => [
   Math.cos((n / of) * TAU) * r,
   Math.sin((n / of) * TAU) * r,

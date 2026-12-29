@@ -3,13 +3,11 @@ import * as THREE from 'three';
 import type { GameEvent, World } from '../model/index.ts';
 import { CameraRig } from './camera.ts';
 import { Carried, Gifts } from './charms/index.ts';
-import { DuelView } from './duel.ts';
+import { DuelView } from './duel/duel.ts';
 import { Drift } from './drift.ts';
 import { Drops } from './drops.ts';
-import { Coins } from './coins.ts';
-import { Effects } from './effects.ts';
+import { Coins, Effects, Fountain, Streams } from './effects/index.ts';
 import { Feeds } from './feeds.ts';
-import { Fountain } from './fountain.ts';
 import { Ground, PaintTexture } from './ground.ts';
 import { Hero } from './hero.ts';
 import type { AdaptiveQuality } from './lens/index.ts';
@@ -17,11 +15,9 @@ import { FinalLens } from './lens/index.ts';
 import { Light } from './light.ts';
 import { TIME } from './materials.ts';
 import type { Scenery } from './scenery.ts';
-import { WHITE_SCENERY } from './scenery.ts';
 import type { Frame, Part } from './part.ts';
 import { Springs } from './springs.ts';
 import { Shots } from './shots.ts';
-import { Streams } from './streams.ts';
 import { Thrift } from './thrift.ts';
 import { Warnings } from './warnings.ts';
 
@@ -69,12 +65,7 @@ export class View {
   /** 0 to 1 while you meet the creature for the first time. */
   greets?: number | undefined;
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    world: World,
-    scenery: Scenery = WHITE_SCENERY,
-    quality?: AdaptiveQuality,
-  ) {
+  constructor(canvas: HTMLCanvasElement, world: World, scenery: Scenery, quality?: AdaptiveQuality) {
     this.renderer = rendererFor(canvas);
     this.lens = new FinalLens(this.renderer, quality);
     const { scene } = this;

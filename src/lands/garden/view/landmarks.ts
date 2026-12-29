@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { TAU, clamp, seededRandom } from '../../../math/index.ts';
 import { heightAt } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { awake } from '../../../engine/view/index.ts';
+import { awake, dyed, together } from '../../../engine/view/index.ts';
 import { BELLS, LAWN, ROUND } from '../sim/index.ts';
-import { ball, dyed, skin, stem, together } from './forms.ts';
+import { ball, skin, stem } from './forms.ts';
 
 const PALE = '#a9d8c4';
 const SEEDS = 90;

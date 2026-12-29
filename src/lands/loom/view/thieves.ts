@@ -4,13 +4,13 @@ import { TAU, clamp } from '../../../math/index.ts';
 import type { Foe } from '../../../engine/model/index.ts';
 import { heightAt } from '../../../engine/model/index.ts';
 import type { Frame, Part } from '../../../engine/view/index.ts';
-import { INK } from '../../../engine/view/index.ts';
+import { INK, Many, joined, turned } from '../../../engine/view/index.ts';
 import { FOES } from '../../../engine/sim/index.ts';
 import { BOBBIN, POMPON, TAILOR, pointOn, riderOf } from '../sim/index.ts';
 import { HIGH } from './silk.ts';
 import type { Silk } from './silk.ts';
 import type { Ropes } from './wool.ts';
-import { CREAM, Many, SILKS, fluff, lathe, together, wool } from './wool.ts';
+import { CREAM, SILKS, fluff, wool } from './wool.ts';
 
 const tintOf = (id: number): number => ((Math.abs(id) * 7) % 5) as number;
 const up = (since: number): number => {
@@ -34,13 +34,16 @@ export class Thieves implements Part {
       clearcoatRoughness: 0.1,
     });
     const flange = (y: number): THREE.BufferGeometry =>
-      lathe([
-        [0, y - 5],
-        [25, y - 5],
-        [29, y],
-        [25, y + 5],
-        [0, y + 5],
-      ]);
+      turned(
+        [
+          [0, y - 5],
+          [25, y - 5],
+          [29, y],
+          [25, y + 5],
+          [0, y + 5],
+        ],
+        28,
+      );
     const rows: [number, number][] = [[8, -17]];
     for (let i = 0; i < 5; i++)
       rows.push([20 - Math.abs(i - 2) * 1.2, -13.5 + i * 6.7], [17, -10.2 + i * 6.7]);
@@ -64,7 +67,7 @@ export class Thieves implements Part {
     this.parts = {
       flanges: new Many(
         scene,
-        together([
+        joined([
           [flange(-21), '#ffe2b8'],
           [flange(21), '#ffe2b8'],
           [new THREE.CylinderGeometry(7, 7, 62, 14), '#ff8a4a'],
@@ -72,13 +75,13 @@ export class Thieves implements Part {
         glaze,
         24,
       ),
-      yarn: new Many(scene, together([[lathe(rows, 22), '#ffffff']]), wool(), 24),
+      yarn: new Many(scene, joined([[turned(rows, 22), '#ffffff']]), wool(), 24),
       pompon: new Many(scene, fluff(24, 260, 17, '#8f8a9c', '#ffffff'), wool(), 16),
-      cushion: new Many(scene, together([[cushion, '#ff4a55']]), wool(), 10),
+      cushion: new Many(scene, joined([[cushion, '#ff4a55']]), wool(), 10),
       tools: new Many(
         scene,
-        together([
-          [lathe(dents, 20).rotateZ(0.22).translate(-5, 21, 0), '#ffd070'],
+        joined([
+          [turned(dents, 20).rotateZ(0.22).translate(-5, 21, 0), '#ffd070'],
           [new THREE.CylinderGeometry(0.5, 4, 74, 10).rotateZ(-Math.PI / 2).translate(60, 1, 0), '#eef1ff'],
           [new THREE.SphereGeometry(6.5, 12, 10).translate(-13, 14, 19), '#5fe08a'],
           [new THREE.SphereGeometry(6.5, 12, 10).translate(-20, 12, -16), '#4fc3ff'],

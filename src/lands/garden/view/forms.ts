@@ -1,6 +1,5 @@
 // How the garden's shapes are made: smooth skins from a formula, put together into one mesh with its colours painted on.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Point = readonly [number, number, number];
 
@@ -65,27 +64,6 @@ export function stem(
     return [x + side.x * c + up.x * s, y + side.y * c + up.y * s, z + side.z * c + up.z * s];
   });
 }
-
-export type Paint = string | ((x: number, y: number, z: number, u: number, v: number) => string);
-
-/** Paints every corner of a shape. */
-export function dyed(shape: THREE.BufferGeometry, paint: Paint): THREE.BufferGeometry {
-  const at = shape.getAttribute('position');
-  const uv = shape.getAttribute('uv');
-  const colours = new Float32Array(at.count * 3);
-  const colour = new THREE.Color();
-  for (let i = 0; i < at.count; i++) {
-    const place = [at.getX(i), at.getY(i), at.getZ(i), uv.getX(i), uv.getY(i)] as const;
-    colour.set(typeof paint === 'string' ? paint : paint(...place)).toArray(colours, i * 3);
-  }
-  return shape.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-}
-
-export const together = (shapes: readonly THREE.BufferGeometry[]): THREE.BufferGeometry => {
-  const whole = mergeGeometries([...shapes]);
-  if (!whole) throw new Error('These shapes do not fit together');
-  return whole;
-};
 
 /** A ball that may be squeezed, set down somewhere. */
 export const ball = (

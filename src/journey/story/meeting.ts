@@ -1,5 +1,6 @@
 // The first time you roll into its bowl: the land holds its breath, the camera goes over to whoever sleeps there, it does
 // something only it would do, and you have your hands back before three seconds are over. Never twice.
+import { during, smoothBetween } from '../../math/index.ts';
 import type { Bud } from '../../lands/garden/sim/index.ts';
 import type { Hum } from '../../lands/box/sim/index.ts';
 import type { Weaver } from '../../lands/loom/sim/index.ts';
@@ -8,7 +9,7 @@ import type { Lump } from '../../lands/wheel/sim/index.ts';
 import type { GameEvent, World } from '../../engine/model/index.ts';
 import type { Creature, Game } from '../../engine/sim/index.ts';
 import type { Moment, Scene } from './theatre.ts';
-import { both, dress, during, ease, passes } from './theatre.ts';
+import { both, dress, passes } from './theatre.ts';
 
 /** From how far you see it, and how long all of it takes. */
 const NEAR = 985;
@@ -158,7 +159,7 @@ export function meeting({ creature, country }: Game, ends: () => void): Scene {
     holds: true,
     deaf: 0.45,
     film: ({ t, calm }) => ({
-      eye: [70, greeting.high + (calm ? 0 : 26 * (1 - ease(0.3, 2.4, t))), greeting.far],
+      eye: [70, greeting.high + (calm ? 0 : 26 * (1 - smoothBetween(0.3, 2.4, t))), greeting.far],
       at: [0, greeting.at, 0],
       // With calm motion it only leans in.
       share: during(0, calm ? 1.1 : 0.8, MEETS - 0.6, MEETS, t) * (calm ? 0.55 : 1),

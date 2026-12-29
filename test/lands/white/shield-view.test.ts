@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../../src/engine/sim/index.ts';
-import { Shield } from '../../../src/engine/view/shield.ts';
-import { Still } from '../../../src/engine/view/still.ts';
+import { Shield } from '../../../src/lands/white/view/shield.ts';
+import { Still } from '../../../src/lands/white/view/still/still.ts';
 import { WHITE } from '../../../src/lands/white/sim/index.ts';
 
 test('Shield uses instanced meshes for all rings and mote buds', () => {

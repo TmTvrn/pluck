@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
-import { Foes } from '../../src/engine/view/foes.ts';
+import { Foes } from '../../src/engine/view/foes/foes.ts';
 import { Hero } from '../../src/engine/view/hero.ts';
 import type { Frame } from '../../src/engine/view/part.ts';
+import { crests } from '../../src/lands/white/view/crests.ts';
 import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 function setup() {
@@ -91,7 +92,7 @@ test('blade trails follow travel speed and remaining blades, with no streaks in 
 test('the long land draws only nearby thieves and restores every eye, spike and cork on return', () => {
   const { frame } = setup();
   const scene = new THREE.Scene();
-  const foes = new Foes(scene);
+  const foes = new Foes(scene, crests);
   const { lens, world } = frame;
   lens.position.set(0, 500, 400);
   lens.lookAt(0, 0, 0);
@@ -109,7 +110,7 @@ test('the long land draws only nearby thieves and restores every eye, spike and 
   assert.equal(scene.children.length, 4);
   for (const foe of world.foes) foe.y = 0;
   foes.update(frame);
-  assert.deepEqual(counts(), [56, 56, 56, 28]);
+  assert.deepEqual(counts(), [56, 56, 28, 56]);
   const groups = scene.children.filter((o) => o instanceof THREE.Group);
   assert.equal(groups.length, 28);
   lens.position.z += 8000;
@@ -121,7 +122,7 @@ test('the long land draws only nearby thieves and restores every eye, spike and 
   lens.updateMatrixWorld();
   foes.update(frame);
   assert.ok(groups.every((group) => group.visible));
-  assert.deepEqual(counts(), [56, 56, 56, 28]);
+  assert.deepEqual(counts(), [56, 56, 28, 56]);
   world.foes = [];
   foes.update(frame);
   assert.equal(scene.children.length, 4);
@@ -155,7 +156,7 @@ test('launch rolls around the belt, shrinks the ground shadow and springs back f
 test('the puller opens, the guard raises a cell and the Fern Lake pair share mirrored curls', () => {
   const { frame } = setup();
   const scene = new THREE.Scene();
-  const view = new Foes(scene);
+  const view = new Foes(scene, crests);
   frame.lens.position.set(0, 500, 400);
   frame.lens.lookAt(0, 0, 0);
   frame.lens.updateMatrixWorld();

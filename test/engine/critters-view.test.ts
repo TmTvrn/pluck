@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { enter, Game } from '../../src/engine/sim/index.ts';
 import { Critters } from '../../src/engine/view/critters.ts';
-import { Far } from '../../src/engine/view/far/index.ts';
+import { Far } from '../../src/lands/white/view/far.ts';
 import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 enter(WHITE);

@@ -1,25 +1,17 @@
 // Colour on the move: glossy liquid drops lifting off the land and bursting back out — always parting clear of the player.
 import * as THREE from 'three';
-import { TAU } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import type { GameEvent, World } from '../model/index.ts';
-import { LAKE, TINTS, tintAt } from '../model/index.ts';
-import { BOSS, FOES, MOVE, paintAt } from '../sim/index.ts';
-import { MINT, TINT_COLORS, awake } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { TAU } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import type { GameEvent, World } from '../../model/index.ts';
+import { LAKE, TINTS } from '../../model/index.ts';
+import { BOSS, FOES, MOVE, paintAt } from '../../sim/index.ts';
+import { MINT, TINT_COLORS, awake } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
+import { pureTint } from '../tints.ts';
 
 const DROPS = 520;
 /** Radius around the spinning top that flying colour streams part around so the player is never hidden. */
 const PLAYER_CLEAR = 96;
-
-/** Pick a pure, clean glaze pigment at (x, y) — never a muddy olive-brown RGB blend. */
-function pureGlazeAt(x: number, y: number): THREE.Color {
-  const raw = tintAt(x, y);
-  const low = Math.floor(raw);
-  const high = Math.min(TINTS.length - 1, low + 1);
-  const pick = Math.random() < raw - low ? high : low;
-  return new THREE.Color(TINT_COLORS[TINTS[pick]!]);
-}
 
 /** Wet liquid teardrop oriented along +X: plump round front nose, sleek concave taper to a fine tail behind. */
 function teardropGeometry(): THREE.BufferGeometry {
@@ -176,7 +168,7 @@ export class Streams implements Part {
       const x = thief.x + Math.cos(angle) * away;
       const y = thief.y + Math.sin(angle) * away;
       if (paintAt(world.paint, x, y) < 0.15) continue;
-      const drop = this.take(pureGlazeAt(x, y));
+      const drop = this.take(pureTint(x, y));
       drop.from.set(x, 4, y);
       drop.to.set(thief.x, height, thief.y);
       drop.lasts = 0.45 + away / 900 + Math.random() * 0.3;
@@ -195,7 +187,7 @@ export class Streams implements Part {
     if (type === 'drop') {
       const step = Math.min(8, Math.max(0, n - 1));
       const count = Math.max(2, Math.round((4 + step * 0.9) * share));
-      const base = tint === undefined ? pureGlazeAt(x, y) : new THREE.Color(TINT_COLORS[TINTS[tint]!]);
+      const base = tint === undefined ? pureTint(x, y) : new THREE.Color(TINT_COLORS[TINTS[tint]!]);
       for (let i = 0; i < count; i++) {
         const angle = (i / count) * TAU + (Math.random() - 0.5) * 0.45;
         const away = 22 + step * 7 + Math.random() * 22;
@@ -215,7 +207,7 @@ export class Streams implements Part {
     if (type === 'drops-all') {
       // Happy sunlit mint, warm gold & pure glaze reward shower (clearly joyful, never danger).
       const count = Math.max(10, Math.round((22 + Math.min(10, n)) * share));
-      const own = tint === undefined ? pureGlazeAt(x, y) : new THREE.Color(TINT_COLORS[TINTS[tint]!]);
+      const own = tint === undefined ? pureTint(x, y) : new THREE.Color(TINT_COLORS[TINTS[tint]!]);
       const rewardPalette = [new THREE.Color(MINT), new THREE.Color('#ffe466'), own];
       for (let i = 0; i < count; i++) {
         const angle = (i / count) * TAU + (Math.random() - 0.5) * 0.22;
@@ -244,7 +236,7 @@ export class Streams implements Part {
         size * (isHollow ? 0.45 + 0.72 * Math.sqrt(Math.random()) : 0.25 + 0.75 * Math.sqrt(Math.random()));
       const [toX, toY] = [x + Math.cos(angle) * away, y + Math.sin(angle) * away];
       const isOwn = tint !== undefined && i % 3 > 0;
-      const drop = this.take(isOwn ? new THREE.Color(TINT_COLORS[TINTS[tint]!]) : pureGlazeAt(toX, toY));
+      const drop = this.take(isOwn ? new THREE.Color(TINT_COLORS[TINTS[tint]!]) : pureTint(toX, toY));
       drop.from.set(x, isHollow ? 36 : 30, y);
       drop.to.set(toX, 2, toY);
       drop.lasts = isHollow ? 0.55 + Math.random() * 0.55 : 0.35 + Math.random() * 0.45;

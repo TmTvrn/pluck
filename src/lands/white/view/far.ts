@@ -2,12 +2,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp } from '../../../math/index.ts';
-import { BOUNDS, TINTS, heightAt } from '../../model/index.ts';
-import { awake, PORCELAIN, TINT_COLORS, porcelain } from '../materials.ts';
-import type { Frame, Part } from '../part.ts';
-import { Lake } from './lake.ts';
+import { BOUNDS, TINTS, heightAt } from '../../../engine/model/index.ts';
+import type { Frame, Part } from '../../../engine/view/index.ts';
+import { Lake, PORCELAIN, TINT_COLORS, awake, porcelain } from '../../../engine/view/index.ts';
 
-export { Lake };
 export class Far implements Part {
   private readonly arches: THREE.InstancedMesh;
   private readonly archTints: THREE.Color[];
@@ -114,7 +112,7 @@ export class Far implements Part {
     this.wax.color.copy(this.blank).lerp(this.honey, colour(this.comb));
     if (!calm && top.groove >= 0 && Math.abs(top.y - 7410) < 550)
       this.flower.rotation.y += dt * (0.5 + top.spin);
-    const broken = !world.foes.some((f) => f.id === -116);
+    const broken = !world.foes.some(({ role }) => role === 'guard');
     this.open += ((broken ? 1 : 0) - this.open) * (calm ? 1 : 1 - Math.exp(-5 * dt));
     this.comb.children.forEach((tile, i) => {
       if (!i) return;

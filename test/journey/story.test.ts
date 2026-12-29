@@ -1,4 +1,5 @@
 // The scenes: once only, any button ends them, and nothing can happen to you in one.
+import { during } from '../../src/math/index.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Game, TICK } from '../../src/engine/sim/index.ts';
@@ -21,7 +22,7 @@ import {
   meeting,
   opening,
 } from '../../src/journey/story/index.ts';
-import { along, dress, during } from '../../src/journey/story/theatre.ts';
+import { along, dress } from '../../src/journey/story/theatre.ts';
 import type { Wave } from '../../src/journey/story/wave.ts';
 import { WHITE } from '../../src/lands/white/sim/index.ts';
 

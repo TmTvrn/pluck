@@ -1,12 +1,12 @@
 // All the colour a hollow had stored up: when it is yours it shoots out of the middle in two gulps, a rainbow of fat wet
 // blobs that rain down over the whole bowl. And when a spring throws you, five stripes of paint follow you over the hills.
 import * as THREE from 'three';
-import { TAU, clamp } from '../../math/index.ts';
-import type { Vec } from '../../math/index.ts';
-import { patchShader } from '../../shaders/index.ts';
-import { TINTS, heightAt } from '../model/index.ts';
-import { TINT_COLORS, awake } from './materials.ts';
-import type { Frame, Part } from './part.ts';
+import { TAU, clamp } from '../../../math/index.ts';
+import type { Vec } from '../../../math/index.ts';
+import { patchShader } from '../../../shaders/index.ts';
+import { TINTS, heightAt } from '../../model/index.ts';
+import { TINT_COLORS, awake } from '../materials.ts';
+import type { Frame, Part } from '../part.ts';
 
 const BLOBS = 130;
 const FALL = 1250;

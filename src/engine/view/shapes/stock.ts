@@ -35,7 +35,7 @@ export class Stock {
         const loose = pieces.filter(({ children }) => !children.length);
         if (loose.length < 2) return;
         const shape = this.shape(`${name} ${r} ${s}`, () =>
-          together(
+          placedAsOne(
             loose.map(({ geometry, matrixWorld }) => [
               geometry,
               new THREE.Matrix4().multiplyMatrices(back, matrixWorld),
@@ -59,7 +59,7 @@ export class Stock {
 }
 
 /** One shape out of many, each in its place. Only where they are, which way they face and their place on a picture. */
-export function together(
+function placedAsOne(
   pieces: readonly (readonly [THREE.BufferGeometry, THREE.Matrix4])[],
 ): THREE.BufferGeometry {
   const total = (count: (shape: THREE.BufferGeometry) => number): number =>

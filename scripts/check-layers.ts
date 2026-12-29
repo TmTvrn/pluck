@@ -16,7 +16,6 @@ const ORDER = [
   'engine/ui',
   'engine/view',
   'engine',
-  // The view of the first land still lives in the engine, and this only has its rules.
   // No land knows another, and no game a land.
   'lands/white',
   'lands/garden',

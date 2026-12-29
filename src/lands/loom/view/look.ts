@@ -1,9 +1,7 @@
 // Dusk in the workshop: deep indigo lacquer with a running stitch in it, warm low light, and a violet dark beyond.
 import type { Look } from '../../../engine/view/index.ts';
-import { WHITE_LOOK } from '../../../engine/view/index.ts';
 
 export const DUSK: Look = {
-  ...WHITE_LOOK,
   clay: '#30249a',
   sunFrom: [-640, 430, -560],
   sun: '#ffc58a',

@@ -262,16 +262,16 @@ export class Sound {
     this.activeUntil.push(now + buffer.duration);
   }
 
-  /** Voices A5's orchard courier (-109) and A4's three country encounters (-110 Poppy, -116 Honey, -123/-125 Fern). */
+  /** Thieves with a role have a voice of their own. */
   private updateFoes(world: World, now: number): void {
     let courier: World['foes'][number] | undefined;
     for (const foe of world.foes) {
-      if (foe.id === -109) courier = foe;
+      if (foe.role === 'courier') courier = foe;
       const prev = this.foeMoods.get(foe.id);
       if (foe.life > 0 && foe.mood === 'warning' && prev !== 'warning') {
-        if (foe.id === -110) this.playVoice('poppyPull', 1, 0.62, now);
-        else if (foe.id === -116) this.playVoice('honeyGuard', 1, 0.66, now);
-        else if (foe.id === -123 || foe.id === -125) this.playVoice('fernCall', 1, 0.58, now);
+        if (foe.role === 'puller') this.playVoice('poppyPull', 1, 0.62, now);
+        else if (foe.role === 'guard') this.playVoice('honeyGuard', 1, 0.66, now);
+        else if (foe.role === 'skater' || foe.role === 'caller') this.playVoice('fernCall', 1, 0.58, now);
       }
       this.foeMoods.set(foe.id, foe.life > 0 ? foe.mood : 'dead');
     }

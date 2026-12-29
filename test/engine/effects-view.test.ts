@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
-import { Effects } from '../../src/engine/view/effects.ts';
+import { Effects } from '../../src/engine/view/effects/effects.ts';
 import { Shots } from '../../src/engine/view/shots.ts';
-import { Streams } from '../../src/engine/view/streams.ts';
+import { Streams } from '../../src/engine/view/effects/streams.ts';
 import { WHITE } from '../../src/lands/white/sim/index.ts';
 
 test('Effects, Streams, and Shots handle 600+ pieces and blast/bloom events quickly', () => {
@@ -63,9 +63,11 @@ test('ram burst throws splinters backward along angle + PI, scales with n, and e
     });
     const pieces = (
       effects as unknown as {
-        pieces: Array<{ left: number; maxLeft: number; speed: THREE.Vector3; scale: THREE.Vector3 }>;
+        shards: {
+          pieces: Array<{ left: number; maxLeft: number; speed: THREE.Vector3; scale: THREE.Vector3 }>;
+        };
       }
-    ).pieces.filter((p) => p.left > 0);
+    ).shards.pieces.filter((p) => p.left > 0);
     return pieces;
   };
 

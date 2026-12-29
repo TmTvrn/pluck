@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Game } from '../../src/engine/sim/index.ts';
-import { Foes } from '../../src/engine/view/foes.ts';
+import { Foes } from '../../src/engine/view/foes/foes.ts';
 import { Hero } from '../../src/engine/view/hero.ts';
 import { WHITE } from '../../src/lands/white/sim/index.ts';
 

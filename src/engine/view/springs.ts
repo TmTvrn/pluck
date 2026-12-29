@@ -6,6 +6,9 @@ import { HOLLOWS, heightAt } from '../model/index.ts';
 import { HOLLOW } from '../sim/index.ts';
 import { INK, awake, glow } from './materials.ts';
 import type { Frame, Part } from './part.ts';
+import { IN_SIGHT } from './part.ts';
+import type { Outline } from './shapes/index.ts';
+import { turnedSoft } from './shapes/index.ts';
 
 const CAPS = ['#ff2f55', '#ffb000', '#17b85c'];
 const HIGH = 34;
@@ -34,17 +37,17 @@ export class Springs implements Part {
   constructor(scene: THREE.Scene) {
     this.coil = new THREE.Mesh(new THREE.TubeGeometry(new Coil(), 90, 5.5, 8), awake(INK));
     // A cushion with a rolled hem and a dimple to sit in.
-    const outline = [
-      [0, 9],
-      [14, 8],
-      [28, 12],
-      [44, 15],
-      [56, 10],
-      [61, 2],
-      [57, -5],
-      [44, -8],
+    const outline: Outline = [
       [0, -8],
-    ].map(([x, y]) => new THREE.Vector2(x, y));
+      [44, -8],
+      [57, -5],
+      [61, 2],
+      [56, 10],
+      [44, 15],
+      [28, 12],
+      [14, 8],
+      [0, 9],
+    ];
     const glaze = patchShader(awake('#ffffff'), {
       name: 'white-spring',
       vertex: { after: { common: 'varying vec3 vCap;', begin_vertex: 'vCap = position;' } },
@@ -61,10 +64,7 @@ export class Springs implements Part {
         },
       },
     });
-    this.cap = new THREE.Mesh(
-      new THREE.LatheGeometry(new THREE.SplineCurve(outline.reverse()).getPoints(40), 48),
-      glaze,
-    );
+    this.cap = new THREE.Mesh(turnedSoft(outline, 40, 48), glaze);
     this.cap.castShadow = this.coil.castShadow = true;
     this.body.add(this.coil, this.cap);
 
@@ -83,7 +83,7 @@ export class Springs implements Part {
   update({ world, events, dt, focus, calm }: Frame): void {
     // Only the nearest is ever in sight.
     let near = -1;
-    let least = 1700;
+    let least = IN_SIGHT;
     HOLLOWS.forEach(({ x, y }, i) => {
       const away = Math.hypot(x - focus.x, y - focus.y);
       if (world.clearedAt[i]! >= 0 && away < least) [near, least] = [i, away];
