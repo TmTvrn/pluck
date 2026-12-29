@@ -12,6 +12,9 @@ import { fire, isTheirs, tell } from './shared.ts';
 import { BOSS, CHARM, FIGHT, MOVE } from './tuning.ts';
 
 const far = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
+/** The same as `far(a, b) < reach`, for whoever asks hundreds of times a tick: mostly one number is enough for a no. */
+const isWithin = (a: Vec, b: Vec, reach: number): boolean =>
+  Math.abs(a.x - b.x) < reach && Math.abs(a.y - b.y) < reach && far(a, b) < reach;
 const wayTo = (from: Vec, to: Vec): number => Math.atan2(to.y - from.y, to.x - from.x);
 
 /** It does its thing here. */
@@ -147,7 +150,7 @@ const LIST: readonly Charm[] = [
       // It runs on behind you for as long as you are quicker than you could run: a loop of it carries you round.
       const isLaying = top.dashing > 0 || (!!last && last.age < 0.12 && now > flies);
       if (isLaying && (!last || far(last, top) > step)) ribbon.push({ x: top.x, y: top.y, age: 0 });
-      const isOnIt = ribbon.some((each) => each.age > 0.25 && far(each, top) < wide);
+      const isOnIt = ribbon.some((each) => each.age > 0.25 && isWithin(each, top, wide));
       if (isOnIt && now > 120 && now < speed) {
         const more = Math.min(speed - now, push * dt) / now;
         top.vx += top.vx * more;
@@ -155,7 +158,8 @@ const LIST: readonly Charm[] = [
       }
       if (!ribbon.length) return void (toys.stuck.length = 0);
       for (const shot of world.shots) {
-        if (!isTheirs(shot) || !ribbon.some((each) => far(each, shot) < wide * 0.7 + shot.r * 0.5)) continue;
+        if (!isTheirs(shot) || !ribbon.some((each) => isWithin(each, shot, wide * 0.7 + shot.r * 0.5)))
+          continue;
         // It crawls on through the silk, slow enough to pluck out of it.
         shot.x -= shot.vx * sticks * dt * paceOf(world);
         shot.y -= shot.vy * sticks * dt * paceOf(world);
@@ -165,7 +169,7 @@ const LIST: readonly Charm[] = [
       }
       for (const foe of standing(world)) {
         if (isRooted(foe) || foe.mood === 'dizzy') continue;
-        if (!ribbon.some((each) => far(each, foe) < wide * 0.7 + foe.r * 0.5)) continue;
+        if (!ribbon.some((each) => isWithin(each, foe, wide * 0.7 + foe.r * 0.5))) continue;
         if (!mayTouch(world, foe, rest)) continue;
         daze(foe);
         act(world, 'ribbon', foe);

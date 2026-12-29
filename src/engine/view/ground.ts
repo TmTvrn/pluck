@@ -11,6 +11,9 @@ import type { Frame, Part } from './part.ts';
 const MARGIN = 900;
 const STEP = 22;
 
+/** So near to its amount a square is there: a small part of one step of the texture. */
+const SETTLED = 1e-4;
+
 /** The colour amounts as a texture that every shader may read, so plants and creatures can wake with their ground. */
 export class PaintTexture {
   readonly uniforms: { tPaint: THREE.IUniform<THREE.DataTexture>; uBounds: THREE.IUniform<THREE.Vector4> };
@@ -18,8 +21,8 @@ export class PaintTexture {
   private readonly shown: Float32Array;
 
   constructor({ paint }: World) {
-    this.pixels = new Uint8Array(paint.amount.length);
     this.shown = new Float32Array(paint.amount);
+    this.pixels = Uint8Array.from(paint.amount, (amount) => amount * 255);
     const texture = new THREE.DataTexture(this.pixels, paint.columns, paint.rows, THREE.RedFormat);
     texture.minFilter = texture.magFilter = THREE.LinearFilter;
     texture.unpackAlignment = 1;
@@ -37,11 +40,21 @@ export class PaintTexture {
 
   update({ world: { paint }, dt }: Frame): void {
     const share = 1 - Math.exp(-7 * dt);
-    for (let i = 0; i < this.shown.length; i++) {
-      this.shown[i]! += (paint.amount[i]! - this.shown[i]!) * share;
-      this.pixels[i] = this.shown[i]! * 255;
+    const { shown, pixels } = this;
+    const { amount } = paint;
+    let hasChanged = false;
+    for (let i = 0; i < shown.length; i++) {
+      const off = amount[i]! - shown[i]!;
+      // Nearly all of the land stands still at any moment.
+      if (off === 0) continue;
+      shown[i] = Math.abs(off) < SETTLED ? amount[i]! : shown[i]! + off * share;
+      const pixel = (shown[i]! * 255) | 0;
+      if (pixels[i] === pixel) continue;
+      pixels[i] = pixel;
+      hasChanged = true;
     }
-    this.uniforms.tPaint.value.needsUpdate = true;
+    // It goes to the card whole: 30 kB in one go cost less than three's one call for each row.
+    if (hasChanged) this.uniforms.tPaint.value.needsUpdate = true;
   }
 }
 

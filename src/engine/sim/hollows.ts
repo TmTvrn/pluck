@@ -12,8 +12,9 @@ import { splash } from './paint.ts';
 import { tell } from './shared.ts';
 import { CHARM, FOES, HOLLOW, RESTLESS } from './tuning.ts';
 
+/** Asked for every thief and every hollow in every tick: most are out of the question by one number alone. */
 const isNear = ({ home }: Foe, middle: Vec): boolean =>
-  Math.hypot(home.x - middle.x, home.y - middle.y) < HOLLOW.r;
+  Math.abs(home.y - middle.y) < HOLLOW.r && Math.hypot(home.x - middle.x, home.y - middle.y) < HOLLOW.r;
 
 /** Which hollow a thief lives in, or -1 for those along the road. */
 export const hollowOf = (foe: Foe): number => HOLLOWS.findIndex((middle) => isNear(foe, middle));
@@ -23,6 +24,10 @@ export const thievesIn = (world: World, which: number): number =>
   standingIn(world, which).length +
   (world.secondAt[which]! < 0 ? waitingIn(world, which).length : 0) +
   peakOf(world, which).length;
+
+/** Whether it has none, found out without counting them. */
+const isEmpty = (world: World, which: number): boolean =>
+  !world.foes.some((foe) => stands(foe, HOLLOWS[which]!)) && !thievesIn(world, which);
 
 /** Who is still to come for the third beat. Only the last hollow has one. */
 const peakOf = (world: World, which: number): readonly Born[] =>
@@ -41,30 +46,35 @@ const waitingIn = (world: World, which: number): readonly Born[] =>
 export const heatOf = (world: World, which: number): Pick<Hollow, 'gap' | 'atOnce' | 'charge'> =>
   HERE.heat?.(world) ?? HOLLOWS[which]!;
 
+const stands = (foe: Foe, middle: Vec): boolean => foe.life > 0 && isNear(foe, middle);
 const standingIn = (world: World, which: number): Foe[] =>
-  world.foes.filter((foe) => foe.life > 0 && isNear(foe, HOLLOWS[which]!));
+  world.foes.filter((foe) => stands(foe, HOLLOWS[which]!));
 
 /** You come in, and they all look up. After that they attack in turns. */
 export function noticeYou(world: World): void {
   const { top } = world;
   HOLLOWS.forEach((middle, i) => {
     // Whatever became of the last one, a hollow with nobody left in it is yours.
-    if (!HERE.waiting && world.clearedAt[i]! < 0 && world.secondAt[i]! >= 0 && !thievesIn(world, i))
+    if (!HERE.waiting && world.clearedAt[i]! < 0 && world.secondAt[i]! >= 0 && isEmpty(world, i))
       win(world, i);
     const away = Math.hypot(top.x - middle.x, top.y - middle.y);
     const isHere = away < HOLLOW.sees && top.down < 0 && world.thrown < 0;
     if (!isHere && away < HOLLOW.forgets && top.down < 0) return;
     if (isHere && world.way === 'restless' && RESTLESS.bothWaves && world.secondAt[i]! < 0)
       raiseSecond(world, i);
+    if (!isHere) {
+      for (const foe of world.foes) if (stands(foe, middle)) foe.alert = -1;
+      return;
+    }
+    // Only when somebody has not looked up yet is there anything to put in order.
+    if (!world.foes.some((foe) => foe.alert < 0 && stands(foe, middle))) return;
     // Those that spit come first: a pellet is the gentlest way to begin.
     const theirs = standingIn(world, i).sort((a, b) => Number(b.kind === 'pod') - Number(a.kind === 'pod'));
     let turn = 0;
     for (const foe of theirs) {
-      if (!isHere) foe.alert = -1;
-      else if (foe.alert < 0) {
-        foe.alert = 0;
-        foe.rest = Math.max(foe.rest, HOLLOW.first + turn++ * heatOf(world, i).gap);
-      }
+      if (foe.alert >= 0) continue;
+      foe.alert = 0;
+      foe.rest = Math.max(foe.rest, HOLLOW.first + turn++ * heatOf(world, i).gap);
     }
     if (turn) tell(world, 'foe-notice', middle.x, middle.y, { n: turn });
   });

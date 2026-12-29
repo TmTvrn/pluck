@@ -18,6 +18,8 @@ import { tell } from './shared.ts';
 import { BOSS, FOES, MOVE } from './tuning.ts';
 
 const CELL = 32;
+/** Up to this share of its width a circle of colour has its whole strength. Must stay a little below 1 - 1 / 2.2. */
+const WHOLE = 0.54;
 /** Colour climbs this far up the banks. */
 const BANK = 420;
 /** Seconds for the last wave of colour to cross the land. */
@@ -50,6 +52,18 @@ export function paintAt(paint: Paint, x: number, y: number): number {
   return paint.amount[row * paint.columns + column]!;
 }
 
+/** How strong a wide circle is at each square, or -1 where nobody has asked yet. A creature drinks from the same one for
+ * minutes, over thousands of squares in every tick. A circle that moves or grows gets no list: only what comes twice. */
+const WIDE = 600;
+const lists = perLand(() => ({ x: NaN, y: NaN, r: NaN, shares: undefined as Float64Array | undefined }));
+function sharesOf(x: number, y: number, r: number, count: number): Float64Array | undefined {
+  if (r < WIDE) return undefined;
+  const last = lists();
+  if (last.x === x && last.y === y && last.r === r) return (last.shares ??= new Float64Array(count).fill(-1));
+  Object.assign(last, { x, y, r, shares: undefined });
+  return undefined;
+}
+
 /** Adds `strength` of colour in a soft circle, or takes it away if below 0. Leaves alone what is nearer than `inner`. */
 export function spread(world: World, x: number, y: number, r: number, strength: number, inner = 0): void {
   const { paint } = world;
@@ -58,20 +72,37 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
   const column1 = Math.min(paint.columns - 1, Math.ceil((x + r - BOUNDS.x0) / CELL));
   const row0 = Math.max(0, Math.floor((y - r - BOUNDS.y0) / CELL));
   const row1 = Math.min(paint.rows - 1, Math.ceil((y + r - BOUNDS.y0) / CELL));
+  // How far a square is off costs far more than all the rest, and most of the time nobody needs it: a drained square has
+  // nothing to give and a full one takes nothing. Well inside the circle the strength is whole, far outside it is none.
+  const done = strength < 0 ? 0 : 1;
+  const whole = inner > 0 ? -1 : (r * WHOLE) ** 2;
+  const none = r * r * 1.001;
+  const known = inner > 0 ? undefined : sharesOf(x, y, r, paint.amount.length);
   let gained = 0;
-  for (let row = row0; row <= row1; row++)
+  for (let row = row0; row <= row1; row++) {
+    const dy = BOUNDS.y0 + (row + 0.5) * CELL - y;
     for (let column = column0; column <= column1; column++) {
-      const dx = BOUNDS.x0 + (column + 0.5) * CELL - x;
-      const dy = BOUNDS.y0 + (row + 0.5) * CELL - y;
-      const away = Math.hypot(dx, dy);
-      const near = 1 - away / r;
-      if (near <= 0 || away < inner) continue;
       const i = row * paint.columns + column;
       const before = paint.amount[i]!;
-      const after = clamp(before + strength * Math.min(1, near * 2.2), 0, 1);
+      if (before === done) continue;
+      let share = known ? known[i]! : -1;
+      if (share < 0) {
+        const dx = BOUNDS.x0 + (column + 0.5) * CELL - x;
+        const square = dx * dx + dy * dy;
+        if (square <= whole) share = 1;
+        else if (square > none) share = 0;
+        else {
+          const away = Math.hypot(dx, dy);
+          share = away < inner ? 0 : clamp((1 - away / r) * 2.2, 0, 1);
+        }
+        if (known) known[i] = share;
+      }
+      if (!share) continue;
+      const after = clamp(before + strength * share, 0, 1);
       paint.amount[i] = after;
       gained += (after - before) * squares[i]!;
     }
+  }
   if (!gained) return;
   paint.share = clamp(paint.share + gained / count, 0, 1);
   paint.version++;
@@ -179,13 +210,16 @@ function blessTop(world: World, dt: number): void {
   }
 }
 
+/** Where a thief feels for colour: two rings of six points. Every thief asks in every tick. */
+const SIPS: readonly Vec[] = [0.3, 0.65].flatMap((reach) =>
+  Array.from({ length: 6 }, (_, i) => ({
+    x: Math.cos(i * 1.047) * reach * FOES.drinks,
+    y: Math.sin(i * 1.047) * reach * FOES.drinks,
+  })),
+);
 /** Whether there is anything left to drink within reach. */
 function hasColour(paint: Paint, { x, y }: Vec): boolean {
-  for (const reach of [0.3, 0.65])
-    for (let i = 0; i < 6; i++) {
-      const [dx, dy] = [Math.cos(i * 1.047), Math.sin(i * 1.047)];
-      if (paintAt(paint, x + dx * reach * FOES.drinks, y + dy * reach * FOES.drinks) > 0.08) return true;
-    }
+  for (const sip of SIPS) if (paintAt(paint, x + sip.x, y + sip.y) > 0.08) return true;
   return false;
 }
 

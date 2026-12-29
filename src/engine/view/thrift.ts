@@ -52,6 +52,13 @@ interface Row {
   casts: boolean;
 }
 
+/** What of a short row, one that is not worth picking from, is on the card already. */
+interface Sent {
+  of: THREE.BufferAttribute | null;
+  version: number;
+  many: number;
+}
+
 /** What is in the picture: the camera's view, and the box that has shadows in it. */
 export interface Sight {
   frustum: THREE.Frustum;
@@ -97,6 +104,7 @@ export function noticed(sight: Sight, x: number, y: number, z: number, r: number
 export class Thrift {
   private readonly scene: THREE.Scene;
   private readonly rows: Row[] = [];
+  private readonly short: { mesh: THREE.InstancedMesh; sent: [Sent, Sent] }[] = [];
   private readonly sight: Sight = {
     frustum: new THREE.Frustum(),
     eye: new THREE.Vector3(1e9, 0, 0),
@@ -129,7 +137,10 @@ export class Thrift {
     for (const mesh of all) {
       const { geometry, userData } = mesh;
       const corners = geometry.index?.count ?? geometry.getAttribute('position').count;
-      if (userData.isEverywhere || (corners / 3) * mesh.instanceMatrix.count < WORTH) continue;
+      if (userData.isEverywhere || (corners / 3) * mesh.instanceMatrix.count < WORTH) {
+        this.short.push({ mesh, sent: [unsent(), unsent()] });
+        continue;
+      }
       const extras = Object.entries(geometry.attributes)
         .filter(([, it]) => it instanceof THREE.InstancedBufferAttribute)
         .map(([name, it]) => ({
@@ -138,7 +149,10 @@ export class Thrift {
           packed: like(it as never),
         }));
       // Two rows cannot have different ones of the same numbers in front.
-      if (extras.length && shared.get(geometry)! > 1) continue;
+      if (extras.length && shared.get(geometry)! > 1) {
+        this.short.push({ mesh, sent: [unsent(), unsent()] });
+        continue;
+      }
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       const row: Row = {
         mesh,
@@ -173,6 +187,12 @@ export class Thrift {
   /** Right before drawing. Always followed by `after`. */
   before(lens: THREE.Camera): void {
     this.scene.updateMatrixWorld();
+    // Nothing moves until the picture is drawn: once through all of it is enough.
+    this.scene.matrixWorldAutoUpdate = false;
+    for (const { mesh, sent } of this.short) {
+      trim(mesh.instanceMatrix, mesh.count, sent[0]);
+      if (mesh.instanceColor) trim(mesh.instanceColor, mesh.count, sent[1]);
+    }
     this.look(lens);
     const { rows } = this;
     this.left = this.total * PORTION;
@@ -187,6 +207,7 @@ export class Thrift {
   }
 
   after(): void {
+    this.scene.matrixWorldAutoUpdate = true;
     for (const row of this.rows) this.unpack(row);
   }
 
@@ -326,6 +347,20 @@ export class Thrift {
     }
   }
 }
+const unsent = (): Sent => ({ of: null, version: -1, many: 0 });
+
+/** A row has room for as many as there may ever be. Only as many as there are now go to the card. */
+function trim(own: THREE.InstancedBufferAttribute, many: number, sent: Sent): void {
+  const isSame = sent.of === own && sent.version === own.version;
+  if (isSame && many <= sent.many) return;
+  // Its owner shows more of what was written long ago.
+  if (isSame) own.needsUpdate = true;
+  own.clearUpdateRanges();
+  // An empty range would be taken for all of it.
+  own.addUpdateRange(0, Math.max(1, many) * own.itemSize);
+  Object.assign(sent, { of: own, version: own.version, many });
+}
+
 const chosen: number[] = [];
 const seen: number[] = [];
 
