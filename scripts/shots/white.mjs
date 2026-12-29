@@ -672,7 +672,7 @@ export const scenes = {
     warn('fan', 0.95);
     w.step(0.75, { x: 1 });
   },
-  // What the hollows do to the creature: straws from those that are still theirs, springs from those that are yours.
+  // What the hollows do to the creature: straws from those that are still theirs.
   straw() {
     put(-150, 6500, 0, -420);
     w.step(0.9, { y: -1 });
@@ -682,13 +682,6 @@ export const scenes = {
     put(0, 780, 0, 0);
     w.step(0.3, { y: -1 });
     w.step(7.4, safe);
-  },
-  helped() {
-    foesOff();
-    w.world.clearedAt.fill(1);
-    put(60, 780, 0, 0);
-    w.step(0.3, { y: -1 });
-    w.step(5.4, safe);
   },
   boom() {
     carry('drum');
