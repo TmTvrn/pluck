@@ -140,7 +140,6 @@ function skyDome(
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
     fog: false,
     uniforms: {
       uTime: TIME,
@@ -156,6 +155,8 @@ varying vec3 vWay;
 void main() {
   vWay = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  // Behind everything there is, however near the dome itself is.
+  gl_Position.z = gl_Position.w * .99999;
 }`,
     fragmentShader: `
 varying vec3 vWay;
@@ -189,7 +190,8 @@ void main() {
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 20), material);
   dome.frustumCulled = false;
-  dome.renderOrder = -100;
+  // After all that is solid, so that clouds are only made where there is sky.
+  dome.renderOrder = 20;
   return dome;
 }
 

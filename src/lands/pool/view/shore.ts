@@ -32,7 +32,8 @@ export class Shore implements Part {
     this.moon = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), moonStuff());
     this.moon.scale.setScalar(1500);
     this.moon.frustumCulled = false;
-    this.moon.renderOrder = -1;
+    // After the sky, which would cover it.
+    this.moon.renderOrder = 21;
     scene.add(this.moon);
   }
 
