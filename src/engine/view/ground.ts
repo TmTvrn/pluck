@@ -1,6 +1,6 @@
 // The floor and its banks: smooth porcelain glaze when blank, five distinct living countries when awake.
 import * as THREE from 'three';
-import { patchShader } from '../../shaders/index.ts';
+import { NOISE, NOISE_GLSL, patchShader } from '../../shaders/index.ts';
 import type { World } from '../model/index.ts';
 import { BOUNDS, GROOVES, GROOVE_HALF, PLACE, START, TINTS, heightAt, tintAt } from '../model/index.ts';
 import type { Look } from './materials.ts';
@@ -148,6 +148,9 @@ export class Ground implements Part {
 
     const mesh = new THREE.Mesh(geometry, floorMaterial(paint, look));
     mesh.receiveShadow = true;
+    // It costs more for each pixel than anything else and fills the screen. Drawn after all that stands on it and before
+    // the glass and the smoke, it is not worked out where something hides it.
+    mesh.renderOrder = 10;
     scene.add(mesh);
   }
 
@@ -177,6 +180,20 @@ export class Ground implements Part {
   }
 }
 
+/** The floor takes the sun as it is, and from the rim light, which is weak, its plain brightness only: its glint on level
+ * ground goes away from the camera, so nobody has ever seen it, and it cost two highlights for every pixel. */
+function floorLights(): string {
+  const all = THREE.ShaderChunk.lights_fragment_begin;
+  // The light with a shadow comes first in three's list.
+  const sun = all.replace('i < NUM_DIR_LIGHTS;', 'i < NUM_DIR_LIGHT_SHADOWS;');
+  if (sun === all) throw new Error('three has another way with its lights now');
+  return `${sun}
+#if NUM_DIR_LIGHTS > NUM_DIR_LIGHT_SHADOWS
+  reflectedLight.directDiffuse += saturate(dot(geometryNormal, directionalLights[NUM_DIR_LIGHT_SHADOWS].direction))
+    * directionalLights[NUM_DIR_LIGHT_SHADOWS].color * BRDF_Lambert(material.diffuseContribution) * (1. - material.specularColor);
+#endif`;
+}
+
 function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
   // Where a land begins red, its shore is a deep pool of ruby glaze.
   const isRuby = tintAt(START.x, START.y) < 0.5;
@@ -188,6 +205,7 @@ function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
     name: 'white-ground',
     uniforms: {
       ...paint.uniforms,
+      ...NOISE,
       uTime: TIME,
       uVias: { value: TINT_VIAS.map((via) => new THREE.Color(via)) },
       uTints: { value: TINTS.map((tint) => new THREE.Color(TINT_COLORS[tint])) },
@@ -203,6 +221,7 @@ function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
       },
     },
     fragment: {
+      instead: { lights_fragment_begin: floorLights() },
       before: {
         opaque_fragment: `
   // Keep clearcoat glints on the shore, but tint grazing reflections with ruby.
@@ -222,12 +241,7 @@ uniform vec3 uTints[5];
 uniform vec3 uVias[4];
 uniform vec3 uGrooves[${Math.max(1, GROOVES.length)}];
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3. - 2. * f);
-  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
-}
-float gColour;
+${NOISE_GLSL}float gColour;
 float gGroove;
 vec2 gGrad;
 vec2 gRise;
@@ -271,12 +285,17 @@ vec2 grooveEval(vec2 p, out float inGroove) {
   // Pigment gathers just inside the rim, as it does when a glaze runs and stops.
   float gather = smoothstep(.34, .5, wet) * (1. - smoothstep(.5, .84, wet)) * (1. - shore);
   vec2 at = vPlace.xz + warp * 18.;
-  gRise = vec2(paintAt(at + vec2(16., 0.)), paintAt(at + vec2(0., 16.))) - raw;
-  gRise *= smoothstep(.16, .3, wet) * (1. - smoothstep(.38, .6, wet));
+  // Only the rim of a pool rises. Everywhere else two looks at the paint are saved.
+  gRise = vec2(0.);
+  if (wet > .16 && wet < .6) {
+    gRise = vec2(paintAt(at + vec2(16., 0.)), paintAt(at + vec2(0., 16.))) - raw;
+    gRise *= smoothstep(.16, .3, wet) * (1. - smoothstep(.38, .6, wet));
+  }
 
   gGrad = grooveEval(vPlace.xz, gGroove);
 
-  vec2 china = patternAt(vPlace.xz) * (1. - gColour);
+  // Nothing of the painting shows through full colour.
+  vec2 china = gColour < 1. ? patternAt(vPlace.xz) * (1. - gColour) : vec2(0.);
   float brush = .75 + .5 * ragged;
   diffuseColor.rgb = mix(diffuseColor.rgb, uWash, china.x * .42 * brush);
   diffuseColor.rgb = mix(diffuseColor.rgb, uLine, china.y * .5 * brush);
@@ -287,10 +306,17 @@ vec2 grooveEval(vec2 p, out float inGroove) {
 
   // Each colour country has its own surface texture and movement (meadow, gold ripples, mossy mounds, blue water caustics, violet hills).
   float blueWater = smoothstep(2.4, 3.1, vTint) * (1. - smoothstep(3.5, 4.1, vTint));
-  float caustic = sin(vPlace.x * .038 + uTime * 2.1 + noise(vPlace.xz * .02) * 3.5) * cos(vPlace.z * .042 - uTime * 1.7);
-  float landGrain = .82 + .32 * noise(vPlace.xz * .014) + .12 * noise(vPlace.xz * .14);
   tint = mix(tint, vec3(.75, .005, .024), shore);
-  tint *= mix(landGrain, .94 + .16 * caustic, blueWater);
+  // On blank ground the tint is only a breath in the hairlines: there it needs no grain.
+  float grain = 1.04;
+  if (gColour > 0.) {
+    if (blueWater < 1.) grain = .82 + .32 * noise(vPlace.xz * .014) + .12 * noise(vPlace.xz * .14);
+    if (blueWater > 0.) {
+      float caustic = sin(vPlace.x * .038 + uTime * 2.1 + noise(vPlace.xz * .02) * 3.5) * cos(vPlace.z * .042 - uTime * 1.7);
+      grain = mix(grain, .94 + .16 * caustic, blueWater);
+    }
+  }
+  tint *= grain;
   gTint = tint;
 
   // Polished carved grooves catch a subtle luminous ceramic sheen and crisp trough depth without looking like rails.
