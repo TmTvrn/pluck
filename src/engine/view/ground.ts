@@ -148,6 +148,9 @@ export class Ground implements Part {
 
     const mesh = new THREE.Mesh(geometry, floorMaterial(paint, look));
     mesh.receiveShadow = true;
+    // It costs more for each pixel than anything else and fills the screen. Drawn after all that stands on it and before
+    // the glass and the smoke, it is not worked out where something hides it.
+    mesh.renderOrder = 10;
     scene.add(mesh);
   }
 
@@ -177,6 +180,20 @@ export class Ground implements Part {
   }
 }
 
+/** The floor takes the sun as it is, and from the rim light, which is weak, its plain brightness only: its glint on level
+ * ground goes away from the camera, so nobody has ever seen it, and it cost two highlights for every pixel. */
+function floorLights(): string {
+  const all = THREE.ShaderChunk.lights_fragment_begin;
+  // The light with a shadow comes first in three's list.
+  const sun = all.replace('i < NUM_DIR_LIGHTS;', 'i < NUM_DIR_LIGHT_SHADOWS;');
+  if (sun === all) throw new Error('three has another way with its lights now');
+  return `${sun}
+#if NUM_DIR_LIGHTS > NUM_DIR_LIGHT_SHADOWS
+  reflectedLight.directDiffuse += saturate(dot(geometryNormal, directionalLights[NUM_DIR_LIGHT_SHADOWS].direction))
+    * directionalLights[NUM_DIR_LIGHT_SHADOWS].color * BRDF_Lambert(material.diffuseContribution) * (1. - material.specularColor);
+#endif`;
+}
+
 function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
   // Where a land begins red, its shore is a deep pool of ruby glaze.
   const isRuby = tintAt(START.x, START.y) < 0.5;
@@ -204,6 +221,7 @@ function floorMaterial(paint: PaintTexture, look: Look): THREE.Material {
       },
     },
     fragment: {
+      instead: { lights_fragment_begin: floorLights() },
       before: {
         opaque_fragment: `
   // Keep clearcoat glints on the shore, but tint grazing reflections with ruby.
