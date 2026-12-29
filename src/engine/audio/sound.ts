@@ -66,6 +66,13 @@ export class Sound {
     if ('resume' in this.context!) void (this.context as AudioContext).resume();
   }
 
+  /** Nobody is looking: the whole orchestra stops, not only what is heard of it. */
+  rest(isResting: boolean): void {
+    if (!this.context || !('suspend' in this.context)) return;
+    const context = this.context as AudioContext;
+    void (isResting ? context.suspend() : context.resume()).catch(() => {});
+  }
+
   /** The real one, or one for a test. */
   attach(context: BaseAudioContext): void {
     this.context = context;

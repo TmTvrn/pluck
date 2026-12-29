@@ -107,6 +107,7 @@ addEventListener('blur', () => (wantsPause = true));
 addEventListener('focus', () => (wantsPause = false));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) wantsPause = true;
+  sound.rest(document.hidden);
 });
 
 /** Asked for while nothing could be paused, in the air for one: it is, as soon as it can be. */

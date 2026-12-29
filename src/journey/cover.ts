@@ -3,6 +3,8 @@
 
 /** Long enough to be a gesture and not a flicker. */
 const LEAST = 650;
+/** A little longer than the fading in white.html. */
+const FADES = 600;
 
 export class Cover {
   private readonly box: HTMLElement;
@@ -38,6 +40,11 @@ export class Cover {
     if (turn !== this.turn) return;
     this.box.classList.add('off');
     this.box.classList.remove('on');
+    // Once it has faded it goes altogether: until then its top spins on unseen, and its picture is as large as the screen.
+    await wait(FADES);
+    if (turn !== this.turn) return;
+    this.box.className = 'gone';
+    this.box.querySelector<HTMLElement>('div')!.style.backgroundImage = '';
   }
 }
 
