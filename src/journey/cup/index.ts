@@ -1,2 +1,2 @@
-export { CUP, Contest, FOR_TWO, THE_CUP, contestOf } from './contest.ts';
-export { BENCHES, CUP_ISLE, DISH_R, SEATS } from './land.ts';
+export { CUP, FOR_TWO, THE_CUP, contestOf } from './contest.ts';
+export { SEATS } from './land.ts';

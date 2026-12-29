@@ -19,7 +19,7 @@ const NAMES = {
   // The same places, other letters.
   nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'LS', 'RS'],
 } as const;
-export type PadFamily = keyof typeof NAMES;
+type PadFamily = keyof typeof NAMES;
 
 /** From what it calls itself. Through Steam everything calls itself an Xbox pad, except on the Deck, where the wrapper says so. */
 export function familyOf(id: string, isDeck = false): PadFamily {

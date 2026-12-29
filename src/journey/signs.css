@@ -1,0 +1,103 @@
+/* Where you are going, while you fly there. */
+#ui > .arrival {
+  inset: 15% 0 auto;
+  text-align: center;
+  pointer-events: none;
+}
+/* A creature's name leaves its face alone. */
+#ui > .arrival.meets {
+  inset: auto 0 7%;
+}
+.arrival i,
+.arrival b {
+  display: block;
+  font-style: normal;
+}
+.arrival b {
+  font-size: clamp(34px, min(8.4vw, 12vh), 124px);
+  line-height: 1.05;
+  scale: 0.8;
+  transition: scale 0.6s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+.arrival.on b {
+  scale: 1;
+}
+.arrival i {
+  font-size: 1.3em;
+  -webkit-text-stroke: 0.2em var(--rim);
+  paint-order: stroke fill;
+}
+/* At home there is nothing to learn, nothing to count and nothing to warn of. In a scene there is only the picture. */
+body.home #ui > :is(.hints, .place, .drop, .danger, .points, .tag, .banner),
+body[data-scene='meeting'] #ui > :not(.arrival, .page),
+body[data-scene='freeing'] #ui > :not(.arrival, .ending, .page),
+body[data-scene='opening'] #ui > *,
+body[data-scene='dance'] #ui > :not(.credits),
+body[data-scene='through'] #ui > * {
+  opacity: 0;
+  visibility: hidden;
+}
+/* Whose gate you are near. */
+#ui > .sign {
+  inset: auto 0 max(6dvh, calc(14px + env(safe-area-inset-bottom)));
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 18px;
+  transition:
+    opacity 0.18s,
+    translate 0.35s cubic-bezier(0.2, 1.9, 0.4, 1);
+}
+#ui > .sign.on {
+  opacity: 1;
+  translate: 0;
+}
+.sign b,
+.credits b {
+  font-size: clamp(30px, min(5.4vw, 10vh), 80px);
+  line-height: 1.05;
+}
+.sign span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px 8px;
+  border-radius: 24px;
+  background: #fffaf5f0;
+  box-shadow: 0 4px var(--edge);
+}
+.sign span:empty {
+  display: none;
+}
+.sign .medal {
+  width: 1.4em;
+  scale: 1;
+}
+/* The words of the very end. */
+#ui > .credits {
+  inset: 5.5% 0 auto;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.86;
+  transition:
+    opacity 0.4s,
+    scale 0.6s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+#ui > .credits.on {
+  opacity: 1;
+  scale: 1;
+}
+.credits i {
+  display: block;
+  font-style: normal;
+  font-size: 1.3em;
+  -webkit-text-stroke: 0.2em var(--rim);
+  paint-order: stroke fill;
+}
+.credits b {
+  font-size: clamp(30px, min(6.4vw, 12vh), 104px);
+}

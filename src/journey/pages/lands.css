@@ -1,0 +1,52 @@
+/* The lands you have reached. */
+.page.lands header {
+  position: absolute;
+  inset: 7dvh 10px auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(10px, 3vw, 44px);
+}
+.page.lands h2 {
+  font-size: clamp(27px, min(6.6vw, 14vh), 104px);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.page .turn {
+  width: 2.1em;
+  height: 2.1em;
+  padding: 0 0 0.16em;
+  font-size: clamp(20px, 2.4vw, 32px);
+}
+.page .turn[hidden] {
+  display: none;
+}
+.page .bests {
+  position: absolute;
+  inset: auto 0 calc(max(3.4dvh, 12px) + clamp(56px, 5.6vw, 84px));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+}
+.page .bests p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 7px 16px 8px;
+  border-radius: 24px;
+  background: #fffaf5f0;
+  box-shadow: 0 4px var(--edge);
+}
+.page .bests span {
+  color: var(--pale-ink);
+  font-size: 0.85em;
+}
+/* Room to look while a land is made behind the words. */
+body.turning #cover {
+  z-index: 0;
+}
+body.turning #cover p {
+  visibility: hidden;
+}

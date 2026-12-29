@@ -1,6 +1,6 @@
 # The white world
 
-The first land of the new PLUCK, by itself, polished from top to bottom. Open `white.html` (`npm run dev`, then `/white.html`).
+The first land of the new PLUCK, and the rules of play and taste that hold for all of them. Open `white.html` (`npm run dev`, then `/white.html`). How the code is laid out: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 **In one breath:** a blank porcelain land has fallen still. Thieves have sucked the colour out of it and carry it inside them. You are a spinning top. Break them and it bursts back out. In the middle sleeps the Still, who has most of it, and who builds a shield out of it, ring by ring, the more you hurt it.
 
@@ -58,20 +58,8 @@ The last of it is the tag `archive/star-castle` (`git show archive/star-castle:s
 - **A brave answer pays best.** There, shooting down a loaded barrel; here, throwing its own shot back while it winds up.
 - **It answers habits.** Stand still, or hang about in one line, and it sends the thing that goes through walls.
 - **Big moments stop, then crawl**: a few hundredths of a second dead still, then slow motion easing back (`feel.ts`).
-- Still to bring over: the kick against the way you fire, muzzle flash and trails, debris that keeps the ring's own turning speed, red at the edge of the screen in danger, the staggered explosions of the castle's end, the hum that rises as it charges.
 
 `npm test` includes bots that win it from the shore.
-
-## The code
-
-```
-model (plain data, the contract) → sim (rules, 120 ticks a second, plain Node) → audio, ui, view
-```
-
-- `sim` never draws and never uses `Math.random`. Everyone else reads the world and its events, and never changes them.
-- Each part may become a folder. `npm run layers` checks who imports whom.
-- From the old code you may import `src/math`, `src/view/materials` (for `patchShader`) and `src/audio/synthesis`. Copy anything else you want, and tidy it.
-- One idea, one file. Comments say why. No new dependencies without asking.
 
 ## Making it look real
 
@@ -93,42 +81,8 @@ Here that means glazed porcelain: thick, soft-edged, faintly uneven, crazed with
 
 **Budget for everything together:** 60 frames a second on an ordinary laptop, 220 draw calls, 1.2 million triangles, 8 MB to download. `renderer.info` tells you.
 
-## Who owns what
-
-Six Astra agents (**A1** to **A6**) have taken over most of it. **The list of who owns which file is in [`ASTRA.md`](archive/ASTRA.md#your-parts)**, and only there.
-
-The first version was built by two Gemini agents, **P1** and **L1**, under the names P1 to P6 and L1 to L6. They keep sound, impact and bots (P1), and bursts, shots, warnings and streams of colour (L1). Only the owner edits a file. Anything else you need, ask for on your issue with a line that starts `NEED:`.
-
-Shared, and anyone may add to them: your own block in `sim/tuning.ts`, a new line in `EventType`, a new scene in `scripts/white-shots.mjs`, a new test file `test/engine/<your id>.test.ts`.
-
-## Working together
-
-P1 and L1 each have a machine of their own; the six Astra agents work in the cloud under one lead ([how](archive/ASTRA.md#how-you-run)).
-
-**Set up, once each.** `BASE` is `claude/admiring-mccarthy-5ttrt3`.
-
-```bash
-git fetch origin && git worktree add ../pluck-p1 -b white/p1 origin/claude/admiring-mccarthy-5ttrt3
-cd ../pluck-p1 && npm ci
-```
-
-**Rules**
-
-1. Push only to your own branch, `white/<id>`. Never to `main`, which publishes the game, nor to the base. No pull requests, unless your tool cannot push a branch ([`ASTRA.md`](archive/ASTRA.md)).
-2. Commit small and push often, at least every half hour. Work that is not pushed does not exist.
-3. **One heavy job at a time on each machine**, because you may share it. Browsers, Blender and the full test suite go through the lock: `flock /tmp/pluck-heavy npm test`. `white-shots.mjs` takes it by itself. While you wait, write code. Never leave a dev server or browser running.
-4. Before you hand in: `npm run check`, `node --test "test/engine/*.test.ts"`, and look at your own pictures from `node scripts/white-shots.mjs <scenes>`. Really look, next to `still-a`.
-5. Hand in with a comment on your issue: the commit, what changed in two or three lines, what you are unsure of, and any `NEED:`. The first line is `READY <commit>`.
-6. The director merges, looks at the whole, and answers on the same issue with `MERGED` or `CHANGES`. Do not wait for it: carry on with your next piece, and do the fixes it asks for first.
-7. Decide the small things yourself. If two ideas are equal, take the more playful one.
-8. Nothing private in issues or commits: the repository is public.
-
-**Rounds**
-
-1. **Make it true.** Your part does what its issue asks, on its own.
-2. **Make it one thing.** After the first merge: fix what clashes, answer the review.
-3. **Make it sing.** Small motions, second glances, the last tenth.
-
 ## Seeing it in real play
 
-`node scripts/white-run.mjs` lets the honest bot play a whole run and photographs it every few seconds, into `captures/white-run`. Posed scenes flatter us; look at this before you call a piece finished. `--skill=newcomer`, `--seed=3` and `--every=2` change the run.
+`node scripts/shots.mjs run` lets the honest bot play a whole run and photographs it every few seconds, into `captures/white`. Posed scenes flatter us; look at this before you call a piece finished. `--skill=newcomer`, `--seed=3` and `--every=2` change the run, and `node scripts/shots.mjs shore fight` poses single scenes.
+
+Browsers, Blender and the full test suite take a whole machine, so they go through one lock: `flock /tmp/pluck-heavy npm test`. The scripts that open a browser take it by themselves.

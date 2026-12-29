@@ -1,8 +1,9 @@
-// Hands: keyboard (arrows & WASD), gamepad, and touch thumbs. Taps shorter than a frame still count.
+// Your hands: keys, a gamepad or fingers, all told as one. A tap shorter than a picture still counts.
 import { mapped } from './options.ts';
 import type { Intent } from '../model/index.ts';
 import { PAD, Pads, familyOf, stick } from './pad.ts';
 import type { PadAct } from './pad.ts';
+import { Touch } from './touch.ts';
 
 const ARROWS: Record<string, readonly [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -13,6 +14,12 @@ const ARROWS: Record<string, readonly [number, number]> = {
   KeyD: [1, 0],
   KeyW: [0, -1],
   KeyS: [0, 1],
+};
+
+/** Two ways at once are no faster than one. */
+const atMost = (x: number, y: number): { x: number; y: number } => {
+  const length = Math.max(1, Math.hypot(x, y));
+  return { x: x / length, y: y / length };
 };
 
 const gamepads = (): Gamepad[] =>
@@ -55,11 +62,7 @@ export class Hands {
   /** Held down since before the last page went away: what closed a menu does not shoot as well. */
   private readonly stale = new Set<number>();
   private readAt = 0;
-  private stickId = -1;
-  private stickOrigin = { x: 0, y: 0 };
-  private touchMove = { x: 0, y: 0 };
-  private readonly touchShoot = new Set<number>();
-  private readonly touchHold = new Set<number>();
+  private readonly touch = new Touch();
   private hides = 0;
 
   constructor() {
@@ -93,23 +96,15 @@ export class Hands {
       if (event.target instanceof Element && event.target.closest('.page, .pause')) return;
       if (event.pointerType === 'mouse') this.byHand();
       this.onPress();
-      if (event.pointerType === 'touch') this.startTouch(event);
+      if (event.pointerType === 'touch') this.touch.start(event);
     });
     addEventListener('mousemove', ({ movementX, movementY }) => {
       if (movementX || movementY) this.showMouse();
     });
-    addEventListener('pointermove', (event) => {
-      if (event.pointerType === 'touch' && event.pointerId === this.stickId) this.moveStick(event);
-    });
-    const endTouch = (event: PointerEvent): void => {
-      if (event.pointerId === this.stickId) {
-        this.stickId = -1;
-        this.touchMove = { x: 0, y: 0 };
-      }
+    this.touch.onTap = (act) => {
+      this.onPress();
+      this.tap(act);
     };
-    addEventListener('pointerup', endTouch);
-    addEventListener('pointercancel', endTouch);
-    this.mountTouchButtons();
     this.showMouse();
   }
 
@@ -130,81 +125,23 @@ export class Hands {
       pad?.buttons.forEach(({ pressed }, i) => pressed && this.stale.add(i));
     this.held.clear();
     this.taken();
-    this.touchMove = { x: 0, y: 0 };
-    this.touchShoot.clear();
-    this.touchHold.clear();
-    this.stickId = -1;
+    this.touch.release();
   }
 
-  private startTouch(event: PointerEvent): void {
-    document.body.classList.remove('pad');
-    document.body.classList.add('touch');
-    // Left half of the screen acts as a floating thumbstick.
-    if (event.clientX < innerWidth * 0.5 && this.stickId < 0) {
-      this.stickId = event.pointerId;
-      this.stickOrigin = { x: event.clientX, y: event.clientY };
-    }
-  }
-
-  private moveStick(event: PointerEvent): void {
-    const dx = event.clientX - this.stickOrigin.x;
-    const dy = event.clientY - this.stickOrigin.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 10) {
-      this.touchMove = { x: 0, y: 0 };
-      return;
-    }
-    const max = 48;
-    const mag = Math.min(1, dist / max);
-    this.touchMove = { x: (dx / dist) * mag, y: (dy / dist) * mag };
-  }
-
-  private mountTouchButtons(): void {
-    const ui = document.querySelector<HTMLElement>('#ui');
-    if (!ui) return;
-    const pad = document.createElement('div');
-    pad.className = 'touch-pad';
-    pad.innerHTML = `
-      <button type="button" class="touch-btn" data-act="shoot">Shoot</button>
-      <button type="button" class="touch-btn" data-act="hold">Catch</button>
-      <button type="button" class="touch-btn" data-act="dash">Dash</button>`;
-    ui.append(pad);
-    for (const btn of pad.querySelectorAll<HTMLButtonElement>('.touch-btn')) {
-      const act = btn.dataset.act;
-      btn.addEventListener('pointerdown', (event) => {
-        event.stopPropagation();
-        if (event.isTrusted) btn.setPointerCapture(event.pointerId);
-        this.onPress();
-        if (act === 'shoot') {
-          this.touchShoot.add(event.pointerId);
-          this.tappedShoot = true;
-        } else if (act === 'hold') {
-          this.touchHold.add(event.pointerId);
-          this.tappedHold = true;
-        } else if (act === 'dash') {
-          this.isDashing = true;
-        }
-      });
-      const release = (event: PointerEvent): void => {
-        if (act === 'shoot') this.touchShoot.delete(event.pointerId);
-        if (act === 'hold') this.touchHold.delete(event.pointerId);
-      };
-      btn.addEventListener('pointerup', release);
-      btn.addEventListener('pointercancel', release);
-      btn.addEventListener('lostpointercapture', release);
-    }
+  private tap(act: PadAct): void {
+    if (act === 'dash') this.isDashing = true;
+    else if (act === 'shoot') this.tappedShoot = true;
+    else this.tappedHold = true;
   }
 
   /** What the hands hold now. Once a frame, as late as possible: right before it is used. */
   read(): Intent {
-    let x = this.touchMove.x;
-    let y = this.touchMove.y;
-    for (const code of this.held) {
-      x += ARROWS[code]?.[0] ?? 0;
-      y += ARROWS[code]?.[1] ?? 0;
-    }
-    let shoot = this.held.has('KeyC') || this.touchShoot.size > 0;
-    let hold = this.held.has('KeyX') || this.touchHold.size > 0;
+    const { move } = this.touch;
+    let [x, y] = this.keysOf(Object.keys(ARROWS));
+    x += move.x;
+    y += move.y;
+    let shoot = this.held.has('KeyC') || this.touch.isDown('shoot');
+    let hold = this.held.has('KeyX') || this.touch.isDown('hold');
 
     const now = performance.now();
     const { pad, fresh, isTouched } = this.pads.read(
@@ -224,10 +161,10 @@ export class Hands {
           y = Number(pressed(13)) - Number(pressed(12));
         }
       }
-      const isFresh = (act: PadAct): boolean => fresh.some((button) => PAD.of(act).includes(button));
-      if (!this.isShared && isFresh('dash')) this.isDashing = true;
-      if (isFresh('shoot')) this.tappedShoot = true;
-      if (isFresh('hold')) this.tappedHold = true;
+      for (const act of ['dash', 'shoot', 'hold'] as const) {
+        const isFresh = fresh.some((button) => PAD.of(act).includes(button));
+        if (isFresh && !(this.isShared && act === 'dash')) this.tap(act);
+      }
       for (const button of fresh) this.onPad(button);
       hold ||= PAD.of('hold').some(pressed);
       shoot ||= PAD.of('shoot').some(pressed);
@@ -235,14 +172,12 @@ export class Hands {
     if (this.isShared) {
       const pads = gamepads();
       // With one gamepad the keys are all yours, and it is theirs.
-      const isTouch = this.touchMove.x || this.touchMove.y;
       const own = pads.length > 1 ? this.padOf(pads[0]!, 0) : undefined;
       const keys = pads.length ? this.keysOf([...LEFT.ways, ...RIGHT.ways]) : this.keysOf(LEFT.ways);
       if (own?.dash) this.isDashing = true;
-      [x, y] = isTouch ? [this.touchMove.x, this.touchMove.y] : own?.x || own?.y ? [own.x, own.y] : keys;
+      [x, y] = move.x || move.y ? [move.x, move.y] : own?.x || own?.y ? [own.x, own.y] : keys;
     }
-    const length = Math.max(1, Math.hypot(x, y));
-    return { x: x / length, y: y / length, shoot, hold, dash: this.isDashing };
+    return { ...atMost(x, y), shoot, hold, dash: this.isDashing };
   }
 
   private keysOf(codes: readonly string[]): [number, number] {
@@ -274,8 +209,7 @@ export class Hands {
     const [x, y] = theirs ? [theirs.x, theirs.y] : this.keysOf(RIGHT.ways);
     const dash = this.isSecondDashing || !!theirs?.dash;
     this.isSecondDashing = false;
-    const length = Math.max(1, Math.hypot(x, y));
-    return { x: x / length, y: y / length, shoot: false, hold: false, dash };
+    return { ...atMost(x, y), shoot: false, hold: false, dash };
   }
 
   /** Said once before it begins. */

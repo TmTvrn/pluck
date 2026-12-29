@@ -1,0 +1,38 @@
+/* What a charm is and does, floating below it. */
+#ui .tag {
+  inset: 0 auto auto 0;
+  width: min(clamp(236px, 17vw, 330px), 43vw);
+  text-align: center;
+  transition: opacity 0.2s;
+}
+.tag p {
+  margin: 0;
+  padding: 7px 12px 9px;
+  border-radius: 20px;
+  background: #fffaf5f2;
+  box-shadow:
+    0 4px var(--fill),
+    0 8px 18px #30214822;
+  scale: 0.6;
+  transition: scale 0.32s cubic-bezier(0.2, 1.9, 0.4, 1);
+}
+.tag.on p {
+  scale: 1;
+}
+.tag.taken.on p {
+  scale: 1.12;
+}
+.tag b,
+.tag span {
+  display: block;
+  font-weight: 400;
+}
+.tag b {
+  font-size: clamp(16px, 1.55vw, 30px);
+  line-height: 1.2;
+}
+.tag span {
+  font-size: clamp(11px, 1vw, 20px);
+  line-height: 1.3;
+  color: #5a4470;
+}

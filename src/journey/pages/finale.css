@@ -1,0 +1,86 @@
+/* The end of the whole journey. */
+#ui > .page.finale {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(#fff8ecd9, #fff8ec66 60%, #fff8eccc);
+}
+#ui:has(.finale) .ending {
+  opacity: 0;
+}
+.page.finale h2 {
+  font-size: clamp(34px, min(8.4vw, 12vh), 124px);
+  line-height: 1.1;
+}
+.finale section {
+  text-align: center;
+}
+.finale ol {
+  display: inline-grid;
+  /* Six lands, the sum, every charm and the button: all of it fits, however low the window is. */
+  gap: clamp(4px, 1vh, 10px);
+  margin: 1vh 0 0.6vh;
+  font-size: clamp(12px, 2.3vh, 22px);
+  padding: 0;
+  list-style: none;
+}
+.finale li {
+  display: grid;
+  grid-template-columns: 2em 1fr auto 3.4em;
+  align-items: center;
+  gap: 12px;
+  min-width: min(86vw, 460px);
+  padding: clamp(1px, 0.7vh, 8px) 18px clamp(2px, 0.8vh, 9px) 12px;
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 4px var(--edge);
+  text-align: left;
+}
+.finale li b,
+.finale .total b {
+  font-weight: 400;
+}
+.finale li u {
+  text-decoration: none;
+  text-align: right;
+  font-size: 0.8em;
+  color: var(--pale-ink);
+}
+.finale li,
+.finale .total {
+  animation: finale-in 0.4s cubic-bezier(0.2, 1.9, 0.4, 1) both;
+  animation-delay: calc(0.25s + var(--i) * 0.28s);
+}
+@keyframes finale-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.8);
+  }
+}
+.finale p {
+  margin: 0;
+}
+.finale .total b {
+  display: block;
+  font-size: clamp(26px, min(5vw, 6.4vh), 62px);
+  line-height: 1.1;
+  color: var(--mint);
+}
+.finale .row {
+  min-height: 12px;
+}
+.finale .row img {
+  width: clamp(24px, min(5vw, 6.6vh), 72px);
+}
+.finale .thanks {
+  max-width: 30em;
+  margin: 0 auto 2.2vh;
+  padding: 8px 22px 10px;
+  border-radius: 24px;
+  background: #fffaf5e6;
+}
+/* A phone on its side. */
+@media (max-height: 480px) {
+  .finale .thanks {
+    display: none;
+  }
+}

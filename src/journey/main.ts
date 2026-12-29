@@ -4,21 +4,18 @@
 //   ?qa=live      plays as always, with window.__white beside it.
 import './shell.css';
 import { Sound } from '../engine/audio/index.ts';
-import type { Intent, World } from '../engine/model/index.ts';
 import { NO_INTENT } from '../engine/model/index.ts';
-import type { Game, Setup } from '../engine/sim/index.ts';
-import { charms } from '../engine/sim/index.ts';
 import { Hands, Words } from '../engine/ui/index.ts';
-import type { View } from '../engine/view/index.ts';
 import { Cover } from './cover.ts';
-import { furnish } from './furnish.ts';
-import { Journey } from './journey.ts';
-import { Pages } from './pages.ts';
+import { CHARMS, furnish } from './furnish.ts';
+import { installHook } from './hook.ts';
+import { Journey, newLuck } from './journey.ts';
+import { Pages } from './pages/pages.ts';
 import { frameTime } from './pace.ts';
 import { FAIRGROUND, PLACES } from './places.ts';
 import { Book, anyStore } from './save.ts';
 import { Settings } from './settings.ts';
-import { Shell, newLuck } from './shell.ts';
+import { Shell } from './shell.ts';
 import { HOME, Stage } from './stage.ts';
 
 const asked = new URLSearchParams(location.search);
@@ -36,18 +33,11 @@ root.addEventListener('input', ({ target }) => target instanceof HTMLInputElemen
 root.addEventListener('change', ({ target }) => target instanceof HTMLInputElement && settings.hear(target));
 
 const store = qa === '1' ? { getItem: () => null, setItem: () => {} } : anyStore();
-const journey = new Journey(
-  new Book(
-    store,
-    LANDS,
-    charms().map(({ id }) => id),
-  ),
-  LANDS,
-);
+const journey = new Journey(new Book(store, LANDS, CHARMS), LANDS);
 const land = asked.get('land');
 if (land && LANDS.includes(land)) journey.visit(land);
-else if (land === FAIRGROUND.country.land.id) journey.ride(land, 1 + (Date.now() % 9973));
-else if (land === 'cup' || land === 'two') journey.ride(land, 1 + (Date.now() % 9973), land);
+else if (land === FAIRGROUND.country.land.id) journey.ride(land, newLuck());
+else if (land === 'cup' || land === 'two') journey.ride(land, newLuck(), land);
 else if (journey.canContinue) journey.resume();
 // The land behind the first title is the one you begin in, so that nobody waits for it twice.
 else journey.offer(newLuck());
@@ -60,7 +50,7 @@ const stage = new Stage(
   settings,
   // The title stands before home, unless somebody asks for a land.
   qa === '1' || land ? journey.land : HOME,
-  Shell.seedOf(journey),
+  journey.seed,
   journey.setup(),
   () => furnish(journey),
 );
@@ -69,7 +59,8 @@ const shell = new Shell(root, stage, journey, pages, cover, settings, (isQuiet) 
 });
 shell.tells = qa !== '1' || asked.has('story');
 // Three rising taps: it rolls in and knocks against the others.
-shell.onMarble = () => [0, 90, 210].forEach((wait, i) => setTimeout(() => sound.tap(true, 3 + i * 2), wait));
+shell.marbles.onRoll = () =>
+  [0, 90, 210].forEach((wait, i) => setTimeout(() => sound.tap(true, 3 + i * 2), wait));
 stage.onFound = () => void shell.found();
 words.judge = (result) => shell.judge(result);
 stage.onEvents = (events) => shell.watch(events);
@@ -121,7 +112,7 @@ document.addEventListener('visibilitychange', () => {
 /** Asked for while nothing could be paused, in the air for one: it is, as soon as it can be. */
 let wantsPause = false;
 
-if (qa !== null) installHook();
+if (qa !== null) installHook(shell, hands);
 if (qa === '1') {
   stage.advance(0, NO_INTENT);
   document.querySelector('#cover')!.classList.replace('on', 'gone');
@@ -144,70 +135,3 @@ if (qa === '1') {
   });
 }
 if (qa === '1') shell.title();
-
-type Player = Partial<Intent> | ((world: World) => Partial<Intent>);
-declare global {
-  interface Window {
-    __white?: {
-      readonly world: World;
-      readonly game: Game;
-      readonly view: View;
-      readonly shell: Shell;
-      start(seed?: number, land?: string, setup?: Setup): void;
-      travel(): void;
-      launch(): void;
-      again(): void;
-      step(seconds: number, player?: Player, isDrawn?: boolean): void;
-      read(): Intent;
-      draw(): void;
-    };
-  }
-}
-
-function installHook(): void {
-  window.__white = {
-    get world() {
-      return stage.game.world;
-    },
-    get game() {
-      return stage.game;
-    },
-    get view() {
-      return stage.view;
-    },
-    shell,
-    travel() {
-      journey.goOn();
-      stage.renew(journey.land, Shell.seedOf(journey), journey.setup());
-      stage.game.launch();
-      shell.greet();
-      pages.close();
-    },
-    start(seed = 7, land = stage.game.country.land.id, setup = {}) {
-      journey.offer(1);
-      journey.run.at = Math.max(0, LANDS.indexOf(land));
-      stage.renew(land, seed, setup);
-      stage.game.start();
-      pages.close();
-    },
-    launch() {
-      stage.game.launch();
-      shell.greet();
-      pages.close();
-    },
-    again() {
-      journey.again();
-      stage.renew(journey.land, Shell.seedOf(journey), journey.setup());
-      stage.game.again();
-      pages.close();
-    },
-    step(seconds, player = {}, isDrawn = false) {
-      for (let t = 0; t < seconds; t += 1 / 60) {
-        const intent = typeof player === 'function' ? player(stage.game.world) : player;
-        stage.advance(1 / 60, { ...NO_INTENT, ...intent }, isDrawn);
-      }
-    },
-    read: () => hands.read(),
-    draw: () => stage.view.draw(),
-  };
-}

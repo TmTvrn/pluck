@@ -15,7 +15,7 @@ export const clock = (seconds: number): string =>
   Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 
 /** What to try for next, in one line. */
-export function nextGoal(
+function nextGoal(
   { total, hollows, trails, blades, round }: Tally,
   way: World['way'] = 'plain',
   { per = 7, goal = (n: number): string => `in round ${n}` }: Partial<Verdict> = {},

@@ -1,0 +1,37 @@
+/* The title and the games: a row of buttons low down. The page after a land is won looks the same. */
+.page.menu nav,
+.page.lands nav,
+.page.won nav {
+  position: absolute;
+  inset: auto 12px max(3.4dvh, calc(12px + env(safe-area-inset-bottom)));
+}
+.page.menu .main {
+  font-size: 1.25em;
+}
+.page.won {
+  animation: page-up 0.3s ease-out both;
+}
+@keyframes page-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.games button:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+@media (max-width: 560px) {
+  .page.menu nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .page.menu .main,
+  .page.menu .main + :last-child {
+    grid-column: 1 / -1;
+  }
+  /* Its buttons take two rows here. */
+  #ui > .ending {
+    bottom: 122px;
+  }
+}

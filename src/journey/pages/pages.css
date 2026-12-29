@@ -1,0 +1,193 @@
+/* The pages round the playing. Porcelain pills; the one you are on is filled with ink and stands up a little. */
+#ui > .page {
+  inset: 0;
+  z-index: 3;
+  visibility: hidden;
+  transition: none;
+}
+#ui > .page.on {
+  visibility: visible;
+}
+.page button,
+.page input {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.page button {
+  appearance: none;
+  margin: 0;
+  padding: 0.55em 1.15em 0.65em;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  line-height: 1.15;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow:
+    0 4px var(--edge),
+    0 8px 18px #30214822;
+  transition:
+    transform 0.16s cubic-bezier(0.2, 2.2, 0.4, 1),
+    background 0.1s;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.page button i {
+  display: block;
+  font-style: normal;
+  font-size: 0.68em;
+  color: var(--pale-ink);
+}
+.page button.at {
+  color: var(--paper);
+  background: var(--ink);
+  box-shadow:
+    0 4px var(--mint),
+    0 10px 22px #30214833;
+  transform: translateY(-3px) scale(1.06);
+}
+.page button.at i {
+  color: #b9f5dd;
+}
+.page button:active {
+  transform: translateY(2px) scale(0.98);
+}
+.page button:focus,
+.page input:focus {
+  outline: none;
+}
+.page nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 14px;
+}
+.page h2 {
+  margin: 0;
+  font-weight: 400;
+  line-height: 1.05;
+}
+/* The names of lands and creatures, on a page and over the picture. */
+.page.lands h2,
+.page.finale h2,
+.arrival b,
+.sign b,
+.credits b {
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  -webkit-text-stroke: 0.1em var(--rim);
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0.04em #deb5dc) drop-shadow(0 0.06em 0.09em #41234944);
+}
+/* What the button you are on is about. */
+.page .about {
+  margin: 14px 0 10px;
+  line-height: 1.35;
+  font-size: 0.86em;
+  color: var(--pale-ink);
+}
+.page .about b {
+  display: block;
+  font-weight: 400;
+  font-size: 1.2em;
+  color: var(--ink);
+}
+/* A land you have reached, with its own title view behind. */
+body[data-page='lands'] .title,
+body[data-page~='choose'] .title,
+body[data-page~='settings'] .title {
+  opacity: 0 !important;
+}
+.page .medal {
+  display: block;
+  flex: none;
+  width: 1.5em;
+  scale: 1;
+}
+#ui {
+  z-index: 1;
+}
+/* Pages that lie on top of the game. */
+#ui > .page.sheet {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  background: #28193066;
+}
+.sheet section {
+  box-sizing: border-box;
+  margin: 14px;
+  width: min(94vw, 560px);
+  padding: clamp(14px, 2.4vh, 26px) clamp(14px, 2.4vw, 30px);
+  border-radius: 34px;
+  text-align: center;
+  background: #fff8ec;
+  box-shadow:
+    0 6px var(--edge),
+    0 20px 50px #28193044;
+  animation: sheet-in 0.24s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(30px) scale(0.94);
+  }
+}
+.sheet h2 {
+  margin-bottom: 0.35em;
+  font-size: clamp(26px, min(3.4vw, 6vh), 44px);
+}
+/* Nothing else to read while a page lies on top. */
+body[data-page~='sheet'] #ui > :is(.hints, .touch-pad, .banner, .tag, .place, .pops) {
+  opacity: 0;
+}
+/* A key, or a button of the gamepad. */
+.settings .keys b,
+.page .legend b {
+  display: inline-block;
+  border-radius: 999px;
+  font-weight: 400;
+  text-align: center;
+  color: var(--paper);
+  background: var(--ink);
+  box-shadow: 0 2px var(--mint);
+}
+/* What the buttons of the gamepad do here. */
+.page .legend {
+  position: absolute;
+  inset: auto max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) auto;
+  display: none;
+  align-items: center;
+  margin: 0;
+  font-size: 0.72em;
+  color: var(--rim);
+  text-shadow:
+    0 1px 3px #3a2350cc,
+    0 0 8px #3a235066;
+}
+body.pad .page .legend {
+  display: flex;
+}
+.page .legend b {
+  min-width: 1.5em;
+  margin: 0 0.45em 0 1.1em;
+  padding: 0.1em 0.4em 0.2em;
+  text-shadow: none;
+}
+@media (max-width: 560px) {
+  .page nav button.at {
+    transform: translateY(-2px);
+  }
+}
+/* Bigger words. */
+#ui.big .hints,
+#ui.big .place,
+#ui.big .tag p,
+#ui.big .page nav,
+#ui.big .page section,
+#ui.big .bests {
+  zoom: 1.25;
+}

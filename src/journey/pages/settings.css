@@ -1,0 +1,142 @@
+.settings section {
+  width: min(94vw, 640px);
+}
+.settings .sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 26px;
+  text-align: left;
+}
+.settings label {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  font-size: 0.86em;
+}
+.settings input {
+  appearance: none;
+  margin: 0;
+  background: none;
+}
+/* A groove with a glazed bead in it. */
+.settings input[type='range'] {
+  flex: 0 1 46%;
+  min-width: 70px;
+  height: 26px;
+  border-radius: 20px;
+}
+.settings input[type='range']::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 12px;
+  background:
+    linear-gradient(#0a7a62, #3cc89a) 0 / calc(13px + (100% - 26px) * var(--v, 0) / 100) no-repeat,
+    linear-gradient(#cdbad2, #e9dce6);
+  box-shadow: inset 0 2px 3px #3a235033;
+}
+.settings input[type='range']::-moz-range-track {
+  height: 12px;
+  border-radius: 12px;
+  background:
+    linear-gradient(#0a7a62, #3cc89a) 0 / calc(13px + (100% - 26px) * var(--v, 0) / 100) no-repeat,
+    linear-gradient(#cdbad2, #e9dce6);
+  box-shadow: inset 0 2px 3px #3a235033;
+}
+.settings input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #e6fff5 0 9%, #35c796 26%, var(--mint) 78%);
+  box-shadow: 0 3px 5px #30214855;
+}
+.settings input[type='range']::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #e6fff5 0 9%, #35c796 26%, var(--mint) 78%);
+  box-shadow: 0 3px 5px #30214855;
+}
+/* The same bead, in a groove with two ends. */
+.settings input[type='checkbox'] {
+  flex: none;
+  position: relative;
+  width: 56px;
+  height: 30px;
+  border-radius: 20px;
+  background: linear-gradient(#cdbad2, #e9dce6);
+  box-shadow: inset 0 2px 3px #3a235033;
+  transition: background 0.15s;
+}
+.settings input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #fff 0 12%, #f6ecef 40%, #cdb7cf 88%);
+  box-shadow: 0 3px 5px #30214855;
+  transition: translate 0.22s cubic-bezier(0.2, 1.9, 0.4, 1);
+}
+.settings input[type='checkbox']:checked {
+  background: linear-gradient(var(--mint), #2fbf90);
+}
+.settings input[type='checkbox']:checked::before {
+  translate: 26px 0;
+}
+.settings input.at {
+  outline: 4px solid var(--ink);
+  outline-offset: 4px;
+}
+.settings label button {
+  padding: 0.3em 1em 0.4em;
+}
+.settings .keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.settings .keys button {
+  padding: 5px 4px 8px;
+  border-radius: 18px;
+}
+.settings .keys b {
+  min-width: 1.1em;
+  margin: 2px 2px 0;
+  padding: 0 0.4em 0.1em;
+  font-size: 0.86em;
+}
+.settings .keys .at b {
+  color: var(--ink);
+  background: var(--paper);
+}
+/* Fingers have no keys to change. */
+body.touch .settings .keys,
+body.pad .settings .keys,
+.settings .keys.pads {
+  display: none;
+}
+body.pad .settings .keys.pads {
+  display: grid;
+}
+@media (max-width: 560px) {
+  .settings .sliders {
+    grid-template-columns: 1fr;
+  }
+}
+/* A phone on its side. */
+@media (max-height: 480px) {
+  .settings section,
+  .choose section {
+    width: min(95vw, 760px);
+  }
+  .settings label {
+    min-height: 32px;
+  }
+}

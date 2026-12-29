@@ -19,6 +19,7 @@ import { whiteScenery } from '../lands/white/view/index.ts';
 import { CUP_SCENERY } from './cup/view.ts';
 import { CAROUSEL } from '../games/carousel/sim/index.ts';
 import { rinkScenery } from '../games/carousel/view/index.ts';
+import type { Land } from '../engine/model/index.ts';
 import type { Country, Game } from '../engine/sim/index.ts';
 import { WHITE } from '../lands/white/sim/index.ts';
 import type { Scenery } from '../engine/view/index.ts';
@@ -44,3 +45,6 @@ export const CUP: Place = { country: THE_CUP, scenery: ({ world }) => CUP_SCENER
 export const TWO: Place = { country: FOR_TWO, scenery: ({ world }) => CUP_SCENERY(world) };
 /** Every place there is. */
 export const EVERYWHERE: readonly Place[] = [...PLACES, FAIRGROUND, CUP, TWO];
+
+export const landOf = (id: string): Land =>
+  EVERYWHERE.find(({ country }) => country.land.id === id)!.country.land;

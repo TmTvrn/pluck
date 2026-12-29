@@ -2,44 +2,16 @@
 // Measures what each land costs to draw, shadows included, in every place that matters, and says where the triangles go.
 //   node scripts/measure.mjs [--out=DIR] [--top=8] [--size=1280x720] [white garden ... ] [--quality=low] [--only=title,shore,hollow0,bowl,fight,freed]
 // Pictures go to --out, so that two states of the game can be laid side by side. Exits with 1 when a land is over budget.
-import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { has, names, openGame, option, sizeOr } from './lib/game.mjs';
 
-if (!process.env.PLUCK_LOCKED && spawnSync('which', ['flock']).status === 0) {
-  const run = spawnSync('flock', ['/tmp/pluck-heavy', process.execPath, ...process.argv.slice(1)], {
-    stdio: 'inherit',
-    env: { ...process.env, PLUCK_LOCKED: '1' },
-  });
-  process.exit(run.status ?? 1);
-}
 const CALLS = 220;
 const TRIANGLES = 1.2e6;
-const words = process.argv.slice(2);
-const option = (name) => words.find((word) => word.startsWith(`--${name}=`))?.split('=')[1];
-const asked = words.filter((word) => !word.startsWith('--'));
-const lands = asked.length ? asked : ['white', 'garden', 'loom', 'wheel', 'pool', 'box'];
+const lands = names.length ? names : ['white', 'garden', 'loom', 'wheel', 'pool', 'box'];
 const only = option('only')?.split(',');
-const top = Number(option('top') ?? 0);
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const out = resolve(option('out') ?? join(root, 'captures/measure'));
-const [width, height] = (option('size') ?? '1280x720').split('x').map(Number);
-mkdirSync(out, { recursive: true });
+const top = Number(option('top', 0));
+const viewport = sizeOr('1280x720');
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-const server = await createServer({
-  root,
-  server: { port: 7500 + (process.pid % 900), host: '127.0.0.1', hmr: false, watch: null },
-  logLevel: 'error',
-});
-await server.listen();
-const browser = await chromium.launch({
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-});
-let failures = 0;
+const game = await openGame('measure');
 /** Goes through every hollow and meets the creature, hitting and dodging, and lists what had to be made on the way: every
  * shader among it is a moment in which the picture stands still. */
 async function play(page, land) {
@@ -125,24 +97,18 @@ async function play(page, land) {
     `  ${land.padEnd(7)}played    built in ${Math.round(built)} ms, shaders made before in ${Math.round(warmed)} ms, during play: ${late.length}  shapes ${geometries}  textures ${textures}`,
   );
   for (const line of late) console.log(`      ${line}`);
-  if (late.length) failures++;
+  if (late.length) game.failures++;
 }
 for (const land of lands) {
-  const page = await browser.newPage({ viewport: { width, height } });
-  page.on('pageerror', (error) => (failures++, console.error(`${land}: ${error.message}`)));
-  page.on(
-    'console',
-    (line) => line.type() === 'error' && (failures++, console.error(`${land}: ${line.text().slice(0, 600)}`)),
+  const page = await game.still(
+    land,
+    `quality=${option('quality', 'high')}&land=${land}`,
+    { viewport },
+    true,
   );
-  await page.goto(
-    `http://127.0.0.1:${server.httpServer.address().port}/white.html?qa=1&quality=${option('quality') ?? 'high'}&land=${land}`,
-    { timeout: 180_000 },
-  );
-  await page.waitForFunction(() => window.__white);
-  await page.addStyleTag({ content: '#ui { display: none }' });
-  const names = await page.evaluate((land) => {
+  const places = await page.evaluate(async (land) => {
+    const { paint: wake } = await import('/scripts/shots/tools.mjs');
     const w = window.__white;
-    const places = [];
     const { hollows, start } = w.game.country.land;
     // Everything of a frame, shadows included, goes through here.
     let tally;
@@ -179,17 +145,6 @@ for (const land of lands) {
     const hold = (x, y) => (world) => {
       Object.assign(world.top, { x, y, vx: 0, vy: 0, safe: 0.3 });
       return {};
-    };
-    const wake = (x, y, r) => {
-      const { paint } = w.world;
-      const { bounds } = w.game.country.land;
-      for (let i = 0; i < paint.amount.length; i++) {
-        const dx = bounds.x0 + ((i % paint.columns) + 0.5) * paint.cell - x;
-        const dy = bounds.y0 + (Math.floor(i / paint.columns) + 0.5) * paint.cell - y;
-        const full = Math.min(1, Math.max(0, (1 - Math.hypot(dx, dy) / r) * 2.2));
-        paint.amount[i] = Math.max(paint.amount[i], full);
-      }
-      paint.version++;
     };
     const go = (x, y, isAwake = true) => {
       w.start(7, land);
@@ -241,12 +196,12 @@ for (const land of lands) {
     };
     return Object.keys(scenes);
   }, land);
-  for (const name of names) {
+  for (const name of places) {
     if (only && !only.includes(name)) continue;
     const it = await page.evaluate((name) => window.__measure(name), name);
-    await page.screenshot({ path: join(out, `${land}-${name}.png`) });
+    await page.screenshot({ path: game.file(`${land}-${name}.png`) });
     const isOver = it.calls > CALLS || it.triangles > TRIANGLES;
-    if (isOver) failures++;
+    if (isOver) game.failures++;
     console.log(
       `${isOver ? '!' : ' '} ${land.padEnd(7)}${name.padEnd(9)} calls=${String(it.calls).padEnd(4)} triangles=${(it.triangles / 1e6).toFixed(2)} M (shadow ${(it.shadow / 1e6).toFixed(2)})  geometries=${it.geometries} textures=${it.textures} shaders=${it.programs}`,
     );
@@ -255,9 +210,7 @@ for (const land of lands) {
         `      ${String(Math.round(row.triangles / 1000)).padStart(5)} k (shadow ${Math.round(row.shadow / 1000)}) ${row.calls} calls  ${about}`,
       );
   }
-  if (words.includes('--play')) await play(page, land);
+  if (has('play')) await play(page, land);
   await page.close();
 }
-await browser.close();
-await server.close();
-process.exit(failures ? 1 : 0);
+await game.close();

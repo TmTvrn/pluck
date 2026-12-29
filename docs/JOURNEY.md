@@ -1,6 +1,6 @@
 # The journey
 
-PLUCK is growing from one land into a whole game: a journey of lands, each with its own thieves, its own way of moving and one great creature to free. This page is the plan and the contract. The rules of play and taste in [`WHITE.md`](WHITE.md) hold for every land.
+PLUCK is a journey of lands, each with its own thieves, its own way of moving and one great creature to free. This page says what is in it and what every land must do. The rules of play and taste in [`WHITE.md`](WHITE.md) hold for every land.
 
 **In one breath:** you are a spinning top. Thieves have drunk the colour out of the world. In every land they fill one gentle creature with it until it is frightened and dangerous. Break the thieves, free the creature, and it throws you on to the next land.
 
@@ -25,7 +25,7 @@ Later lands follow the same recipe. A land lasts 6 to 12 minutes the first time:
 - have one landmark that draws you on, squeeze before it reveals, and leave quiet between the big moments;
 - have a bot in its tests that wins it honestly, a random masher that never gets stuck, and a test of its new thing.
 
-## The Shy Garden, as it is built
+## The Shy Garden
 
 Being thrown and being carried. The state of both lives beside the world (`src/lands/garden/sim/state.ts`), fresh with every game.
 
@@ -36,7 +36,7 @@ Being thrown and being carried. The state of both lives beside the world (`src/l
 - **The first minute**: up, then right. The first flower throws you over the hedge, the first wind carries you into a second flower, and that one throws you onto the first puffball. The spring of the bells lands you on the terrace, where the first gardener and the first kite are.
 - **The Bud**: flowers at the rim stand open while it is shut, and fold while it is open. They throw you over its petals onto its head, and it flies open with fright; then shoot, ram, throw. Its shots lead you, bolts alone are weak, and blades skid far in its bowl, so that going round or standing and shooting costs you dearly. From its first wound on, a wind goes round between the grooves and turns with every breath. From the second on it sighs: hold on, use a groove, or let it blow you into a flower.
 
-`node scripts/garden-shots.mjs` photographs all of it, and `test/lands/garden/wanderer.ts` plays it.
+`node scripts/shots.mjs --land=garden` photographs all of it, and `test/lands/garden/wanderer.ts` plays it.
 
 ## Charms
 
@@ -96,11 +96,11 @@ without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `sr
 
 ## Round the lands
 
-`src/journey` holds everything round the playing. `journey.ts` decides what comes next and what is kept, `save.ts` keeps it (one versioned entry, a spare one, and whatever is broken is left out piece by piece), `shell.ts` shows the pages, `stage.ts` runs one land, `cover.ts` hides the making of one. A new land only needs its line in `places.ts`.
+`src/journey` holds everything round the playing. `journey.ts` decides what comes next and what is kept, `save.ts` keeps it (one versioned entry, a spare one, and whatever is broken is left out piece by piece), `shell.ts` leads from one place to the other, `pages/` has a file for every page, `stage.ts` runs one land, `cover.ts` hides the making of one. A new land only needs its line in `places.ts`.
 
 - **Restless**: a freed land again, faster and harder, with a medal of its own. All its numbers are in `RESTLESS` in `tuning.ts`; ask `world.way`.
 - **Creatures**: `world.way === 'creature'` leaves out the thieves and starts at the last rest. A creature must be able to live without them.
-- `node scripts/journey-run.mjs` walks every way on the real page with real keys. Run it after any change here.
+- `node scripts/walk-pages.mjs` walks every way on the real page with real keys. Run it after any change here.
 - `white.html?qa=live` plays as always with `window.__white` beside it; `?qa=1` stands still and keeps nothing.
 
 ## The story, and home
@@ -108,21 +108,17 @@ without a creature uses the hooks `waiting`, `heat`, `sign` and `verdict` in `sr
 - **A scene** (`src/journey/story/theatre.ts`) looks through the camera, holds the land still or plays your hands, and dresses creatures for the length of one picture. Whatever it touched is put back before the next tick, so the game never notices. Any button ends it; arrows do not, because they are held all the time. Calm motion gives every scene a path of its own that never turns or flies.
 - **How it began** (`opening.ts`): plays after the first Begin, and from the title ever after. **Meeting** (`meeting.ts`): 2.9 seconds, once for each creature (`met` in the save). **Free** (`freeing.ts`, `wave.ts`): a slow last blow, once round it while the colour runs out, thieves blown up like corks. **The dance** (`dance.ts`): the end of the journey, with the credits.
 - **Home** (`src/journey/home`) is a small land of its own: `land.ts` where everything lies, `home.ts` how it plays, `view` what it looks like. The title stands before it. Whoever is free lives there: the very same creature as in its land, small, in a little world of its own (`view/folk.ts`). A new one moves in the first time you come (`housed`). Roll into a gate to travel.
-- `node scripts/story-shots.mjs --land=pool,box meeting freeing` lays a scene out on one sheet; `home`, `few`, `opening` and `dance` are there too.
+- `node scripts/scene-sheet.mjs --land=pool,box meeting freeing` lays a scene out on one sheet; `home`, `few`, `opening` and `dance` are there too.
 
 ## How a land is built
 
-```
-src/engine       the engine and the first land: movement, fighting, thieves, colour, points, picture, sound, words
-src/lands/<land> a land: sim/ (its map, thieves, creature) and view/ (its look, plants, creatures)
-src/journey      the order of the lands, travelling, what is saved
-```
+A land is a folder in `src/lands`: `sim/` is its map, thieves and creature, `view/` its look, plants and bodies.
 
 - **`Land`** (`src/engine/model/land.ts`) is the map: floor, hollows, grooves, trails, stalks, where which colour sleeps. The creature is always at 0, 0. You come from the south, y downward.
 - **`Country`** (`src/engine/sim/country.ts`) is the land with everybody in it: who is there first, the second waves, its own `kinds` of thief, its `creature`, and `update` for whatever else goes on (wind, threads). `world.boss` is the creature's body, so that camera, sound, aim and warnings understand it.
 - **`Scenery`** (`src/engine/view/scenery.ts`) is its `Look` (clay, sun, air, sky, what is painted under the glaze) and its parts. Ground, light, hero, shots, warnings, drops, springs, effects and points come by themselves. A land draws its own kinds of thief itself.
 - State of a land's own lives in its creature or in a module of its own that starts fresh with every new game, never in a global that survives one.
-- `src/journey/places.ts` lists the lands. `white.html?land=garden` starts in one. `node scripts/white-shots.mjs` and `scripts/bud-shots.mjs` show how to photograph them.
+- `src/journey/places.ts` lists the lands. `white.html?land=garden` starts in one. `node scripts/shots.mjs --land=garden` photographs it; its scenes are in `scripts/shots`.
 - Everything the rest of the game needs to hear about is an event. New events go at the end of `EventType` with a comment, and need a sound and an effect, or must reuse ones that have them.
 
 ## Budget

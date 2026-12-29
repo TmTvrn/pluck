@@ -13,7 +13,7 @@ src/journey     the way through it all: title, home, story, the Cup, saves, sett
 src/classic     the pinball game before this one, whole and by itself. A source of parts
 desktop         the wrapper for Windows, macOS and Linux
 test            the same folders as src. test/support holds what several use
-scripts         photographs, film runs, checks. scripts/classic for the old game
+scripts         photographs (shots, scene-sheet), walk-pages, measure, trace, checks. scripts/classic for the old game
 docs/classic, docs/archive   pages about the old game, and handoffs whose work is done
 ```
 
@@ -34,6 +34,7 @@ docs/classic, docs/archive   pages about the old game, and handoffs whose work i
 | Add a thief | `kinds` of a land's `Country`; its body in that land's `view` |
 | Add a charm | `engine/sim/charms.ts`, its toy in `engine/view/charms/models.ts` |
 | Add a marble | One entry in `journey/deeds.ts` |
-| Add a sound | A voice in `engine/audio/synth.ts`, and which event plays it in `engine/audio/index.ts` |
-| Change words on a page | `journey/shell.ts` |
+| Add a sound | A voice in its family in `engine/audio/voices`, and which event plays it in `engine/audio/cues.ts` |
+| Change a page | Its file in `journey/pages`, its look beside it |
+| Photograph something | `scripts/shots.mjs`, its scenes by land in `scripts/shots`; `scripts/scene-sheet.mjs` for how a scene moves |
 | Change what is saved | `journey/save.ts`. Old saves must still load |

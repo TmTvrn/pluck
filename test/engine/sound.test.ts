@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameEvent } from '../../src/engine/model/index.ts';
 import { Sound } from '../../src/engine/audio/index.ts';
-import { ALL_VOICES, gainForEvent, mixEventsOffline, renderVoice } from '../../src/engine/audio/synth.ts';
+import { cueFor } from '../../src/engine/audio/cues.ts';
+import { ALL_VOICES, renderVoice } from '../../src/engine/audio/voices/render.ts';
 import { Game } from '../../src/engine/sim/index.ts';
 import { WHITE } from '../../src/lands/white/sim/index.ts';
 
@@ -25,6 +26,22 @@ test('every white-world voice renders offline without clipping, silence, or end 
   }
 });
 
+/** All of them at once, through a soft limiter. */
+function mix(events: readonly GameEvent[], rate: number, chain: number): Float32Array {
+  const heard = new Set<string>();
+  const rendered: Float32Array[] = [];
+  for (const [i, event] of events.entries()) {
+    const cue = cueFor(event);
+    if (!cue || (event.type === 'arc-shed' && heard.has('arc-shed')) || rendered.length >= 24) continue;
+    heard.add(event.type);
+    rendered.push(renderVoice(cue.voice, rate, { chain, size: event.size, seed: i + 1 }));
+  }
+  const all = new Float32Array(Math.max(...rendered.map(({ length }) => length)));
+  for (const voice of rendered)
+    for (const [i, sample] of voice.entries()) all[i]! += (sample * 0.55) / Math.sqrt(rendered.length);
+  return all.map(Math.tanh);
+}
+
 test('a hundred simultaneous events (including 36 arc-sheds) stay strictly under full scale', () => {
   const flood: GameEvent[] = [];
   for (let i = 0; i < 36; i++) flood.push({ type: 'arc-shed', x: 0, y: 0, ring: i % 3, slot: i % 12 });
@@ -46,9 +63,9 @@ test('a hundred simultaneous events (including 36 arc-sheds) stay strictly under
     const type = extras[flood.length % extras.length]!;
     flood.push({ type, x: 0, y: 0, size: 1, n: 8 });
   }
-  const mix = mixEventsOffline(flood, 16000, 10);
+  const sum = mix(flood, 16000, 10);
   let peak = 0;
-  for (let i = 0; i < mix.length; i++) peak = Math.max(peak, Math.abs(mix[i]!));
+  for (let i = 0; i < sum.length; i++) peak = Math.max(peak, Math.abs(sum[i]!));
   assert.ok(peak > 0.1, `mix was silent: peak=${peak}`);
   assert.ok(peak < 1, `100-event flood clipped: peak=${peak}`);
 });
@@ -108,7 +125,7 @@ test('Sound coalesces 36 simultaneous arc-shed events into one collapse voice', 
 test('relative loudness: rapid shoot is softest while catch, arc-burst, drink and blast scale cleanly above it', () => {
   const rmsOf = (type: GameEvent['type'], kind: Parameters<typeof renderVoice>[0], n = 1): number => {
     const buf = renderVoice(kind, 16000, { chain: n, size: 0.7, seed: 5 });
-    const g = gainForEvent({ type, size: 0.7 });
+    const g = cueFor({ type, x: 0, y: 0, size: 0.7 })!.level;
     let sum = 0;
     for (let i = 0; i < buf.length; i++) sum += (buf[i]! * g) ** 2;
     return Math.sqrt(sum / buf.length);

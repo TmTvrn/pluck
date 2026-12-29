@@ -39,13 +39,13 @@ export interface Gate {
   near: number;
   since: number;
 }
-export interface Bell extends Vec {
+interface Bell extends Vec {
   /** Seconds since it rang, how hard, and from where. */
   since: number;
   force: number;
   way: number;
 }
-export interface Marble extends Vec {
+interface Marble extends Vec {
   vx: number;
   vy: number;
   r: number;
@@ -65,11 +65,11 @@ export interface Lodger extends Marble {
   force: number;
   owes: boolean;
 }
-export interface Cushion extends Vec {
+interface Cushion extends Vec {
   since: number;
   held: number;
 }
-export interface Hop {
+interface Hop {
   from: Vec;
   to: Vec;
   since: number;
@@ -173,7 +173,7 @@ function makeHome({ freed, open, next, lodgers = [] }: Guests): Home {
   };
 }
 
-export function updateHome(world: World, home: Home, intent: Intent, dt: number): void {
+function updateHome(world: World, home: Home, intent: Intent, dt: number): void {
   const { top } = world;
   for (const each of [...home.residents, ...home.gates, ...home.bells, ...home.cushions]) each.since += dt;
   for (const each of home.residents) each.rest = Math.max(0, each.rest - dt);

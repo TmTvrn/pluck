@@ -5,7 +5,7 @@ import type { World } from '../../engine/model/index.ts';
 import type { Film, Scene } from './theatre.ts';
 import { dress, passes } from './theatre.ts';
 
-export const FLINGS = 1.25;
+const FLINGS = 1.25;
 
 /** It ducks, and up you go, out of the picture. */
 export function fling(world: World, isSmall: boolean, ends: () => void): Scene {
