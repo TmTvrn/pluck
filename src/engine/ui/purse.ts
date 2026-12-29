@@ -3,6 +3,7 @@
 import type { Camera } from 'three';
 import type { GameEvent, World } from '../model/index.ts';
 import { FIGHT, worth } from '../sim/index.ts';
+import { SCREEN, sharp } from './screen.ts';
 
 /** Where a place on the land is on the screen, in pixels. */
 export type Place = (x: number, y: number) => { x: number; y: number };
@@ -11,7 +12,7 @@ export const placeFor =
   (lens: Camera): Place =>
   (x, y) => {
     const at = lens.position.clone().set(x, 0, y).project(lens);
-    return { x: ((at.x + 1) / 2) * innerWidth, y: ((1 - at.y) / 2) * innerHeight };
+    return { x: ((at.x + 1) / 2) * SCREEN.width, y: ((1 - at.y) / 2) * SCREEN.height };
   };
 
 const COLOURS = ['#ed3045', '#ed3045', '#f07a12', '#e09a00', '#0ca868', '#0a8f9c', '#1478e0', '#8f4bf0'];
@@ -29,6 +30,8 @@ const CHEERS: Partial<Record<GameEvent['type'], string>> = {
   clean: 'Not a scratch!',
   spared: 'One more fall!',
 };
+/** No pop is wider than twice this. */
+const POP_HALF = 160;
 const POP_LASTS = 0.9;
 const BANNER_LASTS = 2.6;
 
@@ -46,6 +49,7 @@ interface Pop {
 export class Purse {
   private readonly total: HTMLElement;
   private readonly pot: HTMLElement;
+  private readonly badge: HTMLElement;
   private readonly times: HTMLElement;
   private readonly sum: HTMLElement;
   private readonly banner: HTMLElement;
@@ -68,13 +72,13 @@ export class Purse {
     root.insertAdjacentHTML(
       'beforeend',
       `<div class="points" aria-label="Points"></div>
-      <div class="pot" aria-hidden="true"><b></b><i></i></div>
+      <div class="pot" aria-hidden="true"><div><b></b><i></i></div></div>
       <div class="banner" role="status"><span></span><b></b></div>
       <div class="pops on" aria-hidden="true"></div>`,
     );
     const find = (what: string): HTMLElement => root.querySelector<HTMLElement>(what)!;
     this.total = find('.points');
-    this.pot = find('.pot');
+    [this.pot, this.badge] = [find('.pot'), find('.pot div')];
     [this.times, this.sum] = [find('.pot b'), find('.pot i')];
     this.banner = find('.banner');
     [this.name, this.prize] = [find('.banner span'), find('.banner b')];
@@ -89,10 +93,10 @@ export class Purse {
 
     // Beside you, on whichever side has room.
     const you = place(top.x, top.y);
-    const side = you.x > innerWidth - 190 ? -1 : 1;
+    const side = you.x > SCREEN.width - 190 ? -1 : 1;
     const goal = {
-      x: Math.min(innerWidth - 130, Math.max(8, you.x + (side > 0 ? 46 : -160))),
-      y: Math.min(innerHeight - 150, Math.max(76, you.y - 84)),
+      x: Math.min(SCREEN.width - 130, Math.max(8, you.x + (side > 0 ? 46 : -160))),
+      y: Math.min(SCREEN.height - 150, Math.max(76, you.y - 84)),
     };
     const share = this.isPlaced ? 1 - Math.exp(-14 * dt) : 1;
     this.at.x += (goal.x - this.at.x) * share;
@@ -114,7 +118,9 @@ export class Purse {
       this.pot.style.setProperty('--fill', COLOURS[score.times - 1]!);
       this.pot.style.setProperty('--left', (world.chainLeft / FIGHT.chainLasts).toFixed(2));
       const size = 1 + 0.06 * (score.times - 1) + 0.4 * this.bump;
-      this.pot.style.transform = `translate(${this.at.x.toFixed(1)}px, ${this.at.y.toFixed(1)}px) scale(${size.toFixed(3)})`;
+      // Moving it is free. Only its size, which seldom changes, has it painted again.
+      this.pot.style.transform = `translate(${sharp(this.at.x)}, ${sharp(this.at.y)})`;
+      this.badge.style.transform = `scale(${size.toFixed(3)})`;
     }
     this.wasTimes = score.times;
 
@@ -191,10 +197,12 @@ export class Purse {
     box.className = look;
     box.textContent = text;
     this.pops.append(box);
-    const half = box.offsetWidth / 2 + 8;
+    // Measuring it lays out the whole page, so only near an edge.
+    const isNearEdge = Math.min(x, SCREEN.width - x) < POP_HALF;
+    const half = isNearEdge ? box.offsetWidth / 2 + 8 : 0;
     this.live.push({
       box,
-      x: Math.min(innerWidth - half, Math.max(half, x)),
+      x: Math.min(SCREEN.width - half, Math.max(half, x)),
       y: Math.max(90, y),
       age: 0,
       way,
@@ -211,7 +219,7 @@ export class Purse {
       }
       const { age, way } = pop;
       const go = way === 'home' ? age * age * age : 0;
-      const x = pop.x + (innerWidth / 2 - pop.x) * go;
+      const x = pop.x + (SCREEN.width / 2 - pop.x) * go;
       const lift = way === 'down' ? -30 * age + 190 * age * age : -46 * (1 - (1 - age) ** 3);
       const y = way === 'home' ? pop.y + (36 - pop.y) * go : pop.y + lift;
       const grow = Math.min(1, age * 9) * (1 + 0.35 * Math.max(0, 1 - Math.abs(age - 0.12) * 12));
@@ -221,6 +229,6 @@ export class Purse {
   }
 }
 
-function write(box: HTMLElement, text: string): void {
+export function write(box: HTMLElement, text: string): void {
   if (box.textContent !== text) box.textContent = text;
 }

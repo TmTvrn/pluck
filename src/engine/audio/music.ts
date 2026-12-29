@@ -6,6 +6,8 @@ import { TAU, clamp, seededRandom } from '../../math/index.ts';
 import type { World } from '../model/index.ts';
 import { PLACE } from '../model/index.ts';
 import { duelOf } from '../sim/index.ts';
+import type { Making } from './bakery.ts';
+import { SLICE, finish } from './bakery.ts';
 import type { Mode, Note, Song, Tone } from './songs.ts';
 import { SONGS, WHITE_SONG } from './songs.ts';
 
@@ -119,7 +121,10 @@ const LOUD: Record<Tone, number> = {
 const RISE: Partial<Record<Tone, number>> = { glass: 0.02, flute: 0.05, bowed: 0.22 };
 
 /** One struck note at the pitch of the G; other notes play it faster or slower. */
-export function renderTone(tone: Tone, rate: number): Float32Array {
+export const renderTone = (tone: Tone, rate: number): Float32Array => finish(makeTone(tone, rate));
+export const ALL_TONES = Object.keys(LONG) as Tone[];
+
+export function* makeTone(tone: Tone, rate: number): Making {
   const out = new Float32Array(Math.ceil(LONG[tone] * rate));
   const random = seededRandom(31);
   let [phase, last] = [0, 0];
@@ -180,6 +185,7 @@ export function renderTone(tone: Tone, rate: number): Float32Array {
       (out.length - 1 - i) / ((tone === 'bowed' ? 0.4 : tone === 'flute' ? 0.12 : 0.012) * rate),
     ];
     out[i] = Math.tanh(s * rise * Math.min(1, end));
+    if (i % SLICE === SLICE - 1) yield;
   }
   return out;
 }
@@ -190,8 +196,8 @@ const AHEAD = 0.16;
 
 export class Music {
   private readonly out: GainNode;
-  private readonly tones = new Map<Tone, AudioBuffer>();
-  private readonly waiting: Tone[] = Object.keys(LONG) as Tone[];
+  /** Its instruments, or nothing as long as one is still being made. */
+  private readonly tones: () => Record<Tone, AudioBuffer> | undefined;
   private nextAt = -1;
   private step = 0;
   private bar = 0;
@@ -204,8 +210,9 @@ export class Music {
   /** 0 to 1, as you set it. */
   loud = 1;
 
-  constructor(context: BaseAudioContext, to: AudioNode) {
+  constructor(context: BaseAudioContext, to: AudioNode, tones: () => Record<Tone, AudioBuffer> | undefined) {
     this.context = context;
+    this.tones = tones;
     this.out = context.createGain();
     this.out.gain.value = 0;
     this.out.connect(to);
@@ -214,18 +221,11 @@ export class Music {
   update(world: World): void {
     const { context } = this;
     const now = context.currentTime;
-    // One instrument is made each frame, so that nothing stalls.
-    const tone = this.waiting.shift();
-    if (tone) {
-      const rate = Math.min(22050, context.sampleRate);
-      const data = renderTone(tone, rate);
-      const buffer = context.createBuffer(1, data.length, rate);
-      buffer.getChannelData(0).set(data);
-      this.tones.set(tone, buffer);
-      return;
-    }
+    const tones = this.tones();
+    if (!tones) return;
     const wanted = energyOf(world);
-    const isHushed = wanted.energy < 0;
+    // Turned off it plays no notes at all.
+    const isHushed = wanted.energy < 0 || this.loud <= 0;
     this.out.gain.setTargetAtTime(isHushed ? 0 : 0.62 * this.loud, now, isHushed ? 0.12 : 0.05);
     if (isHushed) {
       // The next entry is a fresh start on the first beat.
@@ -245,16 +245,17 @@ export class Music {
         this.mode = wanted.mode;
         this.notes = barOf(this.bar, this.energy, this.mode, this.song);
       }
-      for (const note of this.notes) if (note.step === this.step) this.play(note, Math.max(now, this.nextAt));
+      for (const note of this.notes)
+        if (note.step === this.step) this.play(note, tones[note.tone], Math.max(now, this.nextAt));
       this.nextAt += 15 / paceOf(this.energy, this.mode, this.song);
       this.step = (this.step + 1) % this.song.steps;
       if (this.step === 0) this.bar++;
     }
   }
 
-  private play({ tone, pitch, level }: Note, at: number): void {
+  private play({ tone, pitch, level }: Note, sound: AudioBuffer, at: number): void {
     const source = this.context.createBufferSource();
-    source.buffer = this.tones.get(tone)!;
+    source.buffer = sound;
     source.playbackRate.value = SPEED(pitch);
     const gain = this.context.createGain();
     gain.gain.value = level * LOUD[tone];

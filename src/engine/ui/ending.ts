@@ -3,7 +3,7 @@ import type { World } from '../model/index.ts';
 import { HOLLOWS, PLACE } from '../model/index.ts';
 import { HERE, SCORE, allTrails, medalShare, rankFor, rankForRound, tally } from '../sim/index.ts';
 import type { Tally, Verdict } from '../sim/index.ts';
-import { amount } from './purse.ts';
+import { amount, write } from './purse.ts';
 
 /** Seconds before the first result, between two, and how long the points take to count. */
 const FIRST = 0.35;
@@ -75,7 +75,7 @@ export class Ending {
       step > 4 ? total : bonus.slice(0, Math.max(0, step + 1)).reduce((a, b) => a + b, this.start);
     this.shown += (target - this.shown) * 0.22;
     if (target - this.shown < 5) this.shown = target;
-    this.total.textContent = amount(this.shown);
+    write(this.total, amount(this.shown));
     this.box.classList.toggle('counted', world.phaseTime > COUNTED);
   }
 

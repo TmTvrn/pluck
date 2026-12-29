@@ -134,6 +134,14 @@ For each land: 60 frames a second, 220 draw calls, 1.2 million triangles, shadow
 - **Feeding the picture** costs little as long as whatever stands still costs nothing. A scene has about 300 things, and going through all their places takes far less time than any single part that does its work anew for everybody. So a part leaves alone what is farther than `IN_SIGHT`, or put away, and remembers how high a still thing stands (`heightAt` asks every stretch of floor).
 - **What goes to the card**: 50 to 90 kB of places in a picture, and the paint (31 kB) only when a square of it shows a change. Set `needsUpdate` as you like: `thrift.ts` sends no more of a row than it shows. The threads of the Loom are the exception, about 700 kB.
 - **The rules** run twice in a picture. The dear things there are distances (`Math.hypot`) asked of everybody by everybody, and lists made anew each time. Compare one number first, and keep what does not change: the paint asks only squares that still have something to give. `node --cpu-prof scripts/trace.ts` says where the time goes.
+- **Round the picture** (sound, words, `src/journey`) a frame costs about 0.05 ms of our own code (measured in Node, without the
+  browser's part). Three rules keep the browser's part small. **Sound is made in advance**: over a second of work, done by `audio/bakery.ts` a quarter of a millisecond at a
+  time from the title on; a new voice or tone is in it by itself. **What moves on the page moves by `transform` and
+  `opacity`** on a layer of its own; no gradient, filter or shadow over much of the screen may change while you play.
+  **Nothing asks the page how large something is** during a frame: `SCREEN` in `ui/screen.ts` knows the window, and a
+  thing's own size is looked up when it changes.
+- **Out of sight it rests**: a hidden tab draws nothing and its sound is suspended, a page over the game holds it still, and
+  the cover is taken out of the page once it has faded.
 
 ## Time and hands
 

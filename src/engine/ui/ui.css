@@ -130,6 +130,10 @@ body[data-page] .pause {
   filter: drop-shadow(0 2px var(--edge));
   white-space: nowrap;
 }
+/* The shadow is on each of them: round all together it would be made anew over half the screen with every move. */
+.pops {
+  filter: none;
+}
 /* While you play the arrow lies in the way. It comes back when the mouse moves. */
 body.no-mouse:not([data-page]),
 body.no-mouse:not([data-page]) *,

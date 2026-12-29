@@ -1,5 +1,7 @@
 // Turns a voice into samples: the same ones every time, never above full scale, and testable in Node.
 import { clamp, seededRandom } from '../../../math/index.ts';
+import type { Making } from '../bakery.ts';
+import { SLICE, finish } from '../bakery.ts';
 import { CREATURES } from './creatures.ts';
 import { GLASS } from './glass.ts';
 import { LANDS } from './lands.ts';
@@ -16,6 +18,8 @@ export const ALL_VOICES = Object.keys(VOICES) as VoiceKind[];
 /** Five notes to the octave, 12 steps: a run of hits climbs in tune toward a jackpot. */
 const LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28] as const;
 
+export const STEPS = LADDER.length;
+
 /** Whether it goes up the ladder. */
 export const isTuned = (kind: VoiceKind): boolean => !!VOICES[kind].isTuned;
 
@@ -25,11 +29,17 @@ export interface VoiceOptions {
   seed?: number;
 }
 
-export function renderVoice(
+export const renderVoice = (
   kind: VoiceKind,
   rate = 22050,
+  options?: VoiceOptions,
+): Float32Array<ArrayBuffer> => finish(makeVoice(kind, rate, options));
+
+export function* makeVoice(
+  kind: VoiceKind,
+  rate: number,
   { chain = 1, size = 0.6, seed = 7 }: VoiceOptions = {},
-): Float32Array<ArrayBuffer> {
+): Making {
   const { lasts, loud = 0.95, sound } = VOICES[kind];
   const random = seededRandom(seed);
   const step = LADDER[clamp(chain - 1, 0, LADDER.length - 1)]!;
@@ -54,6 +64,7 @@ export function renderVoice(
     note.u = note.t / lasts;
     note.noise = random() * 2 - 1;
     out[i] = Math.tanh(sound(note) * loud);
+    if (i % SLICE === SLICE - 1) yield;
   }
   return out;
 }

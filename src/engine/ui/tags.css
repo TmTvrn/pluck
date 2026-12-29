@@ -3,6 +3,7 @@
   inset: 0 auto auto 0;
   width: min(clamp(236px, 17vw, 330px), 43vw);
   text-align: center;
+  will-change: transform;
   transition: opacity 0.2s;
 }
 .tag p {
