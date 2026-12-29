@@ -194,13 +194,16 @@ function blessTop(world: World, dt: number): void {
   }
 }
 
+/** Where a thief feels for colour: two rings of six points. Every thief asks in every tick. */
+const SIPS: readonly Vec[] = [0.3, 0.65].flatMap((reach) =>
+  Array.from({ length: 6 }, (_, i) => ({
+    x: Math.cos(i * 1.047) * reach * FOES.drinks,
+    y: Math.sin(i * 1.047) * reach * FOES.drinks,
+  })),
+);
 /** Whether there is anything left to drink within reach. */
 function hasColour(paint: Paint, { x, y }: Vec): boolean {
-  for (const reach of [0.3, 0.65])
-    for (let i = 0; i < 6; i++) {
-      const [dx, dy] = [Math.cos(i * 1.047), Math.sin(i * 1.047)];
-      if (paintAt(paint, x + dx * reach * FOES.drinks, y + dy * reach * FOES.drinks) > 0.08) return true;
-    }
+  for (const sip of SIPS) if (paintAt(paint, x + sip.x, y + sip.y) > 0.08) return true;
   return false;
 }
 
