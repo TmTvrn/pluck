@@ -52,6 +52,18 @@ export function paintAt(paint: Paint, x: number, y: number): number {
   return paint.amount[row * paint.columns + column]!;
 }
 
+/** How strong a wide circle is at each square, or -1 where nobody has asked yet. A creature drinks from the same one for
+ * minutes, over thousands of squares in every tick. A circle that moves or grows gets no list: only what comes twice. */
+const WIDE = 600;
+const lists = perLand(() => ({ x: NaN, y: NaN, r: NaN, shares: undefined as Float64Array | undefined }));
+function sharesOf(x: number, y: number, r: number, count: number): Float64Array | undefined {
+  if (r < WIDE) return undefined;
+  const last = lists();
+  if (last.x === x && last.y === y && last.r === r) return (last.shares ??= new Float64Array(count).fill(-1));
+  Object.assign(last, { x, y, r, shares: undefined });
+  return undefined;
+}
+
 /** Adds `strength` of colour in a soft circle, or takes it away if below 0. Leaves alone what is nearer than `inner`. */
 export function spread(world: World, x: number, y: number, r: number, strength: number, inner = 0): void {
   const { paint } = world;
@@ -65,6 +77,7 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
   const done = strength < 0 ? 0 : 1;
   const whole = inner > 0 ? -1 : (r * WHOLE) ** 2;
   const none = r * r * 1.001;
+  const known = inner > 0 ? undefined : sharesOf(x, y, r, paint.amount.length);
   let gained = 0;
   for (let row = row0; row <= row1; row++) {
     const dy = BOUNDS.y0 + (row + 0.5) * CELL - y;
@@ -72,16 +85,19 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
       const i = row * paint.columns + column;
       const before = paint.amount[i]!;
       if (before === done) continue;
-      const dx = BOUNDS.x0 + (column + 0.5) * CELL - x;
-      const square = dx * dx + dy * dy;
-      if (square > none) continue;
-      let share = 1;
-      if (square > whole) {
-        const away = Math.hypot(dx, dy);
-        const near = 1 - away / r;
-        if (near <= 0 || away < inner) continue;
-        share = Math.min(1, near * 2.2);
+      let share = known ? known[i]! : -1;
+      if (share < 0) {
+        const dx = BOUNDS.x0 + (column + 0.5) * CELL - x;
+        const square = dx * dx + dy * dy;
+        if (square <= whole) share = 1;
+        else if (square > none) share = 0;
+        else {
+          const away = Math.hypot(dx, dy);
+          share = away < inner ? 0 : clamp((1 - away / r) * 2.2, 0, 1);
+        }
+        if (known) known[i] = share;
       }
+      if (!share) continue;
       const after = clamp(before + strength * share, 0, 1);
       paint.amount[i] = after;
       gained += (after - before) * squares[i]!;
