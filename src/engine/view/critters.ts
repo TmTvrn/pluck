@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clamp, seededRandom } from '../../math/index.ts';
 import { BOUNDS, heightAt, outside } from '../model/index.ts';
 import { INK, PORCELAIN, porcelain } from './materials.ts';
+import { IN_SIGHT } from './part.ts';
 import type { Frame, Part } from './part.ts';
 import { tintColor } from './tints.ts';
 
@@ -24,6 +25,8 @@ type Kind = 0 | 1 | 2; // 0: long-eared hopper (still-a bunny), 1: plump pebble-
 interface Critter {
   homeX: number;
   homeZ: number;
+  /** How high the bank is there. */
+  homeHigh: number;
   x: number;
   z: number;
   yaw: number;
@@ -61,6 +64,8 @@ export class Critters implements Part {
   private duck = 0;
   private pour = 0;
   private readonly nearest: number;
+  /** Everybody has been set down at least once. */
+  private isSet = false;
 
   constructor(
     scene: THREE.Scene,
@@ -109,6 +114,7 @@ export class Critters implements Part {
       this.all.push({
         homeX: x,
         homeZ: z,
+        homeHigh: heightAt(x, z),
         x,
         z,
         high: seat?.high ?? 0,
@@ -176,6 +182,9 @@ export class Critters implements Part {
 
     for (let i = 0; i < this.all.length; i++) {
       const c = this.all[i]!;
+      // Whoever cannot be seen keeps the pose it had. Once the creature is free they all come running.
+      const isAway = Math.hypot(c.homeX - frame.focus.x, c.homeZ - frame.focus.y) > IN_SIGHT;
+      if (isAway && this.isSet && !isFreed && this.pour <= 0.01) continue;
       const col = Math.floor((c.homeX - BOUNDS.x0) / paint.cell);
       const row = Math.floor((c.homeZ - BOUNDS.y0) / paint.cell);
       const awake = isFreed ? 1 : nearestColour(paint.amount, paint.columns, col, row);
@@ -208,7 +217,8 @@ export class Critters implements Part {
         c.z = c.homeZ;
       }
 
-      const groundY = heightAt(c.x, c.z) - 2 + c.high;
+      const isHome = c.x === c.homeX && c.z === c.homeZ;
+      const groundY = (isHome ? c.homeHigh : heightAt(c.x, c.z)) - 2 + c.high;
       const hopPhase = time * (isFreed ? 7.5 : 5.2) + c.beat;
       const bounce = Math.abs(Math.sin(hopPhase));
       const leap = Math.sin(Math.PI * clamp((time - c.jumpAt) / 0.38, 0, 1));
@@ -278,6 +288,7 @@ export class Critters implements Part {
       this.tails.setMatrixAt(i, this.matrix);
     }
 
+    this.isSet = true;
     this.bodies.instanceMatrix.needsUpdate = true;
     this.ears.instanceMatrix.needsUpdate = true;
     this.eyes.instanceMatrix.needsUpdate = true;
@@ -292,16 +303,17 @@ export class Critters implements Part {
 const fromSouth = ({ homeX, homeZ }: Critter): number =>
   (Math.atan2(homeZ, homeX) - Math.PI / 2 + Math.PI * 4) % (Math.PI * 2);
 
+/** Squares to look at: its own, and one on each side. */
+const ROUND = [
+  [0, 0],
+  [7, 0],
+  [-7, 0],
+  [0, 7],
+  [0, -7],
+] as const;
 /** Colour reaches the floor before the banks, so look a few squares round. */
 function nearestColour(amount: Float32Array, columns: number, column: number, row: number): number {
   let most = 0;
-  for (const [dx, dy] of [
-    [0, 0],
-    [7, 0],
-    [-7, 0],
-    [0, 7],
-    [0, -7],
-  ] as const)
-    most = Math.max(most, amount[(row + dy) * columns + column + dx] ?? 0);
+  for (const [dx, dy] of ROUND) most = Math.max(most, amount[(row + dy) * columns + column + dx] ?? 0);
   return most;
 }

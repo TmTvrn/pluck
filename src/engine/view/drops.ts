@@ -17,12 +17,18 @@ const LEAP = 0.24;
  */
 const COLORS = ['#ff4f86', '#ffd21c', '#2fd06c', '#2f9cff', '#b45cff'].map((color) => new THREE.Color(color));
 
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+
 export class Drops implements Part {
   private readonly beads: THREE.InstancedMesh;
   private readonly glows: THREE.InstancedMesh;
   private readonly place = new THREE.Object3D();
   /** How many already have their colour. More come when a hollow is cleared. */
   private tinted = 0;
+  /** Where each lay when its floor was last worked out, and how high that is: x, y, height. */
+  private readonly floors = new Float64Array(MOST * 3).fill(NaN);
+  /** Those that are put away already. */
+  private readonly isGone = new Uint8Array(MOST);
 
   constructor(scene: THREE.Scene) {
     // A bead drawn up to a soft point.
@@ -100,11 +106,19 @@ void main() {
       }
       const since = drop.takenAt < 0 ? 0 : (world.time - drop.takenAt) / LEAP;
       const isHere = since < 1 && Math.abs(drop.y - focus.y) < 2600 && world.boss.mood !== 'freed';
+      // Taken, or far up the land: put away once, and then left alone.
+      if (!isHere) {
+        if (this.isGone[i]) continue;
+        this.isGone[i] = 1;
+        for (const mesh of [this.beads, this.glows]) mesh.setMatrixAt(i, NOWHERE);
+        continue;
+      }
+      this.isGone[i] = 0;
       // A wave of nods runs along each trail and shows you which way it goes.
       const nod = calm ? 0 : Math.max(0, Math.sin(time * 3.2 - i * 0.62)) ** 3;
-      const size = isHere ? 1 - 0.75 * since * since : 0;
+      const size = 1 - 0.75 * since * since;
       const [x, y] = [drop.x + (top.x - drop.x) * since * since, drop.y + (top.y - drop.y) * since * since];
-      const floor = heightAt(x, y);
+      const floor = this.floorAt(i, x, y);
       place.position.set(x, floor + 23 + 13 * nod + 46 * Math.sin(Math.PI * clamp(since, 0, 1)), y);
       place.rotation.set(0.3 * Math.sin(time * 1.7 + i * 0.9), 0, 0.3 * Math.cos(time * 1.4 + i * 0.9));
       // It wobbles as a drop does: round, then long, then flat.
@@ -115,7 +129,7 @@ void main() {
       place.position.set(x, floor + 2.5, y);
       place.rotation.set(0, 0, 0);
       const wide = since > 0 ? 34 + 60 * since : 34 - 5 * nod;
-      place.scale.set(isHere ? wide : 0, 1, isHere ? wide : 0);
+      place.scale.set(wide, 1, wide);
       place.updateMatrix();
       this.glows.setMatrixAt(i, place.matrix);
     }
@@ -123,5 +137,13 @@ void main() {
     if (this.tinted !== count)
       this.beads.instanceColor!.needsUpdate = this.glows.instanceColor!.needsUpdate = true;
     this.tinted = count;
+  }
+
+  /** Drops lie still, but for those a charm draws in. */
+  private floorAt(i: number, x: number, y: number): number {
+    const { floors } = this;
+    const at = i * 3;
+    if (floors[at] !== x || floors[at + 1] !== y) floors.set([x, y, heightAt(x, y)], at);
+    return floors[at + 2]!;
   }
 }
