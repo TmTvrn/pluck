@@ -187,6 +187,8 @@ export class Thrift {
   /** Right before drawing. Always followed by `after`. */
   before(lens: THREE.Camera): void {
     this.scene.updateMatrixWorld();
+    // Nothing moves until the picture is drawn: once through all of it is enough.
+    this.scene.matrixWorldAutoUpdate = false;
     for (const { mesh, sent } of this.short) {
       trim(mesh.instanceMatrix, mesh.count, sent[0]);
       if (mesh.instanceColor) trim(mesh.instanceColor, mesh.count, sent[1]);
@@ -205,6 +207,7 @@ export class Thrift {
   }
 
   after(): void {
+    this.scene.matrixWorldAutoUpdate = true;
     for (const row of this.rows) this.unpack(row);
   }
 

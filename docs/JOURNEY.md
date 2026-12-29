@@ -129,6 +129,9 @@ For each land: 60 frames a second, 220 draw calls, 1.2 million triangles, shadow
 - **Rows** (`InstancedMesh`) may be as long as the land. `src/engine/view/thrift.ts` draws only those in view and those whose shadow falls into it. A shader that carries its things far from where their matrix says must tell it: `userData.reach`, or `userData.isEverywhere`.
 - **What turns up later** (a thief, a shield, a mark on the floor) is made once behind the cover: give the part a `rehearse()` that yields one of each. Thieves share their shapes and fuse what never moves through `Stock`. Textures that only a shader knows of are given back in `dispose()`.
 - **The picture finds its own level** (`view/lens/quality.ts`): eight steps from soft and plain to twice as sharp. It goes down soon, comes up late, and does not try again soon what has failed. Settings can hold it on Low or High, `?quality=high` in the address too.
+- **Feeding the picture** costs little as long as whatever stands still costs nothing. A scene has about 300 things, and going through all their places takes far less time than any single part that does its work anew for everybody. So a part leaves alone what is farther than `IN_SIGHT`, or put away, and remembers how high a still thing stands (`heightAt` asks every stretch of floor).
+- **What goes to the card**: 50 to 90 kB of places in a picture, and the paint (31 kB) only when a square of it shows a change. Set `needsUpdate` as you like: `thrift.ts` sends no more of a row than it shows. The threads of the Loom are the exception, about 700 kB.
+- **The rules** run twice in a picture. The dear things there are distances (`Math.hypot`) asked of everybody by everybody, and lists made anew each time. Compare one number first, and keep what does not change: the paint asks only squares that still have something to give. `node --cpu-prof scripts/trace.ts` says where the time goes.
 
 ## Time and hands
 
