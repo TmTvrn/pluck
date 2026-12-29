@@ -121,6 +121,7 @@ function makeQuad(material: THREE.ShaderMaterial): { scene: THREE.Scene; camera:
   const scene = new THREE.Scene();
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  material.addEventListener('dispose', () => geometry.dispose());
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   scene.add(mesh);
