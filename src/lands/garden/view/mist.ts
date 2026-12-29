@@ -21,6 +21,14 @@ export class Mist implements Part {
       at.setY(i, heightAt(x, y) + 24);
       thick[i] = THREE.MathUtils.smoothstep(out, 95, 330);
     }
+    // Over the paths and the hollows there is none. Nothing is drawn there, and that is where you look.
+    const corners = [...geometry.index!.array];
+    const some: number[] = [];
+    for (let i = 0; i < corners.length; i += 3) {
+      const three = corners.slice(i, i + 3);
+      if (three.some((corner) => thick[corner]! > 0)) some.push(...three);
+    }
+    geometry.setIndex(some);
     geometry.setAttribute('aThick', new THREE.BufferAttribute(thick, 1));
     const material = patchShader(
       new THREE.MeshBasicMaterial({ color: '#f2fbf3', transparent: true, depthWrite: false }),
