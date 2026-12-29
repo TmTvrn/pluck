@@ -49,8 +49,8 @@ export class Signs {
     const { arrival, isMeeting } = this;
     const isPlaying = phase === 'play';
     const isFlying = isPlaying && thrown >= 0.15 && thrown < 2.45;
-    arrival.classList.toggle('on', isMeeting || (isFlying && !!arrival.innerHTML));
-    if (!isMeeting && isPlaying && thrown < 0 && arrival.innerHTML && phaseTime > 1) this.clear();
+    arrival.classList.toggle('on', isMeeting || (isFlying && !!arrival.firstChild));
+    if (!isMeeting && isPlaying && thrown < 0 && arrival.firstChild && phaseTime > 1) this.clear();
   }
 
   /** You stand before the gate of this land, or before none. */

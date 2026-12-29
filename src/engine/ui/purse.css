@@ -16,6 +16,9 @@
   transition: opacity 0.12s;
 }
 .pot {
+  will-change: transform;
+}
+.pot div {
   display: flex;
   align-items: center;
   transform-origin: 0 50%;
@@ -47,8 +50,11 @@
 .pops {
   z-index: 1;
 }
+/* Each a layer of its own: its letters are painted once, and then only moved. */
 .pops span {
   position: absolute;
+  filter: drop-shadow(0 2px var(--edge));
+  will-change: transform, opacity;
   font-size: 15px;
 }
 .pops .cheer {

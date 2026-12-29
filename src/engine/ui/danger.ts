@@ -89,15 +89,21 @@ export function computeDanger(world: World): DangerState {
   return result;
 }
 
+/** In the order of the four strips in the page. */
 const EDGES = ['left', 'right', 'top', 'bottom'] as const;
 
 export class DangerRim {
   private readonly box: HTMLElement;
+  private readonly sides: HTMLElement[];
   private last = '';
 
   constructor(root: HTMLElement) {
-    root.insertAdjacentHTML('beforeend', '<div class="danger" aria-hidden="true"></div>');
+    root.insertAdjacentHTML(
+      'beforeend',
+      '<div class="danger" aria-hidden="true"><i></i><i></i><i></i><i></i></div>',
+    );
     this.box = root.querySelector<HTMLElement>('.danger')!;
+    this.sides = [...this.box.querySelectorAll('i')];
   }
 
   update(world: World): void {
@@ -111,6 +117,6 @@ export class DangerRim {
       EDGES.some((edge) => danger[edge] > 0.05),
     );
     this.box.style.setProperty('--danger-color', danger.color);
-    EDGES.forEach((edge, i) => this.box.style.setProperty(`--d-${edge}`, strengths[i]!));
+    EDGES.forEach((_, i) => (this.sides[i]!.style.opacity = strengths[i]!));
   }
 }
