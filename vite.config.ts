@@ -10,9 +10,10 @@ export default defineConfig(({ mode }) => ({
   // In a copy for another builder node_modules is a link, and the letters live behind it.
   server: { fs: { allow: ['.', realpathSync(new URL('./node_modules', import.meta.url))] } },
   build: {
-    // The three.js renderer is a single 600 kB piece, all of it needed for the first frame. Splitting it further
-    // would only add requests, so the size warning starts just above it and still guards the game's own code.
-    chunkSizeWarningLimit: 650,
+    // three.js is one piece of 620 kB, the journey one of 810: home on the title has somebody from every land, and all lands
+    // together are a third of it. In pieces it would only come in more requests, and a land would have to be waited for
+    // twice. The warning starts just above it, and still guards against something large coming in unnoticed.
+    chunkSizeWarningLimit: 850,
     rolldownOptions: {
       // The white world is a page of its own until it takes over from the old game.
       ...(mode !== SINGLE_FILE && { input: ['index.html', 'white.html'] }),

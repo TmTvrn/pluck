@@ -129,6 +129,14 @@ For each land: 60 frames a second, 220 draw calls, 1.2 million triangles, shadow
 - **Rows** (`InstancedMesh`) may be as long as the land. `src/engine/view/thrift.ts` draws only those in view and those whose shadow falls into it. A shader that carries its things far from where their matrix says must tell it: `userData.reach`, or `userData.isEverywhere`.
 - **What turns up later** (a thief, a shield, a mark on the floor) is made once behind the cover: give the part a `rehearse()` that yields one of each. Thieves share their shapes and fuse what never moves through `Stock`. Textures that only a shader knows of are given back in `dispose()`.
 - **The picture finds its own level** (`view/lens/quality.ts`): eight steps from soft and plain to twice as sharp. It goes down soon, comes up late, and does not try again soon what has failed. Settings can hold it on Low or High, `?quality=high` in the address too.
+- **Round the picture** (sound, words, `src/journey`) a frame costs about 0.05 ms of our own code (measured in Node, without the
+  browser's part). Three rules keep the browser's part small. **Sound is made in advance**: over a second of work, done by `audio/bakery.ts` a quarter of a millisecond at a
+  time from the title on; a new voice or tone is in it by itself. **What moves on the page moves by `transform` and
+  `opacity`** on a layer of its own; no gradient, filter or shadow over much of the screen may change while you play.
+  **Nothing asks the page how large something is** during a frame: `SCREEN` in `ui/screen.ts` knows the window, and a
+  thing's own size is looked up when it changes.
+- **Out of sight it rests**: a hidden tab draws nothing and its sound is suspended, a page over the game holds it still, and
+  the cover is taken out of the page once it has faded.
 
 ## Time and hands
 
