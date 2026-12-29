@@ -1,16 +1,40 @@
 // Sound made from nothing. It reads the world and its events and never changes them.
 import { clamp } from '../../math/index.ts';
 import type { GameEvent, World } from '../model/index.ts';
+import { Bakery } from './bakery.ts';
+import type { Making } from './bakery.ts';
 import { Beds } from './beds.ts';
 import { cueFor, stepFor } from './cues.ts';
 import { FirstThieves } from './first-thieves.ts';
-import { Music } from './music.ts';
+import { ALL_TONES, Music, makeTone } from './music.ts';
+import type { Tone } from './music.ts';
 import type { VoiceKind } from './voices/render.ts';
-import { ALL_VOICES, isTuned, renderVoice } from './voices/render.ts';
+import { ALL_VOICES, STEPS, isTuned, makeVoice } from './voices/render.ts';
 
 const MASTER_GAIN = 0.34;
 const MAX_VOICES = 24;
 const VARIANTS = 2;
+/** Samples a second. No voice has anything above half of it, and any browser can play it. */
+const RATE = 22050;
+
+const nameOf = (kind: VoiceKind, step: number, variant: number): string => `${kind}:${step}:${variant}`;
+
+/** All there is to hear: first every voice once, then the instruments, then the ladder that a run of hits climbs. */
+function recipes(): Map<string, () => Making> {
+  const all = new Map<string, () => Making>();
+  const add = (kind: VoiceKind, chain: number): void => {
+    for (let v = 0; v < VARIANTS; v++) {
+      const options = { chain, size: 0.7, seed: v * 17 + chain * 3 + 1 };
+      all.set(nameOf(kind, chain, v), () => makeVoice(kind, RATE, options));
+    }
+  };
+  // The running water has to be there with the very first key.
+  add('brookLoop', 1);
+  for (const kind of ALL_VOICES) add(kind, 1);
+  for (const tone of ALL_TONES) all.set(tone, () => makeTone(tone, RATE));
+  for (let step = 2; step <= STEPS; step++) for (const kind of ALL_VOICES) if (isTuned(kind)) add(kind, step);
+  return all;
+}
 
 export class Sound {
   isMuted = false;
@@ -26,9 +50,15 @@ export class Sound {
   private readonly thieves = new FirstThieves();
   private activeUntil: number[] = [];
   private readonly cache = new Map<string, AudioBuffer[]>();
-  private readonly pending: VoiceKind[] = [];
+  private readonly bakery = new Bakery(recipes());
+  private tones?: Record<Tone, AudioBuffer> | undefined;
   private pick = 0;
   private wasThrown = false;
+
+  /** Makes sounds in advance, for so many milliseconds. Needs no key pressed, and costs nothing once all are there. */
+  prepare(ms: number): void {
+    if (this.volume > 0) this.bakery.bake(ms);
+  }
 
   /** Browsers keep quiet until a key is pressed. */
   unlock(): void {
@@ -40,8 +70,7 @@ export class Sound {
   attach(context: BaseAudioContext): void {
     this.context = context;
     this.cache.clear();
-    this.pending.length = 0;
-    this.pending.push(...ALL_VOICES);
+    this.tones = undefined;
 
     const limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -6;
@@ -53,8 +82,8 @@ export class Sound {
     this.applyMasterGain();
     this.duck.connect(this.out).connect(limiter).connect(context.destination);
 
-    this.beds = new Beds(context, this.duck, this.variants('brookLoop', 1, 0.7)[0]!);
-    this.music = new Music(context, this.duck);
+    this.beds = new Beds(context, this.duck, this.variants('brookLoop', 1)[0]!);
+    this.music = new Music(context, this.duck, () => this.instruments());
     this.music.loud = this.musicVolume;
 
     this.pageOut = context.createGain();
@@ -88,7 +117,7 @@ export class Sound {
   tap(isPress: boolean, step = 1): void {
     if (!this.context || !this.pageOut || this.volume <= 0) return;
     const src = this.context.createBufferSource();
-    src.buffer = this.getBuffer(isPress ? 'ding' : 'glazeTap', step, 0.5);
+    src.buffer = this.getBuffer(isPress ? 'ding' : 'glazeTap', step);
     const gain = this.context.createGain();
     gain.gain.value = isPress ? 0.4 : 0.22;
     src.connect(gain).connect(this.pageOut);
@@ -97,8 +126,6 @@ export class Sound {
 
   update(world: World, events: readonly GameEvent[]): void {
     if (!this.context || !this.duck || this.isMuted || this.volume <= 0) return;
-    // Two voices a picture are made in advance, so that nothing has to be made in the middle of a fight.
-    for (const kind of this.pending.splice(0, 2)) this.variants(kind, 1, 0.7);
     const now = this.context.currentTime;
     this.beds?.update(world, now);
     this.music?.update(world);
@@ -120,22 +147,15 @@ export class Sound {
       const cue = cueFor(event);
       if (!cue) continue;
       const isBlast = event.type === 'boss-blast';
-      this.playVoice(cue.voice, stepFor(event, world.chain), cue.level, now, event.size, isBlast);
+      this.playVoice(cue.voice, stepFor(event, world.chain), cue.level, now, isBlast);
     }
   }
 
-  private playVoice(
-    kind: VoiceKind,
-    chain: number,
-    level: number,
-    now: number,
-    size?: number,
-    bypassDuck = false,
-  ): void {
+  private playVoice(kind: VoiceKind, chain: number, level: number, now: number, bypassDuck = false): void {
     if (!this.context || !this.duck || !this.out) return;
     this.activeUntil = this.activeUntil.filter((until) => until > now);
     if (this.activeUntil.length >= MAX_VOICES) return;
-    const buffer = this.getBuffer(kind, chain, size);
+    const buffer = this.getBuffer(kind, chain);
     const src = this.context.createBufferSource();
     src.buffer = buffer;
     const gain = this.context.createGain();
@@ -147,26 +167,37 @@ export class Sound {
   }
 
   /** One of its variants, the next one every time. */
-  private getBuffer(kind: VoiceKind, chain: number, size = 0.7): AudioBuffer {
-    const step = isTuned(kind) ? Math.min(12, Math.max(1, chain)) : 1;
-    const list = this.variants(kind, step, size);
+  private getBuffer(kind: VoiceKind, chain: number): AudioBuffer {
+    const step = isTuned(kind) ? clamp(Math.round(chain), 1, STEPS) : 1;
+    const list = this.variants(kind, step);
     return list[this.pick++ % list.length]!;
   }
 
-  private variants(kind: VoiceKind, chain: number, size: number): AudioBuffer[] {
-    const key = `${kind}:${chain}`;
-    const existing = this.cache.get(key);
-    if (existing) return existing;
-    const rate = Math.min(22050, this.context!.sampleRate);
-    const built: AudioBuffer[] = [];
-    for (let v = 0; v < VARIANTS; v++) {
-      const data = renderVoice(kind, rate, { chain, size, seed: v * 17 + chain * 3 + 1 });
-      const buffer = this.context!.createBuffer(1, data.length, rate);
-      buffer.getChannelData(0).set(data);
-      built.push(buffer);
+  private variants(kind: VoiceKind, step: number): AudioBuffer[] {
+    const key = `${kind}:${step}`;
+    let built = this.cache.get(key);
+    if (!built) {
+      built = Array.from({ length: VARIANTS }, (_, v) => this.bufferOf(nameOf(kind, step, v)));
+      this.cache.set(key, built);
     }
-    this.cache.set(key, built);
     return built;
+  }
+
+  /** The music can wait until all of its instruments are there. */
+  private instruments(): Record<Tone, AudioBuffer> | undefined {
+    if (!this.tones && ALL_TONES.every((tone) => this.bakery.isMade(tone)))
+      this.tones = Object.fromEntries(ALL_TONES.map((tone) => [tone, this.bufferOf(tone)])) as Record<
+        Tone,
+        AudioBuffer
+      >;
+    return this.tones;
+  }
+
+  private bufferOf(name: string): AudioBuffer {
+    const data = this.bakery.take(name);
+    const buffer = this.context!.createBuffer(1, data.length, RATE);
+    buffer.getChannelData(0).set(data);
+    return buffer;
   }
 
   /** The big blast swallows all other sound for a moment, then lets it breathe back in. */

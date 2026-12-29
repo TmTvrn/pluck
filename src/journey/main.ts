@@ -117,6 +117,8 @@ if (qa === '1') {
   stage.advance(0, NO_INTENT);
   document.querySelector('#cover')!.classList.replace('on', 'gone');
 } else {
+  // While the first land is made the card is busy and this is not: most sounds are ready before anything can be pressed.
+  const baking = setInterval(() => sound.prepare(8), 16);
   let last = performance.now();
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
@@ -124,12 +126,15 @@ if (qa === '1') {
     last = now;
     // Where a page is open already there is nothing left to stop, now or later.
     if (wantsPause && (pages.open || shell.pause())) wantsPause = false;
+    // The rest a little at a time, sooner while you read a page than while you play.
+    sound.prepare(pages.open ? 3 : 1);
     const intent = hands.read();
     // What was pressed for the page is not for the game behind it.
     if (pages.open) hands.taken();
     if (!shell.isPaused && !shell.isBusy) stage.advance(dt, pages.open ? NO_INTENT : intent);
   };
   void shell.open().then(() => {
+    clearInterval(baking);
     last = performance.now();
     requestAnimationFrame(frame);
   });

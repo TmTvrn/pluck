@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameEvent } from '../../src/engine/model/index.ts';
 import { Sound } from '../../src/engine/audio/index.ts';
+import { Bakery } from '../../src/engine/audio/bakery.ts';
 import { cueFor } from '../../src/engine/audio/cues.ts';
-import { ALL_VOICES, renderVoice } from '../../src/engine/audio/voices/render.ts';
+import { ALL_VOICES, makeVoice, renderVoice } from '../../src/engine/audio/voices/render.ts';
 import { Game } from '../../src/engine/sim/index.ts';
 import { WHITE } from '../../src/lands/white/sim/index.ts';
 
@@ -400,4 +401,17 @@ test('Sound voices title snore, 2.6 s launch flight, cup-on-table landing, brook
       `expected foe ${id} voice (~${wantDur}s), got ${played}`,
     );
   }
+});
+
+test('a voice made a little at a time is the same as one made at once, also when it is wanted half way', () => {
+  const making = () => makeVoice('chord', 16000, { seed: 4 });
+  const whole = renderVoice('chord', 16000, { seed: 4 });
+  const bakery = new Bakery(new Map([1, 2, 3].map((n) => [`${n}`, making])));
+  // No time at all: one slice each.
+  for (let i = 0; i < 40; i++) bakery.bake(0);
+  assert.equal(bakery.isMade('1'), false);
+  assert.deepEqual(bakery.take('1'), whole);
+  assert.deepEqual(bakery.take('3'), whole);
+  while (!bakery.isMade('2')) bakery.bake(0);
+  assert.deepEqual(bakery.take('2'), whole);
 });
