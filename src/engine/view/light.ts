@@ -25,11 +25,15 @@ export class Light implements Part {
   private readonly shine: THREE.WebGLRenderTarget;
   private readonly dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly checked = new WeakSet<THREE.Object3D>();
+  /** What has come into the scene since the last picture, at whatever depth. */
+  private readonly arrived: THREE.Object3D[] = [];
+  private readonly notice = ({ child }: { child: THREE.Object3D }): void => void this.arrived.push(child);
 
   private readonly looking = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, look: Look) {
     this.scene = scene;
+    this.arrived.push(scene);
     this.look = look;
     this.towardSun = new THREE.Vector3(...look.sunFrom).normalize();
     this.air = look.air.map((color) => new THREE.Color(color));
@@ -115,20 +119,24 @@ export class Light implements Part {
 
   /** Strips shadow casting from glowing pieces and tiny decorative sub-parts to keep draw calls within budget. */
   private pruneShadowCasters(): void {
-    this.scene.traverse((obj) => {
-      if (this.checked.has(obj)) return;
-      this.checked.add(obj);
-      if (!(obj instanceof THREE.Mesh) || !obj.castShadow) return;
-      const mat = obj.material;
-      if (!Array.isArray(mat) && mat.toneMapped === false) {
-        obj.castShadow = false;
-        return;
-      }
-      if (obj instanceof THREE.InstancedMesh) return;
-      if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
-      const radius = obj.geometry.boundingSphere?.radius ?? 0;
-      if (radius > 0 && radius < MIN_SHADOW_RADIUS) obj.castShadow = false;
-    });
+    for (const it of this.arrived) it.traverse((obj) => this.prune(obj));
+    this.arrived.length = 0;
+  }
+
+  private prune(obj: THREE.Object3D): void {
+    if (this.checked.has(obj)) return;
+    this.checked.add(obj);
+    obj.addEventListener('childadded', this.notice);
+    if (!(obj instanceof THREE.Mesh) || !obj.castShadow) return;
+    const mat = obj.material;
+    if (!Array.isArray(mat) && mat.toneMapped === false) {
+      obj.castShadow = false;
+      return;
+    }
+    if (obj instanceof THREE.InstancedMesh) return;
+    if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+    const radius = obj.geometry.boundingSphere?.radius ?? 0;
+    if (radius > 0 && radius < MIN_SHADOW_RADIUS) obj.castShadow = false;
   }
 }
 
