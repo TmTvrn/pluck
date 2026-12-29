@@ -18,6 +18,8 @@ import { tell } from './shared.ts';
 import { BOSS, FOES, MOVE } from './tuning.ts';
 
 const CELL = 32;
+/** Up to this share of its width a circle of colour has its whole strength. Must stay a little below 1 - 1 / 2.2. */
+const WHOLE = 0.54;
 /** Colour climbs this far up the banks. */
 const BANK = 420;
 /** Seconds for the last wave of colour to cross the land. */
@@ -58,20 +60,33 @@ export function spread(world: World, x: number, y: number, r: number, strength: 
   const column1 = Math.min(paint.columns - 1, Math.ceil((x + r - BOUNDS.x0) / CELL));
   const row0 = Math.max(0, Math.floor((y - r - BOUNDS.y0) / CELL));
   const row1 = Math.min(paint.rows - 1, Math.ceil((y + r - BOUNDS.y0) / CELL));
+  // How far a square is off costs far more than all the rest, and most of the time nobody needs it: a drained square has
+  // nothing to give and a full one takes nothing. Well inside the circle the strength is whole, far outside it is none.
+  const done = strength < 0 ? 0 : 1;
+  const whole = inner > 0 ? -1 : (r * WHOLE) ** 2;
+  const none = r * r * 1.001;
   let gained = 0;
-  for (let row = row0; row <= row1; row++)
+  for (let row = row0; row <= row1; row++) {
+    const dy = BOUNDS.y0 + (row + 0.5) * CELL - y;
     for (let column = column0; column <= column1; column++) {
-      const dx = BOUNDS.x0 + (column + 0.5) * CELL - x;
-      const dy = BOUNDS.y0 + (row + 0.5) * CELL - y;
-      const away = Math.hypot(dx, dy);
-      const near = 1 - away / r;
-      if (near <= 0 || away < inner) continue;
       const i = row * paint.columns + column;
       const before = paint.amount[i]!;
-      const after = clamp(before + strength * Math.min(1, near * 2.2), 0, 1);
+      if (before === done) continue;
+      const dx = BOUNDS.x0 + (column + 0.5) * CELL - x;
+      const square = dx * dx + dy * dy;
+      if (square > none) continue;
+      let share = 1;
+      if (square > whole) {
+        const away = Math.hypot(dx, dy);
+        const near = 1 - away / r;
+        if (near <= 0 || away < inner) continue;
+        share = Math.min(1, near * 2.2);
+      }
+      const after = clamp(before + strength * share, 0, 1);
       paint.amount[i] = after;
       gained += (after - before) * squares[i]!;
     }
+  }
   if (!gained) return;
   paint.share = clamp(paint.share + gained / count, 0, 1);
   paint.version++;
