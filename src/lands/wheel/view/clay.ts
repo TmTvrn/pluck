@@ -18,7 +18,8 @@ const FALL = 1100;
 
 interface Wall {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
-  of?: Coil;
+  /** What it was shaped from last. Most of the time nobody cuts it. */
+  was: Float64Array;
 }
 interface Curl {
   age: number;
@@ -26,6 +27,21 @@ interface Curl {
   at: THREE.Vector3;
   speed: THREE.Vector3;
   spin: THREE.Vector3;
+}
+
+/** Whether a coil is another than it was, which is noted at the same time. */
+function hasChanged(was: Float64Array, { r, tint, grown, thick }: Coil): boolean {
+  let isOther = false;
+  const note = (i: number, value: number): void => {
+    if (was[i] === value) return;
+    was[i] = value;
+    isOther = true;
+  };
+  note(0, r);
+  note(1, tint);
+  note(2, Math.min(grown, CLAY.grows));
+  for (let i = 0; i < CLAY.slots; i++) note(3 + i, thick[i]!);
+  return isOther;
 }
 
 export class Coils implements Part {
@@ -48,7 +64,7 @@ export class Coils implements Part {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = mesh.visible = false;
       scene.add(mesh);
-      return { mesh };
+      return { mesh, was: new Float64Array(CLAY.slots + 3).fill(NaN) };
     });
     // A shaving: a ribbon rolled up nearly twice, opening as it goes.
     class Roll extends THREE.Curve<THREE.Vector3> {
@@ -83,7 +99,7 @@ export class Coils implements Part {
       const coil = this.works.coils.find((each) => each.place === place);
       wall.mesh.visible = coil !== undefined && coil.grown > 0;
       if (!coil) return;
-      this.shape(wall.mesh.geometry, coil);
+      if (hasChanged(wall.was, coil)) this.shape(wall.mesh.geometry, coil);
       wall.mesh.rotation.y = -wheel.turn;
     });
     for (const { type, x, y, tint = 0, size = 0.5, angle = 0 } of events) {

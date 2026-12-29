@@ -23,9 +23,12 @@ const qa = asked.get('qa');
 const LANDS = PLACES.map(({ country }) => country.land.id);
 const root = document.querySelector<HTMLElement>('#ui')!;
 const cover = new Cover();
+const sound = new Sound();
+// Before the pages listen: they keep their keys to themselves.
+addEventListener('keydown', () => sound.unlock(), true);
+addEventListener('pointerdown', () => sound.unlock(), true);
 const pages = new Pages(root);
 const words = new Words(root);
-const sound = new Sound();
 pages.onTap = (isPress, step) => sound.tap(isPress, step);
 const hands = new Hands();
 const settings = new Settings(root, sound);
@@ -90,8 +93,6 @@ hands.onKey = (code) => {
   if (!code.startsWith('Arrow') && !'WASD'.includes(code.at(-1)!) && shell.pressed()) return;
   if (code === 'KeyP' || code === 'Escape') shell.pause();
 };
-addEventListener('keydown', () => sound.unlock(), true);
-addEventListener('pointerdown', () => sound.unlock(), true);
 addEventListener('resize', () => stage.resize());
 addEventListener('pagehide', () => {
   shell.leave();

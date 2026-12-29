@@ -53,7 +53,9 @@ export class Ropes {
   private readonly colors: Float32Array;
   /** How far along, how far round, which weave, how much it shines. */
   private readonly weaves: Float32Array;
-  private readonly index: Uint32Array;
+  /** Which corners make a triangle: it only depends on how many points each rope has, so it is mostly as it was. */
+  private readonly index: Uint16Array;
+  private isIndexNew = true;
   private readonly geometry = new THREE.BufferGeometry();
   private readonly most: number;
   private vertex = 0;
@@ -69,7 +71,7 @@ export class Ropes {
     this.normals = new Float32Array(this.most * 3);
     this.colors = new Float32Array(this.most * 3);
     this.weaves = new Float32Array(this.most * 4);
-    this.index = new Uint32Array(most * SIDES * 6);
+    this.index = new Uint16Array(most * SIDES * 6);
     const { geometry } = this;
     const put = (name: string, array: Float32Array, size: number): void => {
       geometry.setAttribute(name, new THREE.BufferAttribute(array, size).setUsage(THREE.DynamicDrawUsage));
@@ -143,11 +145,13 @@ export class Ropes {
         const a = first + i * (SIDES + 1) + k;
         const b = a + SIDES + 1;
         const c = this.corner;
+        this.corner += 6;
+        if (index[c] === a && index[c + 2] === b) continue;
+        this.isIndexNew = true;
         index[c] = a;
         index[c + 1] = index[c + 3] = a + 1;
         index[c + 2] = index[c + 5] = b;
         index[c + 4] = b + 1;
-        this.corner += 6;
       }
   }
 
@@ -161,6 +165,8 @@ export class Ropes {
       attribute.addUpdateRange(0, this.vertex * attribute.itemSize);
       attribute.needsUpdate = true;
     }
+    if (!this.isIndexNew) return;
+    this.isIndexNew = false;
     const index = geometry.index!;
     index.clearUpdateRanges();
     index.addUpdateRange(0, this.corner);
