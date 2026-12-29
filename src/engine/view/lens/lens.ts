@@ -15,11 +15,16 @@ void main() {
 const BLOOM_EXTRACT_FRAGMENT = /* glsl */ `
 varying vec2 vScreen;
 uniform sampler2D tFilm;
+uniform vec2 uPixel;
 uniform float uThreshold;
 uniform float uKnee;
 
 void main() {
-  vec3 c = texture2D(tFilm, vScreen).rgb;
+  // One pixel here is four by four of the film. Each look lies between four of them, so none is left out or flickers.
+  vec4 side = vec4(uPixel, -uPixel);
+  vec3 c = 0.25 * (
+    texture2D(tFilm, vScreen + side.xy).rgb + texture2D(tFilm, vScreen + side.zw).rgb
+    + texture2D(tFilm, vScreen + side.xw).rgb + texture2D(tFilm, vScreen + side.zy).rgb);
   float peak = max(c.r, max(c.g, c.b));
   float soft = clamp(peak - uThreshold + uKnee, 0.0, 2.0 * uKnee);
   soft = (soft * soft) / (4.0 * uKnee + 1e-4);
@@ -83,13 +88,14 @@ vec3 smoothAt(vec2 at) {
 vec3 filmAt(vec2 at, float blur) {
   if (blur < 0.01) return uSmooth > 0.5 ? smoothAt(at) : textureLod(tFilm, at, 0.0).rgb;
   float level = blur * 1.15;
-  vec2 ring = uPixel * exp2(level) * 0.65;
+  // Never more than two pixels wide, which needs no smaller copies of the film.
+  vec2 ring = uPixel * exp2(level) * 0.65 * (1.0 + 0.5 * level);
   return (
-    textureLod(tFilm, at, level).rgb * 2.0
-    + textureLod(tFilm, at + ring * vec2(1.0, 0.4), level).rgb
-    + textureLod(tFilm, at + ring * vec2(-0.4, 1.0), level).rgb
-    + textureLod(tFilm, at + ring * vec2(-1.0, -0.4), level).rgb
-    + textureLod(tFilm, at + ring * vec2(0.4, -1.0), level).rgb
+    textureLod(tFilm, at, 0.0).rgb * 2.0
+    + textureLod(tFilm, at + ring * vec2(1.0, 0.4), 0.0).rgb
+    + textureLod(tFilm, at + ring * vec2(-0.4, 1.0), 0.0).rgb
+    + textureLod(tFilm, at + ring * vec2(-1.0, -0.4), 0.0).rgb
+    + textureLod(tFilm, at + ring * vec2(0.4, -1.0), 0.0).rgb
   ) / 6.0;
 }
 
@@ -157,6 +163,7 @@ export class FinalLens {
       depthWrite: false,
       uniforms: {
         tFilm: { value: null },
+        uPixel: { value: new THREE.Vector2() },
         uThreshold: { value: 1.32 },
         uKnee: { value: 0.28 },
       },
@@ -214,8 +221,9 @@ export class FinalLens {
     this.film = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType,
       samples,
-      generateMipmaps: settings.useDepth,
-      minFilter: settings.useDepth ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter,
+      // Nobody reads the depth afterwards: without this it was gathered from all its samples in every frame.
+      resolveDepthBuffer: false,
+      minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
     });
     this.printMat.uniforms.tFilm!.value = this.film.texture;
@@ -236,6 +244,7 @@ export class FinalLens {
       this.bloomA = new THREE.WebGLRenderTarget(bw, bh, opts);
       this.bloomB = new THREE.WebGLRenderTarget(bw, bh, opts);
       this.extractMat.uniforms.tFilm!.value = this.film.texture;
+      (this.extractMat.uniforms.uPixel!.value as THREE.Vector2).set(1 / width, 1 / height);
       this.printMat.uniforms.tBloom!.value = this.bloomA.texture;
       this.printMat.uniforms.uBloomStrength!.value = 0.34;
     } else {

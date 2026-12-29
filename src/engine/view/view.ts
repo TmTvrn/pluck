@@ -41,6 +41,7 @@ function rendererFor(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: false,
+    depth: false,
     powerPreference: 'high-performance',
   });
   renderer.toneMapping = THREE.NeutralToneMapping;
